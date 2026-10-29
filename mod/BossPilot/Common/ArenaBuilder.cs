@@ -1,3 +1,4 @@
+using System;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -23,20 +24,54 @@ public static class ArenaBuilder
                 break;
             case "open_sky":
                 Flatten(origin, width: 160, height: 80);
+                // Vertical juking needs somewhere to drop from/onto: a pure
+                // void arena collapses every dodge onto one ground plane.
+                Platforms(origin, width: 160, rows: 3, gap: 14);
                 break;
             case "enclosed":
-                Flatten(origin, width: 100, height: 50);
-                PaintBiomeFloor(origin, biome, width: 100);
-                Box(origin, width: 100, height: 50);
+                // 160×60: a 100×50 shoebox is smaller than the destroyer's
+                // own body — the worm literally fills it. Wide enough that
+                // coils cross the box one lane at a time.
+                Flatten(origin, width: 160, height: 60);
+                PaintBiomeFloor(origin, biome, width: 160);
+                Platforms(origin, width: 160, rows: 4, gap: 12);
+                Box(origin, width: 160, height: 60);
                 break;
             case "bridge":
-                // Wall of Flesh style: one long horizontal runway.
-                Flatten(origin, width: 400, height: 30);
-                Platforms(origin, width: 400, rows: 1, gap: 6);
+                // Wall of Flesh style: one long horizontal runway. The wall
+                // does not stop and the fight can run for minutes at ~12
+                // tiles/s, so span nearly the whole world.
+                Flatten(origin, width: Main.maxTilesX - 300, height: 40);
+                Platforms(origin, width: Main.maxTilesX - 300, rows: 1, gap: 6);
                 break;
             case "natural":
+                // "Natural" keeps the terrain's character but the fight must
+                // still be physically possible: the underground jungle is a
+                // cave maze a kiting pilot cannot navigate. Hollow one
+                // chamber (same philosophy as the WoF runway prep).
+                if (biome == "underground_jungle")
+                {
+                    Hollow(origin, width: 64, height: 30);
+                    // The pocket alone can strip the local jungle tile count
+                    // below the ZoneJungle threshold — reline the floor.
+                    PaintBiomeFloor(new Point(origin.X, origin.Y + 13), biome, 64, depth: 4);
+                }
+                break;
             default:
                 break; // leave terrain untouched
+        }
+    }
+
+    /// <summary>Carves an open chamber with direct tile writes.</summary>
+    private static void Hollow(Point origin, int width, int height)
+    {
+        for (int x = origin.X - width / 2; x < origin.X + width / 2; x++)
+        for (int y = origin.Y - height; y < origin.Y + height / 2; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 2)) continue;
+            Tile t = Main.tile[x, y];
+            t.LiquidAmount = 0;
+            if (t.HasTile) t.ClearTile();
         }
     }
 
@@ -46,7 +81,7 @@ public static class ArenaBuilder
     /// tiles, so one floor row is never enough). Blocks are from TileID.Sets.*Biome
     /// and do not fall or convert.
     /// </summary>
-    private static void PaintBiomeFloor(Point origin, string biome, int width)
+    private static void PaintBiomeFloor(Point origin, string biome, int width, int depth = 2)
     {
         (int tile, int threshold) = biome switch
         {
@@ -60,7 +95,7 @@ public static class ArenaBuilder
             _ => (-1, 0),
         };
         if (tile < 0) return;
-        int rows = threshold / width + 2;
+        int rows = Math.Max(depth, threshold / width + 2);
         for (int x = origin.X - width / 2; x < origin.X + width / 2; x++)
         for (int y = origin.Y; y < origin.Y + rows; y++)
             if (WorldGen.InWorld(x, y, 2))
