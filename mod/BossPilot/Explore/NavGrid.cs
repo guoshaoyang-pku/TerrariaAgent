@@ -62,6 +62,9 @@ internal sealed class NavGrid
 {
     public const byte Solid = 1, Top = 2, Lava = 4, Water = 8, Hazard = 16, NoDig = 32, Falls = 64, Occupied = 128;
 
+    /// <summary>The pilot does not burn in lava (an Obsidian Skin potion): lava is planned as water.</summary>
+    public static bool LavaImmune;
+
     public readonly int X0, Y0, W, H;
     private readonly byte[] flags;
     private readonly ushort[] dig;
@@ -128,7 +131,9 @@ internal sealed class NavGrid
         byte f = 0;
         if (t.LiquidAmount > 0)
         {
-            if (t.LiquidType is LiquidID.Lava or LiquidID.Shimmer) f |= Lava;
+            // Lava is a wall to the planner, except to a pilot it cannot burn (Obsidian Skin): then it is
+            // a liquid to wade like water.
+            if (t.LiquidType == LiquidID.Shimmer || t.LiquidType == LiquidID.Lava && !LavaImmune) f |= Lava;
             else if (t.LiquidAmount > 64) f |= Water;
         }
         if (t.HasTile && !t.IsActuated)

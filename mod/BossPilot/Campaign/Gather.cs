@@ -65,6 +65,8 @@ internal sealed class PlantTask(int item, int count) : Step
     public override void Start(Player p)
     {
         if (!Sources.ContainsKey(item)) Result = $"fail: no plant source known for {Bag.Name(item)}";
+        // Fireblossoms grow in the underworld: a pilot up top goes down the hellevator first.
+        else if (item == ItemID.Fireblossom && Bag.Count(p, item) < count && p.position.Y / 16f < Main.UnderworldLayer - 40) Result = "fail: not in the underworld";
     }
 
     private bool IsPlant(int x, int y)

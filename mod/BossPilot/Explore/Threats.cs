@@ -60,8 +60,12 @@ internal sealed class ThreatSet
     /// <summary>Earliest contact over all threats with the standing player (int.MaxValue if none).</summary>
     public int Contact { get; private set; } = int.MaxValue;
 
+    /// <summary>
+    /// Enemies that hurt on contact. Tiny ones count only as spells (AI_009: Burning Sphere, Chaos Ball, Water
+    /// Sphere, Vile Spit: 1 life, launched straight at the player), the rest of them are critters' kin.
+    /// </summary>
     public static bool Hostile(NPC n) =>
-        n.active && !n.friendly && !n.townNPC && n.damage > 0 && n.lifeMax > 5 && !(n.dontTakeDamage && n.hide);
+        n.active && !n.friendly && !n.townNPC && n.damage > 0 && (n.lifeMax > 5 || n.aiStyle == 9) && !(n.dontTakeDamage && n.hide);
 
     public void Build(Player p)
     {

@@ -124,6 +124,7 @@ internal sealed class Navigator
 
     public void Control(Player p)
     {
+        NavGrid.LavaImmune = p.lavaImmune || p.HasBuff(BuffID.ObsidianSkin);
         tick++;
         if (Goal == null || Failure != null) return;
         Point node = NodeOf(p);
@@ -704,7 +705,7 @@ internal sealed class Navigator
         {
             traj[t] = s.Pos;
             Kinematics.Step(ref s, m, run.Next(t, s));
-            if (s.Lava) break;
+            if (s.Lava && !NavGrid.LavaImmune) break;
             if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) hurtTicks++;
             // First predicted touch of a hostile after the immunity window (one hit per 40-tick window).
             if (threats && contact == 0 && t + 1 > immuneLeft && Threats.Hits(HitBox.Of(s.Pos, m.Width, m.Height), t + 1, out int dmg))
@@ -717,7 +718,7 @@ internal sealed class Navigator
         len = t;
         Point land = s.Node(m.Width, m.Height);
         var r = new Rollout { P = pol, Land = land, Matched = -1, Score = float.MinValue };
-        if (s.Lava) return r;
+        if (s.Lava && !NavGrid.LavaImmune) return r;
         int matched = -1;
         bool near = false;
         int hi = Math.Min(path.Count - 1, idx + LookAhead);

@@ -266,6 +266,22 @@
    "checkpoint": true
   },
   {
+   "name": "m_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "m_anvil",
+   "type": "craft",
+   "item": "IronAnvil|LeadAnvil",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "m_obsidian",
    "type": "lavamine",
    "ores": [
@@ -362,10 +378,40 @@
    "where": "surface"
   },
   {
+   "name": "w_restock_herb",
+   "type": "plants",
+   "item": "Waterleaf",
+   "count": 2,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "ObsidianSkinPotion": 2
+   }
+  },
+  {
    "name": "w_restock1b",
    "type": "craft",
    "item": "FlamingArrow",
    "count": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_restock_kit",
+   "type": "craft",
+   "item": "IronAnvil|LeadAnvil",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "w_restock_plat",
+   "type": "craft",
+   "item": "StonePlatform",
+   "count": 100,
    "optional": true,
    "attempts": 1
   },
@@ -394,11 +440,12 @@
    "item": "Fireblossom",
    "count": 4,
    "max_seconds": 1800,
-   "optional": true,
+   "optional": false,
    "attempts": 1,
    "skip_if": {
     "ObsidianSkinPotion": 4
-   }
+   },
+   "on_fail": "w_runway"
   },
   {
    "name": "m_skinpot",
@@ -406,15 +453,36 @@
    "item": "ObsidianSkinPotion",
    "count": 4,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "partial": true
+  },
+  {
+   "name": "m_hbars0",
+   "type": "craft",
+   "item": "HellstoneBar",
+   "count": 65,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_hellstone",
    "type": "hellstone",
-   "count": 200,
+   "count": 195,
    "max_seconds": 4000,
-   "optional": true,
-   "attempts": 2
+   "optional": false,
+   "attempts": 1,
+   "on_fail": "w_runway",
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_hbars",
@@ -422,7 +490,13 @@
    "item": "HellstoneBar",
    "count": 65,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "partial": true,
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_mpick",

@@ -257,10 +257,15 @@ internal static class Bag
         if (ItemID.Sets.IsFood[it.type] || Unmodeled(it)) return false;
         if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock
             or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom or ItemID.SuspiciousLookingEye) return true;
-        if (it.type is ItemID.CopperOre or ItemID.TinOre or ItemID.IronOre or ItemID.LeadOre or ItemID.SilverOre or ItemID.TungstenOre
-            or ItemID.GoldOre or ItemID.PlatinumOre or ItemID.DemoniteOre or ItemID.CrimtaneOre or ItemID.Meteorite or ItemID.Hellstone or ItemID.Obsidian
-            or ItemID.CopperBar or ItemID.TinBar or ItemID.IronBar or ItemID.LeadBar or ItemID.SilverBar or ItemID.TungstenBar
-            or ItemID.GoldBar or ItemID.PlatinumBar or ItemID.DemoniteBar or ItemID.CrimtaneBar or ItemID.ShadowScale or ItemID.TissueSample) return true;
+        // Platforms of any kind: runways and landings get repaired with them.
+        if (it.createTile >= 0 && TileID.Sets.Platforms[it.createTile]) return true;
+        // Ores and bars a later tier still uses (copper/tin/silver/tungsten only when the route names them).
+        if (it.type is ItemID.IronOre or ItemID.LeadOre or ItemID.GoldOre or ItemID.PlatinumOre or ItemID.DemoniteOre or ItemID.CrimtaneOre
+            or ItemID.Meteorite or ItemID.Hellstone or ItemID.Obsidian or ItemID.CobaltOre or ItemID.PalladiumOre or ItemID.MythrilOre
+            or ItemID.OrichalcumOre or ItemID.AdamantiteOre or ItemID.TitaniumOre
+            or ItemID.IronBar or ItemID.LeadBar or ItemID.GoldBar or ItemID.PlatinumBar or ItemID.DemoniteBar or ItemID.CrimtaneBar
+            or ItemID.HellstoneBar or ItemID.CobaltBar or ItemID.PalladiumBar or ItemID.MythrilBar or ItemID.OrichalcumBar
+            or ItemID.ShadowScale or ItemID.TissueSample) return true;
         if (it.potion || it.healLife > 0 || it.buffType > 0 && it.consumable || it.ammo > 0) return true;
         // Equipment worth wearing, not vanity.
         if ((it.accessory || it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity) return true;
@@ -294,8 +299,11 @@ internal static class Bag
         while (FreeSlots(p) < free)
         {
             int worst = -1;
-            for (int i = 11; i < 50; i++)
+            for (int i = 0; i < 50; i++)
             {
+                // The tool and weapon kit slots hold what Organize put there; the other kit slots only
+                // what is worth keeping anyway (a banner left in the platform slot is not).
+                if (i is Kit.PickSlot or Kit.WeaponSlot or Kit.BowSlot or AxeSlot) continue;
                 Item it = p.inventory[i];
                 if (it.IsAir || Keep(p, it) || it.favorited) continue;
                 if (worst < 0 || it.value * it.stack < p.inventory[worst].value * p.inventory[worst].stack) worst = i;

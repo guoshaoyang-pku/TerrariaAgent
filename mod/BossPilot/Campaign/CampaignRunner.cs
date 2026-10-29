@@ -154,11 +154,18 @@ public sealed class CampaignRunner
         }
         JumpTemplates.Live = true;
         GatherTask.Shun = Arena.UnderDesert;
-        Bag.NoteRouteItems(job.Segments.SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys)));
+        NoteRoute(0);
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
         wallStart = DateTime.UtcNow;
         StartSegment();
+    }
+
+    /// <summary>The items the route still names from segment `from` on (and their ingredients): kept, never trashed.</summary>
+    private void NoteRoute(int from)
+    {
+        Bag.RouteItems.Clear();
+        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys)));
     }
 
     public void AfterTick()
@@ -418,6 +425,7 @@ public sealed class CampaignRunner
             }
             cur?.Trace?.Dispose();
             SpawnsEnabled = s.Spawns ?? job.Spawns;
+            NoteRoute(segIndex);
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -472,7 +480,7 @@ public sealed class CampaignRunner
             case "chop":
                 return new ChopTask(s.Count);
             case "craft":
-                return new CraftTask(s.Item.Split('|').Select(Bag.Id).ToArray(), s.Count, s.Carry, s.Reserve.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value));
+                return new CraftTask(s.Item.Split('|').Select(Bag.Id).ToArray(), s.Count, s.Carry, s.Reserve.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Partial);
             case "hunt":
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until, s.At);
             case "wait":

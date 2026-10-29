@@ -225,7 +225,11 @@ internal sealed class LavaMineTask(int tileType, int itemType, int count) : Step
     private int phaseTicks, mined, filled;
     private readonly HashSet<Point> skip = [];
 
-    public override void Start(Player p) { }
+    public override void Start(Player p)
+    {
+        // Hellstone is worked from the underworld: a pilot up top (a death) goes down the hellevator first.
+        if (tileType == TileID.Hellstone && p.position.Y / 16f < Main.UnderworldLayer - 40) Result = "fail: not in the underworld";
+    }
 
     private static bool Lava(int x, int y) => Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava;
 
@@ -249,7 +253,7 @@ internal sealed class LavaMineTask(int tileType, int itemType, int count) : Step
         }
         bool open = false;
         foreach ((int dx, int dy) in new[] { (0, -1), (1, 0), (-1, 0), (0, 1) })
-            open |= !Navigator.SolidTile(x + dx, y + dy) && !Lava(x + dx, y + dy);
+            open |= !Navigator.SolidTile(x + dx, y + dy) && (immune || !Lava(x + dx, y + dy));
         return open;
     }
 

@@ -129,6 +129,8 @@ public sealed class CampaignSegment
     [JsonPropertyName("past_center")] public int PastCenter { get; init; }
     /// <summary>altar: how many altars to smash with a hammer (0: walk to one and stand there, as a station).</summary>
     [JsonPropertyName("smash")] public int Smash { get; init; }
+    /// <summary>craft: make as many as the materials allow when short of `count` (one at least).</summary>
+    [JsonPropertyName("partial")] public bool Partial { get; init; }
     /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
     [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
 

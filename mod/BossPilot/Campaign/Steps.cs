@@ -220,7 +220,7 @@ internal sealed class ChopTask(int count) : Step
 /// Main.CraftItem (Recipe.Create consumes the materials) and the result goes from the cursor into the
 /// inventory. Placed stations are mined back afterwards when `carry` is set.
 /// </summary>
-internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dictionary<int, int> reserve = null) : Step
+internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dictionary<int, int> reserve = null, bool partial = false) : Step
 {
     /// <summary>The bag's counts less what the route keeps back for a later step (a Bottle for the Vile Powder station).</summary>
     private Dictionary<int, int> Available(Player p)
@@ -243,6 +243,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
 
     public override void Start(Player p)
     {
+        Bag.MakeRoom(p, 5);
         // Alternatives ("IronBow|LeadBow"): done if one is held, else the first the materials allow.
         foreach (int alt in alternatives)
             if (Bag.Count(p, alt) >= count)
@@ -256,6 +257,13 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
             if (!CraftPlan.Make(Available(p), Nearby(p), alt, count).Ok) continue;
             item = alt;
             break;
+        }
+        // `partial`: as many as the materials make (herbs are scarce), down to one more than held.
+        if (partial)
+        {
+            int held = Bag.Count(p, item), n = count;
+            while (n > held + 1 && !CraftPlan.Make(Available(p), Nearby(p), item, n).Ok) n--;
+            count = n;
         }
         Replan(p);
     }
@@ -387,7 +395,13 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
                 Bag.StowMouseItem(p);
                 if (!Main.mouseItem.IsAir)
                 {
-                    Fail(p, "inventory full");
+                    // Room for what was just made: trash the least useful stack and try again.
+                    Bag.MakeRoom(p, 2);
+                    Bag.StowMouseItem(p);
+                }
+                if (!Main.mouseItem.IsAir)
+                {
+                    Fail(p, $"inventory full ({Bag.Name(Main.mouseItem.type)} on the cursor, {Bag.FreeSlots(p)} free)");
                     break;
                 }
                 (Recipe r, int times) = plan.Steps[stepIndex];
