@@ -292,7 +292,9 @@
    "attempts": 4,
    "optional": true,
    "skip_if": {
-    "Obsidian": 70
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
    }
   },
   {
@@ -304,7 +306,9 @@
    "optional": true,
    "attempts": 1,
    "skip_if": {
-    "Daybloom": 3
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
    }
   },
   {
@@ -316,7 +320,9 @@
    "optional": true,
    "attempts": 2,
    "skip_if": {
-    "Waterleaf": 4
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
    }
   },
   {
@@ -325,14 +331,24 @@
    "item": "Bottle",
    "count": 8,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_water",
    "type": "water",
    "max_seconds": 900,
    "optional": true,
-   "attempts": 2
+   "attempts": 2,
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_bwater",
@@ -340,7 +356,12 @@
    "item": "BottledWater",
    "count": 8,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_ironskin",
@@ -348,7 +369,12 @@
    "item": "IronskinPotion",
    "count": 3,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "w_hellbridge",
@@ -362,11 +388,24 @@
   {
    "name": "w_restock0",
    "type": "chop",
-   "count": 40,
+   "count": 60,
    "max_seconds": 400,
    "optional": true,
    "attempts": 1,
    "where": "surface"
+  },
+  {
+   "name": "w_restock_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 300,
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "StoneBlock": 300
+   }
   },
   {
    "name": "w_restock1",
@@ -387,7 +426,9 @@
    "attempts": 1,
    "where": "surface",
    "skip_if": {
-    "ObsidianSkinPotion": 2
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
    }
   },
   {
@@ -427,6 +468,17 @@
    }
   },
   {
+   "name": "w_restock_buy",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 15
+   },
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
    "name": "w_runway",
    "type": "hellbridge",
    "length": 1500,
@@ -438,14 +490,16 @@
    "name": "m_fireblossom",
    "type": "plants",
    "item": "Fireblossom",
-   "count": 4,
+   "count": 2,
    "max_seconds": 1800,
-   "optional": false,
+   "optional": true,
    "attempts": 1,
    "skip_if": {
-    "ObsidianSkinPotion": 4
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
    },
-   "on_fail": "w_runway"
+   "on_death": "w_restock0"
   },
   {
    "name": "m_skinpot",
@@ -454,7 +508,13 @@
    "count": 4,
    "optional": true,
    "attempts": 1,
-   "partial": true
+   "partial": true,
+   "on_death": "w_restock0",
+   "skip_if": {
+    "MoltenPickaxe": 1,
+    "MoltenHelmet": 1,
+    "MoltenBreastplate": 1
+   }
   },
   {
    "name": "m_hbars0",
@@ -468,21 +528,22 @@
     "MoltenPickaxe": 1,
     "MoltenHelmet": 1,
     "MoltenBreastplate": 1
-   }
+   },
+   "on_death": "w_restock0"
   },
   {
    "name": "m_hellstone",
    "type": "hellstone",
    "count": 195,
    "max_seconds": 4000,
-   "optional": false,
+   "optional": true,
    "attempts": 1,
-   "on_fail": "w_runway",
    "skip_if": {
     "MoltenPickaxe": 1,
     "MoltenHelmet": 1,
     "MoltenBreastplate": 1
-   }
+   },
+   "on_death": "w_restock0"
   },
   {
    "name": "m_hbars",
@@ -496,48 +557,65 @@
     "MoltenPickaxe": 1,
     "MoltenHelmet": 1,
     "MoltenBreastplate": 1
-   }
+   },
+   "on_death": "w_restock0"
   },
   {
    "name": "m_mpick",
    "type": "craft",
    "item": "MoltenPickaxe",
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "w_restock0"
   },
   {
    "name": "m_helmet",
    "type": "craft",
    "item": "MoltenHelmet",
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "w_restock0"
   },
   {
    "name": "m_breast",
    "type": "craft",
    "item": "MoltenBreastplate",
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "w_restock0"
   },
   {
    "name": "m_greaves",
    "type": "craft",
    "item": "MoltenGreaves",
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "w_restock0"
   },
   {
    "name": "m_equip",
    "type": "equip",
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "w_restock0"
+  },
+  {
+   "name": "w_back",
+   "type": "hellbridge",
+   "length": 1500,
+   "past_center": 600,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_death": "w_restock0",
+   "on_fail": "w_restock0"
   },
   {
    "name": "w_far",
    "type": "goto_arena",
    "target": "runway_far",
    "max_seconds": 900,
-   "attempts": 2
+   "attempts": 2,
+   "on_death": "w_restock0"
   },
   {
    "name": "w_voodoo",
@@ -586,5 +664,5 @@
    "type": "end"
   }
  ],
- "arrow_reserve": 600
+ "arrow_reserve": 100
 }

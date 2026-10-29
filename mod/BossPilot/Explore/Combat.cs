@@ -437,7 +437,10 @@ internal sealed class Combat
         }
         int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
         float moved = Vector2.Distance(start, s.Pos) / 16f;
-        return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f);
+        // Off a ledge (a runway's end over the underworld): falling away is never a dodge.
+        float dropped = (s.Pos.Y - start.Y) / 16f;
+        float drop = dropped > 4f ? 400f + dropped * 20f : 0f;
+        return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f) + drop;
     }
 
     private static int ArrowsHeld(Player p, int only = 0)

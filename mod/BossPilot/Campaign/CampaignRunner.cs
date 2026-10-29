@@ -226,10 +226,17 @@ public sealed class CampaignRunner
         bool ok = result == "success";
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
         if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex);
+        int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(s => s.Label == cur.Spec.OnDeath) : -1;
         if (ok)
         {
             if (cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints is "every" or "attempts") SaveCheckpoint(segIndex + 1);
             segIndex++;
+            attempt = 0;
+        }
+        else if (deathTo >= 0)
+        {
+            // Died out there (the underworld): back to where the way there starts (restock, the hellevator).
+            segIndex = deathTo;
             attempt = 0;
         }
         else if (++attempt >= cur.Spec.Attempts)
@@ -405,7 +412,7 @@ public sealed class CampaignRunner
                 return;
             }
             visits[s.Label] = visits.GetValueOrDefault(s.Label) + 1;
-            if (s.SkipIf.Count > 0 && s.SkipIf.All(kv => Bag.Count(p, Bag.Id(kv.Key)) >= kv.Value))
+            if (s.SkipIf.Count > 0 && s.SkipIf.All(kv => Bag.Owned(p, Bag.Id(kv.Key)) >= kv.Value))
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (held)" });
                 segIndex++;

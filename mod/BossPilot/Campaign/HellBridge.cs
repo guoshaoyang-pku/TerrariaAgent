@@ -523,6 +523,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             bool clutter = x >= sx && x <= sx + 1 && !Main.tileSolid[t.TileType] && !Main.tileRope[t.TileType]
                 && !TileID.Sets.Platforms[t.TileType] && t.TileType != TileID.MinecartTrack && !Main.tileAxe[t.TileType]
                 && t.TileType is not (TileID.Containers or TileID.Containers2);
+            // A block in the shaft beside the body (the navigator bridges the hole when it walks by): it wedges
+            // the pilot on the rim.
+            clutter |= x >= sx && x <= sx + 1 && y >= fy - 3 && y < fy && Navigator.SolidTile(x, y);
             if (!t.HasTile || t.TileType != TileID.Cobweb && !clutter) continue;
             if ((x < sx || x > sx + 1) && !p.Hitbox.Intersects(new Rectangle(x * 16 - 4, y * 16 - 4, 24, 24))) continue;
             var c = new Point(x, y);
@@ -937,7 +940,19 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 /// </summary>
 internal sealed class DollTask(Func<RowPlan> plan) : Step
 {
-    private int throws, wait, rest, thrownAt = -1000, walkLimit;
+    private int throws, wait, rest, thrownAt = -1000, walkLimit, lavaX;
+
+    /// <summary>Lava within 40 rows under the row at column x, nothing solid in between.</summary>
+    private static bool LavaUnder(int x, int row)
+    {
+        for (int y = row + 1; y < row + 40; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (t.HasTile && Main.tileSolid[t.TileType] && !TileID.Sets.Platforms[t.TileType]) return false;
+            if (t.LiquidAmount > 100 && t.LiquidType == LiquidID.Lava) return true;
+        }
+        return false;
+    }
     private bool gap;
 
     public override void Start(Player p)
@@ -966,7 +981,23 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
         if (!Row(end, r.Row)) end -= dirOut;
         // The walk there runs the runway's length: the time allowed with it.
         if (walkLimit == 0) walkLimit = 7200 + (int)Math.Abs(p.Center.X / 16f - end) * 10;
-        int standX = gap ? r.ThrowX - dirOut * 4 : end - dirOut;
+        // Lava moves (the hellstone dug around it, a flow): the column to throw over is the nearest one to
+        // the far end that has lava under the row now, clear all the way down.
+        if (gap && lavaX == 0)
+        {
+            lavaX = r.ThrowX;
+            for (int k = 0; k < 80; k++)
+            {
+                int x = end + dirOut * 2 - dirOut * k;
+                if (LavaUnder(x, r.Row) && LavaUnder(x + 1, r.Row))
+                {
+                    lavaX = x;
+                    break;
+                }
+            }
+        }
+        int throwX = gap ? lavaX : r.ThrowX;
+        int standX = gap ? throwX - dirOut * 4 : end - dirOut;
         // A throw that fell short lies on the row: pick it up again.
         if (Bag.Count(p, ItemID.GuideVoodooDoll) == 0 && Tick - thrownAt > 150 && Collect(p, [ItemID.GuideVoodooDoll], p.Center, 40f)) return;
         if (Math.Abs(p.Center.X / 16f - standX) > 1.5f || !Navigator.Grounded(p))
@@ -977,7 +1008,7 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
             return;
         }
         if (gap)
-            for (int x = r.ThrowX - dirOut; x != r.ThrowX + dirOut * 2; x += dirOut)
+            for (int x = throwX - dirOut; x != throwX + dirOut * 2; x += dirOut)
                 if (Row(x, r.Row))
                 {
                     Brake(p);

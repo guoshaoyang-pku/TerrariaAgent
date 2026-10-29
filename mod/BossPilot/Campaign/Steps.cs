@@ -246,7 +246,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
         Bag.MakeRoom(p, 5);
         // Alternatives ("IronBow|LeadBow"): done if one is held, else the first the materials allow.
         foreach (int alt in alternatives)
-            if (Bag.Count(p, alt) >= count)
+            if (Bag.Owned(p, alt) >= count)
             {
                 item = alt;
                 Result = "success";

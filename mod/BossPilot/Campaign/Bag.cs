@@ -26,6 +26,15 @@ internal static class Bag
 
     public static int Count(Player p, int type) => Kit.Count(p, type);
 
+    /// <summary>Held or worn (armor and accessory slots too): for "already have it" checks, not for crafting.</summary>
+    public static int Owned(Player p, int type)
+    {
+        int n = Count(p, type);
+        for (int i = 0; i < p.armor.Length; i++)
+            if (p.armor[i].type == type) n += p.armor[i].stack;
+        return n;
+    }
+
     public static Dictionary<int, int> Counts(Player p)
     {
         var d = new Dictionary<int, int>();
@@ -257,8 +266,10 @@ internal static class Bag
         if (ItemID.Sets.IsFood[it.type] || Unmodeled(it)) return false;
         if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock
             or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom or ItemID.SuspiciousLookingEye) return true;
-        // Platforms of any kind: runways and landings get repaired with them.
+        // Platforms of any kind: runways and landings get repaired with them. Any wood (arrows, benches take
+        // the wood group); the Guide Voodoo Doll (the wall's summons: hunted, then thrown a few steps later).
         if (it.createTile >= 0 && TileID.Sets.Platforms[it.createTile]) return true;
+        if (it.type == ItemID.GuideVoodooDoll || RecipeGroup.recipeGroups.TryGetValue(RecipeGroupID.Wood, out RecipeGroup wood) && wood.ContainsItem(it.type)) return true;
         // Ores and bars a later tier still uses (copper/tin/silver/tungsten only when the route names them).
         if (it.type is ItemID.IronOre or ItemID.LeadOre or ItemID.GoldOre or ItemID.PlatinumOre or ItemID.DemoniteOre or ItemID.CrimtaneOre
             or ItemID.Meteorite or ItemID.Hellstone or ItemID.Obsidian or ItemID.CobaltOre or ItemID.PalladiumOre or ItemID.MythrilOre
