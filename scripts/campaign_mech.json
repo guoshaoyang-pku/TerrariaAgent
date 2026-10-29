@@ -162,6 +162,13 @@
    "checkpoint": true
   },
   {
+   "name": "g_home0",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
    "name": "g_wait_day",
    "type": "wait",
    "until": "day",
@@ -170,98 +177,62 @@
    "attempts": 1
   },
   {
-   "name": "g_hallow_go",
-   "type": "biome",
-   "target": "hallow_surface",
-   "max_seconds": 1800,
-   "attempts": 2,
+   "name": "p_mush",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 16,
+   "max_seconds": 900,
    "optional": true,
-   "on_death": "g_wait_day",
-   "skip_if": {
-    "PixieDust": 9,
-    "UnicornHorn": 3
-   }
-  },
-  {
-   "name": "g_dust",
-   "type": "hunt",
-   "items": {
-    "PixieDust": 9,
-    "UnicornHorn": 3
-   },
-   "until": "dusk",
-   "max_seconds": 1800,
    "attempts": 1,
-   "optional": true,
-   "on_death": "g_wait_day"
-  },
-  {
-   "name": "g_light_go",
-   "type": "biome",
-   "target": "hallow",
-   "max_seconds": 1800,
-   "attempts": 2,
-   "optional": true,
-   "on_death": "g_wait_day",
+   "where": "surface",
    "skip_if": {
-    "SoulofLight": 15
+    "LesserHealingPotion": 20
    }
   },
   {
-   "name": "g_light",
-   "type": "hunt",
-   "items": {
-    "SoulofLight": 15
-   },
-   "max_seconds": 1800,
-   "attempts": 2,
+   "name": "p_wood",
+   "type": "chop",
+   "count": 60,
+   "max_seconds": 600,
    "optional": true,
-   "on_death": "g_wait_day"
-  },
-  {
-   "name": "g_night_go",
-   "type": "biome",
-   "target": "evil",
-   "max_seconds": 1800,
-   "attempts": 2,
-   "optional": true,
-   "on_death": "g_wait_day",
+   "attempts": 1,
+   "where": "surface",
    "skip_if": {
-    "SoulofNight": 15
+    "WoodenArrow": 600
    }
   },
   {
-   "name": "g_night",
-   "type": "hunt",
-   "items": {
-    "SoulofNight": 15
-   },
-   "max_seconds": 1800,
-   "attempts": 2,
-   "optional": true,
-   "on_death": "g_wait_day"
-  },
-  {
-   "name": "g_home",
+   "name": "p_home",
    "type": "home",
    "optional": true,
    "attempts": 1,
    "max_seconds": 1500
   },
   {
-   "name": "g_holy",
+   "name": "p_heal",
    "type": "craft",
-   "item": "HolyArrow",
-   "count": 600,
+   "item": "LesserHealingPotion",
+   "count": 30,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
+  },
+  {
+   "name": "p_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 1200,
    "partial": true,
    "optional": true,
    "attempts": 1
   },
   {
-   "name": "g_wait_day2",
-   "type": "wait",
-   "until": "day",
-   "max_seconds": 1500,
+   "name": "p_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
    "optional": true,
    "attempts": 1
   },
@@ -283,8 +254,34 @@
    "until": "night",
    "max_seconds": 1500,
    "attempts": 1,
-   "on_fail": "g_wait_day2",
-   "on_death": "g_wait_day2"
+   "on_fail": "g_home0",
+   "on_death": "g_home0"
+  },
+  {
+   "name": "g_night_go",
+   "type": "biome",
+   "target": "evil",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_home0",
+   "skip_if": {
+    "SoulofNight": 15
+   }
+  },
+  {
+   "name": "g_night",
+   "type": "hunt",
+   "items": {
+    "SoulofNight": 15
+   },
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_fail": "g_home0",
+   "on_death": "g_home0",
+   "skip_if": {
+    "SoulofNight": 15
+   }
   },
   {
    "name": "g_home2",
@@ -296,10 +293,38 @@
   {
    "name": "g_wings",
    "type": "craft",
-   "item": "AngelWings|DemonWings",
+   "item": "DemonWings|AngelWings",
    "count": 1,
    "attempts": 1,
-   "on_fail": "g_wait_day"
+   "on_fail": "g_home0"
+  },
+  {
+   "name": "g_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_heal2",
+   "type": "craft",
+   "item": "LesserHealingPotion",
+   "count": 30,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
+  },
+  {
+   "name": "g_arrows2",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 1500,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
   },
   {
    "name": "d_wait_night",

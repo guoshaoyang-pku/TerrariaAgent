@@ -214,6 +214,21 @@
           "arena": "open_sky",
           "biome": "space",
           "buffs": "standard"
+        },
+        {
+          "name": "dst_campaign_night",
+          "loadout": "campaign",
+          "buffs": "none"
+        },
+        {
+          "name": "dst_campaign_wings_night",
+          "loadout": "campaign_wings",
+          "buffs": "none"
+        },
+        {
+          "name": "dst_campaign_wings_archery_night",
+          "loadout": "campaign_wings",
+          "buffs": "archery"
         }
       ]
     },

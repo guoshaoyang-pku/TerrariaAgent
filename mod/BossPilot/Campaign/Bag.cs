@@ -228,10 +228,37 @@ internal static class Bag
     }
 
     /// <summary>
-    /// Accessories outside the navigator's kinematic model: wall climbing (its rollouts would not match the
-    /// body) and water/lava walking (the pilot stands on liquid the planner means to drop into).
+    /// Wings go on for a boss fight only (the navigator's model has no flight; the boss plans' has): in
+    /// place of the least useful accessory worn, which goes to the wings' inventory slot until the next
+    /// segment's <see cref="Equip"/> swaps them back. Returns the wings' name, or null.
     /// </summary>
-    private static bool Unmodeled(Item it) => it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear
+    public static string WearWings(Player p)
+    {
+        int[] slots = Enumerable.Range(3, 7).Where(p.IsItemSlotUnlockedAndUsable).ToArray();
+        if (slots.Any(a => p.armor[a].wingSlot > 0)) return null;
+        int w = -1;
+        for (int i = 0; i < 50; i++)
+            if (!p.inventory[i].IsAir && p.inventory[i].wingSlot > 0 && (w < 0 || p.inventory[i].rare > p.inventory[w].rare)) w = i;
+        if (w < 0) return null;
+        int slot = slots.FirstOrDefault(a => p.armor[a].IsAir, -1);
+        if (slot < 0) slot = slots.OrderBy(a => AccessoryValue(p.armor[a])).First();
+        (p.armor[slot], p.inventory[w]) = (p.inventory[w], p.armor[slot]);
+        return Name(p.armor[slot].type);
+    }
+
+    /// <summary>Information gadgets and melee-only effects are worth nothing in a ranged fight.</summary>
+    private static int AccessoryValue(Item it) => it.type is ItemID.DepthMeter or ItemID.Compass or ItemID.CordageGuide
+        or ItemID.CopperWatch or ItemID.TinWatch or ItemID.SilverWatch or ItemID.TungstenWatch or ItemID.GoldWatch
+        or ItemID.PlatinumWatch or ItemID.MetalDetector or ItemID.Radar or ItemID.FishermansGuide or ItemID.WeatherRadio
+        or ItemID.Sextant or ItemID.LifeformAnalyzer or ItemID.DPSMeter or ItemID.Stopwatch or ItemID.TallyCounter
+        or ItemID.MagmaStone ? 0 : it.rare + 1 + it.defense;
+
+    /// <summary>
+    /// Accessories outside the navigator's kinematic model: wall climbing (its rollouts would not match the
+    /// body), water/lava walking (the pilot stands on liquid the planner means to drop into) and wings
+    /// (a held jump turns into flight).
+    /// </summary>
+    private static bool Unmodeled(Item it) => it.wingSlot > 0 || it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear
         or ItemID.WaterWalkingBoots or ItemID.ObsidianWaterWalkingBoots or ItemID.LavaWaders or ItemID.MasterNinjaGear
         // Wearable since 1.4.4 but summons, not gear: equipping one takes it out of the bag.
         or ItemID.GuideVoodooDoll or ItemID.ClothierVoodooDoll;
@@ -261,6 +288,14 @@ internal static class Bag
     private static bool Keep(Player p, Item it)
     {
         if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
+        // Hardmode: pre-hardmode materials, woods other than plain Wood, situational potions (Battle Potions
+        // raise the spawn rate) and junk accessories only when the route names them.
+        if (Main.hardMode && (it.type is ItemID.DemoniteOre or ItemID.DemoniteBar or ItemID.CrimtaneOre or ItemID.CrimtaneBar
+                or ItemID.ShadowScale or ItemID.TissueSample or ItemID.Shackle or ItemID.SummonerEmblem or ItemID.MeatGrinder
+                or ItemID.BattlePotion or ItemID.WaterWalkingPotion or ItemID.SpelunkerPotion or ItemID.HunterPotion
+                or ItemID.MiningPotion or ItemID.BuilderPotion or ItemID.PearlsandBlock
+            || it.type != ItemID.Wood && RecipeGroup.recipeGroups.TryGetValue(RecipeGroupID.Wood, out RecipeGroup woods) && woods.ContainsItem(it.type)))
+            return false;
         // Crystals past the life cap, food (a minor buff), gear the pilot never puts on: room for the route.
         if (it.type == ItemID.LifeCrystal) return p.statLifeMax < 400;
         if (ItemID.Sets.IsFood[it.type] || Unmodeled(it)) return false;

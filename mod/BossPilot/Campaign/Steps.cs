@@ -1290,6 +1290,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
 {
     public string Outcome;
     private bool adopted;
+    private string wings;
     private int[] parts = [];
     /// <summary>Where the boss (any of its parts) was last seen: its drops lie around there.</summary>
     public Vector2? LastBossAt;
@@ -1310,6 +1311,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         // arrows first.
         Bag.BossAmmo = true;
         Bag.Organize(p);
+        wings = Bag.WearWings(p);
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
         p.selectedItem = slot;
         var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds };
@@ -1346,7 +1348,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
     public int Hits, Damage;
     public double Seconds;
     public float BossHp;
-    public override object Detail => new { boss, outcome = Outcome, seconds = Math.Round(Seconds, 1), hits = Hits, damage = Damage, boss_hp_frac = Math.Round(BossHp, 3), plan = TrialRunner.Instance.Plan?.GetType().Name };
+    public override object Detail => new { boss, outcome = Outcome, seconds = Math.Round(Seconds, 1), hits = Hits, damage = Damage, boss_hp_frac = Math.Round(BossHp, 3), plan = TrialRunner.Instance.Plan?.GetType().Name, wings };
 }
 
 /// <summary>Terrain queries for siting arenas and crafting spots.</summary>

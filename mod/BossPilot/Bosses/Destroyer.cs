@@ -50,7 +50,7 @@ public sealed class Destroyer : MechPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         base.GrantLoadout(p, s);
-        if (s.Loadout != "min_preboss")
+        if (s.Loadout is "stage_default" or "stage_plus")
         {
             MechKit.Put(p, 54, ItemID.JestersArrow, 999);
             MechKit.Put(p, 55, ItemID.HolyArrow, 999);
@@ -129,9 +129,6 @@ public sealed class Destroyer : MechPlan
         spanR = (x1 + 1) * 16f;
         standY = y * 16f;
         weaponSlot = p.selectedItem;
-        // Without wings a pilot off the row falls the whole way down: no drops, hard ends.
-        wingless = p.wingTimeMax <= 0;
-        planner.AllowDrop = !wingless;
         global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer adopted: stand row {y}, span {x0}..{x1}, weapon {p.HeldItem.Name}");
     }
 
@@ -139,6 +136,9 @@ public sealed class Destroyer : MechPlan
     {
         this.ctx = ctx;
         RefreshBiomes(p, ctx);
+        // Without wings a pilot off the row falls the whole way down: no drops, hard ends.
+        wingless = p.wingTimeMax <= 0;
+        planner.AllowDrop = !wingless;
         Threats th = planner.Threats;
         th.Clear();
         nearCount = 0;
@@ -162,7 +162,8 @@ public sealed class Destroyer : MechPlan
             patrol = Main.npc[worm.Head].Center.X > (spanL + spanR) / 2f ? spanL + 96f : spanR - 96f;
         planner.Goal = (s, t) => Goal(s, t, patrol);
         planner.Drive(p);
-        NPC target = Intruder(p) ?? PickTarget(p);
+        NPC intruder = Intruder(p);
+        NPC target = intruder ?? PickTarget(p);
         if (ctx.Scenario.Arena == "enclosed" && p.inventory[1].type == ItemID.AdamantiteRepeater)
         {
             p.selectedItem = 1;
@@ -176,9 +177,13 @@ public sealed class Destroyer : MechPlan
         else
         {
             p.selectedItem = weaponSlot;
-            // A probe or an intruder goes first (they shoot back); otherwise the shot that pierces most.
-            bool part = target != null && target.type >= NPCID.TheDestroyer && target.type <= NPCID.TheDestroyerTail;
-            if (!part || !PierceShot(p)) Shoot(p, target);
+            // A line through three or more segments beats a probe (200 life that never reaches the boss);
+            // an intruder or a probe about to touch the pilot goes first.
+            bool close = intruder != null || target != null && target.type == NPCID.Probe && Vector2.Distance(target.Center, p.Center) < 200f;
+            bool pierced = !close && PierceShot(p);
+            if (!pierced) Shoot(p, target);
+            if (ctx.Tick % 120 == 0)
+                global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer t{ctx.Tick}: pierce {pierceCount}{(pierced ? " shot" : "")}, target {(target == null ? "none" : Lang.GetNPCNameValue(target.type))} at {(target == null ? 0 : (int)Vector2.Distance(target.Center, p.Center))} px, speed {Aiming.ShotSpeed(p):0.0}, wings {p.wingTimeMax}");
         }
         Finish(p);
         return true;
@@ -195,7 +200,7 @@ public sealed class Destroyer : MechPlan
     /// Arrows pierce every segment they pass (Jester's Arrow, Hellwing: penetrate -1, one hit per segment),
     /// so the shot goes the way whose straight line meets the most predicted segments - along the body,
     /// not across it. Past the predictor's horizon the chain is held where it is then. False when no
-    /// direction meets two.
+    /// direction meets three.
     /// </summary>
     private bool PierceShot(Player p)
     {
@@ -231,7 +236,7 @@ public sealed class Destroyer : MechPlan
                 }
             }
         }
-        if (pierceCount < 2) return false;
+        if (pierceCount < 3) return false;
         FightContext.Aim(p.Center + pierceDir * 320f);
         p.controlUseItem = true;
         return true;
@@ -243,7 +248,8 @@ public sealed class Destroyer : MechPlan
         // Stay over the bridge / box: soft walls 4 tiles in from the ends.
         if (s.X < spanL + 64f) cost += (spanL + 64f - s.X) / 6f;
         if (s.X > spanR - 64f) cost += (s.X - spanR + 64f) / 6f;
-        if (wingless && (s.X < spanL + 24f || s.X > spanR - 24f)) cost += 400f;
+        // Off the row without wings is the end of the fight (a predicted hit costs 1000).
+        if (wingless && (s.X < spanL + 24f || s.X > spanR - 24f || s.Y > standY + 24f)) cost += 1e5f;
         float alt = (standY - s.Y - PilotModel.HalfH) / 16f;
         bool box = ctx.Scenario.Arena == "enclosed";
         float lo = box ? EncHigh - 0.5f : -0.5f, hi = box ? EncHigh + 4f : 8f;
