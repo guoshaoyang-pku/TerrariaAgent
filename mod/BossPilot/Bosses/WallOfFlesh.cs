@@ -154,6 +154,24 @@ public sealed class WallOfFlesh : PilotPlan
         NPC.SpawnWOF(pos);
     }
 
+    /// <summary>
+    /// A wall the pilot summoned itself (a campaign): it moves away from the side it spawned on, and the
+    /// runway is the platform row the site stands on, as far as it runs both ways.
+    /// </summary>
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
+        fleeDir = wof != null ? (wof.Center.X < p.Center.X ? 1 : -1) : ctx.Site.X >= Main.maxTilesX / 2 ? -1 : 1;
+        int y = ctx.Site.Y;
+        bool Row(int x) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Main.tileSolid[Main.tile[x, y].TileType]);
+        int x0 = ctx.Site.X, x1 = ctx.Site.X;
+        while (x0 > 45 && Row(x0 - 1)) x0--;
+        while (x1 < Main.maxTilesX - 45 && Row(x1 + 1)) x1++;
+        minX = (x0 + 3) * 16f;
+        maxX = (x1 - 3) * 16f;
+        Trace.Line($"wof adopted: flee {fleeDir}, runway {x0}..{x1} at row {y}");
+    }
+
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
         var goal = new Goal { X = p.Center.X, Tol = 16, WX = 0.5f, MinX = minX, MaxX = maxX, PreferY = float.NaN, KeepJump = true };

@@ -185,11 +185,20 @@ internal static class Bag
         }
         // armor[3..7] always; [8] with the Demon Heart in Expert/Master; [9] in Master (Player.IsItemSlotUnlockedAndUsable).
         int[] slots = Enumerable.Range(3, 7).Where(p.IsItemSlotUnlockedAndUsable).ToArray();
+        // Off again: gear the navigator's model does not know (it plans to drop into water that water
+        // walking boots stand the pilot on, forever).
+        foreach (int a in slots)
+        {
+            if (!Unmodeled(p.armor[a])) continue;
+            int free = Enumerable.Range(10, 40).FirstOrDefault(i => p.inventory[i].IsAir, -1);
+            if (free < 0) continue;
+            done.Add("off: " + Name(p.armor[a].type));
+            (p.inventory[free], p.armor[a]) = (p.armor[a], p.inventory[free]);
+        }
         for (int i = 0; i < 50; i++)
         {
             Item it = p.inventory[i];
-            // Wall climbing is not in the navigator's kinematic model (its rollouts would not match the body).
-            if (it.IsAir || !it.accessory || it.vanity || it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear) continue;
+            if (it.IsAir || !it.accessory || it.vanity || Unmodeled(it)) continue;
             bool worn = false;
             foreach (int a in slots)
                 worn |= p.armor[a].type == it.type || it.wingSlot > 0 && p.armor[a].wingSlot > 0;
@@ -204,6 +213,13 @@ internal static class Bag
         }
         return done;
     }
+
+    /// <summary>
+    /// Accessories outside the navigator's kinematic model: wall climbing (its rollouts would not match the
+    /// body) and water/lava walking (the pilot stands on liquid the planner means to drop into).
+    /// </summary>
+    private static bool Unmodeled(Item it) => it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear
+        or ItemID.WaterWalkingBoots or ItemID.ObsidianWaterWalkingBoots or ItemID.LavaWaders or ItemID.MasterNinjaGear;
 
     // ---------------------------------------------------------------- space
 

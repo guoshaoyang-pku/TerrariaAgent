@@ -65,7 +65,11 @@ def load_route(path):
     inc = job.pop("include", None)
     if inc:
         base = load_route(path.parent / inc)
-        job = {**base, **job, "segments": base["segments"] + job.get("segments", [])}
+        own = job.get("segments", [])
+        # The base route's "end" (its milestone reached) now continues with this route's first segment.
+        segs = [{"name": s.get("name", "end"), "type": "jump", "target": own[0]["name"]} if s.get("type") == "end" and own else s
+                for s in base["segments"]]
+        job = {**base, **job, "segments": segs + own}
     return {k: v for k, v in job.items() if not k.startswith("_")}
 
 

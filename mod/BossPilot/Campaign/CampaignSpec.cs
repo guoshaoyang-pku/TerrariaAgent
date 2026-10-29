@@ -69,7 +69,9 @@ public sealed class CampaignJob
 /// <item>loot [radius]: pick up the drops around the last fight; plants [item, count]: cut plants that drop it;</item>
 /// <item>skybridge [target biome, rise, half, offset]: pillar + platform row high above the biome's ground;</item>
 /// <item>house [count rooms]: town NPC rooms near spawn; npcs [items: NPC names]: wait until they moved in;</item>
-/// <item>shop [target NPC, items]: buy through the NPC's shop UI; dig [item, count]: dig dirt or stone.</item>
+/// <item>shop [target NPC, items]: buy through the NPC's shop UI; dig [item, count]: dig dirt or stone;</item>
+/// <item>hellbridge [length]: the Wall of Flesh runway; doll: throw the Guide Voodoo Doll into the lava at its far end;</item>
+/// <item>jump [target]: continue at that segment; end: stop here (the route's last segment).</item>
 /// </list>
 /// </summary>
 public sealed class CampaignSegment
@@ -113,6 +115,10 @@ public sealed class CampaignSegment
     [JsonPropertyName("offset")] public int Offset { get; init; } = 72;
     /// <summary>fight: rows added to the arena site for the plan (a sky bridge's plan floor lies `rise` below it).</summary>
     [JsonPropertyName("site_dy")] public int SiteDy { get; init; }
+    /// <summary>fight: the arena kind the plan is told about ("bridge" for a runway built for it).</summary>
+    [JsonPropertyName("arena")] public string Arena { get; init; } = "natural";
+    /// <summary>hellbridge: runway length in tiles.</summary>
+    [JsonPropertyName("length")] public int Length { get; init; } = 1200;
     /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
     [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
 

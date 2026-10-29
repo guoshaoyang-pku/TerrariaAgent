@@ -36,6 +36,8 @@ internal sealed class Miner
         if (Pick <= 0 || Main.tileAxe[type] || Main.tileHammer[type] || type is TileID.Boulder or TileID.Explosives
             or TileID.Containers or TileID.Containers2 or TileID.DemonAltar) return -1;
         if (!WorldGen.CanKillTile(x, y)) return -1;
+        // Hellstone mined below the underworld line leaves lava in its place (WorldGen.KillTile).
+        if (type == TileID.Hellstone && y > Main.UnderworldLayer) return -1;
         // Damage depends on the tile type and a few position gates (depth, dungeon side); cache by those.
         int key = type * 8 + (y > Main.worldSurface ? 1 : 0) + (y >= Main.UnderworldLayer ? 2 : 0)
                   + (x < Main.maxTilesX * 0.35 || x > Main.maxTilesX * 0.65 ? 4 : 0);

@@ -57,6 +57,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
         File.WriteAllText(Path.Combine(outDir, "probe.json"), JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(outDir, "orb_maps.txt"), OrbMaps());
         File.WriteAllText(Path.Combine(outDir, "evil_grid.txt"), Grid(Landmarks.Spans().Where(s => s.Biome is "corruption" or "crimson")));
+        File.WriteAllText(Path.Combine(outDir, "hell_grid.txt"), HellGrid());
         Result = "success";
     }
 
@@ -106,6 +107,29 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
                 for (int x = x0; x <= x1; x++) sb.Append(Cell(x, y));
                 sb.AppendLine();
             }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The underworld across the world (H hellstone, A ash, B bricks of the ruined houses, L lava, = other solid).</summary>
+    private static string HellGrid()
+    {
+        var sb = new System.Text.StringBuilder();
+        int x0 = 60, x1 = Main.maxTilesX - 60, y0 = Main.UnderworldLayer - 20, y1 = Main.maxTilesY - 20;
+        sb.AppendLine($"grid {x0} {y0} {x1} {y1}");
+        for (int y = y0; y <= y1; y++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                Tile t = Main.tile[x, y];
+                char c = '.';
+                if (t.HasTile && Main.tileSolid[t.TileType])
+                    c = t.TileType switch { TileID.Hellstone => 'H', TileID.Ash => 'A', TileID.ObsidianBrick or TileID.HellstoneBrick => 'B', _ => TileID.Sets.Platforms[t.TileType] ? '-' : '=' };
+                else if (t.HasTile) c = t.TileType == TileID.Hellforge ? 'F' : ',';
+                else if (t.LiquidAmount > 0) c = t.LiquidType == LiquidID.Lava ? 'L' : '~';
+                sb.Append(c);
+            }
+            sb.AppendLine();
         }
         return sb.ToString();
     }

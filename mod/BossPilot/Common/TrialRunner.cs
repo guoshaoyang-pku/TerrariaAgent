@@ -90,6 +90,7 @@ public sealed class TrialRunner : ModSystem
         // AutoPilot's own fallbacks build platforms; a campaign fight is the plan's or nothing.
         AutoPilot.Enabled = false;
         Context = new FightContext { Scenario = scenario, Site = site };
+        Plan?.Adopted(Main.LocalPlayer, Context);
         prepared = true;
         StateExport.Instance.Begin(scenario.Name);
         Current = Phase.Fighting;

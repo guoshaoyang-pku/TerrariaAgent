@@ -42,6 +42,7 @@ public sealed class CampaignRunner
     private Run cur;
     private Point arenaSite = new(-1, -1);
     private BridgePlan bridge;
+    private RowPlan hellRow;
     private Vector2? lastFightAt;
     private Point? returnTo;
     private string finalResult;
@@ -82,6 +83,7 @@ public sealed class CampaignRunner
         public float[] LastFightAt { get; set; }
         public List<int[]> Avoid { get; set; } = [];
         public int[] House { get; set; }
+        public RowPlan HellRow { get; set; }
         /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
         public int[] Position { get; set; }
         public List<JsonElement> Timeline { get; set; } = [];
@@ -133,6 +135,7 @@ public sealed class CampaignRunner
             bridge = resumed.Bridge;
             foreach (int[] a in resumed.Avoid ?? []) GatherTask.Avoid.Add(new Point(a[0], a[1]));
             HouseTask.Planned = resumed.House;
+            hellRow = resumed.HellRow;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
                 returnTo = new Point(resumed.Position[0], resumed.Position[1]);
@@ -357,6 +360,18 @@ public sealed class CampaignRunner
                 return;
             }
             CampaignSegment s = job.Segments[segIndex];
+            if (s.Type == "jump")
+            {
+                int to = job.Segments.FindIndex(x => x.Label == s.Target);
+                if (to < 0)
+                {
+                    Finish($"failed: jump to unknown segment {s.Target}");
+                    return;
+                }
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "jump to " + s.Target });
+                segIndex = to;
+                continue;
+            }
             if (s.Type == "end")
             {
                 // The route's last segment; what follows it is only reached through on_fail jumps.
@@ -470,8 +485,13 @@ public sealed class CampaignRunner
             case "summon":
                 return new SummonTask(Item(), BossCatalog.Bosses[s.Boss ?? "eye_of_cthulhu"].NpcId);
             case "fight":
-                return new FightTask(s.Boss, () => arenaSite.X >= 0 ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
-                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds);
+                return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point(hellRow.ThrowX, hellRow.Row)
+                    : arenaSite.X >= 0 ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
+                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena);
+            case "hellbridge":
+                return new HellBridgeTask(s.Length, hellRow);
+            case "doll":
+                return new DollTask(() => hellRow);
             case "loot":
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
             case "plants":
@@ -508,6 +528,7 @@ public sealed class CampaignRunner
             if (result == "success") arenaSite = sky.Site;
         }
         if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
+        if (r.Exec is HellBridgeTask hb) hellRow = hb.Plan;
         Dictionary<int, int> inv = Bag.Counts(p);
         var gained = new SortedDictionary<string, int>();
         var used = new SortedDictionary<string, int>();
@@ -672,6 +693,7 @@ public sealed class CampaignRunner
                 Bridge = bridge,
                 Avoid = GatherTask.Avoid.Select(a => new[] { a.X, a.Y }).ToList(),
                 House = HouseTask.Planned,
+                HellRow = hellRow,
                 LastFightAt = lastFightAt is Vector2 f ? new[] { f.X, f.Y } : null,
                 Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },
                 Timeline = timeline,

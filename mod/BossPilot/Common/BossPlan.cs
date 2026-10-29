@@ -47,6 +47,12 @@ public abstract class BossPlan
     /// </summary>
     public virtual bool Control(Player p, NPC boss, FightContext ctx) => false;
 
+    /// <summary>
+    /// A boss already in the world was adopted (TrialRunner.Adopt: a campaign summoned it itself), so
+    /// SpawnBoss's setup did not run: derive it from the boss and the site here.
+    /// </summary>
+    public virtual void Adopted(Player p, FightContext ctx) { }
+
     private static Dictionary<string, BossPlan> plans;
 
     public static BossPlan For(string boss)
