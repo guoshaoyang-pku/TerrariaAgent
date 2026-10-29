@@ -748,6 +748,13 @@ internal sealed class AltarTask(int smash = 0) : Step
 
     public override void Start(Player p)
     {
+        // `smash`: the world's total of smashed altars to reach (WorldGen.altarCount), so a retry after a
+        // death does not smash more than the ore tiers need.
+        if (smash > 0 && WorldGen.altarCount >= smash)
+        {
+            Result = "success";
+            return;
+        }
         var seen = new HashSet<Point>();
         for (int x = 45; x < Main.maxTilesX - 45; x++)
         for (int y = (int)Main.worldSurface - 40; y < Main.UnderworldLayer; y++)
@@ -816,7 +823,7 @@ internal sealed class AltarTask(int smash = 0) : Step
             {
                 smashed++;
                 skipped.Add(current);
-                if (smashed >= smash)
+                if (WorldGen.altarCount >= smash)
                 {
                     Result = "success";
                     return;
