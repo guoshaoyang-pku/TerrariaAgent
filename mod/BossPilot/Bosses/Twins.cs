@@ -31,25 +31,11 @@ public sealed class Twins : MechPlan
 {
     public override string Boss => "twins";
 
-    /// <summary>
-    /// Master: the second forms chase faster the farther the pilot gets (Spazmatism 4 to 7.3 px/tick),
-    /// so fleeing needs room. Extend the floor row into a 360-tile skybridge with 40 tiles of open air
-    /// above it, as Master players build for the mechs.
-    /// </summary>
+    /// <summary>Master: the second forms chase faster the farther the pilot gets (Spazmatism 4 to 7.3 px/tick), so fleeing needs the runway.</summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         base.DecorateArena(site, s);
-        if (!Main.masterMode || s.Arena == "enclosed") return;
-        int half = MechKit.TwinsRunwayHalf;
-        for (int x = site.X - half; x < site.X + half; x++)
-        {
-            if (!WorldGen.InWorld(x, site.Y, 2)) continue;
-            for (int y = site.Y - 40; y < site.Y; y++)
-                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType != TileID.PeaceCandle)
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            if (!Main.tile[x, site.Y].HasTile)
-                WorldGen.PlaceTile(x, site.Y, TileID.Platforms, mute: true, forced: true, style: 0);
-        }
+        if (MechKit.HasRunway(s)) BuildRunway(site);
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)

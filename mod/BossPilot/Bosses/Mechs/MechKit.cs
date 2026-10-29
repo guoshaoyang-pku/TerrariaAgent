@@ -131,14 +131,17 @@ public static class MechKit
         }
     }
 
-    /// <summary>Master Twins fight on a long skybridge (Twins.DecorateArena builds it).</summary>
-    public const int TwinsRunwayHalf = 180;
+    /// <summary>Master Twins and Skeletron Prime fight on a long skybridge (MechPlan.BuildRunway).</summary>
+    public const int RunwayHalf = 180;
+
+    public static bool HasRunway(ScenarioConfig s) =>
+        Main.masterMode && s.Arena != "enclosed" && s.Boss is "twins" or "skeletron_prime";
 
     /// <summary>World X range of the built arena, in pixels.</summary>
     public static (float left, float right) ArenaSpan(FightContext ctx)
     {
         int half = ctx.Scenario.Arena switch { "open_sky" => 80, "enclosed" => 50, "bridge" => 200, _ => 60 };
-        if (Main.masterMode && ctx.Scenario.Boss == "twins" && ctx.Scenario.Arena != "enclosed") half = TwinsRunwayHalf;
+        if (HasRunway(ctx.Scenario)) half = RunwayHalf;
         return ((ctx.Site.X - half) * 16f, (ctx.Site.X + half) * 16f);
     }
 

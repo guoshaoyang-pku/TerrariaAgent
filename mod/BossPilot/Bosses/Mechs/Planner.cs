@@ -146,6 +146,15 @@ public sealed class Planner
                     if (core >= from && (firstHit < 0 || core < firstHit)) { firstHit = core; hitTag = th.Shots[k].Tag; }
                 }
             }
+            for (int k = 0; k < th.PursuerCount; k++)
+            {
+                th.PursuitHit(th.Pursuers[k], traj, hw, hh, out int core, out int margin);
+                if (margin > 0)
+                {
+                    cost += th.Pursuers[k].Weight * Penalty(core, margin, from);
+                    if (core >= from && (firstHit < 0 || core < firstHit)) { firstHit = core; hitTag = th.Pursuers[k].Tag; }
+                }
+            }
             if (firstHit < 0) free++;
             if (cost >= bestCost) continue;
             for (int t = 4; t <= H; t += 4) cost += Goal(traj[t], t) * 0.1f;

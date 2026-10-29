@@ -63,6 +63,25 @@ public abstract class MechPlan : BossPlan
     }
 
     /// <summary>
+    /// Master skybridge (MechKit.HasRunway): the floor row extended to RunwayHalf tiles each side
+    /// with 40 tiles of open air above it, as Master players build for the mechs. Gaps in the row
+    /// get stone, not platforms: a platform lets a dropping pilot fall into the valley below.
+    /// </summary>
+    protected static void BuildRunway(Point site)
+    {
+        int half = MechKit.RunwayHalf;
+        for (int x = site.X - half; x < site.X + half; x++)
+        {
+            if (!WorldGen.InWorld(x, site.Y, 2)) continue;
+            for (int y = site.Y - 40; y < site.Y; y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType != TileID.PeaceCandle)
+                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+            if (!Main.tile[x, site.Y].HasTile)
+                WorldGen.PlaceTile(x, site.Y, TileID.Stone, mute: true, forced: true);
+        }
+    }
+
+    /// <summary>
     /// A headless server only rescans SceneMetrics (biome tile counts, candles) when asked;
     /// the desert sandstorm and the Peace Candles depend on it.
     /// </summary>
