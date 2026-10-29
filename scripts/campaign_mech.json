@@ -1,0 +1,360 @@
+{
+ "_doc": "Campaign milestone 4 (first mechanical boss: the Destroyer), after the Mythril Anvil: restock, Jester's Arrows from fallen stars (they pierce every segment), Souls of Night hunted in the underground corruption, the Mechanical Worm at the Mythril Anvil, an 80-high sky bridge on flat ground away from the evil biome, the worm used at night on the bridge and the Destroyer fought there. Nothing granted; scripts/run_campaign.py.",
+ "include": "campaign_hm1.json",
+ "spawns": true,
+ "max_game_hours": 500,
+ "max_deaths": 1200,
+ "goal": "destroyer",
+ "arrow_reserve": 0,
+ "segments": [
+  {
+   "name": "d_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1200,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_wood",
+   "type": "chop",
+   "count": 60,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "Wood": 60
+   }
+  },
+  {
+   "name": "d_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 300,
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "StoneBlock": 300
+   }
+  },
+  {
+   "name": "d_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_jester",
+   "type": "craft",
+   "item": "JestersArrow",
+   "count": 600,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_buy",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 15
+   },
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "d_souls_go",
+   "type": "biome",
+   "target": "evil",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_death": "d_wait_day",
+   "skip_if": {
+    "SoulofNight": 6,
+    "RottenChunk": 6
+   }
+  },
+  {
+   "name": "d_souls",
+   "type": "hunt",
+   "items": {
+    "SoulofNight": 6
+   },
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_death": "d_wait_day"
+  },
+  {
+   "name": "d_chunks",
+   "type": "hunt",
+   "items": {
+    "RottenChunk": 6
+   },
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_death": "d_wait_day"
+  },
+  {
+   "name": "d_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "d_worm",
+   "type": "craft",
+   "item": "MechanicalWorm",
+   "count": 1,
+   "attempts": 2
+  },
+  {
+   "name": "d_stone2",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 700,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "StonePlatform": 260
+   }
+  },
+  {
+   "name": "d_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "d_plat",
+   "type": "craft",
+   "item": "StonePlatform",
+   "count": 260,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_bridge",
+   "type": "skybridge",
+   "target": "any",
+   "rise": 80,
+   "half": 75,
+   "offset": 72,
+   "fresh": true,
+   "max_seconds": 2400,
+   "attempts": 3,
+   "checkpoint": true
+  },
+  {
+   "name": "g_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_hallow_go",
+   "type": "biome",
+   "target": "hallow_surface",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_wait_day",
+   "skip_if": {
+    "PixieDust": 9,
+    "UnicornHorn": 3
+   }
+  },
+  {
+   "name": "g_dust",
+   "type": "hunt",
+   "items": {
+    "PixieDust": 9,
+    "UnicornHorn": 3
+   },
+   "until": "dusk",
+   "max_seconds": 1800,
+   "attempts": 1,
+   "optional": true,
+   "on_death": "g_wait_day"
+  },
+  {
+   "name": "g_light_go",
+   "type": "biome",
+   "target": "hallow",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_wait_day",
+   "skip_if": {
+    "SoulofLight": 15
+   }
+  },
+  {
+   "name": "g_light",
+   "type": "hunt",
+   "items": {
+    "SoulofLight": 15
+   },
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_wait_day"
+  },
+  {
+   "name": "g_night_go",
+   "type": "biome",
+   "target": "evil",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_wait_day",
+   "skip_if": {
+    "SoulofNight": 15
+   }
+  },
+  {
+   "name": "g_night",
+   "type": "hunt",
+   "items": {
+    "SoulofNight": 15
+   },
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_wait_day"
+  },
+  {
+   "name": "g_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 600,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_wait_day2",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_sky",
+   "type": "hunt",
+   "items": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "until": "night",
+   "max_seconds": 1500,
+   "attempts": 1,
+   "on_fail": "g_wait_day2",
+   "on_death": "g_wait_day2"
+  },
+  {
+   "name": "g_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_wings",
+   "type": "craft",
+   "item": "AngelWings|DemonWings",
+   "count": 1,
+   "attempts": 1,
+   "on_fail": "g_wait_day"
+  },
+  {
+   "name": "d_wait_night",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_summon",
+   "type": "summon",
+   "item": "MechanicalWorm",
+   "boss": "destroyer",
+   "max_seconds": 300,
+   "attempts": 2
+  },
+  {
+   "name": "d_fight",
+   "type": "fight",
+   "boss": "destroyer",
+   "arena": "flat_platforms",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "d_wait_day",
+   "on_death": "d_wait_day"
+  },
+  {
+   "name": "d_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "d_end",
+   "type": "end"
+  }
+ ]
+}

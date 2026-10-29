@@ -447,3 +447,89 @@ internal sealed class LavaMineTask(int tileType, int itemType, int count) : Step
     public override bool UsesItem => phase is Phase.Mine or Phase.Fill;
     public override object Detail => new { tile = TileID.Search.GetName(tileType), mined, filled, skipped = skip.Count, site = site is Point q ? new[] { q.X, q.Y } : null };
 }
+
+/// <summary>
+/// Into an underground biome (the corruption's or crimson's for Souls of Night, the hallow's for Souls of
+/// Light; hardmode enemies there drop them): the standing spot nearest the pilot's travel with the biome's
+/// stone thick around it (the game's zone check counts those tiles), in the cavern layer.
+/// </summary>
+internal sealed class BiomeGotoTask(string biome) : Step
+{
+    private Point spot;
+
+    // "hallow_surface": the hallowed grass band (Pixies, Unicorns); otherwise under the cavern line.
+    private bool Surface => biome == "hallow_surface";
+
+    private bool Biome(Tile t) => t.HasTile && (biome is "hallow" or "hallow_surface"
+        ? t.TileType is TileID.Pearlstone or TileID.HallowedIce or TileID.HallowSandstone or TileID.HallowHardenedSand or TileID.Pearlsand
+            || Surface && t.TileType == TileID.HallowedGrass
+        : t.TileType is TileID.Ebonstone or TileID.Crimstone or TileID.CorruptIce or TileID.FleshIce or TileID.CorruptSandstone
+            or TileID.CrimsonSandstone or TileID.CorruptHardenedSand or TileID.CrimsonHardenedSand or TileID.Ebonsand or TileID.Crimsand);
+
+    public override void Start(Player p)
+    {
+        Point at = Navigator.NodeOf(p);
+        // Biome stone per 8x8 cell under the cavern line.
+        int cw = Main.maxTilesX / 8 + 1, ch = Main.maxTilesY / 8 + 1;
+        var cells = new int[cw, ch];
+        int y0 = Surface ? (int)(Main.worldSurface * 0.35) : (int)Main.rockLayer, y1 = Surface ? (int)Main.worldSurface + 20 : Main.UnderworldLayer - 20;
+        for (int x = 45; x < Main.maxTilesX - 45; x++)
+        for (int y = y0; y < y1; y++)
+            if (Biome(Main.tile[x, y])) cells[x / 8, y / 8]++;
+        Point? best = null;
+        float bestScore = float.MaxValue;
+        for (int cx = 1; cx < cw - 1; cx++)
+        for (int cy = y0 / 8 + 1; cy < y1 / 8 - 1; cy++)
+        {
+            int n = 0;
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                n += cells[cx + dx, cy + dy];
+            // The zone needs a few hundred of its tiles on screen; a 24x24 block thick with them (on the
+            // surface the grass is one tile deep: a lighter block).
+            if (n < (Surface ? 60 : 250)) continue;
+            // A standing spot in the block: solid floor, two free rows over it, no liquid.
+            for (int x = cx * 8; x < cx * 8 + 8; x++)
+            for (int y = cy * 8; y < cy * 8 + 8; y++)
+            {
+                if (!Navigator.SolidTile(x, y) || !Navigator.SolidTile(x + 1, y)) continue;
+                bool free = true;
+                for (int k = 1; k <= 3 && free; k++)
+                    free = !Navigator.SolidTile(x, y - k) && !Navigator.SolidTile(x + 1, y - k) && Main.tile[x, y - k].LiquidAmount == 0;
+                if (!free) continue;
+                float score = Resources.TravelEstimate(at, new Point(x, y)) - n * 2f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = new Point(x, y);
+                }
+            }
+        }
+        if (best == null)
+        {
+            Result = $"fail: no underground {biome} to stand in";
+            return;
+        }
+        spot = best.Value;
+        Nav.SetGoal(new BoxGoal(spot.X - 2, spot.Y - 4, spot.X + 1, spot.Y - 1));
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (Nav.Arrived && Navigator.Grounded(p))
+        {
+            Result = "success";
+            return;
+        }
+        Nav.Control(p);
+        if (Nav.Failure != null)
+        {
+            if (++fails > 6) Result = "fail: cannot get to the underground " + biome + ": " + Nav.Failure;
+            else Nav.SetGoal(new BoxGoal(spot.X - 2, spot.Y - 4, spot.X + 1, spot.Y - 1));
+        }
+    }
+
+    private int fails;
+    public override object Detail => new { biome, spot = new[] { spot.X, spot.Y } };
+}

@@ -127,7 +127,7 @@ public abstract class MechPlan : BossPlan
         if (p.HeldItem.type == ItemID.DaedalusStormbow)
             FightContext.Aim(Aiming.DaedalusLead(p, target.Center, v, a, Aiming.ArrowSpeed(p)));
         else
-            FightContext.Aim(Aiming.DirectLead(p, target.Center, v, 26f)); // Marrow (min_preboss)
+            FightContext.Aim(Aiming.DirectLead(p, target.Center, v, p.HeldItem.useAmmo == AmmoID.Arrow ? Aiming.ShotSpeed(p) : 26f)); // a bow, or Marrow (min_preboss)
         p.controlUseItem = true;
     }
 

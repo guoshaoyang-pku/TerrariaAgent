@@ -50,13 +50,25 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         if (Plan != null) note = "continuing the bridge at " + Plan.Center;
     }
 
-    private static int Platforms(Player p) => Bag.Count(p, ItemID.WoodPlatform);
+    /// <summary>Platform items of any kind (wood, stone...).</summary>
+    private static bool IsPlatformItem(Item it) => it.createTile >= 0 && TileID.Sets.Platforms[it.createTile];
+
+    private static int Platforms(Player p)
+    {
+        int n = 0;
+        for (int i = 0; i < 58; i++)
+            if (IsPlatformItem(p.inventory[i])) n += p.inventory[i].stack;
+        return n;
+    }
 
     private BridgePlan Find(Player p)
     {
-        Landmarks.Span span = Landmarks.Nearest(biome, Navigator.NodeOf(p).X);
+        // "any": flat ground around the spawn, away from the evil biome (the mech bosses' bridge).
+        bool any = biome == "any";
+        Landmarks.Span span = any ? new Landmarks.Span { Biome = "any", X0 = Math.Max(80, Main.spawnTileX - 500), X1 = Math.Min(Main.maxTilesX - 80, Main.spawnTileX + 500) }
+            : Landmarks.Nearest(biome, Navigator.NodeOf(p).X);
         if (span == null) return null;
-        int blocks = Bag.BuildBlocks(p), planks = Bag.Count(p, ItemID.WoodPlatform);
+        int blocks = Bag.BuildBlocks(p), planks = Platforms(p);
         var evil = new EvilMap();
         int[] rejected = new int[6];
         BridgePlan best = null;
@@ -76,12 +88,18 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             for (int x = c - half - 12; x <= c + half + 12; x++) ground.Add(Landmarks.GroundY(x));
             ground.Sort();
             int highest = ground[0], median = ground[ground.Count / 2];
-            if (median - highest > 6)
+            // The Destroyer ("any") flies through the ground: only the Eater of Worlds needs it flat.
+            if (!any && median - highest > 6)
             {
                 rejected[5]++;
                 continue;
             }
             int row = highest - rise;
+            // Hardmode: a spawn cell above worldSurface*0.35 is a sky spawn (Harpies, a Wyvern one in ten,
+            // NPC.SpawnNPC), and spawn cells reach spawnRangeY (47) rows above the head. The mech bridge stays
+            // under that band, at least 20 rows over the ground.
+            if (any) row = Math.Max(row, (int)(Main.worldSurface * 0.35) + 52);
+            if (any && row > highest - 20) row = -1;
             for (int x = Math.Min(tx, c - half); x <= Math.Max(tx, c + half); x++)
                 if (Landmarks.GroundY(x) - 8 < row) row = -1;
             if (row < 0)
@@ -91,13 +109,15 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             }
             int gy = Landmarks.GroundY(tx);
             int g = Arena.Ground(tx, gy - 8, gy + 8);
-            if (g < 0 || row < 45 || g - row > blocks - 4 || Math.Abs(c - side * half - tx) + (g - row) / 2 + 4 > planks)
+            if (g < 0 || row < 45 || g - row > blocks - 4 || Math.Abs(c - side * half - tx) + (g - row) * 2 / 3 + 4 > planks)
             {
                 rejected[0]++;
                 continue;
             }
-            // The pilot drifts +-34 tiles around the center during the fight: corrupt everywhere there.
-            if (evil.Count(c - 34, row) < 500 || evil.Count(c, row) < 500 || evil.Count(c + 34, row) < 500)
+            // The pilot drifts +-34 tiles around the center during the fight: corrupt everywhere there (the
+            // Eater of Worlds), or nowhere near it (anything else).
+            if (!any && (evil.Count(c - 34, row) < 500 || evil.Count(c, row) < 500 || evil.Count(c + 34, row) < 500)
+                || any && (evil.Count(c - 34, row) > 50 || evil.Count(c, row) > 50 || evil.Count(c + 34, row) > 50))
             {
                 rejected[1]++;
                 continue;
@@ -109,10 +129,14 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
                 continue;
             }
             // The pillar outside the biome's zone: by day only slimes come there, nothing that knocks the pilot off.
-            bool safe = evil.Count(tx, g) < 150 && evil.Count(tx, row) < 150;
+            // All the way down: an old pillar's top can pass for ground above an evil chasm.
+            bool safe = true;
+            for (int y = row; y <= g + 40; y += 20) safe &= evil.Count(tx, y) < 150;
             if (safe) rejected[3]++;
             else rejected[4]++;
-            float score = (safe ? 0f : 400f) + (g - row) * 6f + (off + half) * 1.5f + Math.Abs(tx - Main.spawnTileX) * 0.3f + (median - highest) * 30f;
+            // Away from the evil biome there is no reason to raise the pillar among Corruptors.
+            if (any && !safe) continue;
+            float score = (safe ? 0f : 400f) + (g - row) * 6f + (off + half) * 1.5f + Math.Abs(tx - Main.spawnTileX) * 0.3f + (median - highest) * (any ? 5f : 30f);
             if (score < bestScore)
             {
                 bestScore = score;
@@ -191,7 +215,7 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
                     Result = $"fail: no bridge site in the {biome} (blocks {Bag.BuildBlocks(p)}, platforms {Platforms(p)})";
                     return;
                 }
-                int need = Math.Abs(End - Plan.TowerX) + 2 * ((Plan.Ground - Plan.Row) / 4) + 2;
+                int need = Math.Abs(End - Plan.TowerX) + 2 * ((Plan.Ground - Plan.Row) / 3) + 2;
                 if (Platforms(p) < need - CountRow()) note = $"only {Platforms(p)} platforms for {need}";
                 GoToTop();
                 break;
@@ -299,8 +323,9 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
     }
 
     /// <summary>
-    /// One block per jump: rise, place dirt in the cell the feet just left, land on it. On every 4th row a
-    /// 2-wide platform rung goes on the outer side first (the way back up after a death).
+    /// One block per jump: rise, place dirt in the cell the feet just left, land on it. On every 3rd row a
+    /// 2-wide platform rung goes on the outer side first (the way back up after a death or a knock-off: a
+    /// hop from a rung onto the top takes at most 3 rows).
     /// </summary>
     private void Pillar(Player p)
     {
@@ -335,15 +360,15 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         {
             Center(p, Plan.TowerX);
             if (!Navigator.Grounded(p) || Math.Abs(p.Center.X - (Plan.TowerX * 16 + 8)) > 4f || Math.Abs(p.velocity.X) > 0.4f) return;
-            // A rung whenever the last one is 4 rows down (jumps can lay two or three blocks at once).
+            // A rung whenever the last one (or the floor) is 3 rows down.
             bool rungNear = false;
-            for (int y = top; y < Math.Min(top + 4, Plan.Ground); y++) rungNear |= IsPlatform(Plan.TowerX + Plan.Side, y);
-            if (top <= Plan.Ground - 4 && !rungNear)
+            for (int y = top; y < Math.Min(top + 3, Plan.Ground); y++) rungNear |= IsPlatform(Plan.TowerX + Plan.Side, y);
+            if (top <= Plan.Ground - 3 && !rungNear)
                 for (int k = 1; k <= 2; k++)
                 {
                     var rung = new Point(Plan.TowerX + Plan.Side * k, top);
                     if (Main.tile[rung.X, rung.Y].HasTile) continue;
-                    int slot = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+                    int slot = Bag.Find(p, IsPlatformItem);
                     if (slot < 0 || rungTicks > 120) break;
                     rungTicks++;
                     UseAt(p, slot, rung);
@@ -361,23 +386,25 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             rungTicks = 0;
             return;
         }
-        // Rising: once the feet are above the cell, fill it and land on it.
-        p.controlJump = p.velocity.Y < 0f;
+        // Rising: once the feet are above the cell, fill it and land on it (then 2: only land, so the
+        // rungs keep up with the top).
+        p.controlJump = p.velocity.Y < 0f && jumpPhase == 1;
         Center(p, Plan.TowerX);
-        if (Navigator.SolidTile(cell.X, cell.Y))
+        if (jumpPhase == 1 && Navigator.SolidTile(cell.X, cell.Y))
         {
             top--;
             placedDirt++;
             tries = 0;
             phaseTicks = 0;
+            jumpPhase = 2;
             return;
         }
-        if (p.position.Y + p.height <= cell.Y * 16 - 1) UseAt(p, dirt, cell);
+        if (jumpPhase == 1 && p.position.Y + p.height <= cell.Y * 16 - 1) UseAt(p, dirt, cell);
         if (++airTicks > 20 && Navigator.Grounded(p) || airTicks > 150)
         {
+            if (jumpPhase == 1 && ++tries > 8) Fail($"pillar block at {cell} did not take");
             jumpPhase = 0;
             airTicks = 0;
-            if (++tries > 8) Fail($"pillar block at {cell} did not take");
         }
     }
 
@@ -399,7 +426,7 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             Set(Phase.Board);
             return;
         }
-        int slot = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+        int slot = Bag.Find(p, IsPlatformItem);
         if (slot < 0)
         {
             note = $"platforms ran out at x {nextX}";

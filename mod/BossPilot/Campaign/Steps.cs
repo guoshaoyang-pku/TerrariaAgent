@@ -47,7 +47,7 @@ internal abstract class Step : TaskExec
     /// Walks to the nearest dropped item of the given types within `radius` tiles of `around`. Returns
     /// false when there is none left to fetch (the caller then does its own work).
     /// </summary>
-    protected bool Collect(Player p, ICollection<int> types, Vector2 around, float radius)
+    protected bool Collect(Player p, ICollection<int> types, Vector2 around, float radius, Func<Item, bool> reachable = null)
     {
         Item it = collectItem >= 0 ? Main.item[collectItem] : null;
         if (it == null || !it.active || !types.Contains(it.type) || ++collectTicks > 900)
@@ -59,6 +59,7 @@ internal abstract class Step : TaskExec
             {
                 Item c = Main.item[i];
                 if (!c.active || !types.Contains(c.type) || skippedDrops.Contains(i) || c.playerIndexTheItemIsReservedFor != p.whoAmI && c.playerIndexTheItemIsReservedFor != 255 && Main.netMode != 0) continue;
+                if (reachable != null && !reachable(c)) continue;
                 float d = Vector2.Distance(c.Center, around);
                 if (d < best)
                 {
@@ -570,13 +571,38 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
     private bool active;
     private int idleThreatTicks, chaseTicks, chases, moves;
 
-    private bool onRow;
+    private bool onRow, sky;
+    private int rowY, rowL, rowR;
 
     public override void Start(Player p)
     {
         home = p.Center;
-        Tile under = Main.tile[(int)(p.Center.X / 16f), (int)((p.position.Y + p.height + 2f) / 16f)];
-        onRow = p.position.Y / 16f > Main.UnderworldLayer && under.HasTile && TileID.Sets.Platforms[under.TileType];
+        int x = (int)(p.Center.X / 16f);
+        rowY = (int)((p.position.Y + p.height + 2f) / 16f);
+        Tile under = Main.tile[x, rowY];
+        bool platform = under.HasTile && TileID.Sets.Platforms[under.TileType];
+        // A platform row over the underworld, or a sky bridge (nothing to land on for 30 rows): never off it.
+        sky = platform && rowY < Main.worldSurface && Enumerable.Range(rowY + 1, 30).All(y => !Navigator.SolidTile(x, y));
+        onRow = platform && (p.position.Y / 16f > Main.UnderworldLayer || sky);
+        rowL = rowR = x;
+        while (rowL > 45 && IsRow(rowL - 1)) rowL--;
+        while (rowR < Main.maxTilesX - 45 && IsRow(rowR + 1)) rowR++;
+    }
+
+    private bool IsRow(int x) => Main.tile[x, rowY].HasTile && TileID.Sets.Platforms[Main.tile[x, rowY].TileType];
+
+    /// <summary>On a sky bridge: drops over the row, at most 10 rows above it (a jump and the grab range).</summary>
+    private bool OnBridge(Item it)
+    {
+        float tx = it.Center.X / 16f, ty = it.Center.Y / 16f;
+        return tx > rowL + 1 && tx < rowR && ty <= rowY && ty > rowY - 10;
+    }
+
+    /// <summary>Moves the hunting spot along the row (kept 6 tiles in from a sky bridge's ends).</summary>
+    private void MoveHome(float dx)
+    {
+        home.X += dx;
+        if (sky) home.X = Math.Clamp(home.X, (rowL + 6) * 16f, (rowR - 5) * 16f);
     }
 
     public static bool TimeReached(string until) => until switch
@@ -604,7 +630,7 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
             return;
         }
         var types = want.Keys.Where(t => Bag.Count(p, t) < want[t]).ToList();
-        if (types.Count > 0 && Collect(p, types, p.Center, 40f)) return;
+        if (types.Count > 0 && Collect(p, types, p.Center, 40f, sky ? OnBridge : null)) return;
         // Hostiles nearby that never come into line of fire (stuck behind terrain) fill the spawn cap, so
         // nothing new spawns: go after the nearest one, and when that fails move the spot.
         if (Combat != null && active)
@@ -619,7 +645,7 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
                 {
                     if ((Nav.Failure != null || chaseTicks == 0) && ++chases % 2 == 0)
                     {
-                        home += new Vector2((++moves % 2 == 1 ? 50 : -100) * 16f, 0f);
+                        MoveHome((++moves % 2 == 1 ? 50 : -100) * 16f);
                         Nav.Log?.Invoke($"hunt: moving the spot to {home / 16f}");
                     }
                     chaseTicks = 0;
@@ -634,9 +660,9 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
                 // Hunting on a platform row over the underworld: never after something below it (the way
                 // there is a drop into the lava) or high above it; move the spot along the row instead.
                 int homeRow = (int)((home.Y + 21f) / 16f);
-                if (onRow && (g.Y > homeRow - 1 || g.Y < homeRow - 12))
+                if (onRow && (g.Y > homeRow - 1 || g.Y < homeRow - 12 || sky && (g.X < rowL + 4 || g.X > rowR - 4)))
                 {
-                    home += new Vector2((++moves % 2 == 1 ? 50 : -100) * 16f, 0f);
+                    MoveHome((++moves % 2 == 1 ? 50 : -100) * 16f);
                     Nav.Log?.Invoke($"hunt: {Lang.GetNPCNameValue(n.type)} at {g} is under the row; moving the spot to {home / 16f}");
                     return;
                 }

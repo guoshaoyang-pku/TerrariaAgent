@@ -30,6 +30,8 @@ public sealed class Planner
 
     /// <summary>Extra player-hitbox padding (px) applied to every threat.</summary>
     public float Pad = 2f;
+    /// <summary>False: no plan drops through the platform under the pilot (no wings to come back up).</summary>
+    public bool AllowDrop = true;
 
     public PState[] BestTrajectory => best;
     public float BestCost { get; private set; }
@@ -102,6 +104,7 @@ public sealed class Planner
         for (int i = 0; i < Plans.Length; i++)
         {
             Plan pl = Plans[i];
+            if (!AllowDrop && pl.V1 == V.Drop) continue;
             traj[0] = s0;
             PState s = s0;
             float x0 = s.X, x1 = s.X, y0 = s.Y, y1 = s.Y;

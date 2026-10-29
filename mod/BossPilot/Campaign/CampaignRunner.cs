@@ -43,6 +43,7 @@ public sealed class CampaignRunner
     private Point arenaSite = new(-1, -1);
     private BridgePlan bridge;
     private RowPlan hellRow;
+    private string freshFor;
     private Vector2? lastFightAt;
     private Point? returnTo;
     private string finalResult;
@@ -521,6 +522,8 @@ public sealed class CampaignRunner
                 return new AltarTask(s.Smash);
             case "water":
                 return new WaterTask();
+            case "biome":
+                return new BiomeGotoTask(s.Target ?? "evil");
             case "rope_shaft":
                 return new RopeShaftTask(() => hellRow);
             case "climb":
@@ -556,6 +559,12 @@ public sealed class CampaignRunner
             case "npcs":
                 return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":
+                if (s.Fresh && (s.Attempts <= 1 || attempt == 0) && bridge != null && freshFor != s.Label)
+                {
+                    // A new bridge for this boss: forget the last one (once, so retries continue this one).
+                    bridge = null;
+                    freshFor = s.Label;
+                }
                 return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
             case "probe":
                 return new ProbeTask(s.Items.Keys.ToList(), outDir);

@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.ID;
 
 namespace BossPilot.Bosses.Mechs;
 
@@ -39,6 +40,27 @@ public static class Aiming
             if (type > 0) return 20f;
         }
         return 20f;
+    }
+
+    /// <summary>
+    /// Px/tick of the held weapon's next shot, as Player.PickAmmo builds it: weapon + ammo shootSpeed,
+    /// Magic Quiver 1.1, Archery 1.2 (arrows, capped at 20), times 1 + extraUpdates of the projectile
+    /// actually fired (a Hellwing Bow turns wooden arrows into Hellwings: 6 + 3 = 9).
+    /// </summary>
+    public static float ShotSpeed(Player p)
+    {
+        Item w = p.HeldItem;
+        if (w.type == ItemID.DaedalusStormbow || w.useAmmo <= 0) return ArrowSpeed(p);
+        Item ammo = p.ChooseAmmo(w);
+        if (ammo == null || ammo.IsAir) return ArrowSpeed(p);
+        float s = w.shootSpeed + ammo.shootSpeed;
+        bool arrow = w.useAmmo == AmmoID.Arrow || w.useAmmo == AmmoID.Stake;
+        if (arrow && p.magicQuiver) s *= 1.1f;
+        if (arrow && p.archery && s < 20f) s = Math.Min(s * 1.2f, 20f);
+        int proj = ammo.shoot;
+        if (w.type == ItemID.HellwingBow && proj == ProjectileID.WoodenArrowFriendly) proj = ProjectileID.Hellwing;
+        if (proj > 0 && proj < ContentSamples.ProjectilesByType.Count) s *= 1 + ContentSamples.ProjectilesByType[proj].extraUpdates;
+        return s;
     }
 
     /// <summary>Straight-shot lead for a projectile of the given speed from the pilot.</summary>

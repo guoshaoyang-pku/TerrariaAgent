@@ -109,6 +109,32 @@ public sealed class Destroyer : MechPlan
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
+    /// <summary>The weapon slot to fire from: the kit's slot 0, or the one the campaign selected.</summary>
+    private int weaponSlot;
+    private bool wingless;
+
+    /// <summary>
+    /// A Destroyer the pilot summoned itself (a campaign): the stand is the platform row the site is on, as far
+    /// as it runs both ways, and the weapon is the one the pilot holds.
+    /// </summary>
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        this.ctx = ctx;
+        int y = ctx.Site.Y;
+        bool Row(int x) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Main.tileSolid[Main.tile[x, y].TileType]);
+        int x0 = ctx.Site.X, x1 = x0;
+        while (x0 > 45 && Row(x0 - 1)) x0--;
+        while (x1 < Main.maxTilesX - 45 && Row(x1 + 1)) x1++;
+        spanL = x0 * 16f;
+        spanR = (x1 + 1) * 16f;
+        standY = y * 16f;
+        weaponSlot = p.selectedItem;
+        // Without wings a pilot off the row falls the whole way down: no drops, hard ends.
+        wingless = p.wingTimeMax <= 0;
+        planner.AllowDrop = !wingless;
+        global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer adopted: stand row {y}, span {x0}..{x1}, weapon {p.HeldItem.Name}");
+    }
+
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         this.ctx = ctx;
@@ -149,10 +175,65 @@ public sealed class Destroyer : MechPlan
         }
         else
         {
-            p.selectedItem = 0;
-            Shoot(p, target);
+            p.selectedItem = weaponSlot;
+            // A probe or an intruder goes first (they shoot back); otherwise the shot that pierces most.
+            bool part = target != null && target.type >= NPCID.TheDestroyer && target.type <= NPCID.TheDestroyerTail;
+            if (!part || !PierceShot(p)) Shoot(p, target);
         }
         Finish(p);
+        return true;
+    }
+
+    private const int AimStep = 2, AimTicks = 60, AimAngles = 48;
+    private const float AimRadius = 34f;
+    private readonly Vector2[,] segAt = new Vector2[AimTicks / AimStep + 1, 128];
+    private readonly bool[] crossed = new bool[128];
+    private Vector2 pierceDir;
+    private int pierceCount, pierceAt = -100;
+
+    /// <summary>
+    /// Arrows pierce every segment they pass (Jester's Arrow, Hellwing: penetrate -1, one hit per segment),
+    /// so the shot goes the way whose straight line meets the most predicted segments - along the body,
+    /// not across it. Past the predictor's horizon the chain is held where it is then. False when no
+    /// direction meets two.
+    /// </summary>
+    private bool PierceShot(Player p)
+    {
+        if (worm.Head < 0) return false;
+        if (ctx.Tick - pierceAt >= 4)
+        {
+            pierceAt = ctx.Tick;
+            float speed = Aiming.ShotSpeed(p);
+            int n = Math.Min(worm.Segments + 1, crossed.Length), steps = AimTicks / AimStep;
+            for (int k = 1; k <= steps; k++)
+                for (int j = 0; j < n; j++) segAt[k, j] = worm.SegmentAt(j, k * AimStep);
+            pierceCount = 0;
+            for (int a = 0; a < AimAngles; a++)
+            {
+                float ang = a * MathHelper.TwoPi / AimAngles;
+                Vector2 d = new((float)Math.Cos(ang), (float)Math.Sin(ang));
+                Array.Clear(crossed, 0, n);
+                int c = 0;
+                for (int k = 1; k <= steps; k++)
+                {
+                    Vector2 q = p.Center + d * (speed * k * AimStep);
+                    for (int j = 0; j < n; j++)
+                        if (!crossed[j] && Vector2.DistanceSquared(q, segAt[k, j]) < AimRadius * AimRadius)
+                        {
+                            crossed[j] = true;
+                            c++;
+                        }
+                }
+                if (c > pierceCount)
+                {
+                    pierceCount = c;
+                    pierceDir = d;
+                }
+            }
+        }
+        if (pierceCount < 2) return false;
+        FightContext.Aim(p.Center + pierceDir * 320f);
+        p.controlUseItem = true;
         return true;
     }
 
@@ -162,6 +243,7 @@ public sealed class Destroyer : MechPlan
         // Stay over the bridge / box: soft walls 4 tiles in from the ends.
         if (s.X < spanL + 64f) cost += (spanL + 64f - s.X) / 6f;
         if (s.X > spanR - 64f) cost += (s.X - spanR + 64f) / 6f;
+        if (wingless && (s.X < spanL + 24f || s.X > spanR - 24f)) cost += 400f;
         float alt = (standY - s.Y - PilotModel.HalfH) / 16f;
         bool box = ctx.Scenario.Arena == "enclosed";
         float lo = box ? EncHigh - 0.5f : -0.5f, hi = box ? EncHigh + 4f : 8f;
