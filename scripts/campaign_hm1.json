@@ -27,46 +27,41 @@
    }
   },
   {
-   "name": "h_obsidian",
-   "type": "lavamine",
-   "ores": [
-    "obsidian"
-   ],
-   "count": 30,
-   "max_seconds": 2400,
-   "attempts": 4,
+   "name": "h_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1200,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_daybloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 3,
+   "max_seconds": 1200,
+   "optional": true,
+   "attempts": 1,
    "skip_if": {
-    "Obsidian": 30
+    "Daybloom": 3
    }
   },
   {
    "name": "h_waterleaf",
    "type": "plants",
    "item": "Waterleaf",
-   "count": 5,
+   "count": 2,
    "max_seconds": 1800,
    "attempts": 2,
    "skip_if": {
-    "Waterleaf": 5
-   }
-  },
-  {
-   "name": "h_daybloom",
-   "type": "plants",
-   "item": "Daybloom",
-   "count": 5,
-   "max_seconds": 1200,
-   "optional": true,
-   "attempts": 1,
-   "skip_if": {
-    "Daybloom": 5
+    "Waterleaf": 2
    }
   },
   {
    "name": "h_bottles",
    "type": "craft",
    "item": "Bottle",
-   "count": 10,
+   "count": 6,
    "optional": true,
    "attempts": 1
   },
@@ -80,14 +75,14 @@
    "name": "h_bwater",
    "type": "craft",
    "item": "BottledWater",
-   "count": 10,
+   "count": 6,
    "attempts": 1
   },
   {
    "name": "h_ironskin",
    "type": "craft",
    "item": "IronskinPotion",
-   "count": 5,
+   "count": 3,
    "optional": true,
    "attempts": 1
   },
@@ -156,26 +151,26 @@
    "name": "h_fireblossom",
    "type": "plants",
    "item": "Fireblossom",
-   "count": 5,
+   "count": 2,
    "max_seconds": 1800,
    "attempts": 1,
    "on_fail": "h_restock0",
    "skip_if": {
-    "ObsidianSkinPotion": 3
+    "ObsidianSkinPotion": 2
    }
   },
   {
    "name": "h_skinpot",
    "type": "craft",
    "item": "ObsidianSkinPotion",
-   "count": 5,
+   "count": 2,
    "optional": true,
    "attempts": 1
   },
   {
    "name": "h_hellstone",
    "type": "hellstone",
-   "count": 66,
+   "count": 60,
    "max_seconds": 3000,
    "attempts": 1,
    "on_fail": "h_restock0"
@@ -184,7 +179,7 @@
    "name": "h_hbars",
    "type": "craft",
    "item": "HellstoneBar",
-   "count": 22,
+   "count": 20,
    "attempts": 2
   },
   {
