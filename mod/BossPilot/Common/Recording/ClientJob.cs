@@ -198,7 +198,7 @@ public sealed class ClientJobPlayer : ModPlayer
         var src = info.DamageSource;
         string what = src.SourceNPCIndex >= 0 ? Lang.GetNPCNameValue(Main.npc[src.SourceNPCIndex].type)
             : src.SourceProjectileType > 0 ? Terraria.ID.ProjectileID.Search.GetName(src.SourceProjectileType)
-            : src.SourceOtherIndex == 0 ? "fall" : "other";
+            : src.SourceOtherIndex == 0 ? "fall" : $"other {src.SourceOtherIndex}"; // PlayerDeathReason.ByOther index
         FightRecorder.NoteHurt(info.Damage, what);
     }
 }

@@ -72,6 +72,7 @@ def pack(items, client_seconds):
 
 def build_jobs(plan, groups, batch_dir, attempts):
     scenarios = {s["name"]: s for s in rt.load_scenarios()}
+    order = list(scenarios)
     jobs = []
     for g in groups:
         vdir = batch_dir / g["dir"]
@@ -80,6 +81,10 @@ def build_jobs(plan, groups, batch_dir, attempts):
             if unknown:
                 sys.exit(f"{g['dir']}: unknown scenarios {unknown}")
             for est, names in pack(g["scenarios"], plan["client_seconds"]):
+                # Matrix order within a client: world state a kill leaves behind is only cleared by the
+                # plans that expect it (a Cultist kill starts the lunar event; only the Moon Lord kit
+                # resets it, so a later non-endgame scenario got a Moon Lord mid-fight).
+                names.sort(key=order.index)
                 jobs.append((est, rf.boss_job([scenarios[n] for n in names], attempts, g.get("difficulty")), vdir, g.get("light")))
         else:
             for est, names in pack(g["tasks"], plan["client_seconds"]):
