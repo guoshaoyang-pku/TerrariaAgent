@@ -1,0 +1,328 @@
+{
+  "brain_of_cthulhu": {
+    "all": "10/16",
+    "wings": {
+      "false": "10/16"
+    },
+    "dps": {
+      "0-60": "10/16"
+    },
+    "weapons": {
+      "Platinum Bow": "2/2",
+      "Flintlock Pistol": "5/6",
+      "Iron Bow": "3/6",
+      "Copper Bow": "0/2"
+    }
+  },
+  "deerclops": {
+    "all": "11/16",
+    "wings": {
+      "false": "11/16"
+    },
+    "dps": {
+      "0-60": "11/16"
+    },
+    "weapons": {
+      "Demon Bow": "2/2",
+      "Musket": "4/4",
+      "Minishark": "3/4",
+      "Flintlock Pistol": "1/2",
+      "Tendon Bow": "1/2",
+      "Iron Bow": "0/2"
+    }
+  },
+  "destroyer": {
+    "all": "4/24",
+    "wings": {
+      "true": "4/18",
+      "false": "0/6"
+    },
+    "dps": {
+      "0-60": "0/2",
+      "120-240": "2/16",
+      "240-480": "2/6"
+    },
+    "weapons": {
+      "Daedalus Stormbow": "2/2",
+      "Clockwork Assault Rifle": "2/6",
+      "Adamantite Repeater": "0/4",
+      "Hellwing Bow": "0/2",
+      "Molten Fury": "0/4",
+      "Mythril Repeater": "0/2",
+      "Phoenix Blaster": "0/2",
+      "Shotgun": "0/2"
+    }
+  },
+  "duke_fishron": {
+    "all": "9/24",
+    "wings": {
+      "true": "9/24"
+    },
+    "dps": {
+      "120-240": "3/8",
+      "240-480": "1/2",
+      "480+": "5/14"
+    },
+    "weapons": {
+      "Pulse Bow": "1/2",
+      "Venus Magnum": "5/12",
+      "Stynger": "3/8",
+      "Sniper Rifle": "0/2"
+    }
+  },
+  "eater_of_worlds": {
+    "all": "0/16",
+    "wings": {
+      "false": "0/16"
+    },
+    "dps": {
+      "0-60": "0/16"
+    },
+    "weapons": {
+      "Copper Bow": "0/4",
+      "Flintlock Pistol": "0/4",
+      "Iron Bow": "0/4",
+      "Platinum Bow": "0/4"
+    }
+  },
+  "empress_of_light": {
+    "all": "14/24",
+    "wings": {
+      "true": "14/24"
+    },
+    "dps": {
+      "60-120": "2/4",
+      "120-240": "2/6",
+      "240-480": "4/6",
+      "480+": "6/8"
+    },
+    "weapons": {
+      "Sniper Rifle": "4/4",
+      "Venus Magnum": "6/10",
+      "Tactical Shotgun": "2/4",
+      "Stynger": "2/6"
+    }
+  },
+  "eye_of_cthulhu": {
+    "all": "20/24",
+    "wings": {
+      "false": "20/24"
+    },
+    "dps": {
+      "0-60": "20/24"
+    },
+    "weapons": {
+      "Flintlock Pistol": "4/4",
+      "Gold Bow": "4/4",
+      "Iron Bow": "6/6",
+      "Minishark": "4/4",
+      "Silver Bow": "2/2",
+      "Wooden Bow": "0/4"
+    }
+  },
+  "golem": {
+    "all": "16/16",
+    "wings": {
+      "true": "16/16"
+    },
+    "dps": {
+      "60-120": "2/2",
+      "120-240": "2/2",
+      "240-480": "6/6",
+      "480+": "6/6"
+    },
+    "weapons": {
+      "Chlorophyte Shotbow": "2/2",
+      "Hallowed Repeater": "2/2",
+      "Pulse Bow": "2/2",
+      "Sniper Rifle": "4/4",
+      "Tactical Shotgun": "2/2",
+      "Venus Magnum": "4/4"
+    }
+  },
+  "king_slime": {
+    "all": "15/24",
+    "wings": {
+      "false": "15/24"
+    },
+    "dps": {
+      "0-60": "15/24"
+    },
+    "weapons": {
+      "Flintlock Pistol": "4/4",
+      "Iron Bow": "4/4",
+      "Platinum Bow": "2/2",
+      "Silver Bow": "2/2",
+      "Gold Bow": "3/4",
+      "Copper Bow": "0/4",
+      "Wooden Bow": "0/4"
+    }
+  },
+  "lunatic_cultist": {
+    "all": "15/16",
+    "wings": {
+      "true": "15/16"
+    },
+    "dps": {
+      "120-240": "4/4",
+      "480+": "11/12"
+    },
+    "weapons": {
+      "Stynger": "4/4",
+      "Venus Magnum": "4/4",
+      "Chain Gun": "7/8"
+    }
+  },
+  "moon_lord": {
+    "all": "12/24",
+    "wings": {
+      "true": "12/24"
+    },
+    "dps": {
+      "120-240": "6/8",
+      "240-480": "4/6",
+      "480+": "2/10"
+    },
+    "weapons": {
+      "Vortex Beater": "10/14",
+      "Chain Gun": "2/10"
+    }
+  },
+  "plantera": {
+    "all": "21/24",
+    "wings": {
+      "true": "21/24"
+    },
+    "dps": {
+      "0-60": "2/2",
+      "120-240": "8/10",
+      "240-480": "11/12"
+    },
+    "weapons": {
+      "Clockwork Assault Rifle": "2/2",
+      "Megashark": "2/2",
+      "Shotgun": "2/2",
+      "Hallowed Repeater": "7/8",
+      "Chlorophyte Shotbow": "5/6",
+      "Cobalt Repeater": "3/4"
+    }
+  },
+  "queen_bee": {
+    "all": "7/24",
+    "wings": {
+      "false": "7/24"
+    },
+    "dps": {
+      "0-60": "3/12",
+      "60-120": "4/12"
+    },
+    "weapons": {
+      "Musket": "4/6",
+      "Demon Bow": "1/2",
+      "Flintlock Pistol": "1/2",
+      "Minishark": "1/2",
+      "Iron Bow": "0/2",
+      "Space Gun": "0/6",
+      "Tendon Bow": "0/4"
+    }
+  },
+  "queen_slime": {
+    "all": "12/16",
+    "wings": {
+      "true": "8/12",
+      "false": "4/4"
+    },
+    "dps": {
+      "0-60": "0/2",
+      "60-120": "2/2",
+      "120-240": "4/6",
+      "240-480": "6/6"
+    },
+    "weapons": {
+      "Adamantite Repeater": "4/4",
+      "Clockwork Assault Rifle": "6/6",
+      "Cobalt Repeater": "2/2",
+      "Molten Fury": "0/2",
+      "Shotgun": "0/2"
+    }
+  },
+  "skeletron": {
+    "all": "11/24",
+    "wings": {
+      "false": "11/24"
+    },
+    "dps": {
+      "0-60": "9/20",
+      "60-120": "2/4"
+    },
+    "weapons": {
+      "Minishark": "4/4",
+      "Tendon Bow": "5/6",
+      "Space Gun": "2/4",
+      "Copper Bow": "0/4",
+      "Gold Bow": "0/4",
+      "Iron Bow": "0/2"
+    }
+  },
+  "skeletron_prime": {
+    "all": "12/24",
+    "wings": {
+      "true": "12/16",
+      "false": "0/8"
+    },
+    "dps": {
+      "0-60": "0/2",
+      "60-120": "1/2",
+      "120-240": "9/16",
+      "240-480": "2/4"
+    },
+    "weapons": {
+      "Molten Fury": "2/2",
+      "Mythril Repeater": "4/4",
+      "Daedalus Stormbow": "3/4",
+      "Clockwork Assault Rifle": "2/4",
+      "Cobalt Repeater": "1/2",
+      "Adamantite Repeater": "0/4",
+      "Hellwing Bow": "0/2",
+      "Shotgun": "0/2"
+    }
+  },
+  "twins": {
+    "all": "9/24",
+    "wings": {
+      "true": "9/18",
+      "false": "0/6"
+    },
+    "dps": {
+      "60-120": "0/4",
+      "120-240": "8/16",
+      "240-480": "1/4"
+    },
+    "weapons": {
+      "Adamantite Repeater": "4/6",
+      "Phoenix Blaster": "4/6",
+      "Clockwork Assault Rifle": "1/4",
+      "Daedalus Stormbow": "0/2",
+      "Molten Fury": "0/6"
+    }
+  },
+  "wall_of_flesh": {
+    "all": "8/16",
+    "wings": {
+      "false": "8/16"
+    },
+    "dps": {
+      "0-60": "0/4",
+      "60-120": "2/6",
+      "120-240": "6/6"
+    },
+    "weapons": {
+      "Hellwing Bow": "4/4",
+      "Phoenix Blaster": "4/4",
+      "Minishark": "0/2",
+      "Molten Fury": "0/2",
+      "Tendon Bow": "0/2",
+      "The Bee's Knees": "0/2"
+    }
+  }
+}

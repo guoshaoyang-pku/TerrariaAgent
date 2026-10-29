@@ -1,5 +1,5 @@
 {
-  "comment": "Tactic catalog for the top-level router (docs/kb/equipment_aware.md). Per boss: the ways of fighting it, what each needs (checked against the gear snapshot every result row carries, see Common/Loadout.cs), what must be built first, and the harness runs its statistics come from (scripts/route.py reads them through scripts/run_stats.py). 'scenario' is the matrix scenario base name the runs used; 'runs' maps a difficulty to run names. Needs: 'weapon_any' names one of the weapons, 'minecart' a cart in the cart slot, 'wings' any flight time, 'min_dps' the main weapon's nominal damage x 60 / use time.",
+  "comment": "Tactic catalog for the top-level router (docs/kb/equipment_aware.md). Per boss: the ways of fighting it, what each needs (checked against the gear snapshot every result row carries, see Common/Loadout.cs), what must be built first, and the harness runs its statistics come from (scripts/route.py reads them through scripts/run_stats.py). 'scenario' is the matrix scenario base name the runs used; 'runs' maps a difficulty to run names. Needs: 'weapon_any' names one of the weapons, 'minecart' a cart in the cart slot, 'wings' any flight time, 'min_dps' the main weapon's nominal damage x 60 / use time. 'needs_by_difficulty' adds or overrides needs at one difficulty (from configs/gear_needs_master.json: random-gear win rates per weapon).",
   "bosses": {
     "plantera": [
       {
@@ -176,8 +176,17 @@
             "cc_reg_ball"
           ],
           "master": [
+            "mc_reg6",
             "mc_reg_void"
           ]
+        },
+        "needs_by_difficulty": {
+          "master": {
+            "wings": true,
+            "weapon_any": [
+              "Daedalus Stormbow"
+            ]
+          }
         }
       }
     ],
@@ -213,7 +222,7 @@
             "Musket"
           ]
         },
-        "build": "The plan's sky bridge 40 tiles over the arena floor.",
+        "build": "The plan's sky bridge 40 tiles over the arena floor. Master: explosives do 1/5 to the Eater (Expert+), so the gun carries the fight; random-gear bows and the Flintlock went 0/16.",
         "runs": {
           "classic": [
             "cc_reg_ball"
@@ -221,6 +230,13 @@
           "master": [
             "mc_reg_void"
           ]
+        },
+        "needs_by_difficulty": {
+          "master": {
+            "weapon_any": [
+              "Minishark"
+            ]
+          }
         }
       }
     ],
