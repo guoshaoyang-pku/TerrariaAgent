@@ -59,8 +59,8 @@ public abstract class BossPlan
 
     /// <summary>
     /// A point a tactic wants the pilot to reach (a nurse, a pickup); null = none. Plans whose
-    /// planner supports it steer for it while dodging as usual (JungleTempleOcean.PilotPlan adds the
-    /// distance to its objective, Endgame.EndgamePlan makes it the goal); others ignore it.
+    /// planner supports it steer for it while dodging as usual (JungleTempleOcean and SlimesEye add the
+    /// distance to their objective, Endgame.EndgamePlan makes it the goal); others ignore it.
     /// </summary>
     public Vector2? Detour { get; set; }
 

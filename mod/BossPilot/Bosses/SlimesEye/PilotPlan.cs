@@ -36,7 +36,8 @@ public abstract class PilotPlan : BossPlan
         {
             Ctx = ctx;
             Planner.Invalidate();
-            Planner.Preference = Prefer;
+            // A tactic's errand (BossPlan.Detour, e.g. the nurse) adds its distance to the plan's preference.
+            Planner.Preference = (c, b, k) => Prefer(c, b, k) + (Detour is Vector2 d ? Vector2.Distance(c, d) / 8f : 0f);
             BeginAttempt(p);
         }
         P = p;

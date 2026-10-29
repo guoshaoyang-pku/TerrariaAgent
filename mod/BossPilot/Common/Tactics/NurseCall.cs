@@ -8,9 +8,9 @@ namespace BossPilot.Common.Tactics;
 /// <summary>
 /// Nurse support (the speedrun "nurse" style): the wrapped plan fights as usual, with a Nurse
 /// sealed in a stone cell one tile under the arena floor at its site, where boss shots that hit
-/// tiles cannot reach her and talk range still does (Support.Nurse). Below half life the plan is
-/// sent over her (BossPlan.Detour) and the heal is bought as soon as she is in range: the whole
-/// missing life at once, past potion sickness, for coins (the pilot gets some platinum).
+/// tiles cannot reach her and talk range still does (Support.Nurse). Below 70% life the plan is
+/// sent over her (BossPlan.Detour), and a heal is bought whenever she is in range below 90%: the
+/// whole missing life at once, past potion sickness, for coins (the pilot gets some platinum).
 /// </summary>
 public sealed class NurseCall : BossPlan
 {
@@ -58,11 +58,13 @@ public sealed class NurseCall : BossPlan
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         NPC nurse = Nurse.Find();
-        bool hurt = p.statLife < p.statLifeMax2 / 2 && nurse != null;
+        // A few big hits kill a small life pool (Master King Slime: ~100 a hit against 200 life), so
+        // head for her at 70% and top up whenever in range below 90%.
+        bool hurt = p.statLife < p.statLifeMax2 * 0.7f && nurse != null;
         // Stand on the floor over her cell.
         Inner.Detour = hurt ? nurse.Center - new Vector2(0f, 64f) : null;
         bool r = Inner.Control(p, boss, ctx);
-        if (nurse != null && p.statLife < p.statLifeMax2 * 0.6f && Nurse.TryHeal(p, nurse))
+        if (nurse != null && p.statLife < p.statLifeMax2 * 0.9f && Nurse.TryHeal(p, nurse))
         {
             heals++;
             JoustLog.Line($"  nurse heal {heals} t={ctx.Tick} life {p.statLife}/{p.statLifeMax2}");
