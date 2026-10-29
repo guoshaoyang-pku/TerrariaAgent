@@ -231,18 +231,30 @@ public struct QueenBeeCharge
         return q;
     }
 
+    /// <remarks>
+    /// Expert and up (AI_043 expertMode branches, by life fraction f): charges at 16, +2 below
+    /// f 0.75 / 0.5 / 0.25 / 0.1 (Classic 12); lining up at max vy 12 +1/+1/+2/+2 and accel
+    /// 0.15 +0.05/+0.05/+0.05/+0.1; turning back 550/500/450/300 px past the pilot (600); one
+    /// more charge below 1/2, 1/3 and 1/5 of her life. Enrage adds the same on top in every mode.
+    /// </remarks>
     public static QueenBeeCharge From(NPC n, int enrage)
     {
+        float f = n.life / (float)n.lifeMax;
+        bool ex = Main.expertMode;
+        int s75 = ex && f < 0.75f ? 1 : 0, s50 = ex && f < 0.5f ? 1 : 0, s25 = ex && f < 0.25f ? 1 : 0, s10 = ex && f < 0.1f ? 1 : 0;
+        int charges = 2 + enrage;
+        if (ex) charges += (n.life < n.lifeMax / 2 ? 1 : 0) + (n.life < n.lifeMax / 3 ? 1 : 0) + (n.life < n.lifeMax / 5 ? 1 : 0);
+        float turn = !ex ? 600f : f < 0.1f ? 300f : f < 0.25f ? 450f : f < 0.5f ? 500f : f < 0.75f ? 550f : 600f;
         var q = new QueenBeeCharge
         {
             Enrage = enrage,
-            ChargeSpeed = 12f + 7f * enrage,
+            ChargeSpeed = (ex ? 16f + 2f * (s75 + s50 + s25 + s10) : 12f) + 7f * enrage,
             TolY = 20f + 20f * enrage,
-            AccY = 0.15f + 0.5f * enrage,
-            MaxVy = 12f + 3f * enrage,
-            TurnDist = 600f - 100f * enrage,
+            AccY = 0.15f + 0.05f * (s75 + s50 + s25) + 0.1f * s10 + 0.5f * enrage,
+            MaxVy = 12f + s75 + s50 + 2f * (s25 + s10) + 3f * enrage,
+            TurnDist = turn - 100f * enrage,
             Ai1 = (int)n.ai[1],
-            LastLaunchAi1 = 2 * (2 + enrage),
+            LastLaunchAi1 = 2 * charges,
         };
         q.Phase = q.Ai1 % 2 == 0 ? 0 : n.ai[2] == 1f ? 2 : 1;
         return q;

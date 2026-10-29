@@ -16,7 +16,9 @@ namespace BossPilot.Bosses;
 /// release a bee (210/211, homing at 5 px/tick, accel 0.1) every 40 ticks x6,
 /// 3 = hover 300 px above and drop stingers (719, speed 8, gravity 0.1 after
 /// 15 ticks) every 40 ticks for 800 ticks; she despawns only if the target dies
-/// or is 3000+ px away (ai[0] = 4 is a catch-up dash).
+/// or is 3000+ px away (ai[0] = 4 is a catch-up dash). Expert and up speed up the charges
+/// (16-24 px/tick by life, more of them), the line-up, the stingers and the bees (QueenBeeCharge.From
+/// and the phase clocks in Think).
 /// </summary>
 public sealed class QueenBee : PilotPlan
 {
@@ -96,10 +98,15 @@ public sealed class QueenBee : PilotPlan
         if (!qb) return goal;
 
         int enrage = (boss.position.Y / 16f < Main.worldSurface ? 1 : 0) + (p.ZoneJungle ? 0 : 1);
-        // Phase clocks (Classic): stingers last num668*num678 ticks, bees end after the 6th bee.
+        // Phase clocks: stingers every `period` ticks for 20 - 5e volleys; bees end after the 6th bee,
+        // one each time ai[1] passes 40 - 18e. Expert: the stinger period is 35/30/25/15 by life
+        // (40 in Classic) and ai[1] gains 0.25 more per tick below each of f 0.75/0.5/0.25/0.1.
         int left = int.MaxValue;
-        if (boss.ai[0] == 3f) left = (int)((40 - 5 * enrage) * (20 - 5 * enrage) - boss.ai[1]) + 1;
-        else if (boss.ai[0] == 1f) { int every = 40 - 18 * enrage; left = (int)((5 - boss.ai[2]) * (every + 1) + (every - boss.ai[1])) + 1; }
+        float f = boss.life / (float)boss.lifeMax;
+        int period = !Main.expertMode ? 40 : f < 0.1f ? 15 : boss.life < boss.lifeMax / 3 ? 25 : boss.life >= boss.lifeMax / 2 ? 35 : 30;
+        float rate = 1f + (Main.expertMode ? 0.25f * ((f < 0.75f ? 1 : 0) + (f < 0.5f ? 1 : 0) + (f < 0.25f ? 1 : 0) + (f < 0.1f ? 1 : 0)) : 0f);
+        if (boss.ai[0] == 3f) left = (int)((period - 5 * enrage) * (20 - 5 * enrage) - boss.ai[1]) + 1;
+        else if (boss.ai[0] == 1f) { int every = 40 - 18 * enrage; left = (int)(((5 - boss.ai[2]) * (every + 1) + (every - boss.ai[1])) / rate) + 1; }
         else if (boss.ai[0] == -1f) left = 1;
         if (boss.ai[0] == 0f) Planner.AddQueenBee(boss, enrage, 6f);
         else if (left < Planner.Horizon) Planner.AddQueenBee(boss, enrage, 6f, Math.Max(left, 1));
