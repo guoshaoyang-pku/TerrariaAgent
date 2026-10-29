@@ -33,7 +33,15 @@ public static class Kits
         p.inventory[9].SetDefaults(ItemID.GreaterHealingPotion);
         p.inventory[9].stack = 10;
         for (int i = 0; i < kit.Armor.Length && i < 3; i++) p.armor[i].SetDefaults(kit.Armor[i]);
-        for (int i = 0; i < kit.Accessories.Length && i < 5; i++) p.armor[3 + i].SetDefaults(kit.Accessories[i]);
+        // Every unlocked accessory slot: 3..7, 8 (Demon Heart, eaten after the Wall of Flesh in
+        // Expert/Master) and 9 (Master), the extra ones with the evil boss's Expert item and the Bone Glove.
+        p.extraAccessory = Main.expertMode;
+        int[] accessories = Main.expertMode
+            ? [.. kit.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.BoneGlove]
+            : kit.Accessories;
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < accessories.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(accessories[next++]);
         p.selectedItem = 0;
 
         LoadoutGiver.SetMaxStats(p, kit.Life, 20);
