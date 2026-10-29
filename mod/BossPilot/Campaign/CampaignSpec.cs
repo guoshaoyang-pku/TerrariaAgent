@@ -67,7 +67,9 @@ public sealed class CampaignJob
 /// <item>arena [width, height]: platforms row and campfire from the inventory;</item>
 /// <item>summon [item]: use a boss summon at night; fight [boss, site_dy]: the boss plan's Control on the held gear;</item>
 /// <item>loot [radius]: pick up the drops around the last fight; plants [item, count]: cut plants that drop it;</item>
-/// <item>skybridge [target biome, rise, half, offset]: pillar + platform row high above the biome's ground.</item>
+/// <item>skybridge [target biome, rise, half, offset]: pillar + platform row high above the biome's ground;</item>
+/// <item>house [count rooms]: town NPC rooms near spawn; npcs [items: NPC names]: wait until they moved in;</item>
+/// <item>shop [target NPC, items]: buy through the NPC's shop UI; dig [item, count]: dig dirt or stone.</item>
 /// </list>
 /// </summary>
 public sealed class CampaignSegment

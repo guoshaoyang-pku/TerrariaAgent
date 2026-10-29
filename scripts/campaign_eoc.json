@@ -4,53 +4,430 @@
  "max_game_hours": 16,
  "max_deaths": 40,
  "segments": [
-  {"name": "wood", "type": "chop", "count": 100, "max_seconds": 1200},
-  {"name": "bench", "type": "craft", "item": "WorkBench"},
-  {"name": "sword", "type": "craft", "item": "WoodenSword", "optional": true},
-  {"name": "bow0", "type": "craft", "item": "WoodenBow"},
-  {"name": "chests", "type": "chests", "count": 4, "max_seconds": 900, "optional": true, "attempts": 1},
-  {"name": "equip0", "type": "equip"},
-  {"name": "home0", "type": "home", "max_seconds": 900},
-  {"name": "iron", "type": "ore", "ores": ["iron", "lead"], "count": 18, "skip_if": {"IronBar": 12}, "max_seconds": 900},
-  {"name": "anvil", "type": "craft", "item": "IronAnvil|LeadAnvil"},
-  {"name": "bow", "type": "craft", "item": "IronBow|LeadBow|SilverBow|TungstenBow|GoldBow|PlatinumBow|TinBow|CopperBow"},
-  {"name": "arrows0", "type": "craft", "item": "WoodenArrow", "count": 200, "optional": true, "attempts": 1},
-  {"name": "crystals", "type": "life_crystal", "count": 5, "max_seconds": 600, "attempts": 2, "optional": true},
-  {"name": "bars", "type": "ore", "ores": ["platinum"], "count": 28, "max_seconds": 600, "attempts": 1, "optional": true},
-  {"name": "home", "type": "home", "max_seconds": 1200, "checkpoint": true},
-  {"name": "wood2", "type": "chop", "count": 60, "max_seconds": 900, "optional": true},
-  {"name": "gel", "type": "hunt", "items": {"Gel": 3}, "skip_if": {"Torch": 8}, "max_seconds": 300, "optional": true, "attempts": 1},
-  {"name": "furnace", "type": "craft", "item": "Furnace", "optional": true, "attempts": 2},
-  {"name": "bow2", "type": "craft", "item": "PlatinumBow|GoldBow|TungstenBow|SilverBow", "optional": true, "attempts": 1},
-  {"name": "arrows", "type": "craft", "item": "WoodenArrow", "count": 400, "optional": true},
-  {"name": "flaming", "type": "craft", "item": "FlamingArrow", "count": 200, "optional": true, "attempts": 1},
-  {"name": "pumpkin_helmet", "type": "craft", "item": "PumpkinHelmet", "optional": true, "attempts": 1},
-  {"name": "pumpkin_body", "type": "craft", "item": "PumpkinBreastplate", "optional": true, "attempts": 1},
-  {"name": "pumpkin_legs", "type": "craft", "item": "PumpkinLeggings", "optional": true, "attempts": 1},
-  {"name": "potions", "type": "craft", "item": "LesserHealingPotion", "count": 6, "optional": true, "attempts": 1},
-  {"name": "crystal_use", "type": "use", "item": "LifeCrystal", "count": 15, "optional": true, "attempts": 1},
-  {"name": "equip", "type": "equip"},
-  {"name": "wood3", "type": "chop", "count": 30, "max_seconds": 600, "optional": true},
-  {"name": "platforms", "type": "craft", "item": "WoodPlatform", "count": 30},
-  {"name": "campfire", "type": "craft", "item": "Campfire", "optional": true, "attempts": 1},
-  {"name": "arena", "type": "arena", "width": 24, "height": 6, "checkpoint": true},
-  {"name": "restock_wood", "type": "chop", "count": 25, "skip_if": {"SuspiciousLookingEye": 1}, "max_seconds": 600, "optional": true, "attempts": 1},
-  {"name": "restock_arrows", "type": "craft", "item": "WoodenArrow", "count": 300, "skip_if": {"SuspiciousLookingEye": 1}, "optional": true, "attempts": 1},
-  {"name": "restock_flaming", "type": "craft", "item": "FlamingArrow", "count": 300, "skip_if": {"SuspiciousLookingEye": 1}, "optional": true, "attempts": 1},
-  {"name": "restock_potions", "type": "craft", "item": "LesserHealingPotion", "count": 4, "skip_if": {"SuspiciousLookingEye": 1}, "optional": true, "attempts": 1},
-  {"name": "day_platinum", "type": "ore", "ores": ["platinum"], "count": 28, "only": "day", "skip_if": {"PlatinumBow": 1}, "max_seconds": 450, "optional": true, "attempts": 1},
-  {"name": "day_crystals", "type": "life_crystal", "count": 2, "only": "day", "skip_if": {"SuspiciousLookingEye": 1}, "max_seconds": 420, "optional": true, "attempts": 1},
-  {"name": "day_home", "type": "home", "only": "day", "skip_if": {"SuspiciousLookingEye": 1}, "max_seconds": 600, "optional": true, "attempts": 1},
-  {"name": "to_arena", "type": "goto_arena", "skip_if": {"SuspiciousLookingEye": 1}, "max_seconds": 900, "optional": true, "attempts": 1},
-  {"name": "bow3", "type": "craft", "item": "PlatinumBow", "skip_if": {"PlatinumBow": 1}, "optional": true, "attempts": 1},
-  {"name": "lens", "type": "hunt", "items": {"Lens": 6}, "skip_if": {"SuspiciousLookingEye": 1}, "at": "night", "until": "day", "max_seconds": 1500, "attempts": 1, "checkpoint": true, "on_fail": "restock_wood"},
-  {"name": "altar", "type": "altar", "skip_if": {"SuspiciousLookingEye": 1}, "max_seconds": 1500, "attempts": 3, "on_fail": "restock_wood"},
-  {"name": "eye", "type": "craft", "item": "SuspiciousLookingEye", "carry": false, "attempts": 1, "on_fail": "altar"},
-  {"name": "back", "type": "goto_arena", "max_seconds": 1500, "checkpoint": true},
-  {"name": "bow4", "type": "craft", "item": "PlatinumBow", "skip_if": {"PlatinumBow": 1}, "optional": true, "attempts": 2},
-  {"name": "night", "type": "wait", "until": "night", "max_seconds": 1200},
-  {"name": "buffs", "type": "buffs", "max_seconds": 30, "optional": true, "attempts": 1},
-  {"name": "summon", "type": "summon", "item": "SuspiciousLookingEye", "boss": "eye_of_cthulhu", "max_seconds": 1500},
-  {"name": "fight", "type": "fight", "boss": "eye_of_cthulhu", "max_seconds": 900, "attempts": 1, "on_fail": "restock_wood"}
+  {
+   "name": "wood",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 1200
+  },
+  {
+   "name": "bench",
+   "type": "craft",
+   "item": "WorkBench"
+  },
+  {
+   "name": "sword",
+   "type": "craft",
+   "item": "WoodenSword",
+   "optional": true
+  },
+  {
+   "name": "bow0",
+   "type": "craft",
+   "item": "WoodenBow"
+  },
+  {
+   "name": "chests",
+   "type": "chests",
+   "count": 4,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "equip0",
+   "type": "equip"
+  },
+  {
+   "name": "home0",
+   "type": "home",
+   "max_seconds": 900
+  },
+  {
+   "name": "iron",
+   "type": "ore",
+   "ores": [
+    "iron",
+    "lead"
+   ],
+   "count": 40,
+   "skip_if": {
+    "IronBar": 14
+   },
+   "max_seconds": 1200,
+   "attempts": 2
+  },
+  {
+   "name": "anvil",
+   "type": "craft",
+   "item": "IronAnvil|LeadAnvil"
+  },
+  {
+   "name": "bow",
+   "type": "craft",
+   "item": "IronBow|LeadBow|SilverBow|TungstenBow|GoldBow|PlatinumBow|TinBow|CopperBow",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "arrows0",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 200,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "crystals",
+   "type": "life_crystal",
+   "count": 5,
+   "max_seconds": 900,
+   "attempts": 3,
+   "optional": true
+  },
+  {
+   "name": "crystal_use0",
+   "type": "use",
+   "item": "LifeCrystal",
+   "count": 15,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "bars",
+   "type": "ore",
+   "ores": [
+    "platinum"
+   ],
+   "count": 28,
+   "max_seconds": 600,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "home",
+   "type": "home",
+   "max_seconds": 1200,
+   "checkpoint": true
+  },
+  {
+   "name": "wood2",
+   "type": "chop",
+   "count": 60,
+   "max_seconds": 900,
+   "optional": true
+  },
+  {
+   "name": "gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 3
+   },
+   "skip_if": {
+    "Torch": 8
+   },
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "furnace",
+   "type": "craft",
+   "item": "Furnace",
+   "optional": true,
+   "attempts": 2
+  },
+  {
+   "name": "bow2",
+   "type": "craft",
+   "item": "PlatinumBow|GoldBow|TungstenBow|SilverBow",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 400,
+   "optional": true
+  },
+  {
+   "name": "flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 200,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pumpkin_helmet",
+   "type": "craft",
+   "item": "PumpkinHelmet",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pumpkin_body",
+   "type": "craft",
+   "item": "PumpkinBreastplate",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pumpkin_legs",
+   "type": "craft",
+   "item": "PumpkinLeggings",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "mushrooms",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 3,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "potions",
+   "type": "craft",
+   "item": "LesserHealingPotion",
+   "count": 6,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "crystal_use",
+   "type": "use",
+   "item": "LifeCrystal",
+   "count": 15,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "equip",
+   "type": "equip"
+  },
+  {
+   "name": "wood3",
+   "type": "chop",
+   "count": 30,
+   "max_seconds": 600,
+   "optional": true
+  },
+  {
+   "name": "platforms",
+   "type": "craft",
+   "item": "WoodPlatform",
+   "count": 30
+  },
+  {
+   "name": "campfire",
+   "type": "craft",
+   "item": "Campfire",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "arena",
+   "type": "arena",
+   "width": 24,
+   "height": 6,
+   "checkpoint": true
+  },
+  {
+   "name": "restock_wood",
+   "type": "chop",
+   "count": 25,
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "restock_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 300,
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "restock_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 300,
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "restock_mushrooms",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 2,
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "restock_potions",
+   "type": "craft",
+   "item": "LesserHealingPotion",
+   "count": 4,
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "day_platinum",
+   "type": "ore",
+   "ores": [
+    "platinum"
+   ],
+   "count": 28,
+   "only": "day",
+   "skip_if": {
+    "PlatinumBow": 1
+   },
+   "max_seconds": 450,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "day_crystals",
+   "type": "life_crystal",
+   "count": 2,
+   "only": "day",
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "max_seconds": 420,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "day_home",
+   "type": "home",
+   "only": "day",
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "to_arena",
+   "type": "goto_arena",
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "bow3",
+   "type": "craft",
+   "item": "PlatinumBow",
+   "skip_if": {
+    "PlatinumBow": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "lens",
+   "type": "hunt",
+   "items": {
+    "Lens": 6
+   },
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "at": "night",
+   "until": "day",
+   "max_seconds": 1500,
+   "attempts": 1,
+   "checkpoint": true,
+   "on_fail": "restock_wood"
+  },
+  {
+   "name": "altar",
+   "type": "altar",
+   "skip_if": {
+    "SuspiciousLookingEye": 1
+   },
+   "max_seconds": 1500,
+   "attempts": 3,
+   "on_fail": "restock_wood"
+  },
+  {
+   "name": "eye",
+   "type": "craft",
+   "item": "SuspiciousLookingEye",
+   "carry": false,
+   "attempts": 1,
+   "on_fail": "altar"
+  },
+  {
+   "name": "back",
+   "type": "goto_arena",
+   "max_seconds": 1500,
+   "checkpoint": true
+  },
+  {
+   "name": "bow4",
+   "type": "craft",
+   "item": "PlatinumBow",
+   "skip_if": {
+    "PlatinumBow": 1
+   },
+   "optional": true,
+   "attempts": 2
+  },
+  {
+   "name": "night",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1200
+  },
+  {
+   "name": "buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "summon",
+   "type": "summon",
+   "item": "SuspiciousLookingEye",
+   "boss": "eye_of_cthulhu",
+   "max_seconds": 1500
+  },
+  {
+   "name": "fight",
+   "type": "fight",
+   "boss": "eye_of_cthulhu",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "restock_wood",
+   "checkpoint": true
+  }
  ]
 }

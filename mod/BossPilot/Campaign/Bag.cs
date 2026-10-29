@@ -227,16 +227,39 @@ internal static class Bag
     }
 
     /// <summary>Items kept even when space runs low (route materials, tools, weapons, equipment).</summary>
-    private static bool Keep(Item it) =>
-        RouteItems.Contains(it.type) || it.pick > 0 || it.axe > 0 || it.hammer > 0 || it.damage > 0 || it.ammo > 0 || it.accessory || it.headSlot >= 0 || it.bodySlot >= 0
-        || it.legSlot >= 0 || it.createTile >= TileID.Dirt && it.type != ItemID.DirtBlock && it.createTile != TileID.Stone && !Main.tileSolid[it.createTile]
-        || it.potion || it.healLife > 0 || it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar
-            or ItemID.StoneBlock or ItemID.DirtBlock or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom
-        || it.type is ItemID.CopperOre or ItemID.TinOre or ItemID.IronOre or ItemID.LeadOre or ItemID.SilverOre or ItemID.TungstenOre
-            or ItemID.GoldOre or ItemID.PlatinumOre or ItemID.DemoniteOre or ItemID.CrimtaneOre or ItemID.Meteorite
-        || it.type is ItemID.CopperBar or ItemID.TinBar or ItemID.IronBar or ItemID.LeadBar or ItemID.SilverBar or ItemID.TungstenBar
-            or ItemID.GoldBar or ItemID.PlatinumBar or ItemID.SuspiciousLookingEye
-        || it.IsACoin || it.questItem;
+    private static bool Keep(Player p, Item it)
+    {
+        if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
+        if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock
+            or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom or ItemID.SuspiciousLookingEye) return true;
+        if (it.type is ItemID.CopperOre or ItemID.TinOre or ItemID.IronOre or ItemID.LeadOre or ItemID.SilverOre or ItemID.TungstenOre
+            or ItemID.GoldOre or ItemID.PlatinumOre or ItemID.DemoniteOre or ItemID.CrimtaneOre or ItemID.Meteorite or ItemID.Hellstone or ItemID.Obsidian
+            or ItemID.CopperBar or ItemID.TinBar or ItemID.IronBar or ItemID.LeadBar or ItemID.SilverBar or ItemID.TungstenBar
+            or ItemID.GoldBar or ItemID.PlatinumBar or ItemID.DemoniteBar or ItemID.CrimtaneBar or ItemID.ShadowScale or ItemID.TissueSample) return true;
+        if (it.potion || it.healLife > 0 || it.buffType > 0 && it.consumable || it.ammo > 0) return true;
+        // Equipment worth wearing, not vanity.
+        if ((it.accessory || it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity) return true;
+        // Tools and weapons: only the best of each kind (the kit slots hold those).
+        if (it.pick > 0) return it.pick >= p.inventory[Kit.PickSlot].pick;
+        if (it.axe > 0) return it.axe >= BestOf(p, i => i.axe);
+        if (it.hammer > 0) return it.hammer >= BestOf(p, i => i.hammer);
+        if (it.damage > 0)
+        {
+            float melee = MeleeScore(it), bow = BowScore(p, it);
+            if (melee >= 0) return melee >= MeleeScore(p.inventory[Kit.WeaponSlot]);
+            if (bow >= 0) return bow >= BowScore(p, p.inventory[Kit.BowSlot]);
+            return true; // guns, magic, thrown: kept (the route may use them)
+        }
+        // Furniture and stations a route can place (not seeds, saplings, banners, webs, statues).
+        return it.createTile >= 0 && CraftPlan.IsStation(it.createTile);
+    }
+
+    private static int BestOf(Player p, Func<Item, int> f)
+    {
+        int best = 0;
+        for (int i = 0; i < 58; i++) best = Math.Max(best, f(p.inventory[i]));
+        return best;
+    }
 
     /// <summary>Trashes the least useful stack (the trash slot keeps only the last one) while fewer than `free` slots are open.</summary>
     public static List<string> MakeRoom(Player p, int free = 3)
@@ -248,7 +271,7 @@ internal static class Bag
             for (int i = 11; i < 50; i++)
             {
                 Item it = p.inventory[i];
-                if (it.IsAir || Keep(it) || it.favorited) continue;
+                if (it.IsAir || Keep(p, it) || it.favorited) continue;
                 if (worst < 0 || it.value * it.stack < p.inventory[worst].value * p.inventory[worst].stack) worst = i;
             }
             if (worst < 0) break;

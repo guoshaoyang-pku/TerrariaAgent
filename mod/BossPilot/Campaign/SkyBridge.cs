@@ -102,7 +102,8 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
                 rejected[1]++;
                 continue;
             }
-            if (!Arena.Clear(x0, x1, row - 4, row) || !Arena.Clear(tx, tx, row, g - 1))
+            // The pilot's body (columns tx-1..tx+1, three rows above its feet) rises along the pillar.
+            if (!Arena.Clear(x0, x1, row - 4, row) || !Arena.Clear(tx - 1, tx + 1, row - 3, g - 1) || Trees(tx - 1, tx + 1, row - 3, g - 1))
             {
                 rejected[2]++;
                 continue;
@@ -124,6 +125,14 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
     }
 
     private string siting;
+
+    private static bool Trees(int x0, int x1, int y0, int y1)
+    {
+        for (int x = x0; x <= x1; x++)
+            for (int y = y0; y <= y1; y++)
+                if (Main.tile[x, y].HasTile && Main.tileAxe[Main.tile[x, y].TileType]) return true;
+        return false;
+    }
 
     /// <summary>
     /// Corruption/crimson tiles in SceneMetrics' scan box around a point (Main.buffScanArea*), from a prefix
@@ -326,7 +335,10 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         {
             Center(p, Plan.TowerX);
             if (!Navigator.Grounded(p) || Math.Abs(p.Center.X - (Plan.TowerX * 16 + 8)) > 4f || Math.Abs(p.velocity.X) > 0.4f) return;
-            if (top < Plan.Ground && (Plan.Ground - top) % 4 == 0)
+            // A rung whenever the last one is 4 rows down (jumps can lay two or three blocks at once).
+            bool rungNear = false;
+            for (int y = top; y < Math.Min(top + 4, Plan.Ground); y++) rungNear |= IsPlatform(Plan.TowerX + Plan.Side, y);
+            if (top <= Plan.Ground - 4 && !rungNear)
                 for (int k = 1; k <= 2; k++)
                 {
                     var rung = new Point(Plan.TowerX + Plan.Side * k, top);
@@ -340,7 +352,8 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             Tile c = Main.tile[cell.X, cell.Y];
             if (c.HasTile && !Main.tileCut[c.TileType] && !Navigator.SolidTile(cell.X, cell.Y))
             {
-                UseAt(p, Kit.PickSlot, cell);
+                int tool = Main.tileAxe[c.TileType] ? Bag.Find(p, it => it.axe > 0) : Kit.PickSlot;
+                if (tool >= 0) UseAt(p, tool, cell);
                 return;
             }
             p.controlJump = true;
@@ -372,7 +385,7 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
     private void Extend(Player p)
     {
         int end = End;
-        while ((Dir > 0 ? nextX <= end : nextX >= end) && IsPlatform(nextX, Plan.Row))
+        while ((Dir > 0 ? nextX <= end : nextX >= end) && (IsPlatform(nextX, Plan.Row) || Navigator.SolidTile(nextX, Plan.Row)))
         {
             nextX += Dir;
             placedPlatforms++;
@@ -394,6 +407,12 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             return;
         }
         var cell = new Point(nextX, Plan.Row);
+        if (Navigator.SolidTile(cell.X, cell.Y))
+        {
+            // A block the navigator laid while bridging back: walkable, part of the row.
+            nextX += Dir;
+            return;
+        }
         if (Main.tile[cell.X, cell.Y].HasTile && !IsPlatform(cell.X, cell.Y))
         {
             // A leaf or a vine in the row: clear it first.

@@ -81,6 +81,7 @@ public sealed class CampaignRunner
         public BridgePlan Bridge { get; set; }
         public float[] LastFightAt { get; set; }
         public List<int[]> Avoid { get; set; } = [];
+        public int[] House { get; set; }
         /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
         public int[] Position { get; set; }
         public List<JsonElement> Timeline { get; set; } = [];
@@ -131,6 +132,7 @@ public sealed class CampaignRunner
             if (resumed.ArenaSite is { Length: 2 }) arenaSite = new Point(resumed.ArenaSite[0], resumed.ArenaSite[1]);
             bridge = resumed.Bridge;
             foreach (int[] a in resumed.Avoid ?? []) GatherTask.Avoid.Add(new Point(a[0], a[1]));
+            HouseTask.Planned = resumed.House;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
                 returnTo = new Point(resumed.Position[0], resumed.Position[1]);
@@ -303,6 +305,9 @@ public sealed class CampaignRunner
         cur.Combat.Overlay(p, cur.Exec);
         UseLifeCrystal(p);
         if (cur.Ticks % 30 == 0) Bag.RefillBlocks(p);
+        // Mid-segment: pickups fill the bag (a tunnel of dirt and stone, a chest's junk).
+        if (cur.Ticks % 300 == 150 && Bag.FreeSlots(p) < 2 && p.itemAnimation == 0 && Main.mouseItem.IsAir && !cur.Exec.UsesItem)
+            cur.Trashed.AddRange(Bag.MakeRoom(p, 3));
     }
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
@@ -389,7 +394,7 @@ public sealed class CampaignRunner
             var run = new Run { Spec = s, Combat = new Combat(), Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.Organize(p);
             run.Equipped = Bag.Equip(p);
-            run.Trashed = Bag.MakeRoom(p);
+            run.Trashed = Bag.MakeRoom(p, 5);
             try
             {
                 run.Exec = Create(s, p);
@@ -411,6 +416,7 @@ public sealed class CampaignRunner
             cur = run;
             NavGrid.Blacklist.Clear();
             SkyBridgeTask.Protect(bridge);
+            HouseTask.Protect();
             Planner.BannedEdges.Clear();
             run.Exec.Start(p);
             Console.WriteLine($"[BossPilot] campaign: segment {segIndex} {s.Label} attempt {attempt} at {Navigator.NodeOf(p)} ({(Main.dayTime ? "day" : "night")} {Main.time:F0})");
@@ -470,6 +476,15 @@ public sealed class CampaignRunner
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
             case "plants":
                 return new PlantTask(Item(), s.Count);
+            case "dig":
+                return new DigTask(Item(), s.Count);
+            case "shop":
+                return new ShopTask(NPCID.Search.TryGetId(s.Target, out int seller) ? seller : throw new ArgumentException($"unknown NPC {s.Target}"),
+                    s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value));
+            case "house":
+                return new HouseTask(s.Count);
+            case "npcs":
+                return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":
                 return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
             case "probe":
@@ -656,6 +671,7 @@ public sealed class CampaignRunner
                 ArenaSite = new[] { arenaSite.X, arenaSite.Y },
                 Bridge = bridge,
                 Avoid = GatherTask.Avoid.Select(a => new[] { a.X, a.Y }).ToList(),
+                House = HouseTask.Planned,
                 LastFightAt = lastFightAt is Vector2 f ? new[] { f.X, f.Y } : null,
                 Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },
                 Timeline = timeline,

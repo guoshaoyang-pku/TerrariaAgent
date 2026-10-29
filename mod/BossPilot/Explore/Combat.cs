@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -48,6 +49,7 @@ internal sealed class Combat
     private bool melee;
     private int tick, preemptRun, cooldownUntil, lastTarget = -1;
     private bool wasPreempting;
+    private int runLife, runDealt;
 
     private struct Engagement
     {
@@ -100,12 +102,20 @@ internal sealed class Combat
             preemptRun = 0;
             return false;
         }
-        // Never stand off forever: after 15 s of fighting give the task 3 s to move on.
+        // Never stand off forever: after 15 s of fighting give the task 3 s to move on; when those 15 s
+        // cost no life and hit nothing (hostiles crawling on walls out of line, never reaching the
+        // pilot), give it 30 s.
+        if (preemptRun == 0)
+        {
+            runLife = p.statLife;
+            runDealt = MeleeDealt + Dealt.Values.Sum();
+        }
         if (++preemptRun > 900)
         {
+            bool idle = p.statLife >= runLife && MeleeDealt + Dealt.Values.Sum() == runDealt;
             preemptRun = 0;
-            cooldownUntil = tick + 180;
-            Log?.Invoke("fight: 15 s without a break, letting the task run");
+            cooldownUntil = tick + (idle ? 1800 : 180);
+            Log?.Invoke(idle ? "fight: 15 s of nothing happening, letting the task run for 30 s" : "fight: 15 s without a break, letting the task run");
             return false;
         }
         return true;

@@ -58,6 +58,17 @@ def campaign_world(tmod, seed, difficulty):
     return wld
 
 
+def load_route(path):
+    """A route JSON; "include": "other.json" (same directory) puts that route's segments first, so each
+    milestone's route extends the previous one (the job keys of the including file win)."""
+    job = json.loads(path.read_text(encoding="utf-8"))
+    inc = job.pop("include", None)
+    if inc:
+        base = load_route(path.parent / inc)
+        job = {**base, **job, "segments": base["segments"] + job.get("segments", [])}
+    return {k: v for k, v in job.items() if not k.startswith("_")}
+
+
 def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0):
     d = run_dir / "w0"
     if retry == 0:
@@ -147,8 +158,7 @@ def main():
         c = report(Path(a.report) / "w0")
         sys.exit(0 if c and c["boss_defeated"] and c["cheat_audit"]["total"] == 0 else 1)
 
-    job = json.loads(Path(a.route).read_text(encoding="utf-8"))
-    job = {k: v for k, v in job.items() if not k.startswith("_")}
+    job = load_route(Path(a.route))
     job["kind"] = "campaign"
     difficulty = a.difficulty or ("classic" if not a.resume else None)
     if difficulty:

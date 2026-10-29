@@ -117,7 +117,8 @@ internal sealed class ChopTask(int count) : Step
         float bestD = float.MaxValue;
         int top = (int)(Main.worldSurface * 0.3);
         for (int x = Math.Max(45, at.X - 160); x < Math.Min(Main.maxTilesX - 45, at.X + 160); x++)
-        for (int y = Math.Max(top, at.Y - 60); y < Math.Min((int)Main.worldSurface + 30, at.Y + 40); y++)
+        // Trees grow on the surface: search it from wherever the pilot is (a stone dig can end deep down).
+        for (int y = top; y < (int)Main.worldSurface + 30; y++)
         {
             if (!IsTrunk(x, y) || skip.Contains(new Point(x, y))) continue;
             float d = Resources.TravelEstimate(at, new Point(x, y)) + Math.Abs(y - at.Y) * 20f;
@@ -344,7 +345,20 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Ste
                     log.Add(new { placed = Bag.Name(type), at = new[] { spot.Value.X, spot.Value.Y } });
                     placeTries = 0;
                 }
-                else if (++placeTries > 120) Fail(p, $"placing {Bag.Name(type)} at {aim} did not take");
+                else if (++placeTries > 120)
+                {
+                    var cells = new List<string>();
+                    for (int x = spot.Value.X - 1; x <= spot.Value.X + w; x++)
+                    for (int y = spot.Value.Y - 1; y <= spot.Value.Y + h; y++)
+                    {
+                        Tile c = Main.tile[x, y];
+                        if (c.HasTile || c.LiquidAmount > 0) cells.Add($"{x},{y}:{(c.HasTile ? TileID.Search.GetName(c.TileType) : "-")}/f{c.TileFrameX},{c.TileFrameY}/l{c.LiquidAmount}");
+                    }
+                    log.Add(new { place_failed = Bag.Name(type), aim = new[] { aim.X, aim.Y }, player = new[] { p.position.X / 16f, p.position.Y / 16f },
+                        held = Bag.Name(p.HeldItem.type), target = new[] { Player.tileTargetX, Player.tileTargetY }, cells,
+                        map = Navigator.Dump(aim.X, aim.Y, 8, 5) });
+                    Fail(p, $"placing {Bag.Name(type)} at {aim} did not take");
+                }
                 break;
             }
             case Phase.Craft:

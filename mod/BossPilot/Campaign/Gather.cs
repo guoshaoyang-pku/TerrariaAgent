@@ -164,3 +164,136 @@ internal sealed class PlantTask(int item, int count) : Step
     public override bool UsesItem => phase == Phase.Cut;
     public override object Detail => new { item = Bag.Name(item), cut, skipped = skip.Count, in_world = seen };
 }
+
+/// <summary>
+/// Digs plain blocks out of the ground near the pilot until `count` of the item are held: dirt (from dirt
+/// or grass, within 15 rows) or stone (down to 90 rows: caves, or under the dirt layer), exposed tiles
+/// first (open air beside them, no liquid), each mined from where the pickaxe reaches it, drops picked up.
+/// </summary>
+internal sealed class DigTask(int item, int count) : Step
+{
+    private enum Phase { Select, Approach, Mine, Collect }
+    private Phase phase;
+    private Point tile;
+    private int phaseTicks, mined;
+    private readonly HashSet<Point> skip = [];
+
+    private bool Wanted(int x, int y)
+    {
+        Tile t = Main.tile[x, y];
+        if (!t.HasTile || t.IsActuated) return false;
+        bool ok = item == ItemID.StoneBlock ? t.TileType == TileID.Stone : t.TileType is TileID.Dirt or TileID.Grass;
+        if (!ok) return false;
+        // Exposed: open air on a side (no liquid next to it), so mining it never opens a pocket of water
+        // onto the pilot; not holding up furniture or a tree.
+        Tile a = Main.tile[x, y - 1];
+        if (a.HasTile && (Main.tileFrameImportant[a.TileType] || Main.tileAxe[a.TileType])) return false;
+        bool open = false;
+        foreach ((int dx, int dy) in new[] { (0, -1), (1, 0), (-1, 0), (0, 1) })
+        {
+            Tile n = Main.tile[x + dx, y + dy];
+            if (n.LiquidAmount > 0) return false;
+            open |= !Navigator.SolidTile(x + dx, y + dy);
+        }
+        return open;
+    }
+
+    private Point? Nearest(Player p)
+    {
+        Point at = Navigator.NodeOf(p);
+        Point? best = null;
+        float bestD = float.MaxValue;
+        // Dirt lies at hand; stone may be down a cave or the first layer under the dirt.
+        int down = item == ItemID.StoneBlock ? 90 : 15;
+        for (int x = Math.Max(45, at.X - 150); x < Math.Min(Main.maxTilesX - 45, at.X + 150); x++)
+        for (int y = Math.Max(40, at.Y - 15); y < Math.Min(Main.UnderworldLayer, at.Y + down); y++)
+        {
+            if (!Wanted(x, y) || skip.Contains(new Point(x, y))) continue;
+            // Not the floor the pilot stands on (columns under the body).
+            if (y == at.Y + 2 && x >= at.X && x <= at.X + 1) continue;
+            float d = Math.Abs(x - at.X - 1) * 2f + Math.Abs(y - at.Y) * 6f;
+            if (d < bestD)
+            {
+                bestD = d;
+                best = new Point(x, y);
+            }
+        }
+        return best;
+    }
+
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        if (Bag.Count(p, item) >= count)
+        {
+            Result = "success";
+            return;
+        }
+        switch (phase)
+        {
+            case Phase.Select:
+            {
+                Point? t = Nearest(p);
+                if (t == null)
+                {
+                    Result = $"fail: no {Bag.Name(item)} to dig ({Bag.Count(p, item)}/{count})";
+                    return;
+                }
+                tile = t.Value;
+                if (Navigator.Grounded(p) && Navigator.InReach(p, tile, Navigator.PickBoost(p))) Set(Phase.Mine);
+                else
+                {
+                    Nav.SetGoal(new ReachGoal([tile], Navigator.PickBoost(p)));
+                    Set(Phase.Approach);
+                }
+                break;
+            }
+            case Phase.Approach:
+                if (Nav.Arrived || Navigator.Grounded(p) && Navigator.InReach(p, tile, Navigator.PickBoost(p)))
+                {
+                    Set(Phase.Mine);
+                    break;
+                }
+                Nav.Control(p);
+                if (Nav.Failure != null || phaseTicks > 1200)
+                {
+                    skip.Add(tile);
+                    Set(Phase.Select);
+                }
+                break;
+            case Phase.Mine:
+                if (!Main.tile[tile.X, tile.Y].HasTile)
+                {
+                    mined++;
+                    Set(Phase.Collect);
+                    break;
+                }
+                if (phaseTicks > 300 || !Navigator.InReach(p, tile, Navigator.PickBoost(p)))
+                {
+                    skip.Add(tile);
+                    Set(Phase.Select);
+                    break;
+                }
+                Brake(p);
+                UseAt(p, Kit.PickSlot, tile);
+                break;
+            case Phase.Collect:
+                // Blocks fly to the pilot when near; fetch the ones that fell away.
+                if (phaseTicks < 10) break;
+                if (!Collect(p, [item], new Vector2(tile.X * 16 + 8, tile.Y * 16 + 8), 6f) || phaseTicks > 240) Set(Phase.Select);
+                break;
+        }
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+    }
+
+    public override bool UsesItem => phase == Phase.Mine;
+    public override object Detail => new { item = Bag.Name(item), mined, skipped = skip.Count };
+}

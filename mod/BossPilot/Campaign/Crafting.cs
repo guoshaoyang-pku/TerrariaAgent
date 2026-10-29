@@ -280,7 +280,8 @@ internal static class Placing
                     }
                 }
             }
-            if (ok && Navigator.InReach(p, new Point(x0 + w / 2, floor - 1)))
+            // The whole footprint in reach (the placement origin can be any of its cells).
+            if (ok && Navigator.InReach(p, new Point(x0, floor - 1)) && Navigator.InReach(p, new Point(x0 + w - 1, y0)))
             {
                 carve = dig;
                 return new Point(x0, y0);
