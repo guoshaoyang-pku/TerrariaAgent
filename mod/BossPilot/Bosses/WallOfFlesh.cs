@@ -54,11 +54,29 @@ public sealed class WallOfFlesh : PilotPlan
 
     private const int BridgeHalf = 420;
 
+    // Expert/Master walls move at (1.5 + life steps + Expert steps) x1.35 + 0.35: 2.4 px/tick at full
+    // life, ~8 below 2.5%. A Master fight lasts ~100 s and the wall covers ~1100 tiles, so Master
+    // bridges run this far ahead (toward the world center), keeping 420 tiles behind the start.
+    private const int MasterAhead = 1500;
+
+    /// <summary>The run goes toward the world center.</summary>
+    private static int FleeDir(Point site) => site.X >= Main.maxTilesX / 2 ? -1 : 1;
+
+    /// <summary>Bridge span in tiles: (left end, right end).</summary>
+    private static (int x0, int x1) BridgeSpan(Point site)
+    {
+        int ahead = Main.masterMode ? MasterAhead : BridgeHalf;
+        int dir = FleeDir(site);
+        int x0 = site.X - (dir > 0 ? BridgeHalf : ahead), x1 = site.X + (dir > 0 ? ahead : BridgeHalf);
+        return (Math.Max(x0, 60), Math.Min(x1, Main.maxTilesX - 60));
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         // A kill flips the world to hardmode; every attempt is a first Wall of Flesh.
         Main.hardMode = false;
-        Kit.Apply(p, s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault }, s.MaxDurationSeconds);
+        Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
+        Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
     }
 
     private static (Point start, int dir, int reach) route;
@@ -97,7 +115,7 @@ public sealed class WallOfFlesh : PilotPlan
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         if (s.Arena != "bridge") return;
-        int x0 = site.X - BridgeHalf, x1 = site.X + BridgeHalf;
+        (int x0, int x1) = BridgeSpan(site);
         for (int x = x0; x <= x1; x++)
         {
             bool cap = x <= x0 + 1 || x >= x1 - 1;
@@ -145,10 +163,11 @@ public sealed class WallOfFlesh : PilotPlan
         else
         {
             // Spawn at the bridge end farther from the world center so the run uses the whole bridge.
-            fleeDir = site.X >= Main.maxTilesX / 2 ? -1 : 1;
+            fleeDir = FleeDir(site);
             behind = BridgeHalf - 20;
-            minX = (site.X - BridgeHalf + 3) * 16f;
-            maxX = (site.X + BridgeHalf - 3) * 16f;
+            (int x0, int x1) = BridgeSpan(site);
+            minX = (x0 + 3) * 16f;
+            maxX = (x1 - 3) * 16f;
         }
         Vector2 pos = new((site.X - fleeDir * behind) * 16f, (site.Y - 8) * 16f);
         NPC.SpawnWOF(pos);
@@ -179,6 +198,9 @@ public sealed class WallOfFlesh : PilotPlan
         // Stay beyond the Hungry's reach (x1.3 surge) with a margin.
         float reach = hpFrac < 0.5f ? 700f : hpFrac < 0.75f ? 500f : 300f;
         float keep = reach * 1.3f + 260f;
+        // Expert/Master: below 5% the wall outruns the 6 px/tick pilot (up to ~8), so bank a big lead
+        // while it is still slower (Meteor Shot has no gravity and ~9600 px of range).
+        if (Main.expertMode && hpFrac < 0.25f) keep = 2400f;
         goal.X = wof.Center.X + wof.direction * keep;
         goal.Tol = 48f;
         goal.WX = 1.5f;

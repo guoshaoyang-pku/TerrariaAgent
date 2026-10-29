@@ -403,6 +403,9 @@ public struct EyeEmitter
         if (f < 0.5f) { e.Rate += 1f; e.Shots++; e.Speed += 1f; }
         if (f < 0.25f) { e.Rate += 1f; e.Shots += 2; e.Speed += 1f; }
         if (f < 0.1f) { e.Rate += 2f; e.Shots += 3; e.Speed += 2f; }
+        // Expert/Master: the clock gains 0.5 more and bursts are a shot longer; below 10% another 2 and 3.
+        if (Main.expertMode) { e.Rate += 0.5f; e.Shots++; }
+        if (Main.expertMode && f < 0.1f) { e.Rate += 2f; e.Shots += 3; }
         return e;
     }
 

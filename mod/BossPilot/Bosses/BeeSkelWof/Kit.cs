@@ -16,6 +16,18 @@ public static class Kit
         int Head, int Body, int Legs,
         int[] Accessories, int[] Buffs, int Life, int Mana = 20, int Potion = ItemID.LesserHealingPotion);
 
+    /// <summary>
+    /// Master variant of a pre-hardmode tier: the Master-only accessory slot takes the evil boss's
+    /// Expert item (beaten before Queen Bee / Skeletron / the Wall of Flesh), life is at the 400
+    /// crystal cap and Endurance joins the potions.
+    /// </summary>
+    public static Tier Master(Tier t) => t with
+    {
+        Accessories = [.. t.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf],
+        Buffs = [.. t.Buffs, BuffID.Endurance],
+        Life = 400,
+    };
+
     public static void Apply(Player p, Tier t, double seconds)
     {
         for (int i = 0; i < p.inventory.Length; i++) p.inventory[i].TurnToAir();

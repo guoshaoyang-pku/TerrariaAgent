@@ -51,17 +51,8 @@ public sealed class Skeletron : PilotPlan
     {
         Main.hardMode = false; // pre-hardmode boss; JobRunner never resets world progression
         Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
-        Kit.Apply(p, Main.masterMode ? ForMaster(tier) : tier, s.MaxDurationSeconds);
+        Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
     }
-
-    // Master: the Master-only accessory slot takes the evil boss's Expert item (both are beaten
-    // before Skeletron), life is at the 400 crystal cap and Endurance joins the potions.
-    private static Kit.Tier ForMaster(Kit.Tier t) => t with
-    {
-        Accessories = [.. t.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf],
-        Buffs = [.. t.Buffs, BuffID.Endurance],
-        Life = 400,
-    };
 
     /// <summary>Real dungeon column, floor deep enough for ZoneDungeon on every platform but above the 1.7x maxSpawns band.</summary>
     public override Point ArenaSite(ScenarioConfig s)
