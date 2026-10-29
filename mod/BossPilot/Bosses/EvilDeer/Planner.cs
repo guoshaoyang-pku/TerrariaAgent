@@ -15,10 +15,12 @@ public readonly struct Maneuver
     public const int None = 255;
     public readonly sbyte A, B, C;
     public readonly byte Switch, Switch2, JumpAt, JumpHold, CloudAt, CloudHold, DownTicks;
+    /// <summary>Tap dash toward Dash (-1/1) before Switch: the input then follows Common.Movement.Dash.Input.</summary>
+    public readonly sbyte Dash;
 
-    public Maneuver(int a, int b, int switchAt, int jumpAt, int jumpHold, int cloudAt, bool down, int cloudHold = 14, int downTicks = 8, int c = 2, int switch2 = 255)
+    public Maneuver(int a, int b, int switchAt, int jumpAt, int jumpHold, int cloudAt, bool down, int cloudHold = 14, int downTicks = 8, int c = 2, int switch2 = 255, int dash = 0)
     {
-        A = (sbyte)a; B = (sbyte)b; C = (sbyte)(c == 2 ? b : c);
+        A = (sbyte)a; B = (sbyte)b; C = (sbyte)(c == 2 ? b : c); Dash = (sbyte)dash;
         Switch = (byte)switchAt; Switch2 = (byte)Math.Max(switch2, switchAt);
         JumpAt = (byte)jumpAt; JumpHold = (byte)jumpHold; CloudAt = (byte)cloudAt; CloudHold = (byte)cloudHold;
         DownTicks = (byte)(down ? downTicks : 0);
@@ -32,6 +34,13 @@ public readonly struct Maneuver
         dir = t < Switch ? A : t < Switch2 ? B : C;
         jump = (JumpAt != None && t >= JumpAt && t < JumpAt + JumpHold) || (CloudAt != None && t >= CloudAt && t < CloudAt + CloudHold);
         down = t < DownTicks;
+    }
+
+    /// <summary>Input at tick t from pilot state s (dash maneuvers tap toward their direction until the dash starts).</summary>
+    public void Input(int t, in PilotState s, out int dir, out bool jump, out bool down)
+    {
+        Input(t, out dir, out jump, out down);
+        if (Dash != 0 && t < Switch) dir = Common.Movement.Dash.Input(s.Dash, Dash);
     }
 
     /// <summary>The same plan one tick later, so a maneuver found earlier stays available.</summary>
@@ -57,7 +66,7 @@ public readonly struct Maneuver
             else if (--ch <= 0) ca = None;
         }
         int dt = DownTicks > 0 ? DownTicks - 1 : 0;
-        return new Maneuver(a, b, s1, ja, Math.Max(jh, 0), ca, dt > 0, Math.Max(ch, 0), dt, C, s2);
+        return new Maneuver(a, b, s1, ja, Math.Max(jh, 0), ca, dt > 0, Math.Max(ch, 0), dt, C, s2, Switch > 1 ? Dash : 0);
     }
 }
 
@@ -135,6 +144,14 @@ public sealed class Planner
             cands.Add(new Maneuver(a, b, sw, 0, jumpHeight, jumpHeight + 2, false));
         }
         foreach (int a in dirs) cands.Add(new Maneuver(a, a, H, Maneuver.None, 0, Maneuver.None, true));
+        // Tap dashes (tried only when the pilot has one): dash toward d for 14 ticks, then b.
+        foreach (int d in (int[])[-1, 1])
+            foreach (int b in dirs)
+            {
+                cands.Add(new Maneuver(d, b, 14, Maneuver.None, 0, Maneuver.None, false, dash: d));
+                cands.Add(new Maneuver(d, b, 14, 0, 40, Maneuver.None, false, dash: d));
+                cands.Add(new Maneuver(d, b, 14, 0, 6, Maneuver.None, false, dash: d));
+            }
     }
 
     /// <summary>
@@ -157,8 +174,9 @@ public sealed class Planner
         int bestHit = H + 1;
         Maneuver bestM = cands[0];
         int bestIdx = -1;
+        bool canDash = Common.Movement.Dash.Supported(start.Dash.Kind) && !start.Dash.Mounted;
         for (int i = 0; i < count; i++)
-            if (Consider(cands[i], start, objective, onPlatform, ref best, ref bestM, ref bestHit, i == lastIndex ? 2f : 0f)) bestIdx = i;
+            if ((canDash || cands[i].Dash == 0) && Consider(cands[i], start, objective, onPlatform, ref best, ref bestM, ref bestHit, i == lastIndex ? 2f : 0f)) bestIdx = i;
         // Warm start: last tick's choice, advanced one tick, keeps a found escape alive.
         if (hasPrev && Consider(prev.Shift(), start, objective, onPlatform, ref best, ref bestM, ref bestHit, 3f)) bestIdx = -1;
         // Emergency: a hit is still predicted, so search random maneuvers more finely.
@@ -194,12 +212,12 @@ public sealed class Planner
         }
         check = start;
         {
-            Chosen.Input(0, out int d0, out bool j0, out bool dn0);
+            Chosen.Input(0, start, out int d0, out bool j0, out bool dn0);
             Model.Step(ref check, d0, j0, dn0, Grid);
             hasCheck = true;
         }
         PredictedHit = bestHit;
-        Chosen.Input(0, out int dir, out bool jump, out bool down);
+        Chosen.Input(0, start, out int dir, out bool jump, out bool down);
         p.controlLeft = dir < 0;
         p.controlRight = dir > 0;
         p.controlJump = jump;
@@ -223,7 +241,7 @@ public sealed class Planner
         for (int i = 0; i < Field.Reactive.Count; i++) Field.Reactive[i].Begin();
         for (int t = 1; t <= H; t++)
         {
-            m.Input(t - 1, out int dir, out bool jump, out bool down);
+            m.Input(t - 1, s, out int dir, out bool jump, out bool down);
             Model.Step(ref s, dir, jump, down, Grid);
             Box me = new Box(s.Pos.X, s.Pos.Y, Model.W, Model.H).Inflate(Margin);
             float clear = Clearance(me, t, s.Pos + new Vector2(Model.W / 2f, Model.H / 2f));
@@ -340,7 +358,7 @@ public sealed class Planner
         PilotState s = PilotModel.Capture(p);
         for (int t = 0; t < ticks; t++)
         {
-            m.Input(t, out int dir, out bool jump, out bool down);
+            m.Input(t, s, out int dir, out bool jump, out bool down);
             Model.Step(ref s, dir, jump, down, Grid);
         }
         return s;

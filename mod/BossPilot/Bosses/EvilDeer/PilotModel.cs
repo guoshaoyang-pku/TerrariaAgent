@@ -13,12 +13,13 @@ public struct PilotState
     public int Jump;      // Player.jump (held-jump ticks left)
     public bool Released; // Player.releaseJump
     public bool Extra;    // cloud jump still available
+    public Common.Movement.DashState Dash;
     public bool OnGround => Vel.Y == 0f;
 }
 
 /// <summary>
 /// Reduced copy of the player movement code (Player.HorizontalMovement,
-/// JumpMovement, gravity and tile collision) for the no-mount, no-wing case.
+/// JumpMovement, the tap dashes, gravity and tile collision) for the no-mount, no-wing case.
 /// Speeds come from MoveStats (last update's final values; at SetControls time
 /// Player.Update has already reset them to base).
 /// Collision uses the ArenaGrid snapshot (flat floors, platforms, walls).
@@ -71,6 +72,7 @@ public sealed class PilotModel
         Jump = p.jump,
         Released = p.releaseJump,
         Extra = p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        Dash = Common.Movement.Dash.From(p),
     };
 
     public void Step(ref PilotState s, int dir, bool jump, bool down, ArenaGrid g)
@@ -155,6 +157,9 @@ public sealed class PilotModel
             s.Released = true;
         }
         if (ground && !jump) s.Extra = HasCloud;
+
+        // Player.DashMovement (tap dashes) runs after JumpMovement.
+        Common.Movement.Dash.Step(ref s.Dash, ref s.Vel.X, dir, MaxRun, AccRun);
 
         s.Vel.Y += Gravity;
         if (s.Vel.Y > MaxFall) s.Vel.Y = MaxFall;

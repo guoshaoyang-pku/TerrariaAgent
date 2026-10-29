@@ -82,6 +82,7 @@ public struct Body
     public bool Released;    // Player.releaseJump
     public float WingTime;
     public bool Grounded;    // velocity.Y == 0 after collision
+    public Common.Movement.DashState Dash;
 
     public readonly Vector2 Center(int w, int h) => Pos + new Vector2(w * 0.5f, h * 0.5f);
 }
@@ -90,7 +91,7 @@ public struct Body
 /// Approximate player kinematics for MPC rollouts, transcribed from Player.HorizontalMovement,
 /// JumpMovement, WingMovement and the gravity step (Terraria 1.4.4.9). Collision is a per-tick
 /// tile sweep: solid tiles block every side, platforms only feet coming from above unless
-/// down is held. No slopes, step-up, dashes or mounts.
+/// down is held. Tap dashes via Common.Movement.Dash. No slopes, step-up or mounts.
 /// </summary>
 public sealed class PlayerModel
 {
@@ -137,12 +138,15 @@ public sealed class PlayerModel
         Pos = p.position, Vel = p.velocity, Jump = p.jump,
         Extra = p.GetJumpState(ExtraJump.CloudInABottle).Available,
         Released = p.releaseJump, WingTime = p.wingTime, Grounded = p.velocity.Y == 0f,
+        Dash = Common.Movement.Dash.From(p),
     };
 
     public void Step(ref Body b, int dir, bool jump, bool down)
     {
         Horizontal(ref b, dir);
         Vertical(ref b, jump);
+        // Player.DashMovement runs after JumpMovement and only touches velocity.X, so after Vertical is the same.
+        Common.Movement.Dash.Step(ref b.Dash, ref b.Vel.X, dir, MaxRun, AccRun);
         Collide(ref b, down);
         if (b.Grounded) b.WingTime = WingTimeMax;
     }

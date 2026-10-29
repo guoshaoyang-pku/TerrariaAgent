@@ -1,5 +1,6 @@
 using Terraria;
 using Terraria.ID;
+using BossPilot.Common;
 
 namespace BossPilot.Bosses.EvilDeer;
 
@@ -40,10 +41,23 @@ public static class Kit
         Equip(p, 2, legs);
     }
 
-    /// <summary>Accessories into slots 3.. (five in Classic pre-hardmode).</summary>
+    /// <summary>
+    /// Accessories into every unlocked slot (five in Classic pre-hardmode, plus the Master slot).
+    /// Expert/Master add the Shield of Cthulhu (the Eye of Cthulhu comes first; its tap dash is modelled)
+    /// and, for Deerclops, the evil boss's Expert item.
+    /// </summary>
     public static void Accessories(Player p, params int[] types)
     {
-        for (int i = 0; i < types.Length && i < 5; i++) Equip(p, 3 + i, types[i]);
+        p.extraAccessory = false;
+        if (Main.expertMode)
+        {
+            types = [.. types, ItemID.EoCShield];
+            if (TrialRunner.Instance.Scenario?.Boss == "deerclops")
+                types = [.. types, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf];
+        }
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < types.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) Equip(p, slot, types[next++]);
     }
 
     /// <summary>Potion buffs, as if drunk right before summoning.</summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Xna.Framework;
 using Terraria;
+using BossPilot.Common.Movement;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -80,13 +81,14 @@ public struct SimState
     public Vector2 Pos, Vel;
     public int Jump;
     public bool ReleaseJump, Cloud;
+    public DashState Dash;
 
     public readonly Vector2 Center => Pos + new Vector2(PlayerSim.W / 2f, PlayerSim.H / 2f);
 }
 
 /// <summary>
-/// Kinematic replica of Player.HorizontalMovement / JumpMovement / gravity /
-/// DryCollision for a dry, unmounted, wingless pilot. Terrain goes through the
+/// Kinematic replica of Player.HorizontalMovement / JumpMovement / DashMovement (tap dashes,
+/// Common.Movement.Dash) / gravity / DryCollision for a dry, unmounted, wingless pilot. Terrain goes through the
 /// game's own Collision.StepUp and Collision.TileCollision, so platforms,
 /// slopes and walls behave as in the kernel.
 /// </summary>
@@ -102,6 +104,7 @@ public static class PlayerSim
         Jump = p.jump,
         ReleaseJump = p.releaseJump,
         Cloud = HasCloud && p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        Dash = Common.Movement.Dash.From(p),
     };
 
     public static void Step(ref SimState s, int dir, bool jump, bool down)
@@ -137,6 +140,10 @@ public static class PlayerSim
             s.Jump = 0;
             s.ReleaseJump = true;
         }
+
+        // Player.DashMovement runs after JumpMovement.
+        bool wall = dir != 0 && Collision.SolidCollision(s.Pos + new Vector2(dir * 2f, 0f), W, H);
+        Common.Movement.Dash.Step(ref s.Dash, ref s.Vel.X, dir, maxRun, accRun, wall);
 
         s.Vel.Y += PilotPhysics.Gravity;
         if (s.Vel.Y > PilotPhysics.MaxFall) s.Vel.Y = PilotPhysics.MaxFall;
@@ -455,6 +462,8 @@ public struct Cand
 {
     public sbyte Dir1, Dir2;
     public byte Switch, JumpAt, JumpHold, CloudAt, CloudHold, DownUntil;
+    /// <summary>Tap-dash plan: before Switch the horizontal input is Dash.Input(state, Dir1).</summary>
+    public bool Dash;
 
     public readonly void At(int k, out int dir, out bool jump, out bool down)
     {
@@ -464,7 +473,7 @@ public struct Cand
     }
 
     public override readonly string ToString() =>
-        $"{Dir1}/{Dir2}@{Switch} j{(JumpHold == 0 ? "-" : JumpAt + "x" + JumpHold)} c{(CloudHold == 0 ? "-" : CloudAt + "x" + CloudHold)} d{DownUntil}";
+        $"{(Dash ? "dash " : "")}{Dir1}/{Dir2}@{Switch} j{(JumpHold == 0 ? "-" : JumpAt + "x" + JumpHold)} c{(CloudHold == 0 ? "-" : CloudAt + "x" + CloudHold)} d{DownUntil}";
 }
 
 /// <summary>Objective handed to the planner: where the pilot would like to be.</summary>
@@ -518,6 +527,11 @@ public sealed class Planner
             Add(l, sw, 0, 0, 0, 20, 0);       // cloud jump now (if airborne)
             Add(l, sw, 0, 0, 0, 0, 14);       // drop through platforms
         }
+        // Tap dashes (only tried when the pilot has one): dash toward d for 14 ticks, then h2.
+        foreach (sbyte d in new sbyte[] { -1, 1 })
+        foreach (sbyte h2 in new sbyte[] { -1, 0, 1 })
+        foreach ((byte at, byte hold) in new (byte, byte)[] { (0, 0), (0, 30), (0, 6) })
+            cands.Add(new Cand { Dir1 = d, Dir2 = h2, Switch = 14, JumpAt = at, JumpHold = hold, Dash = true });
     }
 
     private void Add(sbyte[] l, byte sw, byte jumpAt, byte hold, byte cloudAt, byte cloudHold, byte down) =>
@@ -630,12 +644,14 @@ public sealed class Planner
         SkeletronPart[] sst = skState;
         EyeEmitter[] est = eyeState;
 
+        bool canDash = Common.Movement.Dash.Supported(s0.Dash.Kind) && !s0.Dash.Mounted;
         for (int ci = 0; ci < cands.Count + 1; ci++)
         {
             Cand c;
             if (ci < cands.Count) c = cands[ci];
             else if (continuing) c = Shift(last);
             else break;
+            if (c.Dash && !canDash) continue;
 
             SimState s = s0;
             int ne = 0;
@@ -651,6 +667,7 @@ public sealed class Planner
             for (int k = 1; k <= hz; k++)
             {
                 c.At(k - 1, out int dir, out bool jump, out bool down);
+                if (c.Dash && k - 1 < c.Switch) dir = Common.Movement.Dash.Input(s.Dash, c.Dir1);
                 PlayerSim.Step(ref s, dir, jump, down);
                 float px0 = s.Pos.X, py0 = s.Pos.Y, px1 = px0 + PlayerSim.W, py1 = py0 + PlayerSim.H;
                 Vector2 pc = s.Center;
@@ -767,6 +784,7 @@ public sealed class Planner
         LastCost = best;
         LastHitAt = bestHit;
         bestC.At(0, out int d0, out bool j0, out bool dn0);
+        if (bestC.Dash && bestC.Switch > 0) d0 = Common.Movement.Dash.Input(s0.Dash, bestC.Dir1);
         p.controlLeft = d0 < 0;
         p.controlRight = d0 > 0;
         p.controlJump = j0;

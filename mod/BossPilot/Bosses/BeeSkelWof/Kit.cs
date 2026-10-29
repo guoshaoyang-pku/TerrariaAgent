@@ -1,3 +1,4 @@
+using System.Linq;
 using Terraria;
 using Terraria.ID;
 using BossPilot.Common;
@@ -19,11 +20,14 @@ public static class Kit
     /// <summary>
     /// Master variant of a pre-hardmode tier: the Master-only accessory slot takes the evil boss's
     /// Expert item (beaten before Queen Bee / Skeletron / the Wall of Flesh), life is at the 400
-    /// crystal cap and Endurance joins the potions.
+    /// crystal cap and Endurance joins the potions. The Eye of Cthulhu's Shield of Cthulhu (a tap dash
+    /// the planner models) replaces the Aglet.
     /// </summary>
     public static Tier Master(Tier t) => t with
     {
-        Accessories = [.. t.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf],
+        Accessories = [.. t.Accessories.Select(a => a == ItemID.Aglet ? ItemID.EoCShield : a),
+            .. t.Accessories.Contains(ItemID.Aglet) ? (int[])[] : [ItemID.EoCShield],
+            WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf],
         Buffs = [.. t.Buffs, BuffID.Endurance],
         Life = 400,
     };
