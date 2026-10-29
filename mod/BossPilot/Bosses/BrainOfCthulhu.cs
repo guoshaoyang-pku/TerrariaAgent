@@ -111,7 +111,7 @@ public sealed class BrainOfCthulhu : BossPlan
         Threats.AddStrays(f, n => n.type is NPCID.BrainofCthulhu or NPCID.Creeper);
         Threats.AddProjectiles(f);
 
-        planner.Plan(p, Objective);
+        planner.Plan(p, Errand.With(Objective, Detour));
         Shoot(p, b);
         if (ctx.Tick % 120 == 0) TraceState(p, ctx, b);
         return true;

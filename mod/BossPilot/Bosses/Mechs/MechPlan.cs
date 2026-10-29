@@ -17,6 +17,17 @@ public abstract class MechPlan : BossPlan
     protected FightContext ctx;
     protected int patrolDir = 1;
 
+    /// <summary>
+    /// One planner step toward the plan's goal; a tactic's errand (BossPlan.Detour, e.g. the
+    /// nurse) adds its distance on top.
+    /// </summary>
+    protected void Drive(Player p, Func<PState, int, float> goal)
+    {
+        if (Detour is Vector2 d) planner.Goal = (s, t) => goal(s, t) + Vector2.Distance(new Vector2(s.X, s.Y), d) / 8f;
+        else planner.Goal = goal;
+        planner.Drive(p);
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         MechKit.Grant(p, s);

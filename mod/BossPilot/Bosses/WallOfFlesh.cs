@@ -222,6 +222,8 @@ public sealed class WallOfFlesh : PilotPlan
         NPC.SpawnWOF(pos);
     }
 
+    protected override bool TakesErrands => false;
+
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
         var goal = new Goal { X = p.Center.X, Tol = 16, WX = 0.5f, MinX = minX, MaxX = maxX, PreferY = float.NaN, KeepJump = true };

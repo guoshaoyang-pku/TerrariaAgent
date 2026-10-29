@@ -45,13 +45,20 @@ public sealed class CartGun : BossPlan
         p.enabledSuperCart = true;
     }
 
+    /// <summary>The first floor tile or platform at or below the pilot's feet.</summary>
+    internal static (int X, int Y) FloorUnder(Player p)
+    {
+        int x = (int)(p.Center.X / 16f), y = (int)((p.position.Y + p.height) / 16f);
+        while (y < Main.maxTilesY - 10 && !(Main.tile[x, y].HasTile && (Main.tileSolid[Main.tile[x, y].TileType] || Main.tileSolidTop[Main.tile[x, y].TileType]))) y++;
+        return (x, y);
+    }
+
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         if (!laid)
         {
-            // The row the pilot stands on (a floor tile or a platform); the track goes just above it.
-            int x = (int)(p.Center.X / 16f), y = (int)((p.position.Y + p.height) / 16f);
-            while (y < Main.maxTilesY - 10 && !(Main.tile[x, y].HasTile && (Main.tileSolid[Main.tile[x, y].TileType] || Main.tileSolidTop[Main.tile[x, y].TileType]))) y++;
+            // The track goes just above the row the pilot stands on.
+            (int x, int y) = FloorUnder(p);
             Cart.LayShuttle(x - halfLength, x + halfLength, y - 1);
             centerX = x * 16f + 8f;
             laid = true;

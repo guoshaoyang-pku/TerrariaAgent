@@ -147,7 +147,7 @@ public sealed class EaterOfWorlds : BossPlan
             float want = homeX + MathHelper.Clamp((sum / exposed.Count - homeX) * 0.7f, -34 * 16, 34 * 16);
             attendX = MathHelper.Lerp(attendX, want, 0.02f);
         }
-        planner.Plan(p, Objective);
+        planner.Plan(p, Errand.With(Objective, Detour));
         Shoot(p);
         if (ctx.Tick % 120 == 0) TraceState(p, ctx);
         return true;

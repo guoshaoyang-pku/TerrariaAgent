@@ -8,9 +8,11 @@ namespace BossPilot.Common.Tactics;
 /// <summary>
 /// Nurse support (the speedrun "nurse" style): the wrapped plan fights as usual, with a Nurse
 /// sealed in a stone cell one tile under the arena floor at its site, where boss shots that hit
-/// tiles cannot reach her and talk range still does (Support.Nurse). Below 70% life the plan is
-/// sent over her (BossPlan.Detour), and a heal is bought whenever she is in range below 90%: the
-/// whole missing life at once, past potion sickness, for coins (the pilot gets some platinum).
+/// tiles cannot reach her and talk range still does (Support.Nurse). A plan that fights somewhere
+/// else (the Eater's and the Destroyer's sky bridges) gets the cell moved under the pilot's start
+/// on the first tick. Below 70% life the plan is sent over her (BossPlan.Detour), and a heal is
+/// bought whenever she is in range below 90%: the whole missing life at once, past potion
+/// sickness, for coins (the pilot gets some platinum).
 /// </summary>
 public sealed class NurseCall : BossPlan
 {
@@ -26,12 +28,21 @@ public sealed class NurseCall : BossPlan
     /// <summary>Platinum coins carried: a full Master heal after Golem costs ~500 x 400 copper = 20 gold.</summary>
     private const int Platinum = 5;
     private int heals;
+    private Point cell;
+    private bool moved;
 
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         Inner.DecorateArena(site, s);
-        int sx = site.X, sy = site.Y;
-        // A 3 x 3 cell under the floor row, in a stone shell; the floor row itself stays solid.
+        cell = site;
+        Seal(site.X, site.Y);
+        heals = 0;
+        moved = false;
+    }
+
+    /// <summary>A 3 x 3 cell under the floor row (sx, sy), in a stone shell, with the Nurse in it; the floor row itself stays solid.</summary>
+    private static void Seal(int sx, int sy)
+    {
         for (int x = sx - 2; x <= sx + 2; x++)
         for (int y = sy + 1; y <= sy + 4; y++)
         {
@@ -44,7 +55,6 @@ public sealed class NurseCall : BossPlan
         foreach (NPC n in Main.npc)
             if (n.active && n.type == NPCID.Nurse) n.active = false;
         NPC.NewNPC(new Terraria.DataStructures.EntitySource_WorldEvent(), sx * 16 + 8, (sy + 4) * 16, NPCID.Nurse);
-        heals = 0;
         JoustLog.Line($"nurse cell under ({sx},{sy})");
     }
 
@@ -57,6 +67,12 @@ public sealed class NurseCall : BossPlan
 
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
+        if (!moved)
+        {
+            moved = true;
+            (int x, int y) = CartGun.FloorUnder(p);
+            if (System.Math.Abs(y - cell.Y) > 4 || System.Math.Abs(x - cell.X) > 40) Seal(x, y);
+        }
         NPC nurse = Nurse.Find();
         // A few big hits kill a small life pool (Master King Slime: ~100 a hit against 200 life), so
         // head for her at 70% and top up whenever in range below 90%.

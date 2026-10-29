@@ -22,6 +22,9 @@ public abstract class PilotPlan : BossPlan
 
     protected virtual void Begin(Player p, FightContext ctx) { }
 
+    /// <summary>False for a fight that never stands still (the Wall of Flesh): an errand back to a fixed spot runs into the boss.</summary>
+    protected virtual bool TakesErrands => true;
+
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         if (!ReferenceEquals(ctx, seen))
@@ -33,6 +36,15 @@ public abstract class PilotPlan : BossPlan
         PlayerSim.HasCloud = HasCloud(p);
         Planner.BeginTick(ctx.Tick);
         Goal g = Think(p, boss, ctx, out Vector2 aim, out bool shoot);
+        // A tactic's errand (BossPlan.Detour, e.g. the nurse) replaces where the plan wants to stand.
+        if (TakesErrands && Detour is Vector2 d)
+        {
+            g.X = MathHelper.Clamp(d.X, g.MinX, g.MaxX);
+            g.Tol = 32f;
+            g.WX = Math.Max(g.WX, 0.5f);
+            g.PreferY = d.Y;
+            g.WY = 0.3f;
+        }
         Planner.Drive(p, g, ctx.Tick);
         Gun.Fire(p, aim, shoot);
         if (p.statLife < p.statLifeMax2 * 0.45f && p.potionDelay == 0) p.controlQuickHeal = true;

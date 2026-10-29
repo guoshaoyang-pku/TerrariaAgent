@@ -141,7 +141,7 @@ public sealed class Deerclops : BossPlan
         Threats.AddProjectiles(f, DeerclopsModel.IceSpike, DeerclopsModel.Rubble, DeerclopsModel.ShadowHand);
         Threats.AddStrays(f, n => n.type == NPCID.Deerclops);
 
-        planner.Plan(p, Objective);
+        planner.Plan(p, Errand.With(Objective, Detour));
         if (d != null) gunner.Fire(p, gunner.Lead(p.Center, d.Center, d.velocity), true);
         else gunner.Fire(p, p.Center, false);
         if (ctx.Tick % 120 == 0) TraceState(p, ctx, d);
