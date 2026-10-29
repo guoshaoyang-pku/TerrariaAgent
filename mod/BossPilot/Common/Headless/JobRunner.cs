@@ -145,6 +145,7 @@ public sealed class JobRunner
             boss_hp_frac = Math.Round(t.BossHpFraction, 4),
             plan = t.Plan?.GetType().Name ?? $"none:{s.Controller}",
             loadout = s.Loadout,
+            difficulty = s.Difficulty,
             speedup = wall > 0 ? Math.Round(t.FightTicks / 60.0 / wall, 1) : 0,
             state = StateExport.Instance.RunPath,
         };

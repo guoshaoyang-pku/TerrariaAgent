@@ -17,7 +17,11 @@
 python3 scripts/run_trials.py --boss king_slime --attempts 5 --parallel 2
 python3 scripts/run_trials.py --scenario ks_flat_day eoc_flat_night
 python3 scripts/run_trials.py --all --parallel 12
+python3 scripts/run_trials.py --all --difficulty master   # 覆盖所有场景的世界难度
 ```
+
+场景字段 `difficulty`（classic / expert / master，默认 classic）在每次试炼开始时写入 `Main.GameMode`，
+之后生成的 NPC 按该模式缩放；大师模式的路线与基线见 `docs/master_mode.md`。
 
 首次运行会构建 Mod 到 `.runs/_build/`、生成小世界模板到 `.runs/_world/`（约 3 分钟，之后复用）。
 某个 worker 中途退出（端口被抢、被外部进程杀掉）时，会在新的世界副本上带着它还欠的尝试重启，最多 3 次；

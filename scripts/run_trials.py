@@ -191,12 +191,16 @@ def main():
     ap.add_argument("--run", default=time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--seed", type=int, default=20261028)
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--difficulty", choices=["classic", "expert", "master"],
+                    help="override every scenario's world game mode (default: the matrix's, classic)")
     a = ap.parse_args()
 
     scenarios = [s for s in load_scenarios()
                  if a.all or s["boss"] in a.boss or s["name"] in a.scenario]
     if not scenarios:
         sys.exit("no scenarios selected (use --boss, --scenario or --all)")
+    if a.difficulty:
+        scenarios = [{**s, "difficulty": a.difficulty} for s in scenarios]
 
     tmod = BUILD / "Mods" / "BossPilot.tmod" if a.no_build else build_mod()
     wld = ensure_world(tmod, a.seed)

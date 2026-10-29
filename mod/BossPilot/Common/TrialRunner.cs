@@ -58,6 +58,8 @@ public sealed class TrialRunner : ModSystem
         // World stage follows the boss; one server runs many scenarios, so never inherit the last one's.
         // Plans may still override it in ArenaSite/GrantLoadout.
         Main.hardMode = entry.Hardmode;
+        // Same for the game mode: set before the arena, loadout and boss so everything spawns scaled to it.
+        Main.GameMode = Scenario.GameModeId;
 
         prepTicks = settleTicks = 0;
         prepared = false;

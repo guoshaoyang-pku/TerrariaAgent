@@ -18,6 +18,7 @@ public sealed class ScenarioConfig
     [JsonPropertyName("weather")] public string Weather { get; init; } = "clear";
     [JsonPropertyName("loadout")] public string Loadout { get; init; } = "stage_default";
     [JsonPropertyName("buffs")] public string Buffs { get; init; } = "none";
+    [JsonPropertyName("difficulty")] public string Difficulty { get; init; } = "classic";
     [JsonPropertyName("max_duration_seconds")] public double MaxDurationSeconds { get; init; } = 300;
     [JsonPropertyName("rescue_budget_ms")] public int RescueBudgetMs { get; init; } = 16;
     [JsonPropertyName("controller")] public string Controller { get; init; } = "auto";
@@ -29,6 +30,15 @@ public sealed class ScenarioConfig
     public static readonly string[] Weathers = ["clear", "rain", "sandstorm", "blizzard", "wind"];
     public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus"];
     public static readonly string[] BuffsOptions = ["none", "standard"];
+    public static readonly string[] Difficulties = ["classic", "expert", "master"];
+
+    /// <summary>The world's game mode for this scenario (GameModeID); NPCs scale to it when they spawn.</summary>
+    public int GameModeId => Difficulty switch
+    {
+        "master" => Terraria.ID.GameModeID.Master,
+        "expert" => Terraria.ID.GameModeID.Expert,
+        _ => Terraria.ID.GameModeID.Normal,
+    };
 
     public static ScenarioConfig Parse(string json) =>
         JsonSerializer.Deserialize<ScenarioConfig>(json, new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })
