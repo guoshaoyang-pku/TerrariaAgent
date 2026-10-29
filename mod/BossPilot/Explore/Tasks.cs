@@ -185,9 +185,9 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
                     SetPhase(Phase.Collect);
                     break;
                 }
-                if (mineTicks == 0 || !Alive(mineTile) || !Navigator.InReach(p, mineTile))
+                if (mineTicks == 0 || !Alive(mineTile) || !Navigator.InReach(p, mineTile, Navigator.PickBoost(p)))
                 {
-                    Point? next = left.Where(t => Navigator.InReach(p, t))
+                    Point? next = left.Where(t => Navigator.InReach(p, t, Navigator.PickBoost(p)))
                         .OrderBy(t => Vector2.DistanceSquared(new Vector2(t.X * 16 + 8, t.Y * 16 + 8), p.Center))
                         .Cast<Point?>().FirstOrDefault();
                     if (next == null)
@@ -252,7 +252,7 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
             SetPhase(Phase.Collect);
             return;
         }
-        Nav.SetGoal(new ReachGoal(left));
+        Nav.SetGoal(new ReachGoal(left, Navigator.PickBoost(Main.LocalPlayer)));
         SetPhase(Phase.Approach);
     }
 
@@ -264,7 +264,7 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
         return vein.Tiles;
     }
 
-    private bool InReachAny(Player p) => Remaining().Any(t => Navigator.InReach(p, t) && miner.Ticks(t.X, t.Y) >= 0);
+    private bool InReachAny(Player p) => Remaining().Any(t => Navigator.InReach(p, t, Navigator.PickBoost(p)) && miner.Ticks(t.X, t.Y) >= 0);
 
     private Resources.Vein PickVein(Player p)
     {

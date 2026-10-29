@@ -1,0 +1,587 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using Terraria.ModLoader;
+using BossPilot.Common;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// Serial playthrough on one world and one character (Spec 1.2): runs the job's segments in order, each
+/// continuing from the state the previous one left. No world restore, no granted items or stats, no forced
+/// tiles, no direct spawns (see <see cref="CheatAudit"/>). Exploration tasks and the combat layer come from
+/// Explore/, crafting, building and the boss fight from the campaign steps.
+/// A failed segment is retried (attempts); deaths are the game's own (the pilot respawns at the spawn point
+/// and the segment starts over from there). Checkpoints save the world and the player to disk (Spec 16.2:
+/// save/load is allowed), and a job can resume from one.
+/// Output in the out dir: segments.jsonl (one row per segment attempt), campaign.json (summary: timeline,
+/// crafted items, deaths, final result, cheat audit), trace-*.jsonl per segment, checkpoints/.
+/// </summary>
+public sealed class CampaignRunner
+{
+    public static CampaignRunner Current { get; private set; }
+
+    public bool Started { get; private set; }
+    public bool Done { get; private set; }
+    public bool SpawnsEnabled { get; private set; } = true;
+
+    private readonly CampaignJob job;
+    private readonly string outDir;
+    private StreamWriter rows;
+    private readonly Stopwatch wall = new();
+    private long ticks;
+    private int segIndex, attempt, runs;
+    private Run cur;
+    private Point arenaSite = new(-1, -1);
+    private Point? returnTo;
+    private string finalResult;
+    private bool wasDead;
+    private string lastHurt;
+    private readonly List<object> timeline = [];
+    private readonly List<object> deaths = [];
+    private readonly Dictionary<string, int> crafted = [];
+    private readonly List<object> craftLog = [];
+    private object startingItems;
+    private readonly ResumeState resumed;
+
+    private sealed class Run
+    {
+        public CampaignSegment Spec;
+        public TaskExec Exec;
+        public Combat Combat;
+        public bool Fighting;
+        public int Ticks, Hits, Damage, Deaths;
+        public Dictionary<int, int> Inv0;
+        public double Clock0;
+        public bool Day0;
+        public StreamWriter Trace;
+        public List<string> Trashed = [];
+        public List<string> Equipped = [];
+    }
+
+    /// <summary>What a checkpoint stores besides the world and player files.</summary>
+    public sealed class ResumeState
+    {
+        public int Segment { get; set; }
+        /// <summary>Label of the segment to continue with (wins over the index when the route was edited since).</summary>
+        public string SegmentName { get; set; }
+        public long Ticks { get; set; }
+        public int[] ArenaSite { get; set; }
+        /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
+        public int[] Position { get; set; }
+        public List<JsonElement> Timeline { get; set; } = [];
+        public List<JsonElement> Deaths { get; set; } = [];
+        public Dictionary<string, int> Crafted { get; set; } = [];
+        public JsonElement? StartingItems { get; set; }
+    }
+
+    private CampaignRunner(CampaignJob job, string outDir)
+    {
+        this.job = job;
+        this.outDir = outDir;
+        string statePath = Path.Combine(outDir, "..", "resume_state.json");
+        if (job.Resume && File.Exists(statePath))
+            resumed = JsonSerializer.Deserialize<ResumeState>(File.ReadAllText(statePath));
+    }
+
+    public static CampaignRunner Load(string json, string outDir) => new(CampaignJob.Parse(json), outDir);
+
+    /// <summary>Player file to enter the world with (resume), else null for a fresh character.</summary>
+    public string ResumePlayerFile
+    {
+        get
+        {
+            string f = Path.Combine(Main.PlayerPath, "Pilot.plr");
+            return job.Resume && File.Exists(f) ? f : null;
+        }
+    }
+
+    public void Begin()
+    {
+        Started = true;
+        Current = this;
+        rows = new StreamWriter(Path.Combine(outDir, "segments.jsonl"), append: true) { AutoFlush = true };
+        Player p = Main.LocalPlayer;
+        if (resumed != null)
+        {
+            segIndex = resumed.Segment;
+            int byName = resumed.SegmentName == null ? -1 : job.Segments.FindIndex(s => s.Label == resumed.SegmentName);
+            if (byName >= 0) segIndex = byName;
+            ticks = resumed.Ticks;
+            if (resumed.ArenaSite is { Length: 2 }) arenaSite = new Point(resumed.ArenaSite[0], resumed.ArenaSite[1]);
+            if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
+                returnTo = new Point(resumed.Position[0], resumed.Position[1]);
+            timeline.AddRange(resumed.Timeline.Cast<object>());
+            deaths.AddRange(resumed.Deaths.Cast<object>());
+            foreach (var kv in resumed.Crafted) crafted[kv.Key] = kv.Value;
+            startingItems = resumed.StartingItems;
+            Console.WriteLine($"[BossPilot] campaign: resumed at segment {segIndex} ({job.Segments.ElementAtOrDefault(segIndex)?.Label}), life {p.statLifeMax}");
+        }
+        else
+        {
+            startingItems = Character.SetupNew(p);
+            Console.WriteLine($"[BossPilot] campaign: fresh character {JsonSerializer.Serialize(startingItems)}, world time {(Main.dayTime ? "day" : "night")} {Main.time:F0}");
+        }
+        JumpTemplates.Live = true;
+        // From here on every harness shortcut is counted.
+        CheatAudit.Armed = true;
+        wall.Start();
+        StartSegment();
+    }
+
+    public void AfterTick()
+    {
+        if (Done) return;
+        ticks++;
+        Player p = Main.LocalPlayer;
+        if (ticks / 216000.0 > job.MaxGameHours)
+        {
+            Finish("timeout: campaign game-time limit");
+            return;
+        }
+        if (cur == null) return;
+        cur.Ticks++;
+        if (cur.Trace != null && cur.Ticks % 30 == 0)
+            cur.Trace.WriteLine(JsonSerializer.Serialize(new
+            {
+                t = cur.Ticks, x = Math.Round(p.Center.X / 16f, 1), y = Math.Round(p.Center.Y / 16f, 1), hp = p.statLife,
+                mode = TrialRunner.Instance.Current == TrialRunner.Phase.Fighting ? "boss" : cur.Fighting ? "fight" : cur.Exec.Nav.Mode,
+                threats = cur.Combat.Threats.All.Count, day = Main.dayTime, clock = (int)Main.time,
+            }));
+
+        if (p.dead && !wasDead)
+        {
+            wasDead = true;
+            cur.Deaths++;
+            var d = new { segment = cur.Spec.Label, index = segIndex, game_seconds = Math.Round(ticks / 60.0, 1), cause = lastHurt, x = (int)(p.Center.X / 16), y = (int)(p.Center.Y / 16) };
+            deaths.Add(d);
+            Console.WriteLine($"[BossPilot] campaign: death in {cur.Spec.Label} ({lastHurt})");
+            cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, death = lastHurt }));
+        }
+        if (cur.Exec is FightTask fight) fight.Poll();
+        if (!p.dead && Rescue(p)) return;
+        if (p.dead)
+        {
+            // The game respawns the pilot (Player.UpdateDead); a fight ends on its own first.
+            if (cur.Exec.Result == null && cur.Exec is not FightTask) cur.Exec.Result = "death";
+            return;
+        }
+        if (wasDead)
+        {
+            wasDead = false;
+            if (deaths.Count > job.MaxDeaths)
+            {
+                EndSegment("death");
+                Finish($"stopped: {deaths.Count} deaths");
+                return;
+            }
+        }
+        string result = cur.Exec.Result;
+        if (result == null && cur.Ticks / 60.0 >= cur.Spec.MaxSeconds && cur.Exec is not FightTask) result = "timeout";
+        if (result == null) return;
+        EndSegment(result);
+        bool ok = result == "success";
+        if (ok)
+        {
+            if (cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints == "every") SaveCheckpoint(segIndex + 1);
+            segIndex++;
+            attempt = 0;
+        }
+        else if (++attempt >= cur.Spec.Attempts)
+        {
+            attempt = 0;
+            if (cur.Spec.OnFail != null)
+            {
+                int to = job.Segments.FindIndex(s => s.Label == cur.Spec.OnFail);
+                if (to < 0)
+                {
+                    Finish($"failed: {cur.Spec.Label} ({result}); on_fail {cur.Spec.OnFail} not found");
+                    return;
+                }
+                segIndex = to;
+            }
+            else if (cur.Spec.Optional) segIndex++;
+            else
+            {
+                Finish($"failed: {cur.Spec.Label} ({result})");
+                return;
+            }
+        }
+        StartSegment();
+    }
+
+    private Vector2 moveAnchor;
+    private int lastMove;
+    private HomeTask rescue;
+    private int rescues;
+
+    /// <summary>
+    /// Stuck rescue: a segment whose navigator has been working (planning, jumping, digging, pillaring,
+    /// swimming) for 90 s without the body moving 4 tiles is trapped (a flooded pit without a double jump
+    /// or hook). Like a player would, drink a Recall Potion / use a mirror; the attempt then counts as
+    /// failed and the segment's retry rules apply. Returns true while the rescue holds the controls.
+    /// </summary>
+    private bool Rescue(Player p)
+    {
+        if (rescue != null)
+        {
+            if (rescue.Result == null && cur.Ticks - lastMove < 900) return true;
+            Console.WriteLine($"[BossPilot] campaign: rescue in {cur.Spec.Label}: {rescue.Result ?? "timeout"}");
+            cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, rescue = rescue.Result ?? "timeout" }));
+            rescue = null;
+            // Counts as a failed attempt: retrying from spawn would walk the same route into the same trap.
+            if (cur.Exec.Result == null) cur.Exec.Result = "fail: stuck (rescued)";
+            return false;
+        }
+        if (Vector2.Distance(p.Center, moveAnchor) > 4 * 16f || cur.Ticks < 2)
+        {
+            moveAnchor = p.Center;
+            lastMove = cur.Ticks;
+            return false;
+        }
+        string mode = cur.Exec.Nav.Mode;
+        bool navigating = cur.Exec.Nav.Goal != null && !cur.Exec.Nav.Arrived && mode is "plan" or "air" or "swim" or "pillar" or "bridge" or "mine" or "unbury";
+        if (!navigating || cur.Ticks - lastMove < 5400 || cur.Exec is HuntTask or FightTask or HomeTask || HomeTask.RecallSlot(p) < 0) return false;
+        rescues++;
+        rescue = new HomeTask();
+        rescue.Nav.Threats = cur.Combat.Threats;
+        rescue.Start(p);
+        lastMove = cur.Ticks;
+        timeline.Add(new { rescue = cur.Spec.Label, index = segIndex, at = new[] { (int)(p.Center.X / 16), (int)(p.Center.Y / 16) }, game_seconds = Math.Round(ticks / 60.0, 1) });
+        return true;
+    }
+
+    /// <summary>Per-tick controls, from ModPlayer.SetControls (combat layer first, as in explore jobs).</summary>
+    public void Control(Player p)
+    {
+        if (cur == null || Done || cur.Exec.Result != null || p.dead) return;
+        // A boss fight belongs to the plan (AutoPilot.SetControls): leave its controls alone.
+        if (TrialRunner.Instance.Current == TrialRunner.Phase.Fighting) return;
+        Navigator.ClearControls(p);
+        if (rescue != null)
+        {
+            rescue.Control(p);
+            return;
+        }
+        cur.Fighting = cur.Combat.Begin(p, cur.Exec);
+        if (cur.Fighting)
+        {
+            cur.Combat.Fight(p);
+            return;
+        }
+        cur.Exec.Control(p);
+        cur.Combat.Overlay(p, cur.Exec);
+        UseLifeCrystal(p);
+    }
+
+    /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
+    private void UseLifeCrystal(Player p)
+    {
+        if (p.controlUseItem || p.itemAnimation > 0 || cur.Exec.UsesItem || cur.Exec.Nav.ItemBusy || p.ConsumedLifeCrystals >= 15
+            || cur.Combat.Threats.Contact < 90 || cur.Exec is SummonTask or UseTask) return;
+        int slot = Bag.Find(p, it => it.type == ItemID.LifeCrystal);
+        if (slot < 0) return;
+        Bag.Hold(p, slot);
+        p.controlUseItem = p.releaseUseItem;
+    }
+
+    public void NoteHurt(int damage, string source)
+    {
+        lastHurt = source;
+        if (cur == null) return;
+        cur.Hits++;
+        cur.Damage += damage;
+        cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, hurt = damage, source }));
+    }
+
+    public void NoteHit(NPC n, int damage) => cur?.Combat.NoteHit(n, damage);
+
+    public void NoteMelee(int damage)
+    {
+        if (cur != null) cur.Combat.MeleeDealt += damage;
+    }
+
+    public void Fail(string reason)
+    {
+        if (Done) return;
+        if (cur != null) EndSegment("crash: " + reason);
+        Finish("crash: " + reason);
+    }
+
+    // ---------------------------------------------------------------- segments
+
+    private void StartSegment()
+    {
+        Player p = Main.LocalPlayer;
+        while (true)
+        {
+            if (segIndex >= job.Segments.Count)
+            {
+                Finish("complete");
+                return;
+            }
+            CampaignSegment s = job.Segments[segIndex];
+            if (returnTo is Point back)
+            {
+                // Resumed: walk from the spawn point back to where the checkpoint was taken, then go on.
+                returnTo = null;
+                s = new CampaignSegment { Name = "return_" + s.Label, Type = "goto", X = back.X, Y = back.Y, MaxSeconds = 900, Attempts = 1, Optional = true };
+                job.Segments.Insert(segIndex, s);
+            }
+            if (s.SkipIf.Count > 0 && s.SkipIf.All(kv => Bag.Count(p, Bag.Id(kv.Key)) >= kv.Value))
+            {
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (held)" });
+                segIndex++;
+                continue;
+            }
+            if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime)
+            {
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (not {s.Only})" });
+                segIndex++;
+                continue;
+            }
+            cur?.Trace?.Dispose();
+            SpawnsEnabled = s.Spawns ?? job.Spawns;
+            var run = new Run { Spec = s, Combat = new Combat(), Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
+            Bag.Organize(p);
+            run.Equipped = Bag.Equip(p);
+            run.Trashed = Bag.MakeRoom(p);
+            try
+            {
+                run.Exec = Create(s, p);
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine($"[BossPilot] campaign: segment {s.Label} failed to start: {e}");
+                run.Exec = new FailedStep("error: " + e.Message);
+            }
+            run.Exec.Nav.Threats = run.Combat.Threats;
+            if (run.Exec is Step step) step.Combat = run.Combat;
+            if (job.Trace)
+            {
+                string name = string.Concat(s.Label.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
+                run.Trace = new StreamWriter(Path.Combine(outDir, $"trace-{++runs:D3}-{segIndex:D2}-{name}.jsonl"));
+                run.Exec.Nav.Log = msg => run.Trace.WriteLine(JsonSerializer.Serialize(new { t = run.Ticks, log = msg }));
+                run.Combat.Log = run.Exec.Nav.Log;
+            }
+            cur = run;
+            NavGrid.Blacklist.Clear();
+            Planner.BannedEdges.Clear();
+            run.Exec.Start(p);
+            Console.WriteLine($"[BossPilot] campaign: segment {segIndex} {s.Label} attempt {attempt} at {Navigator.NodeOf(p)} ({(Main.dayTime ? "day" : "night")} {Main.time:F0})");
+            return;
+        }
+    }
+
+    private TaskExec Create(CampaignSegment s, Player p)
+    {
+        int Item() => Bag.Id(s.Item);
+        switch (s.Type)
+        {
+            case "landmark":
+            case "goto":
+            case "ore":
+            case "chests":
+            case "life_crystal":
+                return TaskExec.Create(new ExploreTask
+                {
+                    Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,
+                    MaxSeconds = s.MaxSeconds, Start = "continue",
+                });
+            case "home":
+                return new HomeTask();
+            case "chop":
+                return new ChopTask(s.Count);
+            case "craft":
+                return new CraftTask(s.Item.Split('|').Select(Bag.Id).ToArray(), s.Count, s.Carry);
+            case "hunt":
+                return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until, s.At);
+            case "wait":
+                return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
+            case "goto_arena":
+                if (arenaSite.X < 0) throw new InvalidOperationException("no arena built yet");
+                return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = arenaSite.X, Y = arenaSite.Y - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+            case "use":
+                return new UseTask(Item(), s.Count);
+            case "equip":
+                return new EquipTask();
+            case "buffs":
+                return new BuffTask();
+            case "altar":
+                return new AltarTask();
+            case "arena":
+                return new ArenaTask(s.Width, s.Height, s.Away);
+            case "summon":
+                return new SummonTask(Item(), BossCatalog.Bosses[s.Boss ?? "eye_of_cthulhu"].NpcId);
+            case "fight":
+                return new FightTask(s.Boss, () => arenaSite.X >= 0 ? arenaSite : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16)));
+            case "probe":
+                return new ProbeTask(s.Items.Keys.ToList(), outDir);
+            case "dev_spawn_test":
+                return new DevSpawnTest();
+            default:
+                throw new ArgumentException($"unknown segment type {s.Type}");
+        }
+    }
+
+    private void EndSegment(string result)
+    {
+        Run r = cur;
+        Player p = Main.LocalPlayer;
+        Main.playerInventory = false;
+        if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
+        Dictionary<int, int> inv = Bag.Counts(p);
+        var gained = new SortedDictionary<string, int>();
+        var used = new SortedDictionary<string, int>();
+        foreach (int type in inv.Keys.Union(r.Inv0.Keys))
+        {
+            int d = inv.GetValueOrDefault(type) - r.Inv0.GetValueOrDefault(type);
+            if (d > 0) gained[Bag.Name(type)] = d;
+            else if (d < 0) used[Bag.Name(type)] = -d;
+        }
+        var segCrafted = new List<object>();
+        if (r.Exec is Step st)
+            foreach ((int type, int stack, string station) in st.Crafted)
+            {
+                string n = Bag.Name(type);
+                crafted[n] = crafted.GetValueOrDefault(n) + stack;
+                segCrafted.Add(new { item = n, stack, station });
+                craftLog.Add(new { segment = r.Spec.Label, item = n, stack, station, game_seconds = Math.Round(ticks / 60.0, 1) });
+            }
+        double secs = r.Ticks / 60.0;
+        var row = new
+        {
+            index = segIndex,
+            segment = r.Spec.Label,
+            type = r.Spec.Type,
+            attempt,
+            result,
+            start_s = Math.Round(r.Clock0, 1),
+            seconds = Math.Round(secs, 1),
+            start_time = r.Day0 ? "day" : "night",
+            end_time = (Main.dayTime ? "day " : "night ") + (int)Main.time,
+            deaths = r.Deaths,
+            hits = r.Hits,
+            damage_taken = r.Damage,
+            life = $"{p.statLife}/{p.statLifeMax2}",
+            defense = (int)p.statDefense,
+            items_gained = gained,
+            items_used = used,
+            crafted = segCrafted,
+            trashed = r.Trashed,
+            equipped = r.Equipped,
+            combat = r.Combat.Detail,
+            detail = r.Exec.Detail,
+            spawns = SpawnsEnabled,
+            cheat_counters = CheatAudit.Total,
+        };
+        string line = JsonSerializer.Serialize(row);
+        rows.WriteLine(line);
+        Console.WriteLine("[BossPilot] " + line);
+        timeline.Add(new { index = segIndex, segment = r.Spec.Label, type = r.Spec.Type, attempt, result, start_s = row.start_s, seconds = row.seconds, deaths = r.Deaths, life = row.life });
+        r.Trace?.Flush();
+        WriteSummary(null);
+    }
+
+    private void Finish(string result)
+    {
+        finalResult = result;
+        Done = true;
+        CheatAudit.Armed = false;
+        cur?.Trace?.Dispose();
+        WriteSummary(result);
+        rows?.Dispose();
+        Console.WriteLine($"[BossPilot] campaign finished: {result} after {ticks / 60.0:F0} game s, {deaths.Count} deaths, cheat counters {CheatAudit.Total}");
+        Current = null;
+    }
+
+    private void WriteSummary(string result)
+    {
+        Player p = Main.LocalPlayer;
+        var summary = new
+        {
+            result = result ?? "running",
+            boss_defeated = NPC.downedBoss1,
+            game_seconds = Math.Round(ticks / 60.0, 1),
+            wall_seconds = Math.Round(wall.Elapsed.TotalSeconds, 1),
+            speedup = wall.Elapsed.TotalSeconds > 0 ? Math.Round(ticks / 60.0 / wall.Elapsed.TotalSeconds, 1) : 0,
+            segments_done = segIndex,
+            rescues,
+            segments_total = job.Segments.Count,
+            deaths = deaths.Count,
+            death_log = deaths,
+            timeline,
+            crafted = crafted.OrderBy(kv => kv.Key).ToDictionary(kv => kv.Key, kv => kv.Value),
+            craft_log = craftLog,
+            starting_items = startingItems,
+            player = new
+            {
+                life_max = p.statLifeMax, life_crystals = p.ConsumedLifeCrystals, defense = (int)p.statDefense,
+                armor = p.armor.Take(3 + 5).Where(a => !a.IsAir).Select(a => Bag.Name(a.type)).ToArray(),
+                hotbar = p.inventory.Take(11).Select(i => i.IsAir ? "" : $"{Bag.Name(i.type)} x{i.stack}").ToArray(),
+                inventory = Bag.Counts(p).OrderBy(kv => kv.Key).ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value),
+            },
+            world = new { day = Main.dayTime, time = (int)Main.time, Main.hardMode, downed_eye = NPC.downedBoss1, seed = Main.ActiveWorldFileData?.SeedText },
+            resumed_from_segment = resumed?.Segment,
+            cheat_audit = CheatAudit.Report(),
+        };
+        File.WriteAllText(Path.Combine(outDir, "campaign.json"), JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // ---------------------------------------------------------------- checkpoints
+
+    /// <summary>Saves the world and the player through the game's own save code, plus the campaign state.</summary>
+    private void SaveCheckpoint(int nextSegment)
+    {
+        var sw = Stopwatch.StartNew();
+        string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            Terraria.IO.WorldFile.SaveWorld(false);
+            foreach (string ext in new[] { ".wld", ".twld" })
+            {
+                string src = Path.ChangeExtension(Main.worldPathName, ext);
+                if (File.Exists(src)) File.Copy(src, Path.Combine(dir, "world" + ext), true);
+            }
+            Common.Headless.HeadlessSim.SavePlayerNow();
+            foreach (string ext in new[] { ".plr", ".tplr" })
+            {
+                string src = Path.Combine(Main.PlayerPath, "Pilot" + ext);
+                if (File.Exists(src)) File.Copy(src, Path.Combine(dir, "Pilot" + ext), true);
+            }
+            var state = new
+            {
+                Segment = nextSegment,
+                SegmentName = job.Segments.ElementAtOrDefault(nextSegment)?.Label,
+                Ticks = ticks,
+                ArenaSite = new[] { arenaSite.X, arenaSite.Y },
+                Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },
+                Timeline = timeline,
+                Deaths = deaths,
+                Crafted = crafted,
+                StartingItems = startingItems,
+            };
+            File.WriteAllText(Path.Combine(dir, "resume_state.json"), JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({sw.ElapsedMilliseconds} ms)");
+            timeline.Add(new { checkpoint = nextSegment, ms = sw.ElapsedMilliseconds });
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"[BossPilot] campaign: checkpoint failed: {e}");
+        }
+    }
+
+    private sealed class FailedStep(string why) : TaskExec
+    {
+        public override void Start(Player p) => Result = why;
+        public override void Control(Player p) { }
+    }
+}

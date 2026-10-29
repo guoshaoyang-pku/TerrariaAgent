@@ -99,6 +99,10 @@ public sealed class EyeOfCthulhu : PilotPlan
         }
         float edge = Math.Max(wallL + 12 * 16f - c.X, c.X - (wallR - 12 * 16f));
         if (edge > 0f) cost += edge * 0.05f;
+        // Natural ground (campaign fights): never walk off into a drop below the arena floor (fall damage;
+        // the built arenas have a solid floor at Site.Y, so this never applies there).
+        float below = c.Y - (Ctx.Site.Y + 4) * 16f;
+        if (below > 0f) cost += below * 3f;
         return cost;
     }
 

@@ -403,6 +403,7 @@ internal sealed class Navigator
     {
         if (planner == null)
         {
+            JumpTemplates.Use(MoveStats.From(p));
             var miner = new Miner(p, p.inventory[Kit.PickSlot]);
             (int x0, int y0, int w, int h) = Window(node, Goal.Nearest(node), 1f + 0.6f * planFailStreak);
             var grid = new NavGrid(x0, y0, w, h, miner, Threats);
@@ -846,10 +847,10 @@ internal sealed class Navigator
                     int ticks = new Miner(p, p.inventory[Kit.PickSlot]).Ticks(c.X, c.Y);
                     workLimit = ticks < 0 ? 1 : ticks * 2 + 90;
                 }
-                if (!InReach(p, c) || workTicks > workLimit)
+                if (!InReach(p, c, PickBoost(p)) || workTicks > workLimit)
                 {
-                    Log?.Invoke($"mine {c} failed ({(InReach(p, c) ? "timeout" : "out of reach")})");
-                    if (InReach(p, c)) NavGrid.Blacklist.Add(NavGrid.Key(c.X, c.Y));
+                    Log?.Invoke($"mine {c} failed ({(InReach(p, c, PickBoost(p)) ? "timeout" : "out of reach")})");
+                    if (InReach(p, c, PickBoost(p))) NavGrid.Blacklist.Add(NavGrid.Key(c.X, c.Y));
                     Replan("mining failed");
                     return;
                 }
@@ -956,7 +957,10 @@ internal sealed class Navigator
         return sb.ToString();
     }
 
-    /// <summary>Player.IsTargetTileInItemRange for the held pickaxe/block (tileBoost 0).</summary>
+    /// <summary>The kit pickaxe's own reach adjustment (copper and tin pickaxes: -1).</summary>
+    public static int PickBoost(Player p) => p.inventory[Kit.PickSlot].tileBoost;
+
+    /// <summary>Player.IsTargetTileInItemRange for the held pickaxe/block (tileBoost 0 unless given).</summary>
     public static bool InReach(Player p, Point t, int boost = 0) =>
         p.position.X / 16f - Player.tileRangeX - boost <= t.X && (p.position.X + p.width) / 16f + Player.tileRangeX + boost - 1f >= t.X
         && p.position.Y / 16f - Player.tileRangeY - boost <= t.Y && (p.position.Y + p.height) / 16f + Player.tileRangeY + boost - 2f >= t.Y;

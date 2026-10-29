@@ -37,6 +37,8 @@ public sealed class HeadlessSim : ModSystem
     public override void Load()
     {
         if (string.IsNullOrEmpty(JobPath)) return;
+        // Campaign jobs: count every harness shortcut from the first tick (Campaign.CheatAudit).
+        if (JobKind() == "campaign") Campaign.CheatAudit.Install(Mod);
         // tML shows fatal errors in a native Cocoa dialog even on a dedicated server, which pops
         // over the desktop and blocks the process until clicked. Keep them on the console.
         MethodInfo box = typeof(Main).Assembly.GetType("Terraria.ModLoader.Engine.ErrorReporting")
@@ -59,9 +61,15 @@ public sealed class HeadlessSim : ModSystem
         Terraria.On_CombatText.NewText_Rectangle_Color_string_bool_bool += (orig, location, color, text, dramatic, dot) => 100;
         // Singleplayer saves the character on death/autosave from a thread-pool thread; the pilot has no
         // file, so the throw there is unhandled and aborts the process. Headless runs never persist.
-        On_Player.SavePlayer += (orig, file, skipMapSave) => { };
+        On_Player.SavePlayer += (orig, file, skipMapSave) =>
+        {
+            if (allowPlayerSave) orig(file, skipMapSave);
+        };
         On_WorldGen.saveToonWhilePlaying += orig => { };
         On_WorldGen.saveAndPlay += orig => { };
+        // A failed player save calls SaveAndQuit, which saves again from a thread-pool thread and quits to the
+        // (absent) menu; headless runs end through the job runner instead.
+        On_WorldGen.SaveAndQuit += (orig, callback) => { };
         // Completion pops a UI toast; the conditions themselves are registered in EnterAsLocalPlayer.
         Terraria.Achievements.On_AchievementManager.AchievementCompleted += (orig, self, achievement) => { };
     }
@@ -166,17 +174,49 @@ public sealed class HeadlessSim : ModSystem
         typeof(Main).GetField("_achievements", BindingFlags.Instance | BindingFlags.NonPublic)
             .SetValue(Main.instance, new Terraria.Achievements.AchievementManager());
         Terraria.Initializers.AchievementInitializer.Load();
-        var data = new PlayerFileData(Path.Combine(Main.PlayerPath, "Pilot.plr"), false)
+        string resume = job.PlayerFile;
+        PlayerFileData data = resume != null ? Player.GetFileData(resume, false) : null;
+        if (data == null)
         {
-            Name = "Pilot",
-            // Normally set when a player file is loaded; Spawn reads it for journey-power state.
-            Player = new Player { name = "Pilot", savedPerPlayerFieldsThatArentInThePlayerClass = new() },
-        };
+            data = new PlayerFileData(Path.Combine(Main.PlayerPath, "Pilot.plr"), false)
+            {
+                Name = "Pilot",
+                // Written into the .plr header by Player.SavePlayer (campaign checkpoints).
+                Metadata = FileMetadata.FromCurrentSettings(FileType.Player),
+                // Normally set when a player file is loaded; Spawn reads it for journey-power state.
+                Player = new Player { name = "Pilot", savedPerPlayerFieldsThatArentInThePlayerClass = new() },
+            };
+        }
         data.SetAsActive();
         Player p = Main.LocalPlayer;
         p.whoAmI = 0;
         p.active = true;
         p.Spawn(PlayerSpawnContext.SpawningIntoWorld);
+    }
+
+    private static bool allowPlayerSave;
+
+    /// <summary>Writes the pilot to Players/Pilot.plr with the game's own save code (campaign checkpoints).</summary>
+    public static void SavePlayerNow()
+    {
+        Directory.CreateDirectory(Main.PlayerPath);
+        allowPlayerSave = true;
+        try { Player.SavePlayer(Main.ActivePlayerFileData, skipMapSave: true); }
+        finally { allowPlayerSave = false; }
+    }
+
+    private static string JobKind()
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(JobPath),
+                new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            return doc.RootElement.TryGetProperty("kind", out var k) ? k.GetString() : "boss";
+        }
+        catch
+        {
+            return "boss";
+        }
     }
 
     [ThreadStatic] private static bool inLogger;

@@ -13,23 +13,29 @@ public sealed class ExplorePilot : ModPlayer
 
     public override void PostUpdateRunSpeeds()
     {
-        if (Player.whoAmI == Main.myPlayer && ExploreRunner.Current != null) Stats = MoveStats.Capture(Player);
+        if (Player.whoAmI == Main.myPlayer && ExploreHooks.Active) Stats = MoveStats.Capture(Player);
     }
 
     // SetControls, not PreUpdate: Player.Update resets controls from input between the two.
     public override void SetControls()
     {
-        if (Player.whoAmI == Main.myPlayer) ExploreRunner.Current?.Control(Player);
+        if (Player.whoAmI != Main.myPlayer) return;
+        ExploreRunner.Current?.Control(Player);
+        Campaign.CampaignRunner.Current?.Control(Player);
     }
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
-        if (Player.whoAmI == Main.myPlayer) ExploreRunner.Current?.NoteHit(target, damageDone);
+        if (Player.whoAmI != Main.myPlayer) return;
+        ExploreRunner.Current?.NoteHit(target, damageDone);
+        Campaign.CampaignRunner.Current?.NoteHit(target, damageDone);
     }
 
     public override void OnHitNPCWithItem(Item item, NPC target, NPC.HitInfo hit, int damageDone)
     {
-        if (Player.whoAmI == Main.myPlayer) ExploreRunner.Current?.NoteMelee(damageDone);
+        if (Player.whoAmI != Main.myPlayer) return;
+        ExploreRunner.Current?.NoteMelee(damageDone);
+        Campaign.CampaignRunner.Current?.NoteMelee(damageDone);
     }
 
     public override void OnHurt(Player.HurtInfo info)
@@ -42,17 +48,21 @@ public sealed class ExplorePilot : ModPlayer
             : src.SourceOtherIndex == 0 ? "fall"
             : src.SourceOtherIndex >= 0 ? "other " + src.SourceOtherIndex : "?";
         ExploreRunner.Current?.NoteHurt(info.Damage, what);
+        Campaign.CampaignRunner.Current?.NoteHurt(info.Damage, what);
     }
 }
 
 /// <summary>Spawn switch and dig counter for exploration jobs; inert unless one is running.</summary>
 public sealed class ExploreHooks : ModSystem
 {
+    /// <summary>An exploration or campaign job is running (the pilot plays the natural world).</summary>
+    public static bool Active => ExploreRunner.Current != null || Campaign.CampaignRunner.Current != null;
+
     public override void Load()
     {
         On_NPC.SpawnNPC += orig =>
         {
-            if (ExploreRunner.Current is { SpawnsEnabled: false }) return;
+            if (ExploreRunner.Current is { SpawnsEnabled: false } || Campaign.CampaignRunner.Current is { SpawnsEnabled: false }) return;
             orig();
         };
         // Melee on a dedicated server: Player.ItemCheck_ApplyUseStyle_Inner returns at once when Main.dedServ, so
@@ -61,12 +71,12 @@ public sealed class ExploreHooks : ModSystem
         // (useStyle 1, plain arithmetic on the held frame) runs as in a client, with the item's own size as the
         // frame, since Item.GetDrawHitbox has no textures on a server.
         On_Item.GetDrawHitbox += (orig, type, user) =>
-            Main.dedServ && ExploreRunner.Current != null && ContentSamples.ItemsByType.TryGetValue(type, out Item it)
+            Main.dedServ && Active && ContentSamples.ItemsByType.TryGetValue(type, out Item it)
                 ? new Microsoft.Xna.Framework.Rectangle(0, 0, it.width, it.height)
                 : orig(type, user);
         On_Player.ItemCheck_ApplyUseStyle_Inner += (orig, self, mountOffset, sItem, frame) =>
         {
-            if (!Main.dedServ || ExploreRunner.Current == null || sItem.useStyle != ItemUseStyleID.Swing)
+            if (!Main.dedServ || !Active || sItem.useStyle != ItemUseStyleID.Swing)
             {
                 orig(self, mountOffset, sItem, frame);
                 return;

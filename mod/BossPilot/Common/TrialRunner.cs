@@ -68,6 +68,35 @@ public sealed class TrialRunner : ModSystem
         return $"prepared {scenario.Name} ({entry.Name}{(Plan == null ? ", no plan" : "")})";
     }
 
+    /// <summary>
+    /// Campaign fights: track a boss that is already in the world (summoned with its own item or spawned by
+    /// the game) and hand the controls to its plan, with no arena, loadout, world flags, buffs or spawn of
+    /// our own. The fight then ends like a trial (victory, death, despawn, timeout).
+    /// </summary>
+    public string Adopt(ScenarioConfig scenario, Point site)
+    {
+        if (Current is Phase.Preparing or Phase.Fighting)
+            return $"busy: phase {Current}";
+        if (!BossCatalog.TryGet(scenario.Boss, out BossCatalog.BossEntry entry))
+            return $"unknown boss: {scenario.Boss}";
+        Scenario = scenario;
+        Plan = BossPlan.For(scenario.Boss);
+        Result = null;
+        Hits = DamageTaken = Kills = 0;
+        BossHpFraction = 1f;
+        bossSeen = bossDefeated = false;
+        bossIndex = -1;
+        trackedTypes = [entry.NpcId, .. entry.ExtraPartIds];
+        // AutoPilot's own fallbacks build platforms; a campaign fight is the plan's or nothing.
+        AutoPilot.Enabled = false;
+        Context = new FightContext { Scenario = scenario, Site = site };
+        prepared = true;
+        StateExport.Instance.Begin(scenario.Name);
+        Current = Phase.Fighting;
+        Mod.Logger.Info($"[BossPilot] fight adopted: {scenario.Name}, boss npc id {entry.NpcId}, site {site}");
+        return $"adopted {entry.Name}{(Plan == null ? " (no plan)" : "")}";
+    }
+
     private int prepTicks;
     private bool prepared;
 

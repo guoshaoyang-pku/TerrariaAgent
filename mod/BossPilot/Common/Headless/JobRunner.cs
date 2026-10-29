@@ -14,7 +14,8 @@ namespace BossPilot.Common.Headless;
 /// `attempts` times; each attempt appends one row to results.jsonl in the out
 /// dir and one line to stdout. Between attempts the pilot is healed, buffs
 /// and hostile entities are cleared, and the arena is rebuilt.
-/// Jobs with "kind": "explore" are handed to Explore.ExploreRunner instead (natural world, no arena).
+/// Jobs with "kind": "explore" are handed to Explore.ExploreRunner instead (natural world, no arena), and
+/// "kind": "campaign" to Campaign.CampaignRunner (one world and one fresh character, nothing reset).
 /// </summary>
 public sealed class JobRunner
 {
@@ -28,6 +29,7 @@ public sealed class JobRunner
     private readonly Job spec;
     private readonly StreamWriter results;
     private readonly Explore.ExploreRunner explore;
+    private readonly Campaign.CampaignRunner campaign;
     private readonly Stopwatch attemptClock = new();
     private int scenarioIndex;
     private int attempt;
@@ -43,12 +45,18 @@ public sealed class JobRunner
 
     private JobRunner(Explore.ExploreRunner explore) => this.explore = explore;
 
+    private JobRunner(Campaign.CampaignRunner campaign) => this.campaign = campaign;
+
+    /// <summary>Character file to enter the world with (a resumed campaign), else null for a new one.</summary>
+    public string PlayerFile => campaign?.ResumePlayerFile;
+
     public static JobRunner Load(string path, string outDir)
     {
         string json = File.ReadAllText(path);
         Job spec = JsonSerializer.Deserialize<Job>(json,
             new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         if (spec.Kind == "explore") return new JobRunner(Explore.ExploreRunner.Load(json, outDir));
+        if (spec.Kind == "campaign") return new JobRunner(Campaign.CampaignRunner.Load(json, outDir));
         return new JobRunner(spec, outDir);
     }
 
@@ -74,6 +82,12 @@ public sealed class JobRunner
             Done = explore.Done;
             return;
         }
+        if (campaign != null)
+        {
+            campaign.Begin();
+            Done = campaign.Done;
+            return;
+        }
         templateWorld = Explore.WorldSnapshot.Take();
         templateWind = Main.windSpeedTarget;
         StartAttempt();
@@ -85,6 +99,12 @@ public sealed class JobRunner
         {
             explore.AfterTick();
             Done = explore.Done;
+            return;
+        }
+        if (campaign != null)
+        {
+            campaign.AfterTick();
+            Done = campaign.Done;
             return;
         }
         if (TrialRunner.Instance.Current != TrialRunner.Phase.Finished) return;
@@ -120,6 +140,12 @@ public sealed class JobRunner
         if (explore != null)
         {
             explore.Fail(reason);
+            Done = true;
+            return;
+        }
+        if (campaign != null)
+        {
+            campaign.Fail(reason);
             Done = true;
             return;
         }

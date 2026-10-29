@@ -41,6 +41,9 @@ internal sealed class Combat
     private const int EvadeHorizon = 60, Immunity = 40;
 
     private Threat target;
+
+    /// <summary>A target was chosen this tick (in reach of the sword or a clear line for the bow).</summary>
+    public bool HasTarget => target != null;
     private Vector2 aim;
     private bool melee;
     private int tick, preemptRun, cooldownUntil, lastTarget = -1;
