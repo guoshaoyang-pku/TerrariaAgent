@@ -259,23 +259,46 @@ public struct QueenBeeCharge
 }
 
 /// <summary>
-/// Replica of Skeletron's head (aiStyle 11, Classic) and hands (aiStyle 12):
-/// hover/spin for the head, idle tracking, slam (rise until 200 px above the head,
-/// then 18 px/tick at the pilot) and sweep (swing out to 500 px, then 17 px/tick)
-/// for the hands, with the ai[3] attack clock. Hands read the head's simulated position.
+/// Replica of Skeletron's head (aiStyle 11) and hands (aiStyle 12): hover/spin for the
+/// head, idle tracking, slam (rise until 200 px above the head, then 18 px/tick at the
+/// pilot) and sweep (swing out to 500 px, then 17 px/tick) for the hands, with the ai[3]
+/// attack clock. Hands read the head's simulated position.
+/// Expert/Master (Main.expertMode): the head hovers harder (0.03/4, 0.07/9.5) and spins at
+/// 3.5 px/tick times 1.05..1.1 per 50 px band beyond 150 px (x1.05 with one hand, x1.1 with
+/// none); hands run the attack clock 1.5x, apply the idle tracking twice per tick, rise at
+/// -0.16 up to -13, slam at 21 and sweep with 0.17 accel up to 12, then at 22 px/tick.
 /// </summary>
 public struct SkeletronPart
 {
     public float Side, Counter, HeadTimer;
-    public int State;
-    public bool Spin;
+    public int State, Hands;
+    public bool Spin, Expert;
 
-    public static SkeletronPart Head(NPC n) => new() { Spin = n.ai[1] == 1f, HeadTimer = n.ai[2] };
+    public static SkeletronPart Head(NPC n)
+    {
+        int hands = 0;
+        foreach (NPC h in Main.npc)
+            if (h.active && h.type == NPCID.SkeletronHand && (int)h.ai[1] == n.whoAmI) hands++;
+        return new() { Spin = n.ai[1] == 1f, HeadTimer = n.ai[2], Hands = hands, Expert = Main.expertMode };
+    }
 
     public static SkeletronPart Hand(NPC hand, NPC head) => new()
     {
-        Side = hand.ai[0], State = (int)hand.ai[2], Counter = hand.ai[3], Spin = head.ai[1] != 0f,
+        Side = hand.ai[0], State = (int)hand.ai[2], Counter = hand.ai[3], Spin = head.ai[1] != 0f, Expert = Main.expertMode,
     };
+
+    /// <summary>The head's spin speed toward the pilot at this distance (AI_011, ai[1] == 1).</summary>
+    public readonly float SpinSpeed(float dist)
+    {
+        if (!Expert) return 1.5f;
+        float s = 3.5f;
+        if (dist > 150f) s *= 1.05f;
+        for (float band = 200f; band <= 600f; band += 50f)
+            if (dist > band) s *= 1.1f;
+        if (Hands == 0) s *= 1.1f;
+        else if (Hands == 1) s *= 1.05f;
+        return s;
+    }
 
     public void StepHead(ref Vector2 pos, ref Vector2 vel, Vector2 size, Vector2 ppos, Vector2 pc)
     {
@@ -284,16 +307,17 @@ public struct SkeletronPart
         {
             Vector2 d = pc - c;
             float len = d.Length();
-            if (len > 0f) vel = d * (1.5f / len);
+            if (len > 0f) vel = d * (SpinSpeed(len) / len);
             if (++HeadTimer >= 400f) { Spin = false; HeadTimer = 0f; }
         }
         else
         {
             if (++HeadTimer >= 800f) { Spin = true; HeadTimer = 0f; }
-            if (pos.Y > ppos.Y - 250f) { if (vel.Y > 0f) vel.Y *= 0.98f; vel.Y -= 0.02f; if (vel.Y > 2f) vel.Y = 2f; }
-            else if (pos.Y < ppos.Y - 250f) { if (vel.Y < 0f) vel.Y *= 0.98f; vel.Y += 0.02f; if (vel.Y < -2f) vel.Y = -2f; }
-            if (c.X > pc.X) { if (vel.X > 0f) vel.X *= 0.98f; vel.X -= 0.05f; if (vel.X > 8f) vel.X = 8f; }
-            if (c.X < pc.X) { if (vel.X < 0f) vel.X *= 0.98f; vel.X += 0.05f; if (vel.X < -8f) vel.X = -8f; }
+            float ay = Expert ? 0.03f : 0.02f, my = Expert ? 4f : 2f, ax = Expert ? 0.07f : 0.05f, mx = Expert ? 9.5f : 8f;
+            if (pos.Y > ppos.Y - 250f) { if (vel.Y > 0f) vel.Y *= 0.98f; vel.Y -= ay; if (vel.Y > my) vel.Y = my; }
+            else if (pos.Y < ppos.Y - 250f) { if (vel.Y < 0f) vel.Y *= 0.98f; vel.Y += ay; if (vel.Y < -my) vel.Y = -my; }
+            if (c.X > pc.X) { if (vel.X > 0f) vel.X *= 0.98f; vel.X -= ax; if (vel.X > mx) vel.X = mx; }
+            if (c.X < pc.X) { if (vel.X < 0f) vel.X *= 0.98f; vel.X += ax; if (vel.X < -mx) vel.X = -mx; }
         }
         pos += vel;
     }
@@ -314,20 +338,26 @@ public struct SkeletronPart
             }
             else
             {
-                if (++Counter >= 300f) { State++; Counter = 0f; }
-                if (pos.Y > headPos.Y + 230f) { if (vel.Y > 0f) vel.Y *= 0.96f; vel.Y -= 0.04f; if (vel.Y > 3f) vel.Y = 3f; }
-                else if (pos.Y < headPos.Y + 230f) { if (vel.Y < 0f) vel.Y *= 0.96f; vel.Y += 0.04f; if (vel.Y < -3f) vel.Y = -3f; }
-                float tx = headCx - 200f * Side;
-                if (hx > tx) { if (vel.X > 0f) vel.X *= 0.96f; vel.X -= 0.07f; if (vel.X > 8f) vel.X = 8f; }
-                if (hx < tx) { if (vel.X < 0f) vel.X *= 0.96f; vel.X += 0.07f; if (vel.X < -8f) vel.X = -8f; }
+                Counter += Expert ? 1.5f : 1f;
+                if (Counter >= 300f) { State++; Counter = 0f; }
+                // Expert runs this tracking block once more before the shared one (same tick).
+                for (int pass = Expert ? 2 : 1; pass > 0; pass--)
+                {
+                    if (pos.Y > headPos.Y + 230f) { if (vel.Y > 0f) vel.Y *= 0.96f; vel.Y -= 0.04f; if (vel.Y > 3f) vel.Y = 3f; }
+                    else if (pos.Y < headPos.Y + 230f) { if (vel.Y < 0f) vel.Y *= 0.96f; vel.Y += 0.04f; if (vel.Y < -3f) vel.Y = -3f; }
+                    float tx = headCx - 200f * Side;
+                    if (hx > tx) { if (vel.X > 0f) vel.X *= 0.96f; vel.X -= 0.07f; if (vel.X > 8f) vel.X = 8f; }
+                    if (hx < tx) { if (vel.X < 0f) vel.X *= 0.96f; vel.X += 0.07f; if (vel.X < -8f) vel.X = -8f; }
+                }
             }
         }
         else if (State == 1)
         {
             vel.X *= 0.95f;
-            vel.Y -= 0.1f;
-            if (vel.Y < -8f) vel.Y = -8f;
-            if (pos.Y < headPos.Y - 200f) { State = 2; vel = Aim(pos + size / 2f, pc, 18f, vel); }
+            vel.Y -= Expert ? 0.16f : 0.1f;
+            float cap = Expert ? -13f : -8f;
+            if (vel.Y < cap) vel.Y = cap;
+            if (pos.Y < headPos.Y - 200f) { State = 2; vel = Aim(pos + size / 2f, pc, Expert ? 21f : 18f, vel); }
         }
         else if (State == 2)
         {
@@ -336,8 +366,9 @@ public struct SkeletronPart
         else if (State == 4)
         {
             vel.Y *= 0.95f;
-            vel.X = MathHelper.Clamp(vel.X + 0.1f * -Side, -8f, 8f);
-            if (hx < headCx - 500f || hx > headCx + 500f) { State = 5; vel = Aim(pos + size / 2f, pc, 17f, vel); }
+            float cap = Expert ? 12f : 8f;
+            vel.X = MathHelper.Clamp(vel.X + (Expert ? 0.17f : 0.1f) * -Side, -cap, cap);
+            if (hx < headCx - 500f || hx > headCx + 500f) { State = 5; vel = Aim(pos + size / 2f, pc, Expert ? 22f : 17f, vel); }
         }
         else if (State == 5 && ((vel.X > 0f && hx > pc.X) || (vel.X < 0f && hx < pc.X))) State = 0;
         pos += vel;

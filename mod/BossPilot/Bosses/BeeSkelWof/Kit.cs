@@ -38,8 +38,10 @@ public static class Kit
         p.armor[0].SetDefaults(t.Head);
         p.armor[1].SetDefaults(t.Body);
         p.armor[2].SetDefaults(t.Legs);
-        // Classic difficulty: five accessory slots (armor[3..7]).
-        for (int i = 0; i < t.Accessories.Length && i < 5; i++) p.armor[3 + i].SetDefaults(t.Accessories[i]);
+        // Accessory slots armor[3..9]: 3..7 always, 8 with the Demon Heart in Expert/Master, 9 in Master.
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < t.Accessories.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(t.Accessories[next++]);
 
         int duration = (int)(seconds * 60) + 3600;
         foreach (int b in t.Buffs) p.AddBuff(b, duration);
