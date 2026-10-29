@@ -139,7 +139,12 @@ public sealed class ClientJob : ModSystem
         {
             TrialRunner t = TrialRunner.Instance;
             if (t.Current == TrialRunner.Phase.Fighting && !FightRecorder.Recording)
+            {
+                // A Moon Lord kill earlier on this client rolls the credits over the next fights (drawing
+                // and music only).
+                Terraria.GameContent.Events.CreditsRollEvent.Reset();
                 FightRecorder.Begin(t.Scenario.Name, () => TrialRunner.Instance.FightTicks, ResultRows());
+            }
             else if (t.Current == TrialRunner.Phase.Finished && FightRecorder.Recording)
                 FightRecorder.End(t.FightTicks, t.Result);
             job.AfterTick();

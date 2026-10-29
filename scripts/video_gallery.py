@@ -20,6 +20,7 @@ Usage:
 import argparse
 import json
 import math
+import re
 import subprocess
 import sys
 import time
@@ -132,13 +133,19 @@ def hit_strip(video, hurts, out, n=8, width=480):
     return out.exists()
 
 
+def take_order(side):
+    """<name>.json, then its re-takes <name>-2.json, <name>-3.json..."""
+    m = re.fullmatch(r"(.*)-(\d+)", side.stem)
+    return (m.group(1), int(m.group(2))) if m else (side.stem, 1)
+
+
 def collect(batch_dir, plan, meta):
     """manifest.json: every clip's sidecar + its result row + derived files, grouped as in the plan."""
     manifest = {**meta, "groups": []}
     for g in plan["groups"]:
         vdir = batch_dir / g["dir"]
         clips = []
-        for side in sorted(vdir.glob("*.json")) if vdir.exists() else []:
+        for side in sorted(vdir.glob("*.json"), key=take_order) if vdir.exists() else []:
             clip = json.loads(side.read_text())
             video = Path(clip["video"])
             row = {}
