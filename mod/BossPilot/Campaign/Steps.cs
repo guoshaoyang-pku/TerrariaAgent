@@ -252,12 +252,17 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
                 Result = "success";
                 return;
             }
+        bool found = false;
         foreach (int alt in alternatives)
         {
             if (!CraftPlan.Make(Available(p), Nearby(p), alt, count).Ok) continue;
             item = alt;
+            found = true;
             break;
         }
+        // None makeable: report the one the materials come closest to (the world's tier of an ore pair).
+        if (!found && alternatives.Length > 1)
+            item = alternatives.OrderBy(alt => CraftPlan.Make(Available(p), Nearby(p), alt, count).Missing.Count).First();
         // `partial`: as many as the materials make (herbs are scarce), down to one more than held.
         if (partial)
         {
@@ -441,14 +446,15 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
             case Phase.Pickup:
             {
                 Main.playerInventory = false;
-                var left = placed.Where(q => Main.tile[q.topLeft.X, q.topLeft.Y + q.h - 1].HasTile && Main.tile[q.topLeft.X, q.topLeft.Y + q.h - 1].TileType == q.tile).ToList();
+                // Where each station stands now (the game may seat a multi-tile station a tile off the spot).
+                var left = placed.Select(q => (q, at: StationTile(q.topLeft, q.w, q.h, q.tile))).Where(e => e.at != null).ToList();
                 if (!carry || left.Count == 0)
                 {
                     Set(Phase.Done);
                     break;
                 }
-                var q0 = left[^1];
-                Point t = new(q0.topLeft.X, q0.topLeft.Y + q0.h - 1);
+                var q0 = left[^1].q;
+                Point t = left[^1].at.Value;
                 Brake(p);
                 if (phaseTicks > 600)
                 {
@@ -469,6 +475,15 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
                 break;
             }
         }
+    }
+
+    /// <summary>A tile of the station's type in or around its footprint, or null when it is gone.</summary>
+    private static Point? StationTile(Point tl, int w, int h, int tile)
+    {
+        for (int y = tl.Y + h + 1; y >= tl.Y - 2; y--)
+        for (int x = tl.X - 2; x <= tl.X + w + 1; x++)
+            if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == tile) return new Point(x, y);
+        return null;
     }
 
     private static IEnumerable<Point> Cells(Point tl, int w, int h)
@@ -791,7 +806,22 @@ internal sealed class AltarTask(int smash = 0) : Step
         phaseTicks = 0;
     }
 
-    private static bool Evil(Point t) => Arena.UnderDesert(t) || EvilBiome(t);
+    private static bool Evil(Point t) => Arena.UnderDesert(t) || EvilBiome(t) || Sandy(t);
+
+    /// <summary>In the underground desert (deeper than UnderDesert looks): sand all around (basilisks, sand poachers).</summary>
+    private static bool Sandy(Point t)
+    {
+        int n = 0;
+        for (int x = t.X - 15; x <= t.X + 15; x += 2)
+        for (int y = t.Y - 10; y <= t.Y + 10; y += 2)
+        {
+            Tile c = Main.tile[x, y];
+            if (c.HasTile && c.TileType is TileID.Sand or TileID.HardenedSand or TileID.Sandstone or TileID.Pearlsand
+                    or TileID.Ebonsand or TileID.Crimsand or TileID.HallowHardenedSand or TileID.CorruptHardenedSand
+                || c.WallType is WallID.Sandstone or WallID.HardenedSand) n++;
+        }
+        return n > 25;
+    }
 
     private static bool EvilBiome(Point t)
     {

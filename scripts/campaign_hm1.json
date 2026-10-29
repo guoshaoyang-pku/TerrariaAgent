@@ -55,6 +55,34 @@
    "attempts": 1
   },
   {
+   "name": "h_wood",
+   "type": "chop",
+   "count": 40,
+   "max_seconds": 500,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "Wood": 40
+   }
+  },
+  {
+   "name": "h_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_furnace",
+   "type": "craft",
+   "item": "Furnace",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "h_restock_buy",
    "type": "shop",
    "target": "Merchant",
@@ -105,6 +133,49 @@
    "max_seconds": 3600,
    "attempts": 2,
    "on_death": "h_wait_day"
+  },
+  {
+   "name": "h_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "on_death": "h_home2"
+  },
+  {
+   "name": "h_wood2",
+   "type": "chop",
+   "count": 40,
+   "max_seconds": 500,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "Wood": 40
+   }
+  },
+  {
+   "name": "h_bench2",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_furnace2",
+   "type": "craft",
+   "item": "Furnace",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_ianvil",
+   "type": "craft",
+   "item": "IronAnvil|LeadAnvil",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
   },
   {
    "name": "h_anvil",
