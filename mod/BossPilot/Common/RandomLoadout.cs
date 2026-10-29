@@ -12,7 +12,7 @@ namespace BossPilot.Common;
 /// the accessories and max life are redrawn from what a run can have when it reaches this boss
 /// (docs/kb progression: drops, crafts and shops before the boss). The weapon and armor come from
 /// the boss's own stage (70%) or the one before, as a run carries its newest gear; accessories
-/// from the newest two stages first, then from every stage so far. The plan's throwables (grenades), other weapons and their ammo,
+/// the best running boots so far, then the newest two stages', then every stage's. The plan's throwables (grenades), other weapons and their ammo,
 /// potions and buffs stay. Each attempt of a scenario draws again, from a seed of the scenario
 /// name and the attempt, so a run is repeatable. Weapons are ranged only: every plan aims from
 /// the held weapon's shot speed (bows and guns alike), but none swings or channels. The result
@@ -79,11 +79,17 @@ public static class RandomLoadout
             Sets([ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings]),
             [ItemID.SniperScope, ItemID.LeafWings, ItemID.BoneWings],
             500, 500),
-        // After Golem (the Cultist): Chain Gun (Pirate Invasion), Beetle Wings, Destroyer Emblem.
-        new(12,
-            [(ItemID.ChainGun, ItemID.ChlorophyteBullet)],
+        // After Golem (Duke, the Empress): its Stynger, Beetle Wings (beetle husks), Destroyer Emblem.
+        new(11,
+            [(ItemID.Stynger, ItemID.StyngerBolt), (ItemID.VenusMagnum, ItemID.IchorBullet)],
             Sets([ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings]),
             [ItemID.DestroyerEmblem, ItemID.BeetleWings],
+            500, 500),
+        // The Cultist: Chain Gun (Pirate Invasion).
+        new(12,
+            [(ItemID.ChainGun, ItemID.ChlorophyteBullet)],
+            Sets([ItemID.ShroomiteHeadgear, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings]),
+            [],
             500, 500),
         // After the pillars (the Moon Lord): Vortex.
         new(13,
@@ -92,6 +98,9 @@ public static class RandomLoadout
             [],
             500, 500),
     ];
+
+    /// <summary>Running boots, worst to best; a draw keeps the best one its stage allows.</summary>
+    private static readonly HashSet<int> Boots = [ItemID.HermesBoots, ItemID.FlurryBoots, ItemID.LightningBoots, ItemID.FrostsparkBoots];
 
     private static readonly Dictionary<string, int> attempts = [];
 
@@ -117,9 +126,13 @@ public static class RandomLoadout
             if (i < set.Length) p.armor[i].SetDefaults(set[i]);
         }
 
-        // Newest accessories first (a run swaps early boots for emblems), then the rest, each group shuffled.
-        var newest = open.Skip(Math.Max(0, open.Length - 2)).SelectMany(st => st.Accessories).Distinct().OrderBy(_ => rng.Next()).ToList();
-        var pool = newest.Concat(open.SelectMany(st => st.Accessories).Distinct().Except(newest).OrderBy(_ => rng.Next())).ToList();
+        // Boots first: every run keeps its best running boots (Hermes, Lightning, Frostspark). Then the
+        // newest accessories (a run swaps early ones for emblems), then the rest, each group shuffled.
+        int boots = open.SelectMany(st => st.Accessories).Where(Boots.Contains).Last();
+        var newest = open.Skip(Math.Max(0, open.Length - 2)).SelectMany(st => st.Accessories).Distinct()
+            .Where(a => !Boots.Contains(a)).OrderBy(_ => rng.Next()).ToList();
+        var rest = open.SelectMany(st => st.Accessories).Distinct().Where(a => !Boots.Contains(a)).Except(newest).OrderBy(_ => rng.Next());
+        var pool = new[] { boots }.Concat(newest).Concat(rest).ToList();
         int slots = 0;
         for (int slot = 3; slot <= 9; slot++)
         {
