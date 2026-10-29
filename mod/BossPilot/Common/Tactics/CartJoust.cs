@@ -28,12 +28,14 @@ public static class TacticCatalog
 
 /// <summary>
 /// Minecart joust: a shuttle track (Cart.LayShuttle) through the pilot's site, a minecart and a
-/// jousting lance. The cart runs up to its top speed (13 px/tick, so the lance deals 1.77x) and
-/// then bounces between the bumpers on its own; the pilot only holds the lance on the plan's focus
-/// part (else the nearest damageable boss part) and re-arms it after every hit. Nothing dodges:
-/// it trades about a hit a second for the lance's damage, so it pays only against bosses that come
-/// onto the pilot, in Classic (docs/master_mode.md, section 10). The wrapped plan keeps its arena,
-/// spawn and kit, re-fitted for melee in a cart (GrantLoadout).
+/// jousting lance. The cart runs up to its top speed (13 px/tick, lance x1.77; 20 and x2.67 with
+/// the Upgrade Kit) and then bounces between the bumpers on its own; the pilot only holds the lance
+/// on the plan's focus part (else the nearest damageable boss part) and re-arms it after every hit.
+/// Nothing dodges, so it pays where the arena keeps the boss's body off the track while the lance
+/// still reaches it: Plantera's "void" arena pins her at her hook leash right over the shuttle
+/// (Master 12/12 in 22-32 s); elsewhere it trades about a hit a second for the lance's damage
+/// (docs/master_mode.md, sections 10-11). The wrapped plan keeps its arena, spawn and kit, re-fitted
+/// for melee in a cart (GrantLoadout).
 /// </summary>
 public sealed class CartJoust : BossPlan
 {
@@ -82,6 +84,12 @@ public sealed class CartJoust : BossPlan
         p.inventory[0].SetDefaults(NPC.downedMechBossAny ? ItemID.HallowJoustingLance : ItemID.JoustingLance);
         p.selectedItem = 0;
         p.miscEquips[2].SetDefaults(ItemID.Minecart);
+        // Minecart Upgrade Kit: one part from each mechanical boss's treasure bag (Expert and up),
+        // so it is there for every boss after the mechs: carts run 20 px/tick (lance x2.67) at 0.1
+        // acceleration and fire lasers (Mount.CastSuperCartLaser). Set every attempt: it is a flag
+        // on the player, not an item, and would otherwise carry over between scenarios.
+        p.unlockedSuperCart = Main.expertMode && NPC.downedMechBoss1 && NPC.downedMechBoss2 && NPC.downedMechBoss3;
+        p.enabledSuperCart = true;
         // The plans' kits are for a gunner who moves under their own power. The armor becomes the melee pieces of
         // the same bars (far more defense: Hallowed Mask 24 vs Helmet 11; Shroomite as the
         // Chlorophyte it is made from); a cart disables wings, so they become a Cross Necklace

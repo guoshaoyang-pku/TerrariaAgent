@@ -41,25 +41,29 @@ public static class Lance
 
     /// <summary>
     /// Keeps the lance on `target`: holds the button while the lance's own hitbox (the kernel's
-    /// Projectile.Colliding) touches the target, or while it points within `reaimRadians` of it with
-    /// the shaft out (facing left) or the target far enough right for the tip bar. Otherwise lets go,
-    /// and starts the next use as soon as the kernel accepts one (after a hit too), aiming a little
-    /// left of a near target so that the use turns the owner left and the shaft is what comes out.
+    /// Projectile.Colliding) touches the target, or while it points within `reaimRadians` of the
+    /// wanted angle with the shaft out (facing left) or the target far enough right for the tip bar.
+    /// Otherwise lets go, and starts the next use as soon as the kernel accepts one (after a hit
+    /// too). A target more above or below than beside gets a vertical shaft, which a pilot sweeping
+    /// under it keeps hitting without re-aims; a near target is aimed at from a cursor just left of
+    /// the pilot, so that the use turns the owner left and the shaft is what comes out.
     /// Returns whether the lance is out this tick.
     /// </summary>
     public static bool Hold(Player p, NPC target, float reaimRadians = 0.35f)
     {
         Vector2 to = target.Center - p.Center;
+        bool bar = to.X > 100f;
+        Vector2 want = bar ? to : Math.Abs(to.X) < Math.Abs(to.Y) ? new Vector2(-2f, to.Y) : new Vector2(Math.Min(to.X, -2f), to.Y);
         Projectile pr = Out(p);
         if (pr != null)
         {
-            float off = Math.Abs(MathHelper.WrapAngle(pr.velocity.ToRotation() - to.ToRotation()));
-            bool usable = p.direction < 0 || to.X > 100f;
+            float off = Math.Abs(MathHelper.WrapAngle(pr.velocity.ToRotation() - want.ToRotation()));
+            bool usable = bar || p.direction < 0;
             p.controlUseItem = pr.Colliding(pr.Hitbox, target.Hitbox) || (usable && off <= reaimRadians);
             return true;
         }
         bool ready = p.itemAnimation == 0 && p.releaseUseItem;
-        if (ready) FightContext.Aim(to.X < 100f ? target.Center - new Vector2(Math.Max(0f, to.X) + 24f, 0f) : target.Center);
+        if (ready) FightContext.Aim(p.Center + want);
         p.controlUseItem = ready;
         return false;
     }

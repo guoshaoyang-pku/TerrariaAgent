@@ -253,6 +253,13 @@
           "biome": "underground_jungle",
           "time": "day",
           "buffs": "standard"
+        },
+        {
+          "name": "pl_jungle_void",
+          "arena": "void",
+          "biome": "underground_jungle",
+          "time": "day",
+          "buffs": "standard"
         }
       ]
     },

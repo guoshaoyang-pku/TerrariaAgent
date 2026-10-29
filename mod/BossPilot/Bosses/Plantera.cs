@@ -67,6 +67,11 @@ public sealed class Plantera : PilotPlan
 
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
+        if (s.Arena == "void")
+        {
+            DecorateVoid(site);
+            return;
+        }
         int x0 = site.X - HalfWidth, x1 = site.X + HalfWidth;
         // Widen ArenaBuilder's room (enclosed) or dig the hall into the mud (natural).
         Arenas.Carve(site, 2 * HalfWidth + 1, Height, TileID.Mud, TileID.JungleGrass, 4);
@@ -87,10 +92,53 @@ public sealed class Plantera : PilotPlan
         foreach (int r in rows) Arena.Platforms.Add(r * 16f);
     }
 
+    // Leash cheese ("void"): Plantera's body never goes further than 500 px (650 from Expert on)
+    // from the centroid of its three hooks (AI_051), and a hook only latches onto a solid tile, or a
+    // wall below half life or after 500 misses, picked at random in a square round the pilot that
+    // grows from 20 to 120 tiles (AI_052). So the hall is emptied of tiles and walls for 70 tiles
+    // round the site except for one mud slab overhead: every hook lands on its underside, and
+    // nothing below the leash circle (centroid + leash, straight down) can be reached by her body.
+    // The floor, a platform row, sits below it; platforms and minecart track are not solid tiles.
+    // She hangs over the pilot and follows it sideways only slowly (3.85 px/tick in Master), so a
+    // pilot moving along the floor crosses her line of fire instead of riding it.
+    private const int VoidRadius = 70;
+
+    /// <summary>
+    /// Rows from the floor up to the slab's underside: with the hooks' centroid 1.5 rows inside it,
+    /// Plantera's centre hangs about 100 px over a cart on the floor's track, 30 px clear of it.
+    /// </summary>
+    public static int SlabGap => Main.expertMode ? 48 : 38;
+
+    private void DecorateVoid(Point site)
+    {
+        int sx = site.X, sy = site.Y, r = VoidRadius, under = sy - SlabGap;
+        for (int x = sx - r; x <= sx + r; x++)
+        for (int y = sy - r; y <= sy + r; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 2)) continue;
+            Tile t = Main.tile[x, y];
+            t.WallType = 0;
+            t.LiquidAmount = 0;
+            bool slab = Math.Abs(x - sx) <= 30 && y <= under && y >= under - 9;
+            // Jungle grass under the slab and on the void's far sides keeps ZoneJungle (140 jungle
+            // tiles within 84 x 62 of the pilot; mud does not count).
+            bool grass = (slab && y >= under - 1) || (Math.Abs(x - sx) == r && Math.Abs(y - sy) <= 62);
+            if (grass) t.ResetToType(TileID.JungleGrass);
+            else if (slab) t.ResetToType(TileID.Mud);
+            else if (t.HasTile) t.ClearTile();
+        }
+        Arenas.PlatformRows(sx - 40, sx + 40, [sy]);
+        Arenas.Reframe(sx - r - 1, sy - r - 1, sx + r + 1, sy + r + 1);
+        Arena = ArenaInfo.FromTiles(sx - 40, sx + 40, under + 1, sy);
+        PilotLog.Line($"void: site {site} slab underside row {under}");
+    }
+
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         Biomes.Refresh(p);
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + 30 * 16, (int)p.Center.Y - 16 * 16, NPCID.Plantera, Start: 1);
+        // In the void, spawn her overhead, between the slab and her leash point.
+        int dx = s.Arena == "void" ? 0 : 30 * 16, dy = s.Arena == "void" ? -(SlabGap - 14) * 16 : -16 * 16;
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + dx, (int)p.Center.Y + dy, NPCID.Plantera, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
@@ -235,7 +283,7 @@ public sealed class Plantera : PilotPlan
         return t.Center;
     }
 
-    /// <summary>Kernel model of Plantera's body motion (NPC.cs aiStyle 51, Classic).</summary>
+    /// <summary>Kernel model of Plantera's body motion (NPC.cs aiStyle 51; Expert: speed (s + 1) x 1.1, accel (a + 0.01) x 1.1, leash +150).</summary>
     private sealed class PlanteraModel : IBossSim
     {
         private readonly NPC n;
@@ -253,6 +301,12 @@ public sealed class Plantera : PilotPlan
             if (n.life < n.lifeMax / 4) speed = 7f;
             if (enraged) { speed += 8f; accel = 0.15f; }
             leash = enraged ? 850f : 500f;
+            if (Main.expertMode)
+            {
+                speed = (speed + 1f) * 1.1f;
+                accel = (accel + 0.01f) * 1.1f;
+                leash += 150f;
+            }
             HookSpeed = n.life < n.lifeMax / 4 ? 10f : n.life < n.lifeMax / 2 ? 8f : 6f;
             if (enraged) HookSpeed *= 2f;
             foreach (NPC h in Main.npc)

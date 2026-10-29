@@ -26,7 +26,7 @@ public sealed class ScenarioConfig
     [JsonPropertyName("tactic")] public string Tactic { get; init; } = "";
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
 
-    public static readonly string[] Arenas = ["flat_platforms", "open_sky", "enclosed", "natural", "bridge"];
+    public static readonly string[] Arenas = ["flat_platforms", "open_sky", "enclosed", "natural", "bridge", "void"];
     public static readonly string[] Biomes = ["forest", "corruption", "crimson", "jungle", "underground_jungle", "ocean", "underworld", "dungeon", "hallow", "desert", "snow", "space"];
     public static readonly string[] Times = ["day", "night"];
     public static readonly string[] Weathers = ["clear", "rain", "sandstorm", "blizzard", "wind"];
