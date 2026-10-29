@@ -3,67 +3,222 @@
   "bosses": {
     "plantera": [
       {
-        "id": "joust_pin_void", "tactic": "joust_pin", "scenario": "pl_jungle_void",
-        "needs": {"weapon_any": ["Hallowed Jousting Lance", "Jousting Lance", "Shadow Jousting Lance"], "minecart": true},
+        "id": "joust_pin_void",
+        "tactic": "joust_pin",
+        "scenario": "pl_jungle_void",
+        "needs": {
+          "weapon_any": [
+            "Hallowed Jousting Lance",
+            "Jousting Lance",
+            "Shadow Jousting Lance"
+          ],
+          "minecart": true
+        },
         "build": "Leash cheese: clear tiles and walls 70 tiles round the site, a 61x10 mud slab with jungle grass underneath 48 rows up (38 in Classic), one platform row as the floor, a 13-tile minecart track with bouncy bumpers. Minecart Upgrade Kit from the three mech bags (Expert+) adds x1.5 damage.",
-        "runs": {"master": ["v3_m_pin", "v3_m_pin_s2"], "classic": ["v2_c_pin", "v3_c_pin_s2"]}
+        "runs": {
+          "master": [
+            "v3_m_pin",
+            "v3_m_pin_s2"
+          ],
+          "classic": [
+            "v2_c_pin",
+            "v3_c_pin_s2"
+          ]
+        }
       },
       {
-        "id": "joust", "tactic": "joust", "scenario": "pl_jungle_enclosed",
-        "needs": {"weapon_any": ["Hallowed Jousting Lance", "Jousting Lance", "Shadow Jousting Lance"], "minecart": true},
+        "id": "joust",
+        "tactic": "joust",
+        "scenario": "pl_jungle_enclosed",
+        "needs": {
+          "weapon_any": [
+            "Hallowed Jousting Lance",
+            "Jousting Lance",
+            "Shadow Jousting Lance"
+          ],
+          "minecart": true
+        },
         "build": "A 33-tile minecart track with bouncy bumpers through the arena centre.",
-        "runs": {"classic": ["j_long8", "j_s2_pl"], "master": ["j_m_pl"]}
+        "runs": {
+          "classic": [
+            "j_long8",
+            "j_s2_pl"
+          ],
+          "master": [
+            "j_m_pl"
+          ]
+        }
       },
       {
-        "id": "gun", "tactic": "", "scenario": "pl_jungle_enclosed", "needs": {"min_dps": 120},
+        "id": "gun",
+        "tactic": "",
+        "scenario": "pl_jungle_enclosed",
+        "needs": {
+          "min_dps": 120
+        },
         "build": "The plan's platform hall in the underground jungle.",
-        "runs": {"classic": ["cc_reg_ball"], "master": ["mc_reg_void"]}
+        "runs": {
+          "classic": [
+            "cc_reg_ball"
+          ],
+          "master": [
+            "mc_reg_void"
+          ]
+        }
       }
     ],
     "queen_slime": [
       {
-        "id": "joust_pin", "tactic": "joust_pin", "scenario": "qs_hallow_day",
-        "needs": {"weapon_any": ["Jousting Lance", "Hallowed Jousting Lance"], "minecart": true},
+        "id": "joust_pin",
+        "tactic": "joust_pin",
+        "scenario": "qs_hallow_day",
+        "needs": {
+          "weapon_any": [
+            "Jousting Lance",
+            "Hallowed Jousting Lance"
+          ],
+          "minecart": true
+        },
         "build": "A 13-tile minecart track with bouncy bumpers at the site.",
-        "runs": {"classic": ["j_pin8", "j_s2_qs"], "master": ["j_m_qs"]}
+        "runs": {
+          "classic": [
+            "j_pin8",
+            "j_s2_qs"
+          ],
+          "master": [
+            "j_m_qs"
+          ]
+        }
       },
       {
-        "id": "gun", "tactic": "", "scenario": "qs_hallow_day", "needs": {},
+        "id": "gun",
+        "tactic": "",
+        "scenario": "qs_hallow_day",
+        "needs": {},
         "build": "The plan's arena.",
-        "runs": {"classic": ["cc_reg_ball"], "master": ["mc_reg_void"]}
+        "runs": {
+          "classic": [
+            "cc_reg_ball"
+          ],
+          "master": [
+            "mc_reg_void"
+          ]
+        }
       }
     ],
     "wall_of_flesh": [
       {
-        "id": "cart_natural", "tactic": "", "scenario": "wof_natural_hell", "needs": {"minecart": true},
+        "id": "cart_natural",
+        "tactic": "",
+        "scenario": "wof_natural_hell",
+        "needs": {
+          "minecart": true
+        },
         "build": "A minecart track straight across the underworld toward the world centre, to the far edge, on the row needing the least digging, 12 tiles of headroom.",
-        "runs": {"classic": ["wof_c_cart", "wof_c_cart_s2"], "master": ["m_nat_s1b", "m_nat_s2b"]}
+        "runs": {
+          "classic": [
+            "wof_c_cart",
+            "wof_c_cart_s2"
+          ],
+          "master": [
+            "m_nat_s1b",
+            "m_nat_s2b"
+          ]
+        }
       },
       {
-        "id": "bridge", "tactic": "", "scenario": "wof_bridge", "needs": {},
+        "id": "bridge",
+        "tactic": "",
+        "scenario": "wof_bridge",
+        "needs": {},
         "build": "A hellbridge (one platform row across the underworld).",
-        "runs": {"classic": ["cc_reg_ball"], "master": ["mc_reg_void"]}
+        "runs": {
+          "classic": [
+            "cc_reg_ball"
+          ],
+          "master": [
+            "mc_reg_void"
+          ]
+        }
       }
     ],
     "destroyer": [
       {
-        "id": "gun", "tactic": "", "scenario": "dst_flat_night", "needs": {"wings": true},
+        "id": "cart_gun",
+        "tactic": "cart_gun",
+        "scenario": "dst_flat_night",
+        "needs": {
+          "minecart": true,
+          "weapon_any": [
+            "Daedalus Stormbow"
+          ]
+        },
+        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there.",
+        "runs": {
+          "classic": [
+            "dst_cartgun1"
+          ]
+        }
+      },
+      {
+        "id": "gun",
+        "tactic": "",
+        "scenario": "dst_flat_night",
+        "needs": {
+          "wings": true
+        },
         "build": "The plan's arena.",
-        "runs": {"classic": ["cc_reg_ball"], "master": ["mc_reg_void"]}
+        "runs": {
+          "classic": [
+            "cc_reg_ball"
+          ],
+          "master": [
+            "mc_reg_void"
+          ]
+        }
       }
     ],
     "twins": [
       {
-        "id": "gun", "tactic": "", "scenario": "tw_flat_night", "needs": {"wings": true},
+        "id": "gun",
+        "tactic": "",
+        "scenario": "tw_flat_night",
+        "needs": {
+          "wings": true
+        },
         "build": "The plan's arena.",
-        "runs": {"classic": ["cc_reg_ball"], "master": ["mc_reg_void"]}
+        "runs": {
+          "classic": [
+            "cc_reg_ball"
+          ],
+          "master": [
+            "mc_reg_void"
+          ]
+        }
       }
     ],
     "eater_of_worlds": [
       {
-        "id": "grenades", "tactic": "", "scenario": "eow_surface_flat", "needs": {"weapon_any": ["Grenade", "Flintlock Pistol", "Minishark", "Musket"]},
+        "id": "grenades",
+        "tactic": "",
+        "scenario": "eow_surface_flat",
+        "needs": {
+          "weapon_any": [
+            "Grenade",
+            "Flintlock Pistol",
+            "Minishark",
+            "Musket"
+          ]
+        },
         "build": "The plan's sky bridge 40 tiles over the arena floor.",
-        "runs": {"classic": ["cc_reg_ball"], "master": ["mc_reg_void"]}
+        "runs": {
+          "classic": [
+            "cc_reg_ball"
+          ],
+          "master": [
+            "mc_reg_void"
+          ]
+        }
       }
     ]
   }

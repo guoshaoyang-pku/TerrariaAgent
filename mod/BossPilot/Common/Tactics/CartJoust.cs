@@ -22,6 +22,7 @@ public static class TacticCatalog
         // speed: each bounce spends ticks over the bumper's railless sub-columns, where the kernel
         // brakes a cart by 0.2/tick (onWrongGround), and the rail must give that back at 0.04/tick.
         "joust_pin" when plan != null => new CartJoust(plan, 6, "CartJoustPin"),
+        "cart_gun" when plan != null => new CartGun(plan, 40),
         _ => throw new ArgumentException($"unknown tactic '{tactic}' for {plan?.Boss ?? "a plan-less boss"}"),
     };
 }
@@ -115,19 +116,7 @@ public sealed class CartJoust : BossPlan
 
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
-        if (!Cart.Riding(p)) Cart.TryMount(p);
-        // A fresh direction press while the cart is not on a track yet dismounts (Player.Update:
-        // velocity.Y == 0 && !Minecart.OnTrack), and the mount tick lands it above the rails.
-        else if (p.onTrack)
-        {
-            // Accelerate the way the cart already goes: the bumpers turn it, the input follows.
-            // At top speed it coasts: any input would only cost speed at the next bounce. (Not
-            // p.maxRunSpeed: during SetControls it still holds ResetEffects' walking 3.)
-            bool right = p.velocity.X > 0f || (p.velocity.X == 0f && p.Center.X < (x0 + x1) * 8f);
-            bool spin = Math.Abs(p.velocity.X) < p.mount.RunSpeed - 0.05f;
-            p.controlRight = spin && right;
-            p.controlLeft = spin && !right;
-        }
+        Cart.Ride(p, (x0 + x1) * 8f);
         NPC target = Inner.Focus(p) ?? Target(p);
         // No speed, no damage (x0.1 standing): the lance waits for the cart.
         if (target != null && Cart.Riding(p)) Lance.Hold(p, target);
@@ -139,7 +128,7 @@ public sealed class CartJoust : BossPlan
     }
 
     /// <summary>Nearest damageable boss-flagged NPC, else the nearest damageable large part.</summary>
-    private static NPC Target(Player p)
+    internal static NPC Target(Player p)
     {
         NPC best = null;
         float bestD = float.MaxValue;
