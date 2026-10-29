@@ -82,6 +82,9 @@ public struct SimState
     public int Jump;
     public bool ReleaseJump, Cloud;
     public DashState Dash;
+    /// <summary>Riding a minecart (Common.Movement.Cart), with the kernel's track-boost memory.</summary>
+    public bool Cart;
+    public Vector2 LastBoost;
 
     public readonly Vector2 Center => Pos + new Vector2(PlayerSim.W / 2f, PlayerSim.H / 2f);
 }
@@ -94,17 +97,31 @@ public struct SimState
 /// </summary>
 public static class PlayerSim
 {
-    public const int W = 20, H = 42;
+    public const int W = 20;
+    /// <summary>Player height: 42, 52 on a minecart (mount heightBoost 10); set by From.</summary>
+    public static int H = 42;
     public static bool HasCloud;
+    /// <summary>The live pilot, for Minecart.TrackCollision.</summary>
+    public static Player Pilot;
 
-    public static SimState From(Player p) => new()
+    public static SimState From(Player p)
+    {
+        Pilot = p;
+        H = p.height;
+        return Snapshot(p);
+    }
+
+    private static SimState Snapshot(Player p) => new()
     {
         Pos = p.position,
         Vel = p.velocity,
         Jump = p.jump,
         ReleaseJump = p.releaseJump,
-        Cloud = HasCloud && p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        // A mounted cart sets blockExtraJumps.
+        Cloud = HasCloud && !Common.Movement.Cart.Riding(p) && p.GetJumpState(ExtraJump.CloudInABottle).Available,
         Dash = Common.Movement.Dash.From(p),
+        Cart = Common.Movement.Cart.Riding(p),
+        LastBoost = p.lastBoost,
     };
 
     public static void Step(ref SimState s, int dir, bool jump, bool down)
@@ -112,7 +129,8 @@ public static class PlayerSim
         bool ground = s.Vel.Y == 0f;
         float maxRun = PilotPhysics.MaxRun, accRun = PilotPhysics.AccRun, acc = PilotPhysics.RunAcc, slow = PilotPhysics.RunSlow;
         float vx = s.Vel.X;
-        if (dir < 0 && vx > -maxRun) { if (vx > slow) vx -= slow; vx -= acc; }
+        if (s.Cart) Common.Movement.Cart.Horizontal(ref vx, dir, ground, maxRun, acc, slow);
+        else if (dir < 0 && vx > -maxRun) { if (vx > slow) vx -= slow; vx -= acc; }
         else if (dir > 0 && vx < maxRun) { if (vx < -slow) vx += slow; vx += acc; }
         else if (dir < 0 && vx > -accRun) { if (ground) { if (vx > slow) vx -= slow; vx -= acc * 0.2f; } }
         else if (dir > 0 && vx < accRun) { if (ground) { if (vx < -slow) vx += slow; vx += acc * 0.2f; } }
@@ -130,7 +148,7 @@ public static class PlayerSim
             else if ((ground || s.Cloud) && s.ReleaseJump)
             {
                 s.Vel.Y = -PilotPhysics.JumpSpeed;
-                if (ground) { s.Jump = PilotPhysics.JumpHeight; s.Cloud = HasCloud; }
+                if (ground) { s.Jump = PilotPhysics.JumpHeight; s.Cloud = HasCloud && !s.Cart; }
                 else { s.Jump = (int)(PilotPhysics.JumpHeight * 0.75f); s.Cloud = false; }
             }
             s.ReleaseJump = false;
@@ -148,6 +166,16 @@ public static class PlayerSim
         s.Vel.Y += PilotPhysics.Gravity;
         if (s.Vel.Y > PilotPhysics.MaxFall) s.Vel.Y = PilotPhysics.MaxFall;
 
+        if (s.Cart && Pilot != null)
+        {
+            // Riding: the kernel's track snap, then tile collision through platforms.
+            Vector2 cv = Common.Movement.Cart.Collide(Pilot, ref s.Pos, ref s.Vel, ref s.LastBoost, W, H, down, out _);
+            if (Collision.up) s.Jump = 0;
+            s.Vel = cv;
+            s.Pos += cv;
+            return;
+        }
+
         if (s.Vel.Y >= PilotPhysics.Gravity && !down)
         {
             float stepSpeed = 0f, gfx = 0f;
@@ -158,7 +186,7 @@ public static class PlayerSim
         if (PilotPhysics.WaterWalk) v = Collision.WaterCollision(s.Pos, v, W, H, down, false, true);
         s.Vel = v;
         s.Pos += v;
-        if (s.Vel.Y == 0f && HasCloud) s.Cloud = true;
+        if (s.Vel.Y == 0f && HasCloud && !s.Cart) s.Cloud = true;
     }
 }
 
