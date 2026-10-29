@@ -68,7 +68,7 @@ public sealed class QueenBee : PilotPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         float side = Main.rand.NextBool() ? 1f : -1f;
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)(p.Center.X + side * 44 * 16), (int)p.Center.Y - 14 * 16, NPCID.QueenBee);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)(p.Center.X + side * 44 * 16), (int)p.Center.Y - 14 * 16, NPCID.QueenBee, Start: 1);
         if (i < Main.maxNPCs)
         {
             Main.npc[i].target = p.whoAmI;

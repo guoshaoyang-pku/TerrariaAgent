@@ -80,7 +80,7 @@ public sealed class MoonLord : EndgamePlan
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X, (int)p.Center.Y - 150, Entry.NpcId);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X, (int)p.Center.Y - 150, Entry.NpcId, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
