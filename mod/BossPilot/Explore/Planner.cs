@@ -37,6 +37,31 @@ internal sealed class BoxGoal(int x0, int y0, int x1, int y1) : IGoal
     public override string ToString() => $"box[{X0},{Y0}..{X1},{Y1}]";
 }
 
+/// <summary>
+/// A surface landmark: the box, with a heuristic that also charges for depth below the local ground level
+/// (Landmarks.GroundRef) while the box is still far off. A long surface walk then stays on the surface: the
+/// windowed A* otherwise sees a drop into a pit or cave as free progress toward a box that spans the whole
+/// surface layer, and the caves under the corruption dead-end beyond the window (ebonstone, dungeon brick).
+/// </summary>
+internal sealed class SurfaceGoal(BoxGoal box) : IGoal
+{
+    public bool Contains(int x, int y) => box.Contains(x, y);
+
+    public float H(int x, int y)
+    {
+        float h = box.H(x, y);
+        int dx = x < box.X0 ? box.X0 - x : x > box.X1 ? x - box.X1 : 0;
+        int depth = y - Landmarks.GroundRef(x) - 12;
+        if (dx > 0 && depth > 0) h += 6f * depth * Math.Min(1f, dx / 80f);
+        return h;
+    }
+
+    public Point Anchor => box.Anchor;
+    public bool Overlaps(int x0, int y0, int x1, int y1) => box.Overlaps(x0, y0, x1, y1);
+    public Point Nearest(Point from) => box.Nearest(from);
+    public override string ToString() => "surface " + box;
+}
+
 /// <summary>Any node from which at least one of the given tiles is within pickaxe/interaction reach.</summary>
 internal sealed class ReachGoal : IGoal
 {
@@ -349,6 +374,7 @@ internal sealed class Planner
         if (closed[idx]) return;
         if (BannedEdges.Count > 0 && BannedEdges.Contains((NavGrid.Key(Grid.X0 + from % Grid.W, Grid.Y0 + from / Grid.W), NavGrid.Key(x, y)))) return;
         float ng = g[from] + cost + Grid.BodyPenalty(x, y);
+        if (m >= Move.DigWalk) ng += 2 * Grid.Danger(x, y); // terrain work stands still next to the hostile
         if (ng >= g[idx]) return;
         g[idx] = ng;
         parent[idx] = from;

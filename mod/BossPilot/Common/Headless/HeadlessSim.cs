@@ -160,6 +160,10 @@ public sealed class HeadlessSim : ModSystem
         Main.BackgroundViewMatrix = new Terraria.Graphics.SpriteViewMatrix(null);
         Main.BackgroundViewMatrix.SetViewportOverride(viewport);
         NullEffects.Register();
+        // Blizzards (rain over snow) set the volume of the looping storm sound, which a server never plays
+        // (SoundEngine.GetActiveSound returns null): Player.UpdateBiomes catches the NRE and sets this flag
+        // itself; start with it set so a blizzard throws nothing.
+        typeof(Player).GetField("disabledBlizzardSound", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, true);
         // Last statement of Main.DoUpdate when netMode != 2 (RGB keyboard); its Update is a no-op hook below.
         Main.ChromaPainter = new Terraria.GameContent.ChromaHotkeyPainter();
         // Pickup popups measure fonts; a throw there aborts the rest of Player.Update (incl. ItemCheck).

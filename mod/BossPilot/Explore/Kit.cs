@@ -8,7 +8,7 @@ namespace BossPilot.Explore;
 public static class Kit
 {
     public const int PickSlot = 0, BlockSlot = 1, PlatformSlot = 2, TorchSlot = 3, RopeSlot = 4, MirrorSlot = 5,
-        PotionSlot = 6, WeaponSlot = 7;
+        PotionSlot = 6, WeaponSlot = 7, BowSlot = 8, AmmoSlot = 54;
 
     public static void Grant(Player p, KitSpec k)
     {
@@ -24,6 +24,11 @@ public static class Kit
         if (k.Mirror) Set(p.inventory, MirrorSlot, ItemID.MagicMirror, 1);
         Set(p.inventory, PotionSlot, ItemID.LesserHealingPotion, k.Potions);
         if (!string.IsNullOrEmpty(k.Weapon)) Set(p.inventory, WeaponSlot, Id(k.Weapon, ItemID.CopperShortsword), 1);
+        if (!string.IsNullOrEmpty(k.Bow))
+        {
+            Set(p.inventory, BowSlot, Id(k.Bow, ItemID.WoodenBow), 1);
+            Set(p.inventory, AmmoSlot, Id(k.Arrows, ItemID.WoodenArrow), k.ArrowCount);
+        }
         if (k.Boots) Set(p.armor, 3, ItemID.HermesBoots, 1);
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);

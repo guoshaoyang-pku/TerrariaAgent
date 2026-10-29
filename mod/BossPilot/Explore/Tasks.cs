@@ -24,6 +24,9 @@ internal abstract class TaskExec
     /// <summary>Task-specific fields for the result row.</summary>
     public virtual object Detail => null;
 
+    /// <summary>The task itself holds the item/interaction channel this tick (mining a vein, opening a chest, recalling).</summary>
+    public virtual bool UsesItem => false;
+
     public static TaskExec Create(ExploreTask t) => t.Type switch
     {
         "landmark" => new LandmarkTask(t.Target),
@@ -272,8 +275,52 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
                 v.Tiles.RemoveAll(t => !Main.tile[t.X, t.Y].HasTile || Main.tile[t.X, t.Y].TileType != v.Type);
                 return v.Tiles.Count > 0 && v.Tiles.Any(t => miner.Ticks(t.X, t.Y) >= 0) && !NearLava(v.Centroid) && Accessible(v);
             })
-            .OrderBy(v => Resources.TravelEstimate(at, v.Centroid) - Math.Min(v.Tiles.Count, 20) * 15f)
+            .Select(v => (v, yield: Yield(v)))
+            .Where(c => c.yield > 0)
+            .OrderBy(c => Resources.TravelEstimate(at, c.v.Centroid) - Math.Min(c.yield, 20) * 15f)
+            .Select(c => c.v)
             .FirstOrDefault();
+    }
+
+    private static readonly Point[] Sides = [new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
+
+    /// <summary>
+    /// Vein tiles the pickaxe can get at: those touching open space or ground it can dig, then every vein tile
+    /// next to one of those (mining a tile exposes its neighbours). A vein sealed in harder stone (demonite in
+    /// ebonstone for a gold pickaxe) yields only its exposed part; ore in dirt or stone yields all of it.
+    /// </summary>
+    private int Yield(Resources.Vein v)
+    {
+        var tiles = new HashSet<Point>(v.Tiles);
+        var reached = new HashSet<Point>();
+        var queue = new Queue<Point>();
+        foreach (Point t in v.Tiles)
+        {
+            if (miner.Ticks(t.X, t.Y) < 0) continue;
+            foreach (Point d in Sides)
+            {
+                int x = t.X + d.X, y = t.Y + d.Y;
+                if (tiles.Contains(new Point(x, y))) continue;
+                Tile n = Main.tile[x, y];
+                bool open = !n.HasTile || !Main.tileSolid[n.TileType] || Main.tileSolidTop[n.TileType];
+                if (open ? !(n.LiquidAmount > 0 && n.LiquidType == LiquidID.Lava) : miner.Ticks(x, y) > 0)
+                {
+                    reached.Add(t);
+                    queue.Enqueue(t);
+                    break;
+                }
+            }
+        }
+        while (queue.Count > 0)
+        {
+            Point c = queue.Dequeue();
+            foreach (Point d in Sides)
+            {
+                var q = new Point(c.X + d.X, c.Y + d.Y);
+                if (tiles.Contains(q) && !reached.Contains(q) && miner.Ticks(q.X, q.Y) >= 0 && reached.Add(q)) queue.Enqueue(q);
+            }
+        }
+        return reached.Count;
     }
 
     /// <summary>Some vein tile has open air or pickaxe-diggable ground within reach (not sealed in e.g. ebonstone).</summary>
@@ -321,6 +368,8 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
     }
 
     public override object Detail => new { veins = visited, skipped = skipped.Count };
+
+    public override bool UsesItem => phase == Phase.Mine;
 }
 
 /// <summary>Loot the nearest unlocked, non-empty chests: walk into reach, right-click, Loot All.</summary>
@@ -410,6 +459,8 @@ internal sealed class ChestTask(int count) : TaskExec
     }
 
     public override object Detail => new { looted, open_fallbacks = fallbacks, chests = log };
+
+    public override bool UsesItem => chest >= 0 && Nav.Arrived;
 }
 
 /// <summary>Use the Magic Mirror to return to spawn.</summary>
@@ -435,4 +486,6 @@ internal sealed class RecallTask : TaskExec
         p.controlUseItem = p.selectedItem == Kit.MirrorSlot;
         if (Tick > 600) Result = "fail: mirror did not fire";
     }
+
+    public override bool UsesItem => true;
 }

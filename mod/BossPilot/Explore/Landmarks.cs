@@ -23,12 +23,13 @@ internal static class Landmarks
     }
 
     private static List<Span> spans;
-    private static int[] surface;
+    private static int[] surface, ground, groundRef;
 
     public static void Reset()
     {
         spans = null;
         surface = null;
+        ground = groundRef = null;
     }
 
     /// <summary>Row of the first solid tile from the sky at column x (above the cavern layer).</summary>
@@ -44,6 +45,46 @@ internal static class Landmarks
             if (t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType] && t.TileType != TileID.Cloud && t.TileType != TileID.RainCloud) break;
         }
         return surface[x] = y;
+    }
+
+    /// <summary>
+    /// Ground row at column x: like SurfaceY, but a solid run high in the sky with a 20-tile drop of open air
+    /// under it is a floating island, not the ground.
+    /// </summary>
+    public static int GroundY(int x)
+    {
+        ground ??= new int[Main.maxTilesX];
+        if (ground[x] != 0) return ground[x];
+        int limit = (int)Main.rockLayer, sky = (int)(Main.worldSurface * 0.55);
+        bool Solid(int y)
+        {
+            Tile t = Main.tile[x, y];
+            return t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
+        }
+        int y = 40;
+        while (true)
+        {
+            while (y < limit && (!Solid(y) || Main.tile[x, y].TileType is TileID.Cloud or TileID.RainCloud)) y++;
+            if (y >= limit || y >= sky) break;
+            int k = y;
+            while (k < limit && Solid(k)) k++;
+            int gap = 0;
+            while (gap < 20 && k + gap < limit && !Solid(k + gap) && Main.tile[x, k + gap].LiquidAmount == 0) gap++;
+            if (gap < 20) break;
+            y = k + gap;
+        }
+        return ground[x] = Math.Min(y, limit);
+    }
+
+    /// <summary>Ground level around column x: the highest GroundY within 10 columns, so chasms do not count as ground.</summary>
+    public static int GroundRef(int x)
+    {
+        x = Math.Clamp(x, 0, Main.maxTilesX - 1);
+        groundRef ??= new int[Main.maxTilesX];
+        if (groundRef[x] != 0) return groundRef[x];
+        int best = int.MaxValue;
+        for (int i = Math.Max(41, x - 10); i <= Math.Min(Main.maxTilesX - 42, x + 10); i++) best = Math.Min(best, GroundY(i));
+        return groundRef[x] = best;
     }
 
     private static string Classify(int x)
@@ -121,10 +162,13 @@ internal static class Landmarks
         int ws = (int)Main.worldSurface, rock = (int)Main.rockLayer, under = Main.UnderworldLayer, maxX = Main.maxTilesX, maxY = Main.maxTilesY;
         switch (target)
         {
-            // ZoneBeach holds down to oceanLevel, but the beach is a surface walk: keep the goal above worldSurface.
-            case "ocean_left": return new BoxGoal(41, 0, WorldGen.beachDistance - 40, ws);
-            case "ocean_right": return new BoxGoal(maxX - WorldGen.beachDistance + 40, 0, maxX - 43, ws);
-            case "dungeon": return new BoxGoal(Main.dungeonX - 6, Main.dungeonY - 8, Main.dungeonX + 5, Main.dungeonY + 4);
+            // ZoneBeach holds for x < beachDistance down to oceanLevel, but the beach is a surface walk: the goal
+            // floor is the coast's ground, so the heuristic charges for depth and routes stay on the surface
+            // (a box down to worldSurface made a drop into the caves look free; they dead-end under the
+            // corruption's ebonstone and the dungeon's bricks, which a gold pickaxe cannot mine).
+            case "ocean_left": return new SurfaceGoal(new BoxGoal(41, 0, WorldGen.beachDistance - 3, CoastFloor(true)));
+            case "ocean_right": return new SurfaceGoal(new BoxGoal(maxX - WorldGen.beachDistance + 2, 0, maxX - 43, CoastFloor(false)));
+            case "dungeon": return new SurfaceGoal(new BoxGoal(Main.dungeonX - 6, Main.dungeonY - 8, Main.dungeonX + 5, Main.dungeonY + 4));
             case "underground": return new BoxGoal(41, ws + 4, maxX - 43, rock - 2);
             case "cavern": return new BoxGoal(41, rock + 4, maxX - 43, under - 2);
             case "underworld": return new BoxGoal(41, under + 4, maxX - 43, maxY - 45);
@@ -134,9 +178,21 @@ internal static class Landmarks
                 Span s = Nearest(target, from.X);
                 if (s == null) return null;
                 int q = Math.Max(4, s.Len / 4);
-                return new BoxGoal(s.Mid - q, 0, s.Mid + q, ws + 8);
+                return new SurfaceGoal(new BoxGoal(s.Mid - q, 0, s.Mid + q, ws + 8));
             }
         }
+    }
+
+    /// <summary>Lowest ground row along a coastline (the 80 columns around beachDistance) plus 10, within worldSurface.</summary>
+    public static int CoastFloor(bool left)
+    {
+        int b = WorldGen.beachDistance, deepest = 0;
+        for (int i = -60; i <= 20; i++)
+        {
+            int x = left ? b + i : Main.maxTilesX - b - i;
+            deepest = Math.Max(deepest, SurfaceY(x));
+        }
+        return Math.Min(deepest + 10, (int)Main.worldSurface);
     }
 
     /// <summary>Whether the player is at the landmark, via the game's own biome/layer state.</summary>
@@ -194,6 +250,7 @@ internal static class Landmarks
             rock_layer = Main.rockLayer,
             underworld = Main.UnderworldLayer,
             ocean_level = WorldGen.oceanLevel,
+            coast_floor = new[] { CoastFloor(true), CoastFloor(false) },
             crimson = WorldGen.crimson,
             spans = Spans().Select(s => new { s.Biome, s.X0, s.X1, surface_y = SurfaceY(s.Mid) }).ToArray(),
             chests,

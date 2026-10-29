@@ -44,6 +44,8 @@ public sealed class ExploreRunner
     {
         public ExploreTask Spec;
         public TaskExec Exec;
+        public Combat Combat;
+        public bool Fighting;
         public int Ticks, Hits, Damage, Dug;
         public Dictionary<int, int> Inv0;
         public readonly Dictionary<string, int> Sources = [];
@@ -83,7 +85,8 @@ public sealed class ExploreRunner
             cur.Trace.WriteLine(JsonSerializer.Serialize(new
             {
                 t = cur.Ticks, x = Math.Round(p.Center.X / 16f, 2), y = Math.Round(p.Center.Y / 16f, 2),
-                vx = Math.Round(p.velocity.X, 2), vy = Math.Round(p.velocity.Y, 2), hp = p.statLife, mode = cur.Exec.Nav.Mode,
+                vx = Math.Round(p.velocity.X, 2), vy = Math.Round(p.velocity.Y, 2), hp = p.statLife,
+                mode = cur.Fighting ? "fight" : cur.Exec.Nav.Mode, threats = cur.Combat.Threats.All.Count,
             }));
         string result = cur.Exec.Result;
         if (result == null && p.dead) result = "death";
@@ -94,39 +97,30 @@ public sealed class ExploreRunner
         Next();
     }
 
-    /// <summary>Per-tick controls, from ModPlayer.SetControls.</summary>
+    /// <summary>
+    /// Per-tick controls, from ModPlayer.SetControls. The combat layer runs first: it either takes the
+    /// tick (stand and fight; the task and its timers pause) or lets the task run and then shoots on
+    /// the free item channel.
+    /// </summary>
     public void Control(Player p)
     {
         if (cur == null || Done || cur.Exec.Result != null || p.dead) return;
         Navigator.ClearControls(p);
+        cur.Fighting = job.Defend && cur.Combat.Begin(p, cur.Exec);
+        if (cur.Fighting)
+        {
+            cur.Combat.Fight(p);
+            return;
+        }
         cur.Exec.Control(p);
-        if (job.Defend) Defend(p);
+        if (job.Defend) cur.Combat.Overlay(p, cur.Exec);
     }
 
-    /// <summary>
-    /// Minimal melee reflex (no fight planning): when a hostile is within sword reach and the task is not
-    /// using a tool this tick, swing the kit weapon at it. Movement keys are left to the navigator.
-    /// </summary>
-    private static void Defend(Player p)
+    public void NoteHit(NPC n, int damage) => cur?.Combat.NoteHit(n, damage);
+
+    public void NoteMelee(int damage)
     {
-        if (p.controlUseItem || p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot || p.inventory[Kit.WeaponSlot].IsAir) return;
-        NPC target = null;
-        float best = 5f * 16f;
-        foreach (NPC n in Main.npc)
-        {
-            if (!n.active || n.friendly || n.townNPC || n.damage <= 0 || n.dontTakeDamage || n.lifeMax <= 5) continue;
-            float d = Vector2.Distance(n.Center, p.Center);
-            if (d < best && Collision.CanHit(p.position, p.width, p.height, n.position, n.width, n.height))
-            {
-                best = d;
-                target = n;
-            }
-        }
-        if (target == null) return;
-        if (p.itemAnimation == 0) p.selectedItem = Kit.WeaponSlot;
-        Main.mouseX = (int)(target.Center.X - Main.screenPosition.X);
-        Main.mouseY = (int)(target.Center.Y - Main.screenPosition.Y);
-        p.controlUseItem = true;
+        if (cur != null) cur.Combat.MeleeDealt += damage;
     }
 
     public void NoteHurt(int damage, string source)
@@ -204,6 +198,9 @@ public sealed class ExploreRunner
             Main.time = 0;
             Main.raining = false;
             Main.StopRain();
+            if (Terraria.GameContent.Events.Sandstorm.Happening) Terraria.GameContent.Events.Sandstorm.StopSandstorm();
+            if (job.Weather == "rain") Main.StartRain();
+            else if (job.Weather == "sandstorm") Terraria.GameContent.Events.Sandstorm.StartSandstorm();
             NavGrid.Blacklist.Clear();
             Planner.BannedEdges.Clear();
         }
@@ -211,14 +208,17 @@ public sealed class ExploreRunner
         {
             Spec = t,
             Exec = TaskExec.Create(t),
+            Combat = new Combat(),
             Inv0 = Inventory(p),
             Start = Navigator.NodeOf(p),
         };
+        a.Exec.Nav.Threats = a.Combat.Threats;
         if (job.Trace)
         {
             string name = string.Concat(t.Label.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
             a.Trace = new StreamWriter(Path.Combine(outDir, $"trace-{name}-{t.Attempt ?? pass}.jsonl"));
             a.Exec.Nav.Log = msg => a.Trace.WriteLine(JsonSerializer.Serialize(new { t = a.Ticks, log = msg }));
+            a.Combat.Log = a.Exec.Nav.Log;
         }
         cur = a;
         clock.Restart();
@@ -312,6 +312,7 @@ public sealed class ExploreRunner
             end = new[] { end.X, end.Y },
             spawns = SpawnsEnabled,
             speedup = wall > 0 ? Math.Round(a.Ticks / 60.0 / wall, 1) : 0,
+            combat = a.Combat.Detail,
             detail = a.Exec.Detail,
         };
         string line = JsonSerializer.Serialize(row);

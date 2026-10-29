@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Terraria.Graphics.Effects;
@@ -40,9 +42,17 @@ internal static class NullEffects
         foreach (string name in SkyNames)
             if (SkyManager.Instance[name] == null)
                 SkyManager.Instance[name] = new NullSky();
+        // Player.UpdateBiomes casts these two to SimpleOverlay and sets their shader opacity during sandstorms and
+        // blizzards, so the stand-ins must be SimpleOverlays: built without the constructor (it requests a texture)
+        // and given the same texture-free shader data as the filters.
+        FieldInfo shader = typeof(SimpleOverlay).GetField("_shader", BindingFlags.Instance | BindingFlags.NonPublic);
         foreach (string name in OverlayNames)
             if (Overlays.Scene[name] == null)
-                Overlays.Scene[name] = new NullOverlay();
+            {
+                var o = (NullOverlay)RuntimeHelpers.GetUninitializedObject(typeof(NullOverlay));
+                shader.SetValue(o, new ScreenShaderData("FilterTower"));
+                Overlays.Scene[name] = o;
+            }
     }
 
     private sealed class NullSky : CustomSky
@@ -56,9 +66,9 @@ internal static class NullEffects
         public override void Deactivate(params object[] args) => active = false;
     }
 
-    private sealed class NullOverlay : Overlay
+    private sealed class NullOverlay : SimpleOverlay
     {
-        public NullOverlay() : base(EffectPriority.VeryLow, RenderLayers.All) { }
+        private NullOverlay() : base(null, (ScreenShaderData)null) { } // never run: see Register
         public override void Draw(SpriteBatch spriteBatch) { }
         public override void Update(GameTime gameTime) { }
         public override bool IsVisible() => false;

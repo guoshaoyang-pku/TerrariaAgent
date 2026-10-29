@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+
+namespace BossPilot.Explore;
+
+/// <summary>
+/// Combat layer under the exploration tasks (Spec 7.3/7.4, 8.2): every tick it predicts the nearby
+/// hostiles (<see cref="ThreatSet"/>), picks the most urgent target in line of fire and attacks it with
+/// the kit's sword (in the game's melee reach) or bow (lead from the predicted track), and drinks a
+/// healing potion when low. Two ways to act:
+/// <list type="bullet">
+/// <item>Overlay: while the navigator only moves (walking, jumping, falling), shots ride along on the
+/// free item channel, so chasers slower than a sprint are shot without stopping.</item>
+/// <item>Preempt: when a hit is imminent, or the pilot is about to stand still (digging, bridging,
+/// pillaring, mining a vein, opening a chest) with an attacker engaged, the task is not run this tick
+/// (its timers freeze) and the pilot fights: it holds still for clean shots, and when the predicted
+/// threats would touch it, a kinematic MPC picks the step/jump/cloud-jump that takes the least damage
+/// (kiting) while the weapon keeps working. Only on the ground and outside committed jumps, so a
+/// fight never cuts a navigation jump short.</item>
+/// </list>
+/// Anchored turrets (antlions, man eaters) are only shot in passing: standing next to one to trade
+/// blows loses. A target that keeps its life for 6 s of engagement is ignored for 15 s.
+/// The navigator reads the same predictions to keep its MPC rollouts out of contact and to price
+/// routes near hostiles (<see cref="NavGrid"/> danger).
+/// </summary>
+internal sealed class Combat
+{
+    public readonly ThreatSet Threats = new();
+    public int Shots, Swings, Heals, PreemptTicks, Kills, Evades, MeleeDealt;
+    /// <summary>Damage dealt per enemy name.</summary>
+    public readonly SortedDictionary<string, int> Dealt = [];
+    public Action<string> Log;
+
+    /// <summary>Contact within this many ticks preempts the task even while moving.</summary>
+    private const int Imminent = 40;
+    /// <summary>Targets further than this are only shot when they come at the pilot.</summary>
+    private const float Engage = 30f * 16f;
+    private const int EvadeHorizon = 60, Immunity = 40;
+
+    private Threat target;
+    private Vector2 aim;
+    private bool melee;
+    private int tick, preemptRun, cooldownUntil, lastTarget = -1;
+    private bool wasPreempting;
+
+    private struct Engagement
+    {
+        public int Type, Life, Ticks;
+    }
+
+    private readonly Dictionary<int, Engagement> engaged = [];
+    private readonly Dictionary<int, int> ignoreUntil = [];
+
+    /// <summary>
+    /// Per-tick update before the task runs. Returns true when the fight takes this tick (preempt):
+    /// the caller then skips the task and calls <see cref="Fight"/>.
+    /// </summary>
+    public bool Begin(Player p, TaskExec task)
+    {
+        tick++;
+        Threats.Build(p);
+        Heal(p);
+        target = Choose(p);
+        bool pre = Preempt(p, task);
+        if (pre != wasPreempting) Log?.Invoke(pre ? $"fight: {Describe(target)} contact {Threats.Contact}{(target == null ? Untargetable(p) : "")}" : "fight over");
+        wasPreempting = pre;
+        if (pre) PreemptTicks++;
+        return pre;
+    }
+
+    private bool Preempt(Player p, TaskExec task)
+    {
+        if (evadeT >= 0) return true; // an evasive jump runs to its landing
+        Navigator nav = task.Nav;
+        // On the ground only: swimming in place would sink the pilot (water fights stay overlay shots).
+        if (!Navigator.Grounded(p) || nav.Committed || tick < cooldownUntil)
+            return false;
+        bool imminent = Threats.Contact <= Imminent && !(p.immune && p.immuneTime > Threats.Contact + 10);
+        // Nothing to hit: stop only for an evasive move that beats holding still, else keep the task going.
+        if (imminent && (target == null || target.Turret))
+        {
+            Search(p, p.immune ? p.immuneTime : 0);
+            imminent = evadeT >= 0;
+        }
+        bool engage = false;
+        if (target != null && !target.Turret)
+        {
+            bool stationary = Math.Abs(p.velocity.X) < 1.2f || nav.ItemBusy || task.UsesItem;
+            engage = stationary && (target.Contact <= Threat.Horizon || Dist(p, target) < 12f * 16f);
+        }
+        if (!imminent && !engage)
+        {
+            preemptRun = 0;
+            return false;
+        }
+        // Never stand off forever: after 15 s of fighting give the task 3 s to move on.
+        if (++preemptRun > 900)
+        {
+            preemptRun = 0;
+            cooldownUntil = tick + 180;
+            Log?.Invoke("fight: 15 s without a break, letting the task run");
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Preempted tick: evade predicted contact (or hold still), and attack the target.</summary>
+    public void Fight(Player p)
+    {
+        if (!Evade(p))
+        {
+            if (p.velocity.X > 0.3f) p.controlLeft = true;
+            else if (p.velocity.X < -0.3f) p.controlRight = true;
+        }
+        Attack(p);
+    }
+
+    /// <summary>After the task's own controls: shoot on the free item channel.</summary>
+    public void Overlay(Player p, TaskExec task)
+    {
+        if (target == null || p.controlUseItem || p.controlUseTile || task.Nav.ItemBusy || task.UsesItem) return;
+        if (p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot && p.selectedItem != Kit.BowSlot) return;
+        if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f) return; // not coming at us yet
+        Attack(p);
+    }
+
+    private static float Dist(Player p, Threat t) => Vector2.Distance(p.Center, t.Track[0].Center);
+
+    /// <summary>Life of the pool an NPC's hits drain: worm segments share their head's (realLife).</summary>
+    private static int Life(NPC n) => n.realLife >= 0 && Main.npc[n.realLife].active ? Main.npc[n.realLife].life : n.life;
+
+    private static string Describe(Threat t)
+    {
+        if (t == null) return "-";
+        NPC n = Main.npc[t.Npc];
+        return $"{Lang.GetNPCNameValue(n.type)}#{t.Npc} {Life(n)}/{n.lifeMax} contact {t.Contact}{(t.Turret ? " turret" : "")}";
+    }
+
+    /// <summary>Diagnostics: why the soonest-contact threat is not a target.</summary>
+    private string Untargetable(Player p)
+    {
+        Threat t = null;
+        foreach (Threat c in Threats.All)
+            if (t == null || c.Contact < t.Contact) t = c;
+        if (t == null) return "";
+        if (t.Npc < 0) return $" (soonest: projectile {-t.Type})";
+        NPC n = Main.npc[t.Npc];
+        Vector2 d = (n.Center - p.Center) / 16f;
+        return $" (soonest: {Lang.GetNPCNameValue(n.type)}#{t.Npc} at {d.X:F1},{d.Y:F1} canHit {p.CanHit(n)} line {Collision.CanHitLine(p.Center, 1, 1, n.Center, 1, 1)} ignored {ignoreUntil.GetValueOrDefault(t.Npc) > tick} turret {t.Turret})";
+    }
+
+    public void NoteHit(NPC n, int damage)
+    {
+        string name = Lang.GetNPCNameValue(n.type);
+        Dealt[name] = Dealt.GetValueOrDefault(name) + damage;
+        if (Life(n) <= 0) Kills++;
+    }
+
+    /// <summary>Quick heal below 45% life, or below 60% with hostiles around (a 60 s potion sickness follows).</summary>
+    private void Heal(Player p)
+    {
+        float frac = Threats.All.Count > 0 ? 0.6f : 0.45f;
+        if (p.statLife >= p.statLifeMax2 * frac || p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0) return;
+        if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0) return;
+        p.QuickHeal();
+        Heals++;
+        Log?.Invoke($"heal at {p.statLife}");
+    }
+
+    // ---------------------------------------------------------------- targeting
+
+    /// <summary>
+    /// Most urgent NPC threat that a shot or swing can reach: soonest predicted contact, then distance.
+    /// The sword needs the game's own melee reach test (Player.CanHit); the bow a clear line.
+    /// </summary>
+    private Threat Choose(Player p)
+    {
+        bool bow = !p.inventory[Kit.BowSlot].IsAir && p.ChooseAmmo(p.inventory[Kit.BowSlot]) != null;
+        bool sword = !p.inventory[Kit.WeaponSlot].IsAir;
+        if (!bow && !sword) return null;
+        Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
+        HitBox body = HitBox.Of(p.position, p.width, p.height);
+        Threat best = null;
+        float bestScore = float.MaxValue;
+        Vector2 bestAim = default;
+        bool bestMelee = false;
+        foreach (Threat t in Threats.All)
+        {
+            if (t.Npc < 0) continue;
+            NPC n = Main.npc[t.Npc];
+            if (n.dontTakeDamage || ignoreUntil.TryGetValue(t.Npc, out int until) && tick < until) continue;
+            float d = Vector2.Distance(n.Center, p.Center);
+            if (d > Engage && t.Contact > Threat.Horizon) continue;
+            // Sword when the box will be in swing reach within a few ticks (never on turrets), else the bow.
+            HitBox soon = t.Track[Math.Min(6, Threat.Horizon)];
+            // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.
+            bool close = Math.Abs(soon.X - body.X) - soon.HW < 36f && soon.Y + soon.HH > body.Y - 50f && soon.Y - soon.HH < body.Y + 30f;
+            bool useSword = sword && close && !t.Turret && p.CanHit(n);
+            Vector2 at;
+            if (useSword) at = n.Center;
+            else if (bow)
+            {
+                at = Lead(p, from, t);
+                if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
+            }
+            else continue;
+            float score = Math.Min(t.Contact, 200) * 8f + d;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = t;
+                bestAim = at;
+                bestMelee = useSword;
+            }
+        }
+        if (best == null) return null;
+        // Engagement bookkeeping per NPC slot: time spent on it since its life last dropped.
+        NPC bn = Main.npc[best.Npc];
+        int life = Life(bn);
+        if (!engaged.TryGetValue(best.Npc, out Engagement e) || e.Type != bn.type || life < e.Life || life > e.Life + 20)
+            e = new Engagement { Type = bn.type, Life = life };
+        e.Ticks++;
+        engaged[best.Npc] = e;
+        if (e.Ticks > 360)
+        {
+            Log?.Invoke($"fight: ignoring {Describe(best)} (no damage in 6 s)");
+            ignoreUntil[best.Npc] = tick + 900;
+            engaged.Remove(best.Npc);
+            return null;
+        }
+        if (best.Npc != lastTarget) Log?.Invoke($"target {Describe(best)} {(bestMelee ? "sword" : "bow")}");
+        lastTarget = best.Npc;
+        aim = bestAim;
+        melee = bestMelee;
+        return best;
+    }
+
+    private void Attack(Player p)
+    {
+        if (target == null) return;
+        int slot = melee ? Kit.WeaponSlot : Kit.BowSlot;
+        if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
+        p.selectedItem = slot;
+        Navigator.AimWorld(aim);
+        // Neither weapon auto-reuses: press on the first free tick after a release.
+        bool press = p.itemAnimation == 0 && p.releaseUseItem;
+        p.controlUseItem = press;
+        if (press)
+        {
+            if (melee) Swings++;
+            else Shots++;
+        }
+    }
+
+    /// <summary>Projectile speed (px/tick) and arrow gravity for the bow with the ammo it would fire.</summary>
+    private static (float speed, float grav, float delay) Ballistics(Player p)
+    {
+        Item w = p.inventory[Kit.BowSlot];
+        float speed = w.shootSpeed;
+        int proj = w.shoot;
+        Item ammo = p.ChooseAmmo(w);
+        if (ammo != null)
+        {
+            speed += ammo.shootSpeed;
+            if (ammo.shoot > 0) proj = ammo.shoot;
+        }
+        int updates = 1;
+        float grav = 0f, delay = 0f;
+        if (proj > 0 && ContentSamples.ProjectilesByType.TryGetValue(proj, out Projectile sample))
+        {
+            updates = 1 + sample.extraUpdates;
+            if (sample.aiStyle == ProjAIStyleID.Arrow && sample.arrow)
+            {
+                grav = 0.1f;
+                delay = 15f;
+            }
+        }
+        return (speed * updates, grav * updates, delay / updates);
+    }
+
+    /// <summary>Aim point so an arrow meets the target's predicted track (flight time iterated, drop compensated).</summary>
+    private static Vector2 Lead(Player p, Vector2 from, Threat t)
+    {
+        (float speed, float grav, float delay) = Ballistics(p);
+        if (speed <= 0.1f) return t.Track[0].Center;
+        Vector2 at = t.Track[0].Center, aimAt = at;
+        for (int i = 0; i < 4; i++)
+        {
+            float ft = Vector2.Distance(from, at) / speed;
+            at = t.Track[Math.Clamp((int)MathF.Round(ft), 0, Threat.Horizon)].Center;
+            float g = Math.Max(0f, ft - delay);
+            aimAt = at - new Vector2(0f, 0.5f * grav * g * g);
+        }
+        return aimAt;
+    }
+
+    // ---------------------------------------------------------------- evasion MPC
+
+    private Policy evadePolicy;
+    private PolicyRun evadeRun;
+    private int evadeT = -1;
+
+    private static readonly Policy[] EvadeCandidates = BuildCandidates();
+
+    private static Policy[] BuildCandidates()
+    {
+        var list = new List<Policy> { new() { Dir = 0, DirTo = 0, CloudDelay = Policy.Never } };
+        foreach (sbyte d in new sbyte[] { -1, 1 })
+        {
+            list.Add(new Policy { Dir = d, DirTo = short.MaxValue, CloudDelay = Policy.Never });
+            list.Add(new Policy { Dir = d, DirTo = 12, Brake = true, CloudDelay = Policy.Never });
+            list.Add(new Policy { Dir = d, DirTo = 25, Brake = true, CloudDelay = Policy.Never });
+            foreach (byte jh in new byte[] { 6, 15 })
+            {
+                list.Add(new Policy { Dir = d, DirTo = short.MaxValue, JumpHold = jh, CloudDelay = Policy.Never });
+                list.Add(new Policy { Dir = d, DirTo = 15, Brake = true, JumpHold = jh, CloudDelay = Policy.Never });
+            }
+            list.Add(new Policy { Dir = d, DirTo = short.MaxValue, JumpHold = 15, CloudDelay = 0 });
+            list.Add(new Policy { Dir = d, DirFrom = 10, DirTo = short.MaxValue, JumpHold = 15, CloudDelay = 0 });
+        }
+        foreach (byte jh in new byte[] { 6, 15 })
+            list.Add(new Policy { Dir = 0, DirTo = 0, JumpHold = jh, CloudDelay = Policy.Never });
+        list.Add(new Policy { Dir = 0, DirTo = 0, JumpHold = 15, CloudDelay = 0 });
+        return list.ToArray();
+    }
+
+    /// <summary>
+    /// When a predicted threat would touch the pilot after its immunity runs out, roll the candidate
+    /// policies through the kinematic model (the game's collision on the live map) against the threat
+    /// tracks and follow the one with the least damage, then the least displacement. A maneuver runs
+    /// until it lands (ground moves for 6 ticks), then the search repeats (receding horizon).
+    /// Returns false when holding still is fine.
+    /// </summary>
+    private bool Evade(Player p)
+    {
+        if (evadeT >= 0)
+        {
+            bool done = evadeT >= EvadeHorizon || evadeT >= 6 && Navigator.Grounded(p);
+            if (!done)
+            {
+                Apply(p);
+                return true;
+            }
+            evadeT = -1;
+        }
+        int immune = p.immune ? p.immuneTime : 0;
+        if (Threats.Contact > EvadeHorizon || Threats.Contact + 6 < immune || !Navigator.Grounded(p)) return false;
+        Search(p, immune);
+        if (evadeT < 0) return false;
+        Apply(p);
+        return true;
+    }
+
+    private void Apply(Player p)
+    {
+        Input c = evadeRun.Next(evadeT++, SimState.From(p));
+        p.controlLeft = c.Left;
+        p.controlRight = c.Right;
+        p.controlJump = c.Jump;
+    }
+
+    private void Search(Player p, int immune)
+    {
+        MoveStats m = MoveStats.From(p);
+        SimState s0 = SimState.From(p);
+        s0.Airborne = false;
+        float best = float.MaxValue, stand = float.MaxValue;
+        Policy pick = default;
+        foreach (Policy pol in EvadeCandidates)
+        {
+            float score = Score(pol, s0, m, immune);
+            if (pol.Dir == 0 && pol.JumpHold == 0) stand = score;
+            if (score < best)
+            {
+                best = score;
+                pick = pol;
+            }
+        }
+        // Holding still keeps the aim steady: move only for a real gain.
+        if (best >= stand - 1f || best == float.MaxValue)
+        {
+            evadeT = -1;
+            return;
+        }
+        Evades++;
+        if (pick.Dir != evadePolicy.Dir || pick.JumpHold != evadePolicy.JumpHold)
+            Log?.Invoke($"evade {pick} score {best:F0} vs stand {stand:F0}");
+        evadePolicy = pick;
+        evadeRun = new PolicyRun(pick);
+        evadeT = 0;
+    }
+
+    private float Score(Policy pol, SimState s, MoveStats m, int immune)
+    {
+        var run = new PolicyRun(pol);
+        Vector2 start = s.Pos;
+        int vulnerable = immune, hazard = 0;
+        float damage = 0f;
+        for (int t = 0; t < EvadeHorizon; t++)
+        {
+            Kinematics.Step(ref s, m, run.Next(t, s));
+            if (s.Lava) return float.MaxValue;
+            int k = t + 1;
+            if (k > vulnerable && Threats.Hits(HitBox.Of(s.Pos, m.Width, m.Height), k, out int dmg))
+            {
+                // Later contacts are less certain (the threats react to the move).
+                damage += dmg * (k < 30 ? 1f : 0.6f);
+                vulnerable = k + Immunity;
+            }
+            if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) hazard++;
+        }
+        int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
+        float moved = Vector2.Distance(start, s.Pos) / 16f;
+        return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f);
+    }
+
+    public object Detail => new { shots = Shots, swings = Swings, heals = Heals, kills = Kills, evades = Evades, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
+}
