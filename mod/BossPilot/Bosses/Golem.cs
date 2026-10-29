@@ -116,7 +116,7 @@ public sealed class Golem : PilotPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         Biomes.Refresh(p);
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), golemSpawn.X, golemSpawn.Y, NPCID.Golem);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), golemSpawn.X, golemSpawn.Y, NPCID.Golem, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 

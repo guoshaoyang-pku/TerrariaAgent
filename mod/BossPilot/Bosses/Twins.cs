@@ -39,7 +39,7 @@ public sealed class Twins : MechPlan
 
     private static void SpawnAt(Player p, int type, int dx, int dy)
     {
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + dx * 16, (int)p.Center.Y + dy * 16, type);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + dx * 16, (int)p.Center.Y + dy * 16, type, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 

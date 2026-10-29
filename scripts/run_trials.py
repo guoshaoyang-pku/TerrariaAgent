@@ -30,6 +30,7 @@ DOTNET_ROOT = Path.home() / ".dotnet"  # tModLoader stable needs .NET 8; Homebre
 DOTNET = DOTNET_ROOT / "dotnet"
 BUILD = RUNS / "_build"
 WORLD = RUNS / "_world"
+DEFAULT_SEED = 20261028
 
 
 def env(**extra):
@@ -94,21 +95,24 @@ def stage_save_dir(d, tmod):
 
 
 def ensure_world(tmod, seed):
-    """Generate the small template world once (an empty job makes the server exit after worldgen)."""
-    wld = WORLD / "Worlds" / "arena.wld"
+    """Generate the small template world once per seed (an empty job makes the server exit after worldgen).
+
+    The default seed keeps .runs/_world; any other seed gets .runs/_world_<seed>."""
+    d = WORLD if seed == DEFAULT_SEED else RUNS / f"_world_{seed}"
+    wld = d / "Worlds" / "arena.wld"
     if wld.exists():
         return wld
-    stage_save_dir(WORLD, tmod)
-    job = WORLD / "empty_job.json"
+    stage_save_dir(d, tmod)
+    job = d / "empty_job.json"
     job.write_text('{"scenarios": []}\n')
     print(f"generating template world (seed {seed}) ...", flush=True)
-    with open(WORLD / "server.log", "w") as log:
-        subprocess.run(server_cmd(WORLD, ["-autocreate", "1", "-worldname", "arena", "-seed", str(seed),
-                                                 "-world", str(wld)]),
-                       cwd=TML, env=env(BOSSPILOT_JOB=job, BOSSPILOT_OUT=WORLD / "out"),
+    with open(d / "server.log", "w") as log:
+        subprocess.run(server_cmd(d, ["-autocreate", "1", "-worldname", "arena", "-seed", str(seed),
+                                             "-world", str(wld)]),
+                       cwd=TML, env=env(BOSSPILOT_JOB=job, BOSSPILOT_OUT=d / "out"),
                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=900)
     if not wld.exists():
-        sys.exit(f"world generation failed, see {WORLD / 'server.log'}")
+        sys.exit(f"world generation failed, see {d / 'server.log'}")
     return wld
 
 
@@ -189,7 +193,7 @@ def main():
     ap.add_argument("--parallel", type=int, default=max(1, (os.cpu_count() or 4) - 4))
     ap.add_argument("--timeout", type=int, default=3600, help="seconds per worker")
     ap.add_argument("--run", default=time.strftime("%Y%m%d-%H%M%S"))
-    ap.add_argument("--seed", type=int, default=20261028)
+    ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--no-build", action="store_true")
     a = ap.parse_args()
 

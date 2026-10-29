@@ -90,7 +90,7 @@ public sealed class Plantera : PilotPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         Biomes.Refresh(p);
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + 30 * 16, (int)p.Center.Y - 16 * 16, NPCID.Plantera);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + 30 * 16, (int)p.Center.Y - 16 * 16, NPCID.Plantera, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 

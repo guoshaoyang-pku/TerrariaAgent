@@ -108,7 +108,7 @@ public sealed class Deerclops : BossPlan
         int x = (int)(p.Center.X / 16f) + 28;
         int floor = Arena.SolidBelow(x, (int)(p.Bottom.Y / 16f) + 1);
         if (floor < 0) floor = (int)(p.Bottom.Y / 16f) + FlatRow;
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), x * 16 + 8, floor * 16, NPCID.Deerclops);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), x * 16 + 8, floor * 16, NPCID.Deerclops, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 

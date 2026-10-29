@@ -76,6 +76,21 @@ public sealed class Skeletron : PilotPlan
             for (int y = site.Y; y < site.Y + 3; y++)
                 if (WorldGen.InWorld(x, y, 2) && x >= site.X - half && x < site.X + half) Main.tile[x, y].ResetToType(TileID.BlueDungeonBrick);
         }
+        BreakWaterCandles(site.X - half - 85, site.X + half + 85, site.Y - height - 62, site.Y + 62);
+    }
+
+    /// <summary>
+    /// A lit Water Candle (tile 49, frameX &lt; 18) anywhere in the 169x124 biome scan sets
+    /// ZoneWaterCandle: maxSpawns x1.5 (6 -> 9 with Calm in the dungeon), more than Skeletron's
+    /// npc slots, so Dungeon Guardians spawn mid-fight. Worldgen puts them on dungeon shelves;
+    /// break every one the pilot's scan can reach from anywhere in the arena.
+    /// </summary>
+    internal static void BreakWaterCandles(int x0, int x1, int y0, int y1)
+    {
+        for (int x = Math.Max(x0, 1); x <= Math.Min(x1, Main.maxTilesX - 2); x++)
+            for (int y = Math.Max(y0, 1); y <= Math.Min(y1, Main.maxTilesY - 2); y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.WaterCandle)
+                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
     }
 
     /// <summary>

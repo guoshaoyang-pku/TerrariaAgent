@@ -110,7 +110,7 @@ public sealed class EaterOfWorlds : BossPlan
         // Worm Food summons the head off-screen; bring it up from under the floor, off to one side.
         int floorY = (int)(p.position.Y + p.height) + BridgeRise * 16;
         int x = (int)p.Center.X + 30 * 16, y = floorY + 30 * 16;
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), x, y, NPCID.EaterofWorldsHead);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), x, y, NPCID.EaterofWorldsHead, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 

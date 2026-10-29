@@ -34,9 +34,13 @@ public abstract class BossPlan
     /// </summary>
     public virtual void SpawnBoss(Player p, ScenarioConfig s) => SpawnAbove(p, Entry.NpcId, 25);
 
+    /// <remarks>
+    /// Boss spawns start at npc slot 1, as vanilla NPC.SpawnBoss does (Start: 1): in slot 0 a
+    /// Destroyer head loses its whole body on the first tick (AI_037 kills segments with ai[1] &lt;= 0).
+    /// </remarks>
     public static int SpawnAbove(Player p, int type, int tiles)
     {
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X, (int)p.Center.Y - tiles * 16, type);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X, (int)p.Center.Y - tiles * 16, type, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
         return i;
     }

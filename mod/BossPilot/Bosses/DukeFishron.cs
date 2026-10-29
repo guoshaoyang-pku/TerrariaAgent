@@ -140,7 +140,7 @@ public sealed class DukeFishron : PilotPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         // Fished up from the water on the ocean side (left), 30 tiles out.
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X - 30 * 16, (int)p.Center.Y - 6 * 16, NPCID.DukeFishron);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X - 30 * 16, (int)p.Center.Y - 6 * 16, NPCID.DukeFishron, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
