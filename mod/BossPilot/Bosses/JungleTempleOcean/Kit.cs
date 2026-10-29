@@ -17,6 +17,14 @@ public static class Kits
         BuffID.Wrath, BuffID.Rage, BuffID.Lifeforce, BuffID.AmmoReservation, BuffID.WellFed,
     ];
 
+    /// <summary>
+    /// The world's evil bullet (Ichor, -15 defense, or Cursed) for bosses with parts that do not
+    /// end the fight: a Chlorophyte bullet locks onto the first damageable NPC within 300 px of it
+    /// and homes on that for good, so Golem's fists and Plantera's tentacles took a third or more
+    /// of the damage.
+    /// </summary>
+    public static int EvilBullet => WorldGen.crimson ? ItemID.IchorBullet : ItemID.CursedBullet;
+
     public static void Apply(Player p, Kit kit, ScenarioConfig s)
     {
         for (int i = 0; i < 58; i++) p.inventory[i].TurnToAir();

@@ -73,6 +73,13 @@ public readonly struct Maneuver
 /// <summary>Terminal/path cost of a simulated pilot state (lower is better).</summary>
 public delegate float StateCost(in PilotState s, int t);
 
+public static class Errand
+{
+    /// <summary>A plan's objective with a tactic's errand (BossPlan.Detour, e.g. the nurse) on top: its squared distance, stronger than the plans' own position terms.</summary>
+    public static StateCost With(StateCost objective, Vector2? detour) =>
+        detour is not Vector2 d ? objective : (in PilotState s, int t) => objective(s, t) + 0.004f * Vector2.DistanceSquared(s.Pos + new Vector2(10f, 21f), d);
+}
+
 /// <summary>
 /// Receding-horizon dodge planner: every tick it simulates ~90 candidate
 /// maneuvers (15 walking-only ones when nothing is in reach) for 72 ticks with
@@ -191,7 +198,7 @@ public sealed class Planner
                 {
                     ja = rng.Next(0, 40);
                     jh = rng.Next(2, 41);
-                    if (Model.HasCloud && rng.Next(2) == 0) { ca = ja + jh + 1 + rng.Next(0, 20); ch = rng.Next(2, 20); }
+                    if (Model.Bottles.Length > 0 && rng.Next(2) == 0) { ca = ja + jh + 1 + rng.Next(0, 20); ch = rng.Next(2, 20); }
                 }
                 bool dn = onPlatform && rng.Next(8) == 0;
                 if (Consider(new Maneuver(a, b, sw, ja, jh, ca, dn, ch, rng.Next(2, 12), c, sw2), start, objective, onPlatform, ref best, ref bestM, ref bestHit, 0f)) bestIdx = -1;
@@ -208,7 +215,7 @@ public sealed class Planner
             if (ex > MaxErr.X) MaxErr.X = ex;
             if (ey > MaxErr.Y) MaxErr.Y = ey;
             if ((ex > 2f || ey > 2f) && ErrLogs++ < 12)
-                Trace.Line($"[model] err=({ex:F1},{ey:F1}) predicted pos={check.Pos} vel={check.Vel} actual pos={start.Pos} vel={start.Vel} jump={start.Jump} extra={start.Extra}");
+                Trace.Line($"[model] err=({ex:F1},{ey:F1}) predicted pos={check.Pos} vel={check.Vel} actual pos={start.Pos} vel={start.Vel} jump={start.Jump} bottles used={start.Used}/{Model.Bottles.Length}");
         }
         check = start;
         {

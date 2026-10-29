@@ -138,6 +138,25 @@ public static class Cart
     }
 
     /// <summary>
+    /// Rides a shuttle (LayShuttle) at top speed: mounts first, then accelerates the way the cart
+    /// already goes (toward <paramref name="centerX"/> from rest) until top speed, after which it
+    /// coasts, since any input would only cost speed at the next bounce. No input until the cart is
+    /// on the rails: a fresh direction press while it is not dismounts (Player.Update: velocity.Y
+    /// == 0 and !Minecart.OnTrack), and the mount tick lands it above them. Top speed is the mount's
+    /// RunSpeed (13, 20 with the Upgrade Kit): during SetControls p.maxRunSpeed still holds
+    /// ResetEffects' walking 3.
+    /// </summary>
+    public static void Ride(Player p, float centerX)
+    {
+        if (!Riding(p)) { TryMount(p); return; }
+        if (!p.onTrack) return;
+        bool right = p.velocity.X > 0f || (p.velocity.X == 0f && p.Center.X < centerX);
+        bool spin = Math.Abs(p.velocity.X) < p.mount.RunSpeed - 0.05f;
+        p.controlRight = spin && right;
+        p.controlLeft = spin && !right;
+    }
+
+    /// <summary>
     /// Gets on the pilot's cart when not riding: Player.QuickMount -> QuickMinecart launches a minecart
     /// hook (projectile 403) at the nearest track, which mounts the cart once it latches. QuickMount
     /// first removes every grappling hook, so it must not be called again while that hook is out.

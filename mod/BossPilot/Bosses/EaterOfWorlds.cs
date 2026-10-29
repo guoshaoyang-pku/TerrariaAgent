@@ -78,6 +78,7 @@ public sealed class EaterOfWorlds : BossPlan
                 LoadoutGiver.SetMaxStats(p, 300);
                 break;
         }
+        Kit.Potions(p);
         // TrialRunner has just placed the pilot on the arena floor: start on the bridge instead.
         p.position.Y -= BridgeRise * 16;
         p.velocity = Vector2.Zero;
@@ -118,6 +119,7 @@ public sealed class EaterOfWorlds : BossPlan
     {
         if (ctx != ctxSeen) Begin(p, ctx);
         if (ctx.Tick % 30 == 0) p.ForceUpdateBiomes();
+        Kit.Heal(p);
 
         HazardField f = planner.Field;
         f.Clear();
@@ -147,7 +149,7 @@ public sealed class EaterOfWorlds : BossPlan
             float want = homeX + MathHelper.Clamp((sum / exposed.Count - homeX) * 0.7f, -34 * 16, 34 * 16);
             attendX = MathHelper.Lerp(attendX, want, 0.02f);
         }
-        planner.Plan(p, Objective);
+        planner.Plan(p, Errand.With(Objective, Detour));
         Shoot(p);
         if (ctx.Tick % 120 == 0) TraceState(p, ctx);
         return true;
@@ -198,7 +200,15 @@ public sealed class EaterOfWorlds : BossPlan
     {
         float dx = s.Pos.X + 10f - attendX;
         float c = 0.0015f * dx * dx;
-        if (s.Pos.Y + 42f > bridgeFeet + 8f) c += 3000f;
+        float below = s.Pos.Y + 42f - bridgeFeet;
+        if (below > 8f)
+        {
+            c += 3000f;
+            // Under the bridge with no jump left to get back over it: there is no way up from the
+            // floor 40 rows down, and a pilot that wanders off it leaves the corruption, which
+            // sends the Eater away. Worse than any hit not about to land.
+            if (below > planner.Model.Reach(s) + 8f) c += 1e5f;
+        }
         return c;
     }
 

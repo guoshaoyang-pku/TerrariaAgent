@@ -181,7 +181,7 @@ public sealed class Planner
     {
         cands.Clear();
         int jh = Model.JumpHeight + 1;
-        bool extra = Model.Cloud || Model.Wings;
+        bool extra = Model.Bottles.Length > 0 || Model.Wings;
         bool onPlatform = s.Grounded && StandsOnPlatform(s);
         foreach (int t1 in SwitchTimes)
         for (int d1 = -1; d1 <= 1; d1++)

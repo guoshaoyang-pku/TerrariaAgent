@@ -28,20 +28,21 @@ public sealed class Plantera : PilotPlan
     private static readonly HashSet<int> Projs = [ProjectileID.ThornBall];
     protected override ISet<int> ModelledProjectiles => Projs;
 
-    // Loadouts. Plantera needs all three mechs: Hallowed gear, Megashark and Chlorophyte
-    // (minable after the mechs) are the realistic speedrun kit; stage_plus borrows the
-    // post-Plantera ranger kit (Venus Magnum, Shroomite), min_preboss is the bare minimum.
+    // Loadouts. Plantera needs all three mechs: Hallowed gear and a Megashark are the realistic
+    // speedrun kit; stage_plus borrows the post-Plantera ranger kit (Venus Magnum, Shroomite),
+    // min_preboss is the bare minimum. Ammo: the world's evil bullet; homing Chlorophyte put
+    // 36-44% of the damage into the phase-2 tentacles (Kits.EvilBullet).
     private static Kit KitFor(string tier) => tier switch
     {
         "min_preboss" => new Kit(ItemID.Megashark, ItemID.MusketBall,
             [ItemID.AdamantiteMask, ItemID.AdamantiteBreastplate, ItemID.AdamantiteLeggings],
             [ItemID.HermesBoots, ItemID.AngelWings, ItemID.RangerEmblem],
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 400),
-        "stage_plus" => new Kit(ItemID.VenusMagnum, ItemID.ChlorophyteBullet,
+        "stage_plus" => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             [ItemID.FrostsparkBoots, ItemID.BoneWings, ItemID.SniperScope, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 540),
-        _ => new Kit(ItemID.Megashark, ItemID.ChlorophyteBullet,
+        _ => new Kit(ItemID.Megashark, Kits.EvilBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
             [ItemID.FrostsparkBoots, ItemID.FlameWings, ItemID.AvengerEmblem, ItemID.RangerEmblem, ItemID.CharmofMyths],
             Kits.StandardBuffs, 500),

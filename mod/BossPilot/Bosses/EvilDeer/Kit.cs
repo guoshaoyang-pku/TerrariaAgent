@@ -33,6 +33,15 @@ public static class Kit
             }
     }
 
+    /// <summary>Lesser Healing Potions (gel, a mushroom and a bottle: what a run has by its first evil boss) in the last hotbar slot.</summary>
+    public static void Potions(Player p, int stack = 10) => Hotbar(p, 9, ItemID.LesserHealingPotion, stack);
+
+    /// <summary>Drinks below half life, the quick-heal rule of the other plan families.</summary>
+    public static void Heal(Player p)
+    {
+        if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
+    }
+
     /// <summary>Armor set into slots 0-2.</summary>
     public static void Armor(Player p, int head, int body, int legs)
     {

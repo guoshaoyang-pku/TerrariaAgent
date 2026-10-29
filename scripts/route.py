@@ -80,7 +80,8 @@ def main():
     rows = []
     for t in catalog[a.boss]:
         wins, n, med = record(t, a.difficulty)
-        rows.append({"id": t["id"], "lacks": lacks(t.get("needs", {}), gear), "wins": wins, "n": n,
+        needs = {**t.get("needs", {}), **t.get("needs_by_difficulty", {}).get(a.difficulty, {})}
+        rows.append({"id": t["id"], "lacks": lacks(needs, gear), "wins": wins, "n": n,
                      "rate": wins / n if n else 0.0, "median_s": med, "build": t.get("build", "")})
     rows.sort(key=lambda r: (-r["rate"], r["median_s"] if r["median_s"] is not None else 1e9))
     pick = next((r for r in rows if not r["lacks"]), None)

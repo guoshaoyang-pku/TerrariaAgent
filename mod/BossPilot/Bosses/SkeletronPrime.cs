@@ -72,8 +72,7 @@ public sealed class SkeletronPrime : MechPlan
         if (saw != null) ShotSchedule.PrimeSaw(saw, planner.Threats);
         if (vice != null) ShotSchedule.PrimeVice(vice, planner.Threats);
         if (cannon != null) ShotSchedule.PrimeCannon(cannon, planner.Threats);
-        planner.Goal = (s, t) => Goal(s, t, patrol, head);
-        planner.Drive(p);
+        Drive(p, (s, t) => Goal(s, t, patrol, head));
         Shoot(p, Intruder(p) ?? (head != null && head.Center.Y > p.Center.Y - 560f ? head : null));
         Finish(p);
         return true;

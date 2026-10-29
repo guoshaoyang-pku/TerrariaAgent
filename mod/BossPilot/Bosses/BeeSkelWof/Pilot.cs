@@ -80,7 +80,9 @@ public struct SimState
 {
     public Vector2 Pos, Vel;
     public int Jump;
-    public bool ReleaseJump, Cloud;
+    public bool ReleaseJump;
+    /// <summary>Bottle jumps used since landing (Common.Movement.Bottles); a mounted cart blocks them all.</summary>
+    public byte Used;
     public DashState Dash;
     /// <summary>Riding a minecart (Common.Movement.Cart), with the kernel's track-boost memory.</summary>
     public bool Cart;
@@ -100,7 +102,8 @@ public static class PlayerSim
     public const int W = 20;
     /// <summary>Player height: 42, 52 on a minecart (mount heightBoost 10); set by From.</summary>
     public static int H = 42;
-    public static bool HasCloud;
+    /// <summary>Duration multipliers of the pilot's bottle jumps, in the order the kernel takes them.</summary>
+    public static float[] Bottles = [];
     /// <summary>The live pilot, for Minecart.TrackCollision.</summary>
     public static Player Pilot;
 
@@ -118,7 +121,7 @@ public static class PlayerSim
         Jump = p.jump,
         ReleaseJump = p.releaseJump,
         // A mounted cart sets blockExtraJumps.
-        Cloud = HasCloud && !Common.Movement.Cart.Riding(p) && p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        Used = Common.Movement.Cart.Riding(p) ? (byte)Bottles.Length : Common.Movement.Bottles.Used(p),
         Dash = Common.Movement.Dash.From(p),
         Cart = Common.Movement.Cart.Riding(p),
         LastBoost = p.lastBoost,
@@ -145,11 +148,11 @@ public static class PlayerSim
                 if (s.Vel.Y == 0f) s.Jump = 0;
                 else { s.Vel.Y = -PilotPhysics.JumpSpeed; s.Jump--; }
             }
-            else if ((ground || s.Cloud) && s.ReleaseJump)
+            else if ((ground || s.Used < Bottles.Length) && s.ReleaseJump)
             {
                 s.Vel.Y = -PilotPhysics.JumpSpeed;
-                if (ground) { s.Jump = PilotPhysics.JumpHeight; s.Cloud = HasCloud && !s.Cart; }
-                else { s.Jump = (int)(PilotPhysics.JumpHeight * 0.75f); s.Cloud = false; }
+                if (ground) { s.Jump = PilotPhysics.JumpHeight; s.Used = s.Cart ? (byte)Bottles.Length : (byte)0; }
+                else { s.Jump = (int)(PilotPhysics.JumpHeight * Bottles[s.Used]); s.Used++; }
             }
             s.ReleaseJump = false;
         }
@@ -186,7 +189,7 @@ public static class PlayerSim
         if (PilotPhysics.WaterWalk) v = Collision.WaterCollision(s.Pos, v, W, H, down, false, true);
         s.Vel = v;
         s.Pos += v;
-        if (s.Vel.Y == 0f && HasCloud && !s.Cart) s.Cloud = true;
+        if (s.Vel.Y == 0f && !s.Cart) s.Used = 0;
     }
 }
 
@@ -799,7 +802,7 @@ public sealed class Planner
 
             float cost = path + near * 3f;
             if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal);
-            else if (goal.KeepJump && s.Vel.Y != 0f && !s.Cloud) cost += 12f;
+            else if (goal.KeepJump && s.Vel.Y != 0f && s.Used >= PlayerSim.Bottles.Length) cost += 12f;
             if (ci == cands.Count) cost -= 1.5f; // hysteresis: keep the plan in progress
             if (cost < best)
             {

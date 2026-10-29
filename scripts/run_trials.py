@@ -28,7 +28,8 @@ RUNS = ROOT / ".runs"
 TML = Path.home() / "Library/Application Support/Steam/steamapps/common/tModLoader"
 DOTNET_ROOT = Path.home() / ".dotnet"  # tModLoader stable needs .NET 8; Homebrew dotnet is .NET 10 only
 DOTNET = DOTNET_ROOT / "dotnet"
-BUILD = RUNS / "_build"
+# Workers copy the .tmod when they (re)launch: a run started while another is going builds elsewhere.
+BUILD = Path(os.environ["BOSSPILOT_BUILD"]) if os.environ.get("BOSSPILOT_BUILD") else RUNS / "_build"
 WORLD = RUNS / "_world"
 DEFAULT_SEED = 20261028
 
