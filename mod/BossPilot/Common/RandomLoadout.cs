@@ -155,7 +155,8 @@ public static class RandomLoadout
         int[] expert = Main.expertMode
             ? ExpertAccessories().Where(e => e.from <= boss.ProgressionOrder && e.item is ItemID.EoCShield or ItemID.WormScarf or ItemID.BrainOfConfusion).Select(e => e.item).ToArray()
             : [];
-        var pool = core.Concat(expert).Concat(newest.Concat(rest).Where(a => new Item(a).wingSlot == 0).Except(expert)).ToList();
+        // (wingSlot is -1 on anything that is not wings.)
+        var pool = core.Concat(expert).Concat(newest.Concat(rest).Where(a => new Item(a).wingSlot <= 0).Except(expert)).ToList();
         // The Demon Heart (the Wall's Expert bag) unlocks the sixth slot, so only after the Wall.
         p.extraAccessory = Main.expertMode && boss.ProgressionOrder > 6;
         int slots = 0;
