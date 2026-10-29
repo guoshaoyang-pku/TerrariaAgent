@@ -99,6 +99,21 @@ public static class RandomLoadout
             500, 500),
     ];
 
+    /// <summary>
+    /// Expert and up: each boss's treasure bag has an Expert accessory, there from the next boss on
+    /// (by progression order): King Slime's Royal Gel, the Eye's Shield of Cthulhu, the evil boss's
+    /// Worm Scarf or Brain of Confusion, Queen Bee's Hive Pack, Skeletron's Bone Glove, Queen Slime's
+    /// Volatile Gelatin, Plantera's Spore Sac, Golem's Shiny Stone, Duke's Shrimpy Truffle. A draw
+    /// always wears the shield and the evil boss's item (the plans dash with the shield); the rest
+    /// would push out wings and emblems, so they are not drawn.
+    /// </summary>
+    private static (int from, int item)[] ExpertAccessories() =>
+    [
+        (2, ItemID.RoyalGel), (3, ItemID.EoCShield), (4, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf),
+        (5, ItemID.HiveBackpack), (6, ItemID.BoneGlove), (8, ItemID.VolatileGelatin), (10, ItemID.SporeSac),
+        (11, ItemID.ShinyStone), (12, ItemID.ShrimpyTruffle),
+    ];
+
     /// <summary>Running boots, worst to best; a draw keeps the best one its stage allows.</summary>
     private static readonly HashSet<int> Boots = [ItemID.HermesBoots, ItemID.FlurryBoots, ItemID.LightningBoots, ItemID.FrostsparkBoots];
 
@@ -132,7 +147,17 @@ public static class RandomLoadout
         var newest = open.Skip(Math.Max(0, open.Length - 2)).SelectMany(st => st.Accessories).Distinct()
             .Where(a => !Boots.Contains(a)).OrderBy(_ => rng.Next()).ToList();
         var rest = open.SelectMany(st => st.Accessories).Distinct().Where(a => !Boots.Contains(a)).Except(newest).OrderBy(_ => rng.Next());
-        var pool = new[] { boots }.Concat(newest).Concat(rest).ToList();
+        // Then wings once there are any (left out a quarter of the time before Plantera, when a run
+        // may still lack souls of flight), then the Expert items no run leaves in a chest (the
+        // Shield of Cthulhu, the evil boss's), then the newest others.
+        int[] wings = newest.Concat(rest).Where(a => new Item(a).wingSlot > 0).ToArray();
+        int[] core = wings.Length > 0 && (boss.ProgressionOrder >= 9 || rng.NextDouble() >= 0.25) ? [boots, wings[0]] : [boots];
+        int[] expert = Main.expertMode
+            ? ExpertAccessories().Where(e => e.from <= boss.ProgressionOrder && e.item is ItemID.EoCShield or ItemID.WormScarf or ItemID.BrainOfConfusion).Select(e => e.item).ToArray()
+            : [];
+        var pool = core.Concat(expert).Concat(newest.Concat(rest).Where(a => new Item(a).wingSlot == 0).Except(expert)).ToList();
+        // The Demon Heart (the Wall's Expert bag) unlocks the sixth slot, so only after the Wall.
+        p.extraAccessory = Main.expertMode && boss.ProgressionOrder > 6;
         int slots = 0;
         for (int slot = 3; slot <= 9; slot++)
         {
