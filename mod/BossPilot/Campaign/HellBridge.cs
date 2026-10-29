@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
@@ -186,6 +187,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
     /// time, else onto any part of the row already laid next to the pier.
     /// </summary>
     private int shaftTicks, shaftDepth, stallTicks;
+    private readonly System.Collections.Generic.Dictionary<int, int> landingTicks = [];
     private bool toShaft;
 
     /// <summary>
@@ -265,6 +267,27 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
         }
         // Falling down the shaft or a cave (in water the body bobs and is never "grounded": dig on).
         if (!Navigator.Grounded(p) && !p.wet) return true;
+        // Standing on one of the shaft's landings (going down again after a death): drop through it.
+        if (Main.tile[sx, f].HasTile && TileID.Sets.Platforms[Main.tile[sx, f].TileType])
+        {
+            p.controlDown = true;
+            return true;
+        }
+        // Landings every 18 rows behind the pilot: a later trip down falls from one to the next, never more
+        // than the 25 rows that start fall damage.
+        int land = f - 4;
+        if (land > Landmarks.SurfaceY(sx) + 6 && (land - Landmarks.SurfaceY(sx)) % 18 == 0 && landingTicks.GetValueOrDefault(land) < 90)
+            for (int x = sx; x <= sx + 1; x++)
+                if (!Main.tile[x, land].HasTile)
+                {
+                    landingTicks[land] = landingTicks.GetValueOrDefault(land) + 1;
+                    int plat = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+                    if (plat >= 0 && Navigator.InReach(p, new Point(x, land)))
+                    {
+                        UseAt(p, plat, new Point(x, land));
+                        return true;
+                    }
+                }
         for (int x = sx; x <= sx + 1; x++)
         {
             if (!Navigator.SolidTile(x, f) && !(Main.tile[x, f].HasTile && Main.tileSolidTop[Main.tile[x, f].TileType])) continue;

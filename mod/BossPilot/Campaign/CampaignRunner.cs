@@ -83,6 +83,7 @@ public sealed class CampaignRunner
         public float[] LastFightAt { get; set; }
         public List<int[]> Avoid { get; set; } = [];
         public int[] House { get; set; }
+        public Dictionary<string, int[]> Houses { get; set; }
         public RowPlan HellRow { get; set; }
         /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
         public int[] Position { get; set; }
@@ -134,7 +135,8 @@ public sealed class CampaignRunner
             if (resumed.ArenaSite is { Length: 2 }) arenaSite = new Point(resumed.ArenaSite[0], resumed.ArenaSite[1]);
             bridge = resumed.Bridge;
             foreach (int[] a in resumed.Avoid ?? []) GatherTask.Avoid.Add(new Point(a[0], a[1]));
-            HouseTask.Planned = resumed.House;
+            HouseTask.Planned = resumed.Houses ?? [];
+            if (resumed.House is { Length: 3 } old) HouseTask.Planned.TryAdd("house", old);
             hellRow = resumed.HellRow;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
@@ -462,7 +464,7 @@ public sealed class CampaignRunner
             case "chop":
                 return new ChopTask(s.Count);
             case "craft":
-                return new CraftTask(s.Item.Split('|').Select(Bag.Id).ToArray(), s.Count, s.Carry);
+                return new CraftTask(s.Item.Split('|').Select(Bag.Id).ToArray(), s.Count, s.Carry, s.Reserve.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value));
             case "hunt":
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until, s.At);
             case "wait":
@@ -508,7 +510,7 @@ public sealed class CampaignRunner
                 return new ShopTask(NPCID.Search.TryGetId(s.Target, out int seller) ? seller : throw new ArgumentException($"unknown NPC {s.Target}"),
                     s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value));
             case "house":
-                return new HouseTask(s.Count);
+                return new HouseTask(s.Count, s.Label);
             case "npcs":
                 return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":
@@ -698,7 +700,7 @@ public sealed class CampaignRunner
                 ArenaSite = new[] { arenaSite.X, arenaSite.Y },
                 Bridge = bridge,
                 Avoid = GatherTask.Avoid.Select(a => new[] { a.X, a.Y }).ToList(),
-                House = HouseTask.Planned,
+                Houses = HouseTask.Planned,
                 HellRow = hellRow,
                 LastFightAt = lastFightAt is Vector2 f ? new[] { f.X, f.Y } : null,
                 Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },

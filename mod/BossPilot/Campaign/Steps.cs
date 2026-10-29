@@ -217,8 +217,18 @@ internal sealed class ChopTask(int count) : Step
 /// Main.CraftItem (Recipe.Create consumes the materials) and the result goes from the cursor into the
 /// inventory. Placed stations are mined back afterwards when `carry` is set.
 /// </summary>
-internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Step
+internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dictionary<int, int> reserve = null) : Step
 {
+    /// <summary>The bag's counts less what the route keeps back for a later step (a Bottle for the Vile Powder station).</summary>
+    private Dictionary<int, int> Available(Player p)
+    {
+        var d = Bag.Counts(p);
+        if (reserve != null)
+            foreach (var kv in reserve)
+                if (d.TryGetValue(kv.Key, out int n)) d[kv.Key] = Math.Max(0, n - kv.Value);
+        return d;
+    }
+
     private int item = alternatives[0];
     private enum Phase { Plan, Site, Place, Craft, Pickup, Done }
     private Phase phase;
@@ -240,7 +250,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Ste
             }
         foreach (int alt in alternatives)
         {
-            if (!CraftPlan.Make(Bag.Counts(p), Nearby(p), alt, count).Ok) continue;
+            if (!CraftPlan.Make(Available(p), Nearby(p), alt, count).Ok) continue;
             item = alt;
             break;
         }
@@ -260,7 +270,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Ste
 
     private void Replan(Player p)
     {
-        plan = CraftPlan.Make(Bag.Counts(p), Nearby(p), item, count);
+        plan = CraftPlan.Make(Available(p), Nearby(p), item, count);
         stepIndex = craftedInStep = 0;
         log.Add(new { plan = plan.ToString() });
         if (!plan.Ok)

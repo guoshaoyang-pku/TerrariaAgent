@@ -1,0 +1,306 @@
+{
+ "_doc": "Campaign milestone 2: ... -> Eater of Worlds -> Wall of Flesh. After the evil boss: Nightmare pickaxe and Shadow Helmet from the demonite, a 5-room house near spawn (Merchant, Demolitionist move in; grenades and potions bought), life crystals, a hellevator dug by hand and a 1500-tile platform runway across the underworld, a Voodoo Demon hunted for the Guide Voodoo Doll, the doll thrown into the lava at the runway's far end, the wall fought running toward the world's center. Nothing granted; scripts/run_campaign.py.",
+ "include": "campaign_evil.json",
+ "spawns": true,
+ "max_game_hours": 80,
+ "max_deaths": 200,
+ "goal": "wall_of_flesh",
+ "segments": [
+  {
+   "name": "w_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 80,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_dirt",
+   "type": "dig",
+   "item": "DirtBlock",
+   "count": 200,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_bars",
+   "type": "craft",
+   "item": "DemoniteBar",
+   "count": 55,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_pick",
+   "type": "craft",
+   "item": "NightmarePickaxe",
+   "attempts": 2,
+   "optional": true
+  },
+  {
+   "name": "w_helmet",
+   "type": "craft",
+   "item": "ShadowHelmet",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_equip",
+   "type": "equip"
+  },
+  {
+   "name": "w_crystals",
+   "type": "life_crystal",
+   "count": 15,
+   "max_seconds": 2400,
+   "attempts": 3,
+   "optional": true,
+   "checkpoint": true
+  },
+  {
+   "name": "w_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_wood",
+   "type": "chop",
+   "count": 360,
+   "max_seconds": 1200
+  },
+  {
+   "name": "w_walls",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 170
+  },
+  {
+   "name": "w_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 6
+  },
+  {
+   "name": "w_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 5
+  },
+  {
+   "name": "w_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 6
+  },
+  {
+   "name": "w_house",
+   "type": "house",
+   "count": 5,
+   "max_seconds": 1800,
+   "attempts": 3,
+   "optional": true,
+   "checkpoint": true
+  },
+  {
+   "name": "w_walls2",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 140,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_bench2",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 5,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_chair2",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 4,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_door2",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 5,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_house2",
+   "type": "house",
+   "count": 4,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "checkpoint": true
+  },
+  {
+   "name": "w_wood2",
+   "type": "chop",
+   "count": 800,
+   "max_seconds": 3600,
+   "attempts": 2
+  },
+  {
+   "name": "w_platforms",
+   "type": "craft",
+   "item": "WoodPlatform",
+   "count": 1560
+  },
+  {
+   "name": "w_stone2",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 80,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 800,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_mushrooms",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 6,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_potions",
+   "type": "craft",
+   "item": "LesserHealingPotion",
+   "count": 20,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
+  },
+  {
+   "name": "w_npcs",
+   "type": "npcs",
+   "items": {
+    "Merchant": 1,
+    "Demolitionist": 1
+   },
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_buy_potions",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 30
+   },
+   "optional": true,
+   "attempts": 2
+  },
+  {
+   "name": "w_buy_grenades",
+   "type": "shop",
+   "target": "Demolitionist",
+   "items": {
+    "Grenade": 99
+   },
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "w_hellbridge",
+   "type": "hellbridge",
+   "length": 1500,
+   "max_seconds": 6000,
+   "attempts": 6,
+   "checkpoint": true
+  },
+  {
+   "name": "w_runway",
+   "type": "goto_arena",
+   "target": "runway",
+   "max_seconds": 1200,
+   "attempts": 3
+  },
+  {
+   "name": "w_voodoo",
+   "type": "hunt",
+   "items": {
+    "GuideVoodooDoll": 1
+   },
+   "max_seconds": 2400,
+   "attempts": 1,
+   "on_fail": "w_runway"
+  },
+  {
+   "name": "w_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_throw",
+   "type": "doll",
+   "max_seconds": 900,
+   "attempts": 2,
+   "on_fail": "w_runway"
+  },
+  {
+   "name": "w_fight",
+   "type": "fight",
+   "boss": "wall_of_flesh",
+   "arena": "bridge",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "w_runway"
+  },
+  {
+   "name": "w_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "w_end",
+   "type": "end"
+  }
+ ]
+}

@@ -195,7 +195,10 @@
    "item": "LesserHealingPotion",
    "count": 6,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
   },
   {
    "name": "crystal_use",
@@ -290,7 +293,10 @@
     "SuspiciousLookingEye": 1
    },
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
   },
   {
    "name": "day_platinum",

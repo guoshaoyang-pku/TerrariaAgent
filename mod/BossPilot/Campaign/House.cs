@@ -19,7 +19,7 @@ namespace BossPilot.Campaign;
 /// Everything is placed by the player with the item in hand and in reach; the last outer door is
 /// set from inside too, walking left to right; then the pilot opens the right door and walks out.
 /// </summary>
-internal sealed class HouseTask(int rooms) : Step
+internal sealed class HouseTask(int rooms, string label = "house") : Step
 {
     private const int Inner = 8, High = 4, Pitch = 9;
     private int x0, f;
@@ -47,19 +47,20 @@ internal sealed class HouseTask(int rooms) : Step
         public override string ToString() => $"{Kind} {Bag.Name(Item)} {Cell}";
     }
 
-    public static Point? Site => Planned is { Length: 3 } ? new Point(Planned[0], Planned[1]) : null;
+    /// <summary>The first house (where the NPCs are waited for).</summary>
+    public static Point? Site => Planned.Values.FirstOrDefault() is { Length: 3 } h ? new Point(h[0], h[1]) : null;
 
     private int Width => rooms * Pitch + 1;
 
-    /// <summary>The house being built (x0, floor row, rooms): kept across attempts and checkpoints.</summary>
-    public static int[] Planned;
+    /// <summary>Each house segment's site (x0, floor row, rooms) by segment label: kept across attempts and checkpoints.</summary>
+    public static Dictionary<string, int[]> Planned = [];
 
     public override void Start(Player p)
     {
         int want = rooms;
-        if (Planned is { Length: 3 })
+        if (Planned.TryGetValue(label, out int[] known) && known is { Length: 3 })
         {
-            (x0, f, rooms) = (Planned[0], Planned[1], Planned[2]);
+            (x0, f, rooms) = (known[0], known[1], known[2]);
             sited = true;
         }
         // Fewer rooms if no site fits them all.
@@ -69,7 +70,7 @@ internal sealed class HouseTask(int rooms) : Step
             Result = $"fail: no site for {want} rooms near spawn";
             return;
         }
-        Planned = [x0, f, rooms];
+        Planned[label] = [x0, f, rooms];
         Plan(p);
     }
 
@@ -183,11 +184,14 @@ internal sealed class HouseTask(int rooms) : Step
     /// <summary>The house's blocks are not terrain for the navigator to dig through (NavGrid.Blacklist).</summary>
     public static void Protect()
     {
-        if (Planned is not { Length: 3 }) return;
-        int hx = Planned[0], hf = Planned[1], w = Planned[2] * Pitch + 1;
-        for (int x = hx; x < hx + w; x++)
-        for (int y = hf - High - 1; y <= hf; y++)
-            NavGrid.Blacklist.Add(NavGrid.Key(x, y));
+        foreach (int[] h in Planned.Values)
+        {
+            if (h is not { Length: 3 }) continue;
+            int hx = h[0], hf = h[1], w = h[2] * Pitch + 1;
+            for (int x = hx; x < hx + w; x++)
+            for (int y = hf - High - 1; y <= hf; y++)
+                NavGrid.Blacklist.Add(NavGrid.Key(x, y));
+        }
     }
 
     private bool Done(Job j)

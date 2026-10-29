@@ -87,6 +87,8 @@ public sealed class CampaignSegment
     /// <summary>hunt: item name -> count to hold; skip_if: segment is skipped when all of these are held.</summary>
     [JsonPropertyName("items")] public Dictionary<string, int> Items { get; init; } = [];
     [JsonPropertyName("skip_if")] public Dictionary<string, int> SkipIf { get; init; } = [];
+    /// <summary>craft: item name -> count the craft must leave in the bag (kept for a later step).</summary>
+    [JsonPropertyName("reserve")] public Dictionary<string, int> Reserve { get; init; } = [];
     [JsonPropertyName("until")] public string Until { get; init; }
     /// <summary>hunt: wait until this time of day before hunting (night: demon eyes), then hunt until `until`.</summary>
     [JsonPropertyName("at")] public string At { get; init; }
