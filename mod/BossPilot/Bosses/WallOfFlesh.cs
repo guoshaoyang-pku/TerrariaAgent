@@ -164,7 +164,8 @@ public sealed class WallOfFlesh : PilotPlan
         fleeDir = wof != null ? (wof.Center.X < p.Center.X ? 1 : -1) : ctx.Site.X >= Main.maxTilesX / 2 ? -1 : 1;
         int y = ctx.Site.Y;
         bool Row(int x) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Main.tileSolid[Main.tile[x, y].TileType]);
-        int x0 = ctx.Site.X, x1 = ctx.Site.X;
+        // From the site (or the pilot, standing on the row) out to both ends of the laid row.
+        int x0 = Row(ctx.Site.X) ? ctx.Site.X : (int)(p.Center.X / 16), x1 = x0;
         while (x0 > 45 && Row(x0 - 1)) x0--;
         while (x1 < Main.maxTilesX - 45 && Row(x1 + 1)) x1++;
         minX = (x0 + 3) * 16f;

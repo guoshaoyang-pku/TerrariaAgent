@@ -141,6 +141,9 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
     /// </summary>
     public static readonly HashSet<Point> Avoid = [];
 
+    /// <summary>Veins a campaign never sends the pilot to (under the desert: antlions, sand, rolling cactus). Null in explore jobs.</summary>
+    public static Func<Point, bool> Shun;
+
     /// <summary>The vein being worked toward, if any.</summary>
     public Point? Target => vein?.Centroid;
 
@@ -281,7 +284,7 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
     private Resources.Vein PickVein(Player p)
     {
         Point at = Navigator.NodeOf(p);
-        return veins.Where(v => !skipped.Contains(v.Id) && !Avoid.Contains(v.Centroid))
+        return veins.Where(v => !skipped.Contains(v.Id) && !Avoid.Contains(v.Centroid) && (Shun == null || !Shun(v.Centroid)))
             .Where(v =>
             {
                 v.Tiles.RemoveAll(t => !Main.tile[t.X, t.Y].HasTile || Main.tile[t.X, t.Y].TileType != v.Type);

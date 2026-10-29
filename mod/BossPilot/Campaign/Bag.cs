@@ -219,7 +219,9 @@ internal static class Bag
     /// body) and water/lava walking (the pilot stands on liquid the planner means to drop into).
     /// </summary>
     private static bool Unmodeled(Item it) => it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear
-        or ItemID.WaterWalkingBoots or ItemID.ObsidianWaterWalkingBoots or ItemID.LavaWaders or ItemID.MasterNinjaGear;
+        or ItemID.WaterWalkingBoots or ItemID.ObsidianWaterWalkingBoots or ItemID.LavaWaders or ItemID.MasterNinjaGear
+        // Wearable since 1.4.4 but summons, not gear: equipping one takes it out of the bag.
+        or ItemID.GuideVoodooDoll or ItemID.ClothierVoodooDoll;
 
     // ---------------------------------------------------------------- space
 

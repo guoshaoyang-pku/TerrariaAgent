@@ -123,7 +123,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
             if (score < bestScore)
             {
                 bestScore = score;
-                best = new RowPlan { Row = r, X0 = Math.Min(far, ux), X1 = Math.Max(far, ux), Start = pier, ThrowX = throwX };
+                // The row stops two columns short of the lava column, so a doll thrown off its end falls in.
+                int farEnd = throwX + dirToCenter * 2;
+                best = new RowPlan { Row = r, X0 = Math.Min(farEnd, ux), X1 = Math.Max(farEnd, ux), Start = pier, ThrowX = throwX };
                 siting = $"row {r}: {body} blocks in the way, {hell} hellstone, {lava} lava cells; pier {pier}, doll at {throwX}";
             }
         }
@@ -403,13 +405,16 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
 /// </summary>
 internal sealed class DollTask(Func<RowPlan> plan) : Step
 {
-    private int throws, wait;
+    private int throws, wait, rest, thrownAt = -1000;
+    private bool gap;
 
     public override void Start(Player p)
     {
         if (plan() == null) Result = "fail: no runway";
-        else if (Bag.Count(p, ItemID.GuideVoodooDoll) == 0) Result = "fail: no Guide Voodoo Doll";
+        else if (Bag.Count(p, ItemID.GuideVoodooDoll) == 0 && !Main.item.Any(i => i.active && i.type == ItemID.GuideVoodooDoll)) Result = "fail: no Guide Voodoo Doll";
     }
+
+    private static bool Row(int x, int y) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Main.tileSolid[Main.tile[x, y].TileType]);
 
     public override void Control(Player p)
     {
@@ -421,8 +426,14 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
         }
         RowPlan r = plan();
         int dirOut = r.ThrowX < r.Start ? -1 : 1;
-        // Stand two tiles in from the end above the lava, facing out.
-        int standX = r.ThrowX - dirOut * 2;
+        // Off the row's far end (as laid), the pilot one tile in from it facing out; when that throw falls
+        // on ground instead of lava, a gap is opened in the row right over the lava column and the doll
+        // goes down through it from four tiles in.
+        int end = r.Start;
+        while (Row(end + dirOut, r.Row)) end += dirOut;
+        int standX = gap ? r.ThrowX - dirOut * 4 : end - dirOut;
+        // A throw that fell short lies on the row: pick it up again.
+        if (Bag.Count(p, ItemID.GuideVoodooDoll) == 0 && Tick - thrownAt > 150 && Collect(p, [ItemID.GuideVoodooDoll], p.Center, 40f)) return;
         if (Math.Abs(p.Center.X / 16f - standX) > 1.5f || !Navigator.Grounded(p))
         {
             if (Nav.Goal is not BoxGoal b || b.X0 != standX - 1) Nav.SetGoal(new BoxGoal(standX - 1, r.Row - 1, standX - 1, r.Row - 1));
@@ -430,6 +441,14 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
             if (Nav.Failure != null || Tick > 7200) Result = "fail: cannot reach the throw spot: " + (Nav.Failure ?? "timeout");
             return;
         }
+        if (gap)
+            for (int x = r.ThrowX - dirOut; x != r.ThrowX + dirOut * 2; x += dirOut)
+                if (Row(x, r.Row))
+                {
+                    Brake(p);
+                    UseAt(p, Kit.PickSlot, new Point(x, r.Row));
+                    return;
+                }
         // Face out: a tap of the direction key, then stand.
         if (p.direction != dirOut)
         {
@@ -439,23 +458,31 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
         }
         Brake(p);
         int slot = Bag.Find(p, it => it.type == ItemID.GuideVoodooDoll);
+        // The wall comes at once: start it with most of the life back (natural regeneration, a minute at most).
+        if (slot >= 0 && p.statLife < p.statLifeMax2 * 0.85f && ++rest < 3600) return;
         if (slot < 0)
         {
-            // Thrown: give it time to sink in.
-            if (++wait > 600) Result = Main.wofNPCIndex >= 0 ? "success" : "fail: the doll did not reach the lava";
+            // Thrown: give it time to sink in; landed on ground: open the gap and go again.
+            if (++wait > 300 && Main.wofNPCIndex < 0)
+            {
+                if (gap) Result = "fail: the doll did not reach the lava";
+                gap = true;
+                wait = 0;
+            }
             return;
         }
+        wait = 0;
         slot = Bag.Hold(p, slot);
         if (p.inventory[p.selectedItem].type != ItemID.GuideVoodooDoll || p.itemAnimation > 0) return;
         p.controlThrow = p.releaseThrow && Tick % 10 == 0;
         if (!p.controlThrow) return;
-        // The throw key's own handler (Player.DropItemCheck) belongs to the client update, which a
-        // dedicated server skips: after a few presses, the same drop it calls.
+        // The throw key's own handler (Player.DropItemCheck); if it ever stays in the hand, the same drop.
+        thrownAt = Tick;
         if (++throws > 3) p.DropSelectedItem();
         if (throws > 30) Result = "fail: the doll would not leave the hand";
     }
 
     public override bool UsesItem => true;
     public override bool HoldStill => true;
-    public override object Detail => new { throws, wait };
+    public override object Detail => new { throws, wait, gap };
 }

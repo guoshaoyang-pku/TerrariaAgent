@@ -741,7 +741,9 @@ internal sealed class AltarTask : Step
         phaseTicks = 0;
     }
 
-    private static bool Evil(Point t)
+    private static bool Evil(Point t) => Arena.UnderDesert(t) || EvilBiome(t);
+
+    private static bool EvilBiome(Point t)
     {
         foreach (Landmarks.Span s in Landmarks.Spans())
             if (s.Biome is "corruption" or "crimson" && t.X >= s.X0 - 20 && t.X <= s.X1 + 20) return true;
@@ -1230,6 +1232,18 @@ internal static class Arena
             int margin = s.Biome is "corruption" or "crimson" ? 140 : s.Biome is "desert" or "jungle" or "snow" ? 30 : 0;
             if (margin > 0 && x1 >= s.X0 - margin && x0 <= s.X1 + margin) return true;
         }
+        return false;
+    }
+
+    /// <summary>
+    /// Under a desert span (30 columns either side, down to 150 rows below the cavern line): antlion
+    /// chargers and swarmers, falling sand and rolling cactus killed the pilot there more than anywhere.
+    /// </summary>
+    public static bool UnderDesert(Point t)
+    {
+        if (t.Y > Main.rockLayer + 150) return false;
+        foreach (Landmarks.Span s in Landmarks.Spans())
+            if (s.Biome == "desert" && t.X >= s.X0 - 30 && t.X <= s.X1 + 30) return true;
         return false;
     }
 

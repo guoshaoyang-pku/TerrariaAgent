@@ -151,6 +151,7 @@ public sealed class CampaignRunner
             Console.WriteLine($"[BossPilot] campaign: fresh character {JsonSerializer.Serialize(startingItems)}, {CampaignJob.NameOf(Main.GameMode)} world, time {(Main.dayTime ? "day" : "night")} {Main.time:F0}");
         }
         JumpTemplates.Live = true;
+        GatherTask.Shun = Arena.UnderDesert;
         Bag.NoteRouteItems(job.Segments.SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys)));
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
@@ -490,7 +491,7 @@ public sealed class CampaignRunner
             case "summon":
                 return new SummonTask(Item(), BossCatalog.Bosses[s.Boss ?? "eye_of_cthulhu"].NpcId);
             case "fight":
-                return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point(hellRow.ThrowX, hellRow.Row)
+                return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point((hellRow.X0 + hellRow.X1) / 2, hellRow.Row)
                     : arenaSite.X >= 0 ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
                     : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena);
             case "hellbridge":
