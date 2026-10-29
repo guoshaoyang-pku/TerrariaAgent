@@ -10,6 +10,7 @@ world summary in world_info.json, and a summary table at the end.
 Usage:
     python3 scripts/run_explore.py --tasks ocean_left dungeon copper chests3 --attempts 2
     python3 scripts/run_explore.py --all --parallel 2 --spawns
+    python3 scripts/run_explore.py --tasks desert ocean_right --weather sandstorm
     python3 scripts/run_explore.py --job my_job.json
     python3 scripts/run_explore.py --list
 """
@@ -126,6 +127,7 @@ def main():
     ap.add_argument("--attempts", type=int, default=1)
     ap.add_argument("--parallel", type=int, default=MAX_PARALLEL)
     ap.add_argument("--spawns", action="store_true", help="enable natural hostile spawns")
+    ap.add_argument("--weather", choices=["clear", "rain", "sandstorm"], help="weather at the start of each task")
     ap.add_argument("--chain", action="store_true", help="run tasks in order on one server, each continuing from the last")
     ap.add_argument("--timeout", type=int, default=5400, help="wall seconds per worker")
     ap.add_argument("--run", default="explore-" + time.strftime("%Y%m%d-%H%M%S"))
@@ -152,6 +154,8 @@ def main():
     if a.chain:
         tasks = [dict(t, start="spawn" if i == 0 else "continue") for i, t in enumerate(tasks)]
     base = {**base, "kind": "explore", "attempts": a.attempts, "spawns": a.spawns or base.get("spawns", False)}
+    if a.weather:
+        base["weather"] = a.weather
 
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod" if a.no_build else rt.build_mod()
     wld = ensure_world(tmod, a.seed)

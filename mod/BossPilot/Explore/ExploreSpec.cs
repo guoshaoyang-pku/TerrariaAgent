@@ -17,10 +17,12 @@ public sealed class ExploreJob
     /// <summary>Natural hostile spawns. Off = the Spec's early "small dodges avoid monsters" simplification.</summary>
     [JsonPropertyName("spawns")] public bool Spawns { get; init; }
     [JsonPropertyName("kit")] public KitSpec Kit { get; init; } = new();
-    /// <summary>Swing the kit weapon at hostiles in reach when no tool is in use (matters with spawns on).</summary>
+    /// <summary>Combat layer: fight hostiles with the kit weapons and heal (matters with spawns on).</summary>
     [JsonPropertyName("defend")] public bool Defend { get; init; } = true;
     /// <summary>"day" or "night" at the start of every spawn-started task.</summary>
     [JsonPropertyName("time")] public string Time { get; init; } = "day";
+    /// <summary>"clear", "rain" or "sandstorm" at the start of every spawn-started task (weather may change later).</summary>
+    [JsonPropertyName("weather")] public string Weather { get; init; } = "clear";
     /// <summary>Write a 6 Hz position trace per attempt.</summary>
     [JsonPropertyName("trace")] public bool Trace { get; init; } = true;
     /// <summary>Write the world summary (landmarks, biome spans, chest/ore counts) at job start.</summary>
@@ -62,6 +64,9 @@ public sealed class ExploreTask
 /// Early-game exploration kit. Defaults are what a pre-boss speedrun plausibly holds after the first
 /// surface/underground sweep: a gold-tier pickaxe, Hermes Boots and Cloud in a Bottle (common chest
 /// loot), a Grappling Hook (iron chain + hook), a Magic Mirror, building blocks, platforms and rope.
+/// Weapons are gold tier too: a Gold Broadsword for reach and a Gold Bow with Flaming Arrows (wooden
+/// arrows + torches) for flyers such as Eaters of Souls and Vultures; the boss harness's pre-boss
+/// "min_preboss" loadout uses the same bow and arrows.
 /// </summary>
 public sealed class KitSpec
 {
@@ -77,4 +82,8 @@ public sealed class KitSpec
     [JsonPropertyName("rope")] public int Rope { get; init; } = 99;
     [JsonPropertyName("potions")] public int Potions { get; init; } = 5;
     [JsonPropertyName("weapon")] public string Weapon { get; init; } = "GoldBroadsword";
+    /// <summary>Ranged weapon (empty string: none) and its arrows.</summary>
+    [JsonPropertyName("bow")] public string Bow { get; init; } = "GoldBow";
+    [JsonPropertyName("arrows")] public string Arrows { get; init; } = "FlamingArrow";
+    [JsonPropertyName("arrow_count")] public int ArrowCount { get; init; } = 300;
 }

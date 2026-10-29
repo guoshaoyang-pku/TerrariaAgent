@@ -23,6 +23,16 @@ internal sealed class Navigator
     public string Failure { get; private set; }
     public string Mode { get; private set; } = "idle";
     public Action<string> Log;
+    /// <summary>Predicted hostiles (from the combat layer): MPC rollouts avoid contact, plans price danger.</summary>
+    public ThreatSet Threats;
+
+    /// <summary>Executing a committed jump/fall rollout (its inputs must not be interrupted).</summary>
+    public bool Committed => committed;
+
+    /// <summary>The navigator holds or is about to take the item channel (mining, bridging, pillaring).</summary>
+    public bool ItemBusy => act != Act.None || path != null && idx >= 0 && idx + 1 < path.Count
+        && path[idx + 1].Move is Planner.Move.DigWalk or Planner.Move.DigStepUp or Planner.Move.DigDown or Planner.Move.DigUp
+            or Planner.Move.Pillar or Planner.Move.Bridge;
 
     // Metrics.
     public int Replans, Searches, Deviations, Placed, PlanFails;
@@ -87,6 +97,12 @@ internal sealed class Navigator
         Main.mouseY = (int)(tile.Y * 16 + 8 - Main.screenPosition.Y);
     }
 
+    public static void AimWorld(Vector2 world)
+    {
+        Main.mouseX = (int)(world.X - Main.screenPosition.X);
+        Main.mouseY = (int)(world.Y - Main.screenPosition.Y);
+    }
+
     public static Point NodeOf(Player p) => Kinematics.NodeOf(p.position, p.width, p.height);
 
     /// <summary>Standing: no vertical speed, or the small speeds of walking down slopes with floor right below.</summary>
@@ -128,8 +144,10 @@ internal sealed class Navigator
         {
             if (Math.Abs(p.velocity.X) > 2.5f || p.velocity.Y > (act == Act.Pillar ? 9f : 6f))
             {
-                Log?.Invoke($"{act} aborted: knocked/falling v {p.velocity}");
-                if (act is Act.Pillar or Act.Bridge) BanNextEdge(node);
+                // A hit's knockback says nothing about the edge (immunity is 40 ticks from the hit).
+                bool hit = p.immune && p.immuneTime > 25;
+                Log?.Invoke($"{act} aborted: {(hit ? "knocked by a hit" : "knocked/falling")} v {p.velocity}");
+                if (act is Act.Pillar or Act.Bridge && !hit) BanNextEdge(node);
                 act = Act.None;
                 committed = false;
                 path = null;
@@ -387,7 +405,7 @@ internal sealed class Navigator
         {
             var miner = new Miner(p, p.inventory[Kit.PickSlot]);
             (int x0, int y0, int w, int h) = Window(node, Goal.Nearest(node), 1f + 0.6f * planFailStreak);
-            var grid = new NavGrid(x0, y0, w, h, miner);
+            var grid = new NavGrid(x0, y0, w, h, miner, Threats);
             // The 20 px body can stand on the last pixels of a ledge, where the rounded node has no floor:
             // start from the nearest node that is standable (else just free), preferring the same row.
             Point start = node;
@@ -410,6 +428,13 @@ internal sealed class Navigator
         Log?.Invoke($"plan {planner.Note}: {planner.Path?.Count ?? 0} steps, {planner.Expanded} expanded, {planner.Ms:F1} ms, window {planner.Grid.X0},{planner.Grid.Y0} {planner.Grid.W}x{planner.Grid.H}");
         if (planner.Path == null || planner.Path.Count < 2 && !planner.ReachedGoal)
         {
+            // Boxed in by this attempt's bans (edges that failed once, e.g. while enemies knocked the pilot
+            // around): forget the bans around the start and plan again before counting a failure.
+            if (planner.Expanded < 50 && UnbanAround(node, 6))
+            {
+                planner = null;
+                return;
+            }
             PlanFails++;
             if (++planFailStreak >= 3) Failure = "no path: " + planner.Note;
             planner = null;
@@ -556,7 +581,7 @@ internal sealed class Navigator
     {
         public Policy P;
         public float Score;
-        public int Len, Matched;
+        public int Len, Matched, FallDamage;
         public Point Land;
     }
 
@@ -564,6 +589,7 @@ internal sealed class Navigator
     {
         Searches++;
         var sw = Stopwatch.StartNew();
+        immuneLeft = p.immune ? p.immuneTime : 0;
         MoveStats m = MoveStats.From(p);
         SimState s0 = SimState.From(p);
         s0.Airborne = airborne;
@@ -629,9 +655,14 @@ internal sealed class Navigator
         SearchMs += sw.Elapsed.TotalMilliseconds;
 
         bool progress = best.Matched > idx;
-        if (best.Score == float.MinValue || !progress && !airborne)
+        // From the ground a jump whose fall would all but kill (a long drop the planner meant to break with the
+        // cloud) is not taken: the edge fails, gets banned and the planner routes around it. Smaller falls are
+        // accepted (refusing them leaves the pilot dithering on ledges, next to lava near the underworld). In the
+        // air the body has to land somewhere, so the least bad landing stands.
+        bool hurts = !airborne && best.FallDamage > 0 && best.FallDamage >= p.statLife - 30;
+        if (best.Score == float.MinValue || !progress && !airborne || hurts)
         {
-            Log?.Invoke($"search {(airborne ? "air" : "ground")} at {node} pos {p.position} v {p.velocity} idx {idx}: no progress (best {best.P} -> {best.Land} m{best.Matched}); next {string.Join(" ", path.Skip(idx).Take(4))}");
+            Log?.Invoke($"search {(airborne ? "air" : "ground")} at {node} pos {p.position} v {p.velocity} idx {idx}: {(hurts ? $"best falls for {best.FallDamage} HP" : "no progress")} (best {best.P} -> {best.Land} m{best.Matched}); next {string.Join(" ", path.Skip(idx).Take(4))}");
             return false;
         }
         if (!airborne && idx + 1 < path.Count)
@@ -659,10 +690,13 @@ internal sealed class Navigator
         return true;
     }
 
+    private int immuneLeft;
+
     private Rollout Evaluate(Policy pol, SimState s, MoveStats m, bool airborne, Vector2[] traj, out int len)
     {
         var run = new PolicyRun(pol);
-        int t = 0, hurtTicks = 0;
+        int t = 0, hurtTicks = 0, contact = 0;
+        bool threats = Threats != null && Threats.All.Count > 0;
         const int maxT = 240;
         bool startedAir = airborne;
         for (; t < maxT && t < traj.Length - 1; t++)
@@ -671,6 +705,9 @@ internal sealed class Navigator
             Kinematics.Step(ref s, m, run.Next(t, s));
             if (s.Lava) break;
             if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) hurtTicks++;
+            // First predicted touch of a hostile after the immunity window (one hit per 40-tick window).
+            if (threats && contact == 0 && t + 1 > immuneLeft && Threats.Hits(HitBox.Of(s.Pos, m.Width, m.Height), t + 1, out int dmg))
+                contact = dmg;
             if (s.Airborne && (t > 0 || startedAir) && (s.Vel.Y == 0f || s.Vel.Y > 0f && s.Vel.Y <= 1f && s.Jump == 0
                 && Collision.SolidCollision(new Vector2(s.Pos.X, s.Pos.Y + m.Height), m.Width, 3, true))) { t++; break; }
             if (!s.Airborne && t > 40) { t++; break; }
@@ -695,7 +732,8 @@ internal sealed class Navigator
         // No-hit is the objective: 10 HP of fall damage outweighs 25 nodes of progress.
         // A rollout still falling at the horizon is charged the fall damage it has already accrued, and more.
         int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
-        float pen = (near ? 6f : 0f) + t * 0.05f + (s.Damage + pending) * 25f + hurtTicks * 150f + (s.WasWet ? 3f : 0f) + (s.Vel.Y == 0f ? 0f : 40f);
+        r.FallDamage = s.Damage + pending;
+        float pen = (near ? 6f : 0f) + t * 0.05f + (s.Damage + pending + contact) * 25f + hurtTicks * 150f + (s.WasWet ? 3f : 0f) + (s.Vel.Y == 0f ? 0f : 40f);
         if (matched >= 0)
         {
             r.Matched = matched;
@@ -742,6 +780,17 @@ internal sealed class Navigator
                 break;
         }
         return cells;
+    }
+
+    private bool UnbanAround(Point node, int r)
+    {
+        int n = Planner.BannedEdges.RemoveWhere(e =>
+        {
+            int fx = (int)(e.Item1 >> 32), fy = (int)(uint)e.Item1;
+            return Math.Abs(fx - node.X) <= r && Math.Abs(fy - node.Y) <= r;
+        });
+        if (n > 0) Log?.Invoke($"plan boxed in at {node}: lifted {n} edge bans nearby");
+        return n > 0;
     }
 
     private void BanNextEdge(Point node)

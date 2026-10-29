@@ -63,13 +63,14 @@ internal sealed class NavGrid
     public readonly int X0, Y0, W, H;
     private readonly byte[] flags;
     private readonly ushort[] dig;
+    private readonly ushort[] danger;
 
     /// <summary>Tiles a pickaxe failed to break in practice this attempt (world coords packed).</summary>
     public static readonly HashSet<long> Blacklist = [];
 
     public static long Key(int x, int y) => ((long)x << 32) | (uint)y;
 
-    public NavGrid(int x0, int y0, int w, int h, Miner miner)
+    public NavGrid(int x0, int y0, int w, int h, Miner miner, ThreatSet threats = null)
     {
         X0 = Math.Max(x0, 41);
         Y0 = Math.Max(y0, 41);
@@ -80,6 +81,43 @@ internal sealed class NavGrid
         for (int j = 0; j < H; j++)
         for (int i = 0; i < W; i++)
             Classify(X0 + i, Y0 + j, i + j * W, miner);
+        if (threats != null && threats.All.Count > 0)
+        {
+            danger = new ushort[W * H];
+            AddDanger(threats);
+        }
+    }
+
+    /// <summary>
+    /// Route-level enemy cost (Spec 7.4): time lost to harassment near each hostile, in ticks. A cell
+    /// near a hostile costs up to 3 ticks per point of its contact damage (an Eater of Souls ~66), fading
+    /// out over 12 tiles for flyers (they follow) and 7 for walkers and slimes. Planning steers around
+    /// them, and terrain work (standing still to dig or build) next to them costs double on top.
+    /// </summary>
+    private void AddDanger(ThreatSet threats)
+    {
+        foreach (Threat t in threats.All)
+        {
+            if (t.Npc < 0) continue;
+            int cx = (int)(t.Track[0].X / 16f), cy = (int)(t.Track[0].Y / 16f);
+            int r = t.Flyer ? 12 : 7;
+            float w = 3f * Math.Clamp(t.Damage, 8, 40);
+            for (int y = Math.Max(cy - r, Y0); y <= Math.Min(cy + r, Y0 + H - 1); y++)
+            for (int x = Math.Max(cx - r, X0); x <= Math.Min(cx + r, X0 + W - 1); x++)
+            {
+                float d = MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                if (d >= r) continue;
+                int i = Index(x, y);
+                danger[i] = (ushort)Math.Min(400, danger[i] + w * (1f - d / r));
+            }
+        }
+    }
+
+    /// <summary>Harassment cost of standing at node (x, y): the larger of the two body columns at mid height.</summary>
+    public int Danger(int x, int y)
+    {
+        if (danger == null || !In(x, y - 1) || !In(x + 1, y - 1)) return 0;
+        return Math.Max(danger[Index(x, y - 1)], danger[Index(x + 1, y - 1)]);
     }
 
     private void Classify(int x, int y, int idx, Miner miner)
@@ -181,7 +219,7 @@ internal sealed class NavGrid
         }
         // Under a sand ceiling any nearby dig brings it down.
         if ((F(x, y - 3) & Falls) != 0 || (F(x + 1, y - 3) & Falls) != 0) p += 15;
-        return p;
+        return p + Danger(x, y);
     }
 
     public bool WetBody(int x, int y) => (F(x, y - 1) & Water) != 0 || (F(x + 1, y - 1) & Water) != 0;
