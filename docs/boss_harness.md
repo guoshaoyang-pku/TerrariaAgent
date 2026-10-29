@@ -71,6 +71,22 @@ GUI 自动运行（`scripts/run_trial.sh`）在进入世界约 1 秒后才准备
 `ArenaSites.SurfaceAt` 从太空层以下开始找、跳过平台（否则下一次尝试会建在上一场的顶层平台或太空场地上）；
 太空场地放在太空层下沿（`0.35 × worldSurface`），玩家在第 41 格以上会被钳住。
 
+同一 worker 上前一场留下的世界事件，`JobRunner.ClearWorldEvents` 在每次恢复模板世界前清掉：
+
+- 击杀拜月教邪教徒会开启月球事件（`NPC.LunarApocalypseIsUp`、`TowerActive*`、`ShieldStrengthTower*`）。
+  下一场清掉所有 NPC 后，四柱被当成已击败，`MoonLordCountdown` 开始倒数，月亮领主会出现在后面的场景里。
+  实测（无头，`lc_dungeon_day` → `boc_surface_flat` → `ks_flat_day`）：倒数在克脑那场开始，史莱姆王那场被月总
+  打了 3 下；GUI 录像里克脑开打 6 秒就被幻影眼打死。
+- 击杀血肉墙后，困难模式转换（`WorldGen.smCallBack`，线程池线程）在恢复世界时还在写神圣/腐化带：
+  `wof_bridge` 之后那场史莱姆王结束时，“恢复好”的世界里有 74007 格神圣方块（模板是 0）。现在先等
+  `WorldGen.IsGeneratingHardMode` 结束再恢复。
+- 击杀月亮领主后的片尾字幕（只影响画面和音乐）。
+
+全量矩阵按矩阵顺序分配时，邪教徒只排在邪教徒/月总前面，所以月球事件以前没暴露；但同一 worker 上排在血肉墙
+胜局之后的场景（矩阵里是史莱姆皇后起的肉后 Boss）都是在部分转换成神圣/腐化的世界里打的，对结果影响多大没测。
+血月、日食、史莱姆雨和入侵只在昼夜切换或中午前开始，而场景从正午 / 晚上 7:30 开打，一场打不到下一个切换点，
+所以不用清。
+
 ## 无头模式已处理的坑（`Common/Headless/`）
 
 服务端从不初始化客户端子系统，而 `netMode = 0` 会让原本只在客户端跑的代码执行。已修：
