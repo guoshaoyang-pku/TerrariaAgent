@@ -45,6 +45,11 @@ python3 scripts/run_trials.py --all --parallel 12
 | `Control(p, boss, ctx)` | 每 tick 设置 `p.controlLeft/Right/Jump/Down/UseItem` 等，`FightContext.Aim(world)` 瞄准；返回 false 交给 AutoPilot | false |
 
 控制在 `ModPlayer.SetControls` 阶段调用（`PreUpdate` 设置的控制会被输入层覆盖）。
+
+18 个 Boss 都有方案。没有方案的 Boss 退回 AutoPilot 自己的流程：`BiomeSite` 选址（WoF 自然地狱走跑道评分）、
+`LoadoutGiver` 配装、`BeginFight` 里的默认召唤，外加 `LogAutoPilotState` 调试日志。
+GUI 自动运行（`scripts/run_trial.sh`）在进入世界约 1 秒后才准备场地；无头服务器在 `Start` 时立即准备。
+`buffs: "standard"` 包含营火、心灯、铁皮、再生、敏捷、耐力、吃饱、生命力。
 `ctx.Memory` 可存跨 tick 的状态；`ctx.Tick` 是本次战斗的 tick 数。
 
 生命/魔力上限用 `LoadoutGiver.SetMaxStats(p, life, mana)`：tML 每 tick 按已吃生命水晶/果重算

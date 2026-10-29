@@ -90,10 +90,13 @@ public sealed class EaterOfWorlds : BossPlan
 
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
-        int halfArena = s.Arena == "enclosed" ? 50 : 60;
-        // Default platform rows (12/24/36 up) would give the worm mid-air steering.
-        for (int x = site.X - 61; x <= site.X + 61; x++)
-            foreach (int rise in (int[])[12, 24, 36])
+        // ArenaBuilder's platform rows would give the worm mid-air steering: the flat arena is 120
+        // wide with rows 12/24/36 up, the enclosed box 160 wide with a fourth row at 48.
+        bool box = s.Arena == "enclosed";
+        int halfArena = box ? 80 : 60;
+        int[] rises = box ? [12, 24, 36, 48] : [12, 24, 36];
+        for (int x = site.X - halfArena - 1; x <= site.X + halfArena + 1; x++)
+            foreach (int rise in rises)
                 Arena.ClearTile(x, site.Y - rise);
         // Level hills next to the arena so heads can only surface at floor height.
         Arena.ClearBox(site.X - 120, site.X - halfArena - 1, site.Y - 70, site.Y - 1);
