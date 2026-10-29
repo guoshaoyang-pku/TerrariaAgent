@@ -37,12 +37,7 @@ public sealed class HeadlessSim : ModSystem
     public override void Load()
     {
         if (string.IsNullOrEmpty(JobPath)) return;
-        // tML shows fatal errors in a native Cocoa dialog even on a dedicated server, which pops
-        // over the desktop and blocks the process until clicked. Keep them on the console.
-        MethodInfo box = typeof(Main).Assembly.GetType("Terraria.ModLoader.Engine.ErrorReporting")
-            .GetMethod("MessageBoxShow", BindingFlags.Static | BindingFlags.NonPublic);
-        MonoModHooks.Add(box, (Action<Action<string, bool>, string, bool>)((orig, message, fatal) =>
-            Console.Error.WriteLine($"[BossPilot] suppressed {(fatal ? "fatal " : "")}error dialog: {message}")));
+        SuppressErrorDialogs();
 
         // The server's net thread deactivates every player slot without a connected client, which
         // would remove the pilot (and make bosses despawn). Headless servers never have clients.
@@ -64,6 +59,18 @@ public sealed class HeadlessSim : ModSystem
         On_WorldGen.saveAndPlay += orig => { };
         // Completion pops a UI toast; the conditions themselves are registered in EnterAsLocalPlayer.
         Terraria.Achievements.On_AchievementManager.AchievementCompleted += (orig, self, achievement) => { };
+    }
+
+    /// <summary>
+    /// tML shows fatal errors in a native Cocoa dialog even on a dedicated server, which pops over the
+    /// desktop and blocks the process until clicked. Unattended jobs keep them on the console.
+    /// </summary>
+    internal static void SuppressErrorDialogs()
+    {
+        MethodInfo box = typeof(Main).Assembly.GetType("Terraria.ModLoader.Engine.ErrorReporting")
+            .GetMethod("MessageBoxShow", BindingFlags.Static | BindingFlags.NonPublic);
+        MonoModHooks.Add(box, (Action<Action<string, bool>, string, bool>)((orig, message, fatal) =>
+            Console.Error.WriteLine($"[BossPilot] suppressed {(fatal ? "fatal " : "")}error dialog: {message}")));
     }
 
     public override void PostSetupContent()
