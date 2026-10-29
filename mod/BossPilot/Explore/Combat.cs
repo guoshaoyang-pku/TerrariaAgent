@@ -43,6 +43,13 @@ internal sealed class Combat
 
     private Threat target;
 
+    /// <summary>
+    /// Better-than-wooden arrows the bow leaves for the boss fight: wooden ones are shot first (the ammo
+    /// order), and with none of those left, at or under this many better ones the sword fights (a Voodoo
+    /// Demon still gets shot).
+    /// </summary>
+    public int ArrowReserve;
+
     /// <summary>A target was chosen this tick (in reach of the sword or a clear line for the bow).</summary>
     public bool HasTarget => target != null;
     private Vector2 aim;
@@ -194,6 +201,7 @@ internal sealed class Combat
     {
         bool bow = !p.inventory[Kit.BowSlot].IsAir && p.ChooseAmmo(p.inventory[Kit.BowSlot]) != null;
         bool sword = !p.inventory[Kit.WeaponSlot].IsAir;
+        bool spare = ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
         if (!bow && !sword) return null;
         Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
         HitBox body = HitBox.Of(p.position, p.width, p.height);
@@ -215,7 +223,7 @@ internal sealed class Combat
             bool useSword = sword && close && !t.Turret && p.CanHit(n);
             Vector2 at;
             if (useSword) at = n.Center;
-            else if (bow)
+            else if (bow && (spare || n.type == NPCID.VoodooDemon))
             {
                 at = Lead(p, from, t);
                 if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
@@ -430,6 +438,14 @@ internal sealed class Combat
         int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
         float moved = Vector2.Distance(start, s.Pos) / 16f;
         return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f);
+    }
+
+    private static int ArrowsHeld(Player p, int only = 0)
+    {
+        int n = 0;
+        for (int i = 0; i < 58; i++)
+            if (p.inventory[i].ammo == AmmoID.Arrow && (only == 0 || p.inventory[i].type == only)) n += p.inventory[i].stack;
+        return n;
     }
 
     public object Detail => new { shots = Shots, swings = Swings, heals = Heals, kills = Kills, evades = Evades, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };

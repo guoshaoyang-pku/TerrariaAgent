@@ -22,6 +22,8 @@ public sealed class CampaignJob
     /// <summary>Whole-campaign limits: game hours and deaths.</summary>
     [JsonPropertyName("max_game_hours")] public double MaxGameHours { get; init; } = 8;
     [JsonPropertyName("max_deaths")] public int MaxDeaths { get; init; } = 12;
+    /// <summary>Arrows the pilot's own fights (not boss fights) leave alone, for the boss.</summary>
+    [JsonPropertyName("arrow_reserve")] public int ArrowReserve { get; init; }
     [JsonPropertyName("trace")] public bool Trace { get; init; } = true;
     /// <summary>
     /// World difficulty the route is meant for ("classic", "expert", "master"). The world is generated with it
@@ -110,6 +112,8 @@ public sealed class CampaignSegment
     [JsonPropertyName("checkpoint")] public bool Checkpoint { get; init; }
     /// <summary>"day" or "night": the segment is skipped at other times (daytime chores between night hunts).</summary>
     [JsonPropertyName("only")] public string Only { get; init; }
+    /// <summary>"surface": skipped while the pilot is under the surface (in the underworld after a hellbridge).</summary>
+    [JsonPropertyName("where")] public string Where { get; init; }
 
     /// <summary>skybridge: tiles above the highest ground, half-width of the fight span, pillar distance from its center.</summary>
     [JsonPropertyName("rise")] public int Rise { get; init; } = 40;

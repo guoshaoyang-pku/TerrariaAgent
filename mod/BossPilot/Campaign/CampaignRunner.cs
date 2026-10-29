@@ -404,6 +404,12 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
+            if (s.Where == "surface" && p.position.Y / 16f > Main.worldSurface)
+            {
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (not on the surface)" });
+                segIndex++;
+                continue;
+            }
             if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime)
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (not {s.Only})" });
@@ -412,7 +418,8 @@ public sealed class CampaignRunner
             }
             cur?.Trace?.Dispose();
             SpawnsEnabled = s.Spawns ?? job.Spawns;
-            var run = new Run { Spec = s, Combat = new Combat(), Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
+            var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
+            Bag.BossAmmo = false;
             Bag.Organize(p);
             run.Equipped = Bag.Equip(p);
             run.Trashed = Bag.MakeRoom(p, 5);

@@ -1194,7 +1194,10 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
             Result = "fail: no boss in the world";
             return;
         }
-        // The plan reads the held weapon: hold the best ranged weapon (else the melee one).
+        // The plan reads the held weapon: hold the best ranged weapon (else the melee one), the best
+        // arrows first.
+        Bag.BossAmmo = true;
+        Bag.Organize(p);
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
         p.selectedItem = slot;
         var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds };
@@ -1219,6 +1222,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         TrialRunner t = TrialRunner.Instance;
         if (t.Current != TrialRunner.Phase.Finished) return;
         Outcome = t.Result;
+        Bag.BossAmmo = false;
         Hits = t.Hits;
         Damage = t.DamageTaken;
         Seconds = t.FightTicks / 60.0;

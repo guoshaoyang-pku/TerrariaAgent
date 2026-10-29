@@ -86,6 +86,9 @@ internal static class Bag
         return (it.damage + ammo.damage) * 60f / Math.Max(1, it.useTime);
     }
 
+    /// <summary>A boss fight is on: the best arrows go first.</summary>
+    public static bool BossAmmo;
+
     /// <summary>Puts the best tools and weapons into the kit slots (call when no item is in use).</summary>
     public static void Organize(Player p)
     {
@@ -99,9 +102,10 @@ internal static class Bag
         Place(p, Kit.WeaponSlot, it => MeleeScore(it));
         Place(p, Kit.BowSlot, it => BowScore(p, it));
         Place(p, AxeSlot, it => it.axe > 0 && it.pick == 0 ? it.axe * 100 - it.useTime : -1);
-        // Arrows into the ammo slots (ChooseAmmo reads those first), best damage first.
+        // Arrows into the ammo slots (ChooseAmmo reads those first): in a boss fight the best damage first,
+        // else the cheapest (the good ones are kept for the boss).
         var arrows = Enumerable.Range(0, 54).Where(i => p.inventory[i].ammo == AmmoID.Arrow && !p.inventory[i].IsAir)
-            .OrderByDescending(i => p.inventory[i].damage).ToList();
+            .OrderByDescending(i => BossAmmo ? p.inventory[i].damage : -p.inventory[i].value).ToList();
         int slot = Kit.AmmoSlot;
         foreach (int i in arrows)
         {

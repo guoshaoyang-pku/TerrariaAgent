@@ -170,8 +170,9 @@ public sealed class WallOfFlesh : PilotPlan
         int x0 = Row(ctx.Site.X) ? ctx.Site.X : (int)(p.Center.X / 16), x1 = x0;
         while (x0 > 45 && (Row(x0 - 1) || Row(x0 - 2) || Row(x0 - 3))) x0--;
         while (x1 < Main.maxTilesX - 45 && (Row(x1 + 1) || Row(x1 + 2) || Row(x1 + 3))) x1++;
-        minX = (x0 + 3) * 16f;
-        maxX = (x1 - 3) * 16f;
+        // 12 tiles in from the ends: a knock from the side at the very end would drop the pilot off it.
+        minX = (x0 + 12) * 16f;
+        maxX = (x1 - 12) * 16f;
         // A platform runway hangs over the underworld: dropping through it is a fall into the lava.
         noDrop = TileID.Sets.Platforms[Main.tile[(x0 + x1) / 2, y].TileType];
         Trace.Line($"wof adopted: flee {fleeDir}, runway {x0}..{x1} at row {y}, drops {(noDrop ? "off" : "allowed")}");

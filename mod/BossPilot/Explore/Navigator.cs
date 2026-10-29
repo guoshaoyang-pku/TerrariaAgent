@@ -119,7 +119,7 @@ internal sealed class Navigator
     public static bool SupportTile(int x, int y)
     {
         Tile t = Main.tile[x, y];
-        return t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && (!Main.tileSolidTop[t.TileType] || t.TileFrameY == 0);
+        return t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && (!Main.tileSolidTop[t.TileType] || t.TileFrameY == 0 || TileID.Sets.Platforms[t.TileType]);
     }
 
     public void Control(Player p)
