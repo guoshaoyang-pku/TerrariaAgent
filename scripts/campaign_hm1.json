@@ -1,0 +1,250 @@
+{
+ "_doc": "Campaign milestone 3 (early hardmode), after the Wall of Flesh: herbs (waterleaf, daybloom) and bottled water on the surface, Ironskin potions; restock (wood, arrows, potions) before every trip; rope down the whole hellevator (rope bought from the Merchant) for fast slides; obsidian from lava crusts; in the underworld fireblossoms, Obsidian Skin potions, then hellstone (while immune to lava; without the potion only from sealed pockets); Molten Pickaxe; climb back up; three altars smashed with the Pwnhammer; cobalt/palladium, its pickaxe, mythril/orichalcum and its anvil. Nothing granted; scripts/run_campaign.py.",
+ "include": "campaign_wof.json",
+ "spawns": true,
+ "max_game_hours": 300,
+ "max_deaths": 600,
+ "goal": "wall_of_flesh",
+ "arrow_reserve": 0,
+ "segments": [
+  {
+   "name": "h_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_buy_rope",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "Rope": 800
+   },
+   "optional": true,
+   "attempts": 2,
+   "skip_if": {
+    "Rope": 500
+   }
+  },
+  {
+   "name": "h_obsidian",
+   "type": "lavamine",
+   "ores": [
+    "obsidian"
+   ],
+   "count": 30,
+   "max_seconds": 2400,
+   "attempts": 4,
+   "skip_if": {
+    "Obsidian": 30
+   }
+  },
+  {
+   "name": "h_waterleaf",
+   "type": "plants",
+   "item": "Waterleaf",
+   "count": 5,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "skip_if": {
+    "Waterleaf": 5
+   }
+  },
+  {
+   "name": "h_daybloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 5,
+   "max_seconds": 1200,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "Daybloom": 5
+   }
+  },
+  {
+   "name": "h_bottles",
+   "type": "craft",
+   "item": "Bottle",
+   "count": 10,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_water",
+   "type": "water",
+   "max_seconds": 900,
+   "attempts": 2
+  },
+  {
+   "name": "h_bwater",
+   "type": "craft",
+   "item": "BottledWater",
+   "count": 10,
+   "attempts": 1
+  },
+  {
+   "name": "h_ironskin",
+   "type": "craft",
+   "item": "IronskinPotion",
+   "count": 5,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_restock0",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "h_restock1",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 2000,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "h_restock2",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_restock3",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 10
+   },
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "h_rope",
+   "type": "rope_shaft",
+   "max_seconds": 1800,
+   "attempts": 1,
+   "optional": true,
+   "where": "surface"
+  },
+  {
+   "name": "h_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_down",
+   "type": "hellbridge",
+   "length": 1500,
+   "past_center": 600,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_fail": "h_restock0"
+  },
+  {
+   "name": "h_fireblossom",
+   "type": "plants",
+   "item": "Fireblossom",
+   "count": 5,
+   "max_seconds": 1800,
+   "attempts": 1,
+   "on_fail": "h_restock0",
+   "skip_if": {
+    "ObsidianSkinPotion": 3
+   }
+  },
+  {
+   "name": "h_skinpot",
+   "type": "craft",
+   "item": "ObsidianSkinPotion",
+   "count": 5,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_hellstone",
+   "type": "hellstone",
+   "count": 66,
+   "max_seconds": 3000,
+   "attempts": 1,
+   "on_fail": "h_restock0"
+  },
+  {
+   "name": "h_hbars",
+   "type": "craft",
+   "item": "HellstoneBar",
+   "count": 22,
+   "attempts": 2
+  },
+  {
+   "name": "h_mpick",
+   "type": "craft",
+   "item": "MoltenPickaxe",
+   "attempts": 2
+  },
+  {
+   "name": "h_up",
+   "type": "climb",
+   "max_seconds": 900,
+   "attempts": 2,
+   "optional": true
+  },
+  {
+   "name": "h_smash",
+   "type": "altar",
+   "smash": 3,
+   "max_seconds": 3600,
+   "attempts": 3
+  },
+  {
+   "name": "h_cobalt",
+   "type": "ore",
+   "ores": [
+    "cobalt",
+    "palladium"
+   ],
+   "count": 60,
+   "max_seconds": 3600,
+   "attempts": 3
+  },
+  {
+   "name": "h_cpick",
+   "type": "craft",
+   "item": "CobaltPickaxe|PalladiumPickaxe",
+   "attempts": 2
+  },
+  {
+   "name": "h_mythril",
+   "type": "ore",
+   "ores": [
+    "mythril",
+    "orichalcum"
+   ],
+   "count": 40,
+   "max_seconds": 3600,
+   "attempts": 3
+  },
+  {
+   "name": "h_anvil",
+   "type": "craft",
+   "item": "MythrilAnvil|OrichalcumAnvil",
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "h_end",
+   "type": "end"
+  }
+ ]
+}

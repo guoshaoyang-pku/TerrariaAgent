@@ -127,6 +127,8 @@ public sealed class CampaignSegment
     [JsonPropertyName("length")] public int Length { get; init; } = 1200;
     /// <summary>hellbridge: tiles the runway runs on past the world's center (the wall keeps going); 0: it ends at the pilot's side.</summary>
     [JsonPropertyName("past_center")] public int PastCenter { get; init; }
+    /// <summary>altar: how many altars to smash with a hammer (0: walk to one and stand there, as a station).</summary>
+    [JsonPropertyName("smash")] public int Smash { get; init; }
     /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
     [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
 

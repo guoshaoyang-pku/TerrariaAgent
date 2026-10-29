@@ -514,12 +514,16 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             return true;
         }
         // Cobwebs (a spider nest the shaft crosses) hold the body for the nest's spiders: cut the ones it
-        // touches and the ones in the shaft just under it.
+        // touches and the ones in the shaft just under it. Moss, vines and grass in the shaft's columns too
+        // (a rope hung down the shaft stops at them).
         for (int y = (int)(p.position.Y / 16f) - 1; y <= fy + 3; y++)
         for (int x = sx - 1; x <= sx + 2; x++)
         {
             Tile t = Main.tile[x, y];
-            if (!t.HasTile || t.TileType != TileID.Cobweb) continue;
+            bool clutter = x >= sx && x <= sx + 1 && !Main.tileSolid[t.TileType] && !Main.tileRope[t.TileType]
+                && !TileID.Sets.Platforms[t.TileType] && t.TileType != TileID.MinecartTrack && !Main.tileAxe[t.TileType]
+                && t.TileType is not (TileID.Containers or TileID.Containers2);
+            if (!t.HasTile || t.TileType != TileID.Cobweb && !clutter) continue;
             if ((x < sx || x > sx + 1) && !p.Hitbox.Intersects(new Rectangle(x * 16 - 4, y * 16 - 4, 24, 24))) continue;
             var c = new Point(x, y);
             if (!Navigator.InReach(p, c, Navigator.PickBoost(p))) continue;

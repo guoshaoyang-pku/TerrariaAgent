@@ -726,11 +726,11 @@ internal sealed class EquipTask : Step
 }
 
 /// <summary>Walks into crafting range of the nearest reachable demon/crimson altar (a 3x2 tile that cannot be carried).</summary>
-internal sealed class AltarTask : Step
+internal sealed class AltarTask(int smash = 0) : Step
 {
     private readonly List<List<Point>> altars = [];
     private readonly HashSet<int> skipped = [];
-    private int current = -1, phaseTicks;
+    private int current = -1, phaseTicks, smashed, hammerTicks;
 
     public override void Start(Player p)
     {
@@ -790,7 +790,41 @@ internal sealed class AltarTask : Step
         Point n = Navigator.NodeOf(p);
         if (Navigator.Grounded(p) && altars[current].Any(t => StationGoal.InBox(n.X, n.Y, t)))
         {
-            Result = "success";
+            if (smash <= 0)
+            {
+                Result = "success";
+                return;
+            }
+            // `smash`: break it with a hammer of 80+ power (the Pwnhammer after the Wall of Flesh): each one
+            // smashed in hardmode seeds the next tier of hardmode ore (WorldGen.SmashAltar) and lets out wraiths.
+            Point a = altars[current][0];
+            if (!Main.tile[a.X, a.Y].HasTile || Main.tile[a.X, a.Y].TileType != TileID.DemonAltar)
+            {
+                smashed++;
+                skipped.Add(current);
+                if (smashed >= smash)
+                {
+                    Result = "success";
+                    return;
+                }
+                Next(p);
+                return;
+            }
+            int hammer = Bag.Find(p, it => it.hammer >= 80);
+            if (hammer < 0)
+            {
+                Result = "fail: no hammer of 80 power";
+                return;
+            }
+            if (++hammerTicks > 1800)
+            {
+                skipped.Add(current);
+                hammerTicks = 0;
+                Next(p);
+                return;
+            }
+            Brake(p);
+            UseAt(p, hammer, altars[current].OrderBy(t => Vector2.Distance(p.Center, t.ToVector2() * 16f)).First());
             return;
         }
         Nav.Control(p);
@@ -801,7 +835,8 @@ internal sealed class AltarTask : Step
         }
     }
 
-    public override object Detail => new { altars = altars.Count, skipped = skipped.Count, at = current >= 0 ? new[] { altars[current][0].X, altars[current][0].Y } : null };
+    public override bool UsesItem => smash > 0;
+    public override object Detail => new { altars = altars.Count, skipped = skipped.Count, smashed, at = current >= 0 ? new[] { altars[current][0].X, altars[current][0].Y } : null };
 }
 
 /// <summary>

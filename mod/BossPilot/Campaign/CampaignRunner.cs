@@ -503,7 +503,18 @@ public sealed class CampaignRunner
             case "buffs":
                 return new BuffTask();
             case "altar":
-                return new AltarTask();
+                return new AltarTask(s.Smash);
+            case "water":
+                return new WaterTask();
+            case "rope_shaft":
+                return new RopeShaftTask(() => hellRow);
+            case "climb":
+                return new ClimbTask(() => hellRow);
+            case "hellstone":
+                return new LavaMineTask(TileID.Hellstone, ItemID.Hellstone, s.Count);
+            case "lavamine":
+                // An ore that lies against lava (obsidian, hellstone), mined from beside and its cell filled.
+                return new LavaMineTask(Resources.OreTiles[s.Ores[0]], Resources.TileDrop[Resources.OreTiles[s.Ores[0]]], s.Count);
             case "arena":
                 return new ArenaTask(s.Width, s.Height, s.Away);
             case "summon":

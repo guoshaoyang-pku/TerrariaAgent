@@ -19,6 +19,8 @@ internal static class Resources
         ["silver"] = TileID.Silver, ["tungsten"] = TileID.Tungsten, ["gold"] = TileID.Gold, ["platinum"] = TileID.Platinum,
         ["demonite"] = TileID.Demonite, ["crimtane"] = TileID.Crimtane, ["meteorite"] = TileID.Meteorite,
         ["hellstone"] = TileID.Hellstone, ["obsidian"] = TileID.Obsidian,
+        ["cobalt"] = TileID.Cobalt, ["palladium"] = TileID.Palladium, ["mythril"] = TileID.Mythril,
+        ["orichalcum"] = TileID.Orichalcum, ["adamantite"] = TileID.Adamantite, ["titanium"] = TileID.Titanium,
     };
 
     public static readonly Dictionary<int, int> TileDrop = new()
@@ -28,6 +30,8 @@ internal static class Resources
         [TileID.Platinum] = ItemID.PlatinumOre, [TileID.Demonite] = ItemID.DemoniteOre, [TileID.Crimtane] = ItemID.CrimtaneOre,
         [TileID.Meteorite] = ItemID.Meteorite, [TileID.Hellstone] = ItemID.Hellstone, [TileID.Obsidian] = ItemID.Obsidian,
         [TileID.Heart] = ItemID.LifeCrystal,
+        [TileID.Cobalt] = ItemID.CobaltOre, [TileID.Palladium] = ItemID.PalladiumOre, [TileID.Mythril] = ItemID.MythrilOre,
+        [TileID.Orichalcum] = ItemID.OrichalcumOre, [TileID.Adamantite] = ItemID.AdamantiteOre, [TileID.Titanium] = ItemID.TitaniumOre,
     };
 
     public sealed class Vein

@@ -138,7 +138,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
     /// <summary>
     /// The whole world, one char per tile, for siting shafts: . open air, ' air in front of a wall,
     /// s spider-nest wall, m/g marble/granite wall, = solid, # evil stone, M marble, G granite, J jungle,
-    /// I ice/snow, D sand, H hellstone, - platform, w cobweb, , other tile (furniture, pots, plants),
+    /// I ice/snow, D sand, H hellstone, O obsidian, X meteorite, - platform, w cobweb, A demon altar, , other tile,
     /// ~ water, L lava, h honey.
     /// </summary>
     private static string WorldMap()
@@ -156,6 +156,8 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
                     c = t.TileType switch
                     {
                         TileID.Hellstone => 'H',
+                        TileID.Obsidian => 'O',
+                        TileID.Meteorite => 'X',
                         TileID.Ebonstone or TileID.Crimstone or TileID.CorruptGrass or TileID.CrimsonGrass or TileID.Ebonsand or TileID.Crimsand => '#',
                         TileID.Marble => 'M',
                         TileID.Granite => 'G',
@@ -164,7 +166,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
                         TileID.Sand or TileID.HardenedSand or TileID.Sandstone => 'D',
                         _ => '=',
                     };
-                else if (t.HasTile) c = t.TileType == TileID.Cobweb ? 'w' : ',';
+                else if (t.HasTile) c = t.TileType == TileID.Cobweb ? 'w' : t.TileType == TileID.DemonAltar ? 'A' : ',';
                 else if (t.LiquidAmount > 0) c = t.LiquidType switch { LiquidID.Lava => 'L', LiquidID.Honey => 'h', _ => '~' };
                 else if (t.WallType == WallID.SpiderUnsafe) c = 's';
                 else if (t.WallType == WallID.MarbleUnsafe) c = 'm';

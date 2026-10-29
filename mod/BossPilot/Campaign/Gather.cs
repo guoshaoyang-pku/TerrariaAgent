@@ -49,6 +49,11 @@ internal sealed class PlantTask(int item, int count) : Step
     {
         [ItemID.VileMushroom] = [(TileID.CorruptPlants, 144)],
         [ItemID.Mushroom] = [(TileID.Plants, 144), (TileID.HallowedPlants, 144)],
+        // Herbs: mature or blooming, the frame column is the herb (WorldGen.KillTile_GetItemDrops, 313 + style).
+        [ItemID.Daybloom] = [(TileID.MatureHerbs, 0), (TileID.BloomingHerbs, 0)],
+        [ItemID.Blinkroot] = [(TileID.MatureHerbs, 36), (TileID.BloomingHerbs, 36)],
+        [ItemID.Waterleaf] = [(TileID.MatureHerbs, 72), (TileID.BloomingHerbs, 72)],
+        [ItemID.Fireblossom] = [(TileID.MatureHerbs, 90), (TileID.BloomingHerbs, 90)],
     };
 
     private enum Phase { Select, Approach, Cut, Collect }
@@ -74,8 +79,10 @@ internal sealed class PlantTask(int item, int count) : Step
         Point? best = null;
         float bestD = float.MaxValue;
         seen = 0;
+        // Fireblossom grows in the underworld: the whole map for it, else the surface.
+        int y1 = item == ItemID.Fireblossom ? Main.maxTilesY - 20 : (int)Main.worldSurface + 20;
         for (int x = 45; x < Main.maxTilesX - 45; x++)
-        for (int y = 40; y < (int)Main.worldSurface + 20; y++)
+        for (int y = 40; y < y1; y++)
         {
             if (!IsPlant(x, y)) continue;
             seen++;
@@ -296,4 +303,63 @@ internal sealed class DigTask(int item, int count) : Step
 
     public override bool UsesItem => phase == Phase.Mine;
     public override object Detail => new { item = Bag.Name(item), mined, skipped = skip.Count };
+}
+
+/// <summary>
+/// To the edge of the nearest pond or lake (water within the player's crafting reach, Player.AdjTiles sets
+/// adjWater), for recipes that need water at hand (Bottled Water).
+/// </summary>
+internal sealed class WaterTask : Step
+{
+    private Point water;
+
+    public override void Start(Player p)
+    {
+        Point at = Navigator.NodeOf(p);
+        Point? best = null;
+        float bestD = float.MaxValue;
+        for (int x = Math.Max(45, at.X - 500); x < Math.Min(Main.maxTilesX - 45, at.X + 500); x++)
+        for (int y = 60; y < (int)Main.rockLayer; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (t.LiquidAmount < 200 || t.LiquidType != LiquidID.Water || t.HasTile && Main.tileSolid[t.TileType]) continue;
+            // The surface of a body of water with ground beside it.
+            if (Main.tile[x, y - 1].LiquidAmount > 0) continue;
+            float d = Resources.TravelEstimate(at, new Point(x, y));
+            if (d < bestD)
+            {
+                bestD = d;
+                best = new Point(x, y);
+            }
+        }
+        if (best == null) Result = "fail: no water within 500 tiles";
+        else
+        {
+            water = best.Value;
+            Nav.SetGoal(new BoxGoal(water.X - 4, water.Y - 4, water.X + 2, water.Y));
+        }
+    }
+
+    private static bool NearWater(Player p)
+    {
+        int cx = (int)(p.Center.X / 16f), cy = (int)(p.Center.Y / 16f);
+        for (int x = cx - 4; x <= cx + 4; x++)
+        for (int y = cy - 3; y <= cy + 3; y++)
+            if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Water) return true;
+        return false;
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (Navigator.Grounded(p) && NearWater(p) && !p.wet)
+        {
+            Result = "success";
+            return;
+        }
+        Nav.Control(p);
+        if (Nav.Failure != null || Tick > 7200) Result = "fail: cannot get to the water at " + water + ": " + (Nav.Failure ?? "timeout");
+    }
+
+    public override object Detail => new { water = new[] { water.X, water.Y } };
 }
