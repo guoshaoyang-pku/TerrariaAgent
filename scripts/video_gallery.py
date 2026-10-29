@@ -13,6 +13,7 @@ The gallery defaults to videos/ in the main checkout (git-excluded), also when r
 Usage:
     python3 scripts/video_gallery.py --parallel 3                  # whole plan, batch = today's date
     python3 scripts/video_gallery.py --only boss/master --batch 2026-10-29
+    python3 scripts/video_gallery.py --pick boc_surface_flat --only boss/classic --batch 2026-10-29   # re-record one clip (-2)
     python3 scripts/video_gallery.py --index --batch 2026-10-29    # rebuild index.md after editing reviews.json
 """
 
@@ -184,7 +185,8 @@ def write_index(batch_dir, manifest):
     for run in manifest["runs"]:
         v = run["code"]
         merged = " + ".join(f"`{m['branch']}` {m['commit']}" for m in v["merged"])
-        lines.append(f"- {run['recorded']} 录制 {', '.join(run['groups'])}：渲染树 {v['head']}"
+        what = ", ".join(run["groups"]) + (f"（补录 {', '.join(run['picked'])}）" if run.get("picked") else "")
+        lines.append(f"- {run['recorded']} 录制 {what}：渲染树 {v['head']}"
                      f"{'（有未提交改动）' if v['dirty'] else ''} = {merged}")
     lines += [
         f"- 世界种子 {manifest['seed']}；{manifest['width']}x{manifest['height']} 60 fps；GUI 客户端实时渲染（视频第 i 帧 = 第 i 个游戏 tick）",
@@ -229,6 +231,7 @@ def main():
     ap.add_argument("--batch", default=time.strftime("%Y-%m-%d"))
     ap.add_argument("--gallery", type=Path, help="gallery root (default: videos/ in the main checkout)")
     ap.add_argument("--only", nargs="*", help="group dirs to record (default: all)")
+    ap.add_argument("--pick", nargs="*", help="only these scenarios / tasks (name or <group dir>/name); a re-take is saved as <name>-2")
     ap.add_argument("--attempts", type=int, default=1)
     ap.add_argument("--index", action="store_true", help="only rebuild manifest.json and index.md")
     rf.add_client_args(ap)
@@ -242,6 +245,11 @@ def main():
             setattr(a, k, plan[k])
     batch_dir = (a.gallery or default_gallery()) / a.batch
     groups = [g for g in plan["groups"] if not a.only or g["dir"] in a.only]
+    if a.pick:
+        key = lambda g: "scenarios" if "scenarios" in g else "tasks"
+        picked = lambda g, n: n in a.pick or f"{g['dir']}/{n}" in a.pick
+        groups = [{**g, key(g): {n: e for n, e in g[key(g)].items() if picked(g, n)}} for g in groups]
+        groups = [g for g in groups if g[key(g)]]
     meta_path = batch_dir / "manifest.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     if not a.index:
@@ -256,7 +264,7 @@ def main():
         # One entry per recording session of this batch (--only re-records some groups with newer code).
         meta = {"batch": a.batch, "seed": a.seed, "width": a.width, "height": a.height, "runs": meta.get("runs", []) + [
             {"recorded": time.strftime("%Y-%m-%d %H:%M"), "code": code_version(), "groups": [g["dir"] for g in groups],
-             "run_dir": str(run_dir)}]}
+             "picked": a.pick or None, "run_dir": str(run_dir)}]}
         rf.run_clients(run_dir, jobs, tmod, wld, a)
     if not meta:
         sys.exit(f"no manifest in {batch_dir}; record first")
