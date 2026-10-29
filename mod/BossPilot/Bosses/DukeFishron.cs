@@ -98,6 +98,9 @@ public sealed class DukeFishron : PilotPlan
         return new Point(Math.Max(110, beach - 110), level - 10);
     }
 
+    /// <summary>First tile column the pilot can stand on: BordersMovement keeps position.X at 656 px or more.</summary>
+    private const int Edge = 41;
+
     // seaRight: the ocean's right end; on the natural beach, land below the waterline is not sea.
     private float waterTop, seaRight, groundL, groundR;
     private float[] safeDist;
@@ -111,7 +114,7 @@ public sealed class DukeFishron : PilotPlan
             seaRight = LeftShore().beachStart * 16f;
             // Untouched shore: take down a skybridge another scenario may have left over the sea.
             int bridgeY = LeftShore().waterLevel - 10;
-            for (int x = 50; x <= 388; x++)
+            for (int x = Edge; x <= 388; x++)
                 if (Main.tile[x, bridgeY].HasTile && Main.tile[x, bridgeY].TileType == TileID.Platforms)
                     WorldGen.KillTile(x, bridgeY, fail: false, effectOnly: false, noItem: true);
             // The dry shore from the waterline to just short of the enrage line (393 tiles): the flat
@@ -130,9 +133,10 @@ public sealed class DukeFishron : PilotPlan
             return;
         }
         // A skybridge over the whole Duke-legal stretch of sea (x below 400 tiles), level with the slab:
-        // the usual Duke arena, long enough to kite dashes and outrun bubble streams.
+        // the usual Duke arena, long enough to kite dashes and outrun bubble streams. The planks run on
+        // to the world edge, so a knock past the arena's left end lands on them instead of in the sea.
         const int bridgeL = 50, bridgeR = 388;
-        for (int x = bridgeL; x <= bridgeR; x++)
+        for (int x = Edge; x <= bridgeR; x++)
             if (!Main.tile[x, site.Y].HasTile)
             {
                 WorldGen.PlaceTile(x, site.Y, TileID.Platforms, mute: true, forced: true, style: 0);
@@ -140,7 +144,7 @@ public sealed class DukeFishron : PilotPlan
             }
         Arena = ArenaInfo.FromTiles(bridgeL, bridgeR, site.Y - 70, site.Y);
         groundL = Arena.Left; groundR = Arena.Right;
-        safeDist = SafeColumns(x => x >= bridgeL && x <= bridgeR);
+        safeDist = SafeColumns(x => x >= Edge && x <= bridgeR);
         standOff = 440f; fleeDiv = 110f;
         if (s.Arena == "flat_platforms")
             foreach (int r in new[] { 12, 24, 36 }) Arena.Platforms.Add((site.Y - r) * 16f);
@@ -227,8 +231,10 @@ public sealed class DukeFishron : PilotPlan
             Static("tornado", b, 4f);
             tornadoL = Math.Min(tornadoL, b.X0); tornadoR = Math.Max(tornadoR, b.X1);
         }
-        // The sea is as bad as a hit: swimming halves speed and there is no way back up from under the slab.
+        // The sea is as bad as a hit: swimming halves speed, and with the wing time spent there is no
+        // way up before the seabed (no flippers). Rollouts model water so a climb out can be planned.
         Planner.AllowDown = false;
+        Planner.Water = true;
         Static("sea", new Box(0f, waterTop + 6f, seaRight, waterTop + 2000f), 0f).Weight = 0.6f;
         float a0 = duke.ai[0], a3 = duke.ai[3];
         flee = bubbles || a0 == 2f || a0 == 7f || (a0 == 0f && a3 == 10f) || (a0 == 5f && a3 == 6f);
@@ -264,7 +270,7 @@ public sealed class DukeFishron : PilotPlan
         if (c.X > 393f * 16f) cost += 40f + (c.X - 393f * 16f) / 4f;
         // Keep clear of tornado columns (they grow upward and spawn sharkrons).
         if (tornadoL < tornadoR && c.X > tornadoL - 80f && c.X < tornadoR + 80f) cost += 6f;
-        // Never end up in the sea: swimming halves speed (and the planner does not model water).
+        // Never end up in the sea: swimming halves speed.
         if (c.Y + 21f > waterTop - 8f) cost += 30f + (c.Y + 21f - waterTop) / 8f;
         // Keep the middle of the arena: room to run either way when bubbles come.
         float mid = (groundL + groundR) / 2f, halfSpan = (groundR - groundL) / 2f;
