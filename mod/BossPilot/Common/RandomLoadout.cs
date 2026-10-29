@@ -14,7 +14,7 @@ namespace BossPilot.Common;
 /// the boss's own stage (70%) or the one before, as a run carries its newest gear; accessories
 /// the best running boots so far, then the newest two stages', then every stage's. The plan's throwables (grenades), other weapons and their ammo,
 /// potions and buffs stay. Each attempt of a scenario draws again, from a seed of the scenario
-/// name and the attempt, so a run is repeatable. Weapons are ranged only: every plan aims from
+/// name (less any tactic suffix) and the attempt, so a run is repeatable and tactic A/Bs are paired. Weapons are ranged only: every plan aims from
 /// the held weapon's shot speed (bows and guns alike), but none swings or channels. The result
 /// row's `gear` records what was drawn.
 /// </summary>
@@ -125,7 +125,8 @@ public static class RandomLoadout
         if (s.Loadout != Name) return;
         int attempt = attempts.TryGetValue(s.Name, out int n) ? n : 0;
         attempts[s.Name] = attempt + 1;
-        var rng = new Random(StableHash(s.Name) * 31 + attempt);
+        // Seeded without the tactic suffix (run_trials names it <name>.<tactic>): a tactic and the plain plan draw the same gear.
+        var rng = new Random(StableHash(s.Name.Split('.')[0]) * 31 + attempt);
         Stage[] open = Stages.Where(st => st.From <= boss.ProgressionOrder).ToArray();
         Stage top = open[^1];
         Stage recent = open.Length > 1 && rng.NextDouble() >= 0.7 ? open[^2] : top;

@@ -73,6 +73,7 @@ public sealed class Deerclops : BossPlan
                 LoadoutGiver.SetMaxStats(p, 400);
                 break;
         }
+        Kit.Potions(p);
         // TrialRunner put the pilot on the floor; start on the standing row instead.
         Point site = new((int)(p.Center.X / 16f), (int)Math.Round(p.Bottom.Y / 16f));
         p.position.Y = BridgeRow(site, s) * 16 - p.height;
@@ -116,6 +117,7 @@ public sealed class Deerclops : BossPlan
     {
         if (ctx != ctxSeen) Begin(p, ctx);
         if (ctx.Tick % 30 == 0) p.ForceUpdateBiomes();
+        Kit.Heal(p);
 
         HazardField f = planner.Field;
         f.Clear();

@@ -68,6 +68,7 @@ public sealed class BrainOfCthulhu : BossPlan
                 LoadoutGiver.SetMaxStats(p, 300);
                 break;
         }
+        Kit.Potions(p);
         p.ForceUpdateBiomes();
     }
 
@@ -88,6 +89,7 @@ public sealed class BrainOfCthulhu : BossPlan
     {
         if (ctx != ctxSeen) Begin(p, ctx);
         if (ctx.Tick % 30 == 0) p.ForceUpdateBiomes();
+        Kit.Heal(p);
 
         HazardField f = planner.Field;
         f.Clear();

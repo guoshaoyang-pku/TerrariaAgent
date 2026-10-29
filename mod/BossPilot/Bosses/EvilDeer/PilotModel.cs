@@ -12,7 +12,7 @@ public struct PilotState
     public Vector2 Vel;
     public int Jump;      // Player.jump (held-jump ticks left)
     public bool Released; // Player.releaseJump
-    public bool Extra;    // cloud jump still available
+    public byte Used;     // bottle jumps used since landing (Common.Movement.Bottles)
     public Common.Movement.DashState Dash;
     public bool OnGround => Vel.Y == 0f;
 }
@@ -28,7 +28,8 @@ public sealed class PilotModel
 {
     public float MaxRun, AccRun, RunAccel, RunSlow, JumpSpeed, Gravity, MaxFall, Wind;
     public int JumpHeight, W = 20, H = 42;
-    public bool HasCloud;
+    /// <summary>Duration multipliers of the bottle jumps, in the order the kernel takes them.</summary>
+    public float[] Bottles = [];
 
     public void Read(Player p)
     {
@@ -56,7 +57,7 @@ public sealed class PilotModel
         }
         W = p.width;
         H = p.height;
-        HasCloud = p.GetJumpState(ExtraJump.CloudInABottle).Enabled;
+        Bottles = Common.Movement.Bottles.Of(p);
         Wind = 0f;
         if (p.windPushed)
         {
@@ -65,13 +66,25 @@ public sealed class PilotModel
         }
     }
 
+    /// <summary>
+    /// Upper bound on how much higher the pilot can still get from s: the rest of a held jump
+    /// (else the coast of its upward speed), plus every bottle jump it has left.
+    /// </summary>
+    public float Reach(in PilotState s)
+    {
+        float coast = JumpSpeed * JumpSpeed / (2f * Gravity);
+        float r = s.Jump > 0 && s.Vel.Y < 0f ? JumpSpeed * s.Jump + coast : s.Vel.Y < 0f ? s.Vel.Y * s.Vel.Y / (2f * Gravity) : 0f;
+        for (int i = s.Used; i < Bottles.Length; i++) r += JumpSpeed * (int)(JumpHeight * Bottles[i]) + coast;
+        return r;
+    }
+
     public static PilotState Capture(Player p) => new()
     {
         Pos = p.position,
         Vel = p.velocity,
         Jump = p.jump,
         Released = p.releaseJump,
-        Extra = p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        Used = Common.Movement.Bottles.Used(p),
         Dash = Common.Movement.Dash.From(p),
     };
 
@@ -134,19 +147,19 @@ public sealed class PilotModel
                 if (s.Vel.Y == 0f) s.Jump = 0;
                 else { s.Vel.Y = -JumpSpeed; s.Jump--; }
             }
-            else if ((ground || s.Extra) && s.Released)
+            else if ((ground || s.Used < Bottles.Length) && s.Released)
             {
                 if (ground)
                 {
                     s.Vel.Y = -JumpSpeed;
                     s.Jump = JumpHeight;
-                    s.Extra = HasCloud;
+                    s.Used = 0;
                 }
                 else
                 {
                     s.Vel.Y = -JumpSpeed;
-                    s.Jump = (int)(JumpHeight * 0.75f);
-                    s.Extra = false;
+                    s.Jump = (int)(JumpHeight * Bottles[s.Used]);
+                    s.Used++;
                 }
             }
             s.Released = false;
@@ -156,7 +169,7 @@ public sealed class PilotModel
             s.Jump = 0;
             s.Released = true;
         }
-        if (ground && !jump) s.Extra = HasCloud;
+        if (ground && !jump) s.Used = 0;
 
         // Player.DashMovement (tap dashes) runs after JumpMovement.
         Common.Movement.Dash.Step(ref s.Dash, ref s.Vel.X, dir, MaxRun, AccRun);
