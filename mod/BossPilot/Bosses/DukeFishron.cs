@@ -30,8 +30,9 @@ public sealed class DukeFishron : PilotPlan
 
     // Loadouts. Duke comes after Golem: Venus Magnum with Ichor bullets (defense -15 against his
     // 50; no homing, so shots can also pop bubbles), Shroomite armor, Destroyer Emblem from
-    // Golem and Beetle Wings from Golem's beetle husks. stage_plus adds post-Duke/event gear
-    // (Chain Gun, Steampunk Wings); min_preboss is the pre-Golem Megashark kit.
+    // Golem, Beetle Wings from Golem's beetle husks and Master Ninja Gear (post-Plantera dungeon
+    // Tabi + Black Belt: a double-tap dash out of a dash's line, 10% dodge). stage_plus adds
+    // post-Duke/event gear (Chain Gun, Steampunk Wings); min_preboss is the pre-Golem Megashark kit.
     private static Kit KitFor(string tier) => tier switch
     {
         "min_preboss" => new Kit(ItemID.Megashark, ItemID.IchorBullet,
@@ -40,11 +41,11 @@ public sealed class DukeFishron : PilotPlan
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 500),
         "stage_plus" => new Kit(ItemID.ChainGun, ItemID.IchorBullet,
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.SteampunkWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
+            [ItemID.FrostsparkBoots, ItemID.SteampunkWings, ItemID.MasterNinjaGear, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
             Kits.StandardBuffs, 600),
         _ => new Kit(ItemID.VenusMagnum, ItemID.IchorBullet,
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
+            [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.MasterNinjaGear, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
             Kits.StandardBuffs, 600),
     };
 
@@ -97,26 +98,33 @@ public sealed class DukeFishron : PilotPlan
         return new Point(Math.Max(110, beach - 110), level - 10);
     }
 
-    private float waterTop, groundL, groundR;
+    // seaRight: the ocean's right end; on the natural beach, land below the waterline is not sea.
+    private float waterTop, seaRight, groundL, groundR;
+    private float[] safeDist;
 
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         waterTop = LeftShore().waterLevel * 16f;
+        seaRight = 400f * 16f;
         if (s.Arena == "natural")
         {
+            seaRight = LeftShore().beachStart * 16f;
             // Untouched shore: take down a skybridge another scenario may have left over the sea.
             int bridgeY = LeftShore().waterLevel - 10;
             for (int x = 50; x <= 388; x++)
                 if (Main.tile[x, bridgeY].HasTile && Main.tile[x, bridgeY].TileType == TileID.Platforms)
                     WorldGen.KillTile(x, bridgeY, fail: false, effectOnly: false, noItem: true);
-            // The flat dry beach around the start point (the sloping waterline, dunes and sand pits
-            // beyond it are left out).
+            // The dry shore from the waterline to just short of the enrage line (393 tiles): the flat
+            // beach, a sand pit and the dunes beyond. Columns with water or ground more than 3 tiles
+            // below the beach are only safe to fly over with the wing time to get back.
             (_, int beach) = LeftShore();
-            int left = site.X, right = site.X;
+            int left = site.X, right = 390;
             while (left > beach && Math.Abs(Arenas.Surface(left - 1) - site.Y) <= 4) left--;
-            while (right < 392 && Math.Abs(Arenas.Surface(right + 1) - site.Y) <= 4) right++;
             Arena = ArenaInfo.FromTiles(left, right, site.Y - 70, site.Y);
+            int floor = site.Y;
+            safeDist = SafeColumns(x => x >= left && x <= right && Arenas.Surface(x) <= floor + 3 && Main.tile[x, Arenas.Surface(x) - 1].LiquidAmount == 0);
             PilotLog.Line($"beach arena x {left}..{right} floor {site.Y}");
+            if (Environment.GetEnvironmentVariable("DUKE_MAP") == "1") DumpShore(site);
             groundL = Arena.Left; groundR = Arena.Right;
             standOff = 360f; fleeDiv = 200f;
             return;
@@ -132,9 +140,36 @@ public sealed class DukeFishron : PilotPlan
             }
         Arena = ArenaInfo.FromTiles(bridgeL, bridgeR, site.Y - 70, site.Y);
         groundL = Arena.Left; groundR = Arena.Right;
+        safeDist = SafeColumns(x => x >= bridgeL && x <= bridgeR);
         standOff = 440f; fleeDiv = 110f;
         if (s.Arena == "flat_platforms")
             foreach (int r in new[] { 12, 24, 36 }) Arena.Platforms.Add((site.Y - r) * 16f);
+    }
+
+    /// <summary>Per tile column (0..399) the distance in px to the nearest column that is safe to land on.</summary>
+    private static float[] SafeColumns(Func<int, bool> safe)
+    {
+        var d = new float[400];
+        int last = -10000;
+        for (int x = 0; x < 400; x++) { if (safe(x)) last = x; d[x] = (x - last) * 16f; }
+        last = 10000;
+        for (int x = 399; x >= 0; x--) { if (safe(x)) last = x; d[x] = Math.Min(d[x], (last - x) * 16f); }
+        return d;
+    }
+
+    /// <summary>Debug: ASCII map of the left shore (# solid, = platform, ~ water) into pilot.log.</summary>
+    private static void DumpShore(Point site)
+    {
+        for (int y = site.Y - 60; y < site.Y + 50; y++)
+        {
+            var sb = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = 120; x < 420; x++)
+            {
+                Tile t = Main.tile[x, y];
+                sb.Append(t.HasTile && Main.tileSolid[t.TileType] ? (Main.tileSolidTop[t.TileType] ? '=' : '#') : t.LiquidAmount > 0 ? '~' : '.');
+            }
+            PilotLog.Line(sb.ToString());
+        }
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
@@ -194,7 +229,7 @@ public sealed class DukeFishron : PilotPlan
         }
         // The sea is as bad as a hit: swimming halves speed and there is no way back up from under the slab.
         Planner.AllowDown = false;
-        Static("sea", new Box(0f, waterTop + 6f, 400f * 16f, waterTop + 2000f), 0f).Weight = 0.6f;
+        Static("sea", new Box(0f, waterTop + 6f, seaRight, waterTop + 2000f), 0f).Weight = 0.6f;
         float a0 = duke.ai[0], a3 = duke.ai[3];
         flee = bubbles || a0 == 2f || a0 == 7f || (a0 == 0f && a3 == 10f) || (a0 == 5f && a3 == 6f);
 
@@ -217,6 +252,14 @@ public sealed class DukeFishron : PilotPlan
         // Stay over solid ground: beyond the slab/beach there is only sea below.
         float off = Math.Max(groundL + 48f - c.X, c.X - (groundR - 48f));
         if (off > 0f) cost += 4f + (off / 16f) * (off / 16f);
+        // Over sea or a sand pit, keep the wing time to fly back to safe ground at ~6 px/tick with
+        // some to spare: out of flight there means swimming (half speed) or a trap.
+        if (s.Vel.Y != 0f && safeDist != null)
+        {
+            float dist = safeDist[Math.Clamp((int)(c.X / 16f), 0, safeDist.Length - 1)];
+            float need = dist / 6f + 30f;
+            if (dist > 0f && s.WingTime < need) cost += 20f + (need - s.WingTime) / 4f;
+        }
         // Past 6400 px from the world edge Duke enrages (AI_069 flag6).
         if (c.X > 393f * 16f) cost += 40f + (c.X - 393f * 16f) / 4f;
         // Keep clear of tornado columns (they grow upward and spawn sharkrons).
@@ -230,6 +273,9 @@ public sealed class DukeFishron : PilotPlan
         // Mostly on the ground: wings recharge there and stay ready for the next dash.
         float alt = Arena != null ? Arena.Floor - (c.Y + 21f) : 0f;
         cost += Math.Max(0f, alt) / 160f;
+        // Never below the arena floor: on the beach that is a sand pit past the dry stretch (a trap
+        // with Duke diving in) or the sloping waterline.
+        if (alt < -10f) cost += 30f - alt / 8f;
         if (boss.Valid)
         {
             float d = Vector2.Distance(c, boss.Center);
@@ -242,10 +288,14 @@ public sealed class DukeFishron : PilotPlan
         return cost;
     }
 
-    /// <summary>Bubble pursuit (NPC.cs aiStyle 70): v = (40v + 20u)/41, then x/y damped by 50/51; trigger box 116 px.</summary>
+    /// <summary>
+    /// Bubble pursuit (NPC.cs aiStyle 70): v = (40v + 20u)/41, then x/y damped by 50/51 with the wind
+    /// added to x (2 * windSpeedCurrent / 51 per tick: ~1.6 px/tick of drift in a 0.8 wind); trigger box 116 px.
+    /// </summary>
     private static void PredictBubble(NPC n, Vector2[] pc, Box[] bx)
     {
         Vector2 c = n.Center, v = n.velocity;
+        float wind = Main.windSpeedCurrent * 2f;
         bool armed = n.ai[0] == 0f;
         float t = n.ai[1];
         for (int k = 0; k < Planner.H; k++)
@@ -254,7 +304,7 @@ public sealed class DukeFishron : PilotPlan
             float len = u.Length();
             if (len > 1f) u /= len;
             v = (v * 40f + u * 20f) / 41f;
-            v.X = v.X * 50f / 51f;
+            v.X = (v.X * 50f + wind) / 51f;
             v.Y = (v.Y * 50f - 0.25f) / 51f;
             if (v.Y > 0f) v.Y -= 0.04f;
             c += v;
@@ -279,6 +329,7 @@ public sealed class DukeFishron : PilotPlan
         Span<Vector2> pos = stackalloc Vector2[12], vel = stackalloc Vector2[12];
         int count = 0;
         float ai2 = duke.ai[2];
+        float wind = Main.windSpeedCurrent * 2f;
         bool circle = duke.ai[0] == 7f;
         int dir = duke.direction;
         for (int k = 0; k < Planner.H; k++)
@@ -310,7 +361,7 @@ public sealed class DukeFishron : PilotPlan
                 float len = u.Length();
                 if (len > 1f) u /= len;
                 vel[i] = (vel[i] * 40f + u * 20f) / 41f;
-                vel[i].X *= 50f / 51f;
+                vel[i].X = (vel[i].X * 50f + wind) / 51f;
                 vel[i].Y = (vel[i].Y * 50f - 0.25f) / 51f;
                 pos[i] += vel[i];
                 if (len < best) { best = len; nearest = new Box(pos[i].X - 76f, pos[i].Y - 76f, pos[i].X + 40f, pos[i].Y + 40f); }

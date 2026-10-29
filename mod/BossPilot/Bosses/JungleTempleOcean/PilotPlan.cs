@@ -99,7 +99,9 @@ public abstract class PilotPlan : BossPlan
     private readonly bool[] predValid = new bool[Lag];
     private double errPilot, errBoss, err1;
     private int errN, errBossN, err1N;
-    private Vector2 pred1;
+    private Vector2 pred1, predVel1;
+    private int predDash1;
+    private static readonly bool DebugPred = Environment.GetEnvironmentVariable("JTO_PRED") == "1";
     private float err1Max;
     private float errBossMax;
 
@@ -110,6 +112,8 @@ public abstract class PilotPlan : BossPlan
         {
             float e1 = Vector2.Distance(pred1, p.Center);
             err1 += e1; err1N++; err1Max = Math.Max(err1Max, e1);
+            if (e1 > 6f && DebugPred && p.immuneTime == 0)
+                PilotLog.Line($"  pred1 miss {e1:F1}px t={Ctx.Tick}: predicted v=({predVel1.X:F2},{predVel1.Y:F2}) dd={predDash1} actual v=({p.velocity.X:F2},{p.velocity.Y:F2}) dd={p.dashDelay} dt={p.dashTime} rel=({p.releaseLeft},{p.releaseRight}) ctl=({p.controlLeft},{p.controlRight},{p.controlJump}) plan dash={Planner.DashPlan} h={Planner.Horizontal}");
         }
         if (predValid[slot])
         {
@@ -134,6 +138,8 @@ public abstract class PilotPlan : BossPlan
     {
         int slot = Ctx.Tick % Lag;
         pred1 = Planner.BestPath[0].Center;
+        predVel1 = Planner.BestPath[0].Vel;
+        predDash1 = Planner.BestPath[0].DashDelay;
         predPilot[slot] = Planner.BestPath[Lag - 1].Center;
         predBoss[slot] = Planner.Boss != null && Planner.BestBoss[Lag - 1].Valid ? Planner.BestBoss[Lag - 1].Center : Vector2.Zero;
         predValid[slot] = true;

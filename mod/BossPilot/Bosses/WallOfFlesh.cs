@@ -59,18 +59,18 @@ public sealed class WallOfFlesh : PilotPlan
         // A kill flips the world to hardmode; every attempt is a first Wall of Flesh.
         Main.hardMode = false;
         Kit.Apply(p, s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault }, s.MaxDurationSeconds);
+        // Natural: stand exactly where the planned route starts (the harness rounds to the tile).
+        if (s.Arena == "natural" && Route().Center.Length > 0) p.position = Route().StartState.Pos;
     }
 
-    private static (Point start, int dir, int reach) route;
-    private static bool routeFound;
+    private static HellPath route;
 
-    private static (Point start, int dir, int reach) Route()
+    private static HellPath Route()
     {
-        if (!routeFound)
+        if (route == null)
         {
             route = Sites.HellRouteBySim();
-            routeFound = true;
-            Trace.Line($"natural route start {route.start} dir {route.dir} reach {route.reach} tiles");
+            Trace.Line($"natural route start {route.Start} dir {route.Dir} reach {route.Reach} tiles in {route.Center.Length} ticks");
         }
         return route;
     }
@@ -79,11 +79,11 @@ public sealed class WallOfFlesh : PilotPlan
     /// Bridge: over the lava sea under spawn, below the wall's Y clamp (UnderworldLayer+80), so
     /// its eyes sit ~25-30 tiles above the runway. A laser aimed at the pilot then crosses the
     /// pilot's new x at v_x*h/39 px off its height while the pilot keeps running (h = eye height),
-    /// which flat, eye-level bridges never give. Natural: start of the farthest simulated natural route.
+    /// which flat, eye-level bridges never give. Natural: start of the farthest planned natural route.
     /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
-        if (s.Arena == "natural") return Route().start;
+        if (s.Arena == "natural") return Route().Start;
         return new Point(Main.spawnTileX, Main.maxTilesY - 100);
     }
 
@@ -135,12 +135,19 @@ public sealed class WallOfFlesh : PilotPlan
         int behind;
         if (s.Arena == "natural")
         {
-            var r = Route();
-            fleeDir = r.dir;
-            behind = 200;
-            int end = r.start.X + r.dir * r.reach;
-            minX = Math.Min(r.start.X - r.dir * 20, end) * 16f;
-            maxX = Math.Max(r.start.X - r.dir * 20, end) * 16f;
+            HellPath r = Route();
+            path = r;
+            fleeDir = r.Dir;
+            behind = WallBehind;
+            int end = r.Start.X + r.Dir * (r.Reach + 20);
+            minX = Math.Min(r.Start.X - r.Dir * 6, end) * 16f;
+            maxX = Math.Max(r.Start.X - r.Dir * 6, end) * 16f;
+            track = 0;
+            advancing = false;
+            holdAt = 0;
+            offTicks = 0;
+            lastReplan = -1000;
+            Array.Clear(uptime);
         }
         else
         {
@@ -182,6 +189,8 @@ public sealed class WallOfFlesh : PilotPlan
         goal.X = wof.Center.X + wof.direction * keep;
         goal.Tol = 48f;
         goal.WX = 1.5f;
+        Planner.RefAt = -1;
+        if (ctx.Scenario.Arena == "natural" && path?.Center.Length > 0) FollowRoute(p, wof, hpFrac, ctx.Tick, ref goal);
         if (ctx.Scenario.Arena == "bridge")
         {
             // Stay on the runway: the eyes' height above the pilot is what makes running dodge lasers.
@@ -208,6 +217,118 @@ public sealed class WallOfFlesh : PilotPlan
         }
         aim = LeadAt(p, target);
         shoot = Collision.CanHit(p.Center, 1, 1, target.position, target.width, target.height);
+        if (Trace.Verbose)
+        {
+            uptime[0]++;
+            if (shoot) uptime[1]++;
+            if (advancing) uptime[2]++;
+            if (ctx.Tick % 600 == 0)
+            {
+                Trace.Line($"uptime t {ctx.Tick}: shoot {uptime[1] / 6f:F0}% advancing {uptime[2] / 6f:F0}% hp {wof.life} gap {(p.Center.X - wof.Center.X) * fleeDir / 16f:F0} tiles");
+                Array.Clear(uptime);
+            }
+        }
         return goal;
+    }
+
+    private readonly int[] uptime = new int[3];
+
+    // Natural arena: the wall spawns this many tiles behind the route start.
+    private const int WallBehind = 80;
+    private HellPath path;
+    private int track, holdAt, offTicks, lastReplan;
+    private bool advancing;
+
+    private static bool LineOfFire(Vector2 from)
+    {
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type is NPCID.WallofFlesh or NPCID.WallofFleshEye && Collision.CanHit(from, 1, 1, n.position, n.width, n.height))
+                return true;
+        return false;
+    }
+
+    /// <summary>Wall speed (aiStyle 27, Classic) a few percent of life ahead, so a tier change is anticipated.</summary>
+    private static float WallSpeed(float hpFrac)
+    {
+        float f = hpFrac - 0.04f, v = 1.5f;
+        if (f < 0.75f) v += 0.25f;
+        if (f < 0.5f) v += 0.4f;
+        if (f < 0.25f) v += 0.5f;
+        if (f < 0.1f) v += 0.6f;
+        return v;
+    }
+
+    /// <summary>
+    /// Natural arena: hold on the planned route while the wall is far, and follow it at the planned
+    /// pace once the slack runs low. Slack = how far the wall (center, where the Hungry are tethered)
+    /// stays behind the keep distance over the rest of the route if the pilot set off now: the route
+    /// has slow climbs, so the decision looks at every later point, not just the pilot's own.
+    /// Holds only at grounded route points (never mid-jump), and replans the route from the pilot's
+    /// own state once a dodge or knockback has left it off the route.
+    /// </summary>
+    private void FollowRoute(Player p, NPC wof, float hpFrac, int tick, ref Goal goal)
+    {
+        HellPath hp = path;
+        int n = hp.Center.Length;
+        // Nearest route point around the last match (the route can pass one x at several heights).
+        int lo = Math.Max(0, track - 60), hi = Math.Min(n - 1, track + 240);
+        float bd = float.MaxValue;
+        for (int i = lo; i <= hi; i++)
+        {
+            Vector2 d = hp.Center[i] - p.Center;
+            float dd = d.X * d.X + 4f * d.Y * d.Y;
+            if (dd < bd) { bd = dd; track = i; }
+        }
+        offTicks = MathF.Sqrt(bd) > 40f ? offTicks + 1 : 0;
+        if (offTicks >= 12 && tick - lastReplan >= 45 && p.velocity.Y == 0f)
+        {
+            HellPath np = Sites.PlanPath(PlayerSim.From(p), hp.Dir, 3600);
+            Trace.Line($"replan t {tick} at {p.Center / 16f} (off {MathF.Sqrt(bd) / 16f:F1} tiles from {hp.Center[track] / 16f}): reach {np.Reach} tiles in {np.Center.Length} ticks");
+            lastReplan = tick;
+            if (np.Center.Length > 0)
+            {
+                path = hp = np;
+                n = hp.Center.Length;
+                track = holdAt = 0;
+                offTicks = 0;
+            }
+        }
+        float f = hpFrac - 0.04f;
+        float reach = f < 0.5f ? 700f : f < 0.75f ? 500f : 300f;
+        float keep = reach * 1.3f + 180f, v = WallSpeed(hpFrac);
+        float slack = float.MaxValue;
+        for (int j = track; j < n && j < track + 1500; j += 2)
+            slack = Math.Min(slack, hp.Center[j].X * hp.Dir - v * (j - track));
+        slack -= wof.Center.X * hp.Dir + keep;
+        float margin = v * 60f + 48f;
+        if (slack < margin && !advancing) advancing = true;
+        else if (advancing && slack > 2.5f * margin)
+        {
+            // Stop at the next grounded route point, never in the middle of a jump.
+            advancing = false;
+            holdAt = track;
+            while (holdAt < n - 1 && !hp.Ground[holdAt]) holdAt++;
+        }
+        if (!advancing && track > holdAt + 30) holdAt = track;
+        // While waiting, wait where the gun can see an eye or the mouth: the next grounded point ahead
+        // with a line of fire (moving ahead only adds slack).
+        if (!advancing && tick % 15 == 0 && !LineOfFire(hp.Center[holdAt]))
+            for (int i = Math.Max(track, holdAt); i < n && i < track + 240; i += 3)
+                if (hp.Ground[i] && LineOfFire(hp.Center[i])) { holdAt = i; break; }
+
+        goal.Path = hp.Center;
+        goal.Tol = 8f;
+        goal.WP = 2f;
+        goal.PreferY = float.NaN;
+        bool moving = advancing || track < holdAt;
+        goal.PathAt = moving ? track : holdAt;
+        goal.PathRate = moving ? 1 : 0;
+        if (moving)
+        {
+            Planner.RefMove = hp.Move; Planner.RefJump = hp.Jump; Planner.RefDown = hp.Down;
+            Planner.RefAt = track + 1;
+        }
+        if (Trace.Verbose && tick % 30 == 0)
+            Trace.Line($"route t {tick} track {track}/{n} at {hp.Center[track] / 16f} off {MathF.Sqrt(bd) / 16f:F1} slack {slack:F0} margin {margin:F0} adv {advancing} hold {holdAt} wall {wof.Center.X / 16f:F1} v {v:F2} keep {keep:F0}");
     }
 }

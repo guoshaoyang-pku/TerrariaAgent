@@ -40,6 +40,8 @@ public sealed class MoveStats
     public int WingsLogic;
     public int RocketTimeMax;
     public bool RocketBoots;
+    /// <summary>Player.dashType (1: Tabi / Master Ninja Gear double-tap dash).</summary>
+    public int DashType;
     // Generic wing ascent constants (Player.WingMovement); a few wings override them.
     public float WConst = 0.1f, WFalling = 0.5f, WRising = 0.1f, WMaxCan = 0.5f, WMaxAsc = 1.5f;
 
@@ -86,6 +88,7 @@ public sealed class ProbePlayer : ModPlayer
         s.WingTimeMax = Player.wingTimeMax;
         s.RocketTimeMax = Player.rocketTimeMax;
         s.RocketBoots = Player.rocketBoots != 0;
+        s.DashType = Player.dashType;
         if (s.WingsLogic != Player.wingsLogic)
         {
             s.WingsLogic = Player.wingsLogic;
@@ -102,6 +105,9 @@ public struct PilotState
     public float WingTime;
     public int RocketTime;
     public bool ReleaseJump;
+    /// <summary>Dash state: DashDelay &lt; 0 dashing, &gt; 0 cooldown; DashTime is the double-tap window (+right/-left).</summary>
+    public int DashDelay, DashTime;
+    public bool ReleaseLeft, ReleaseRight;
 
     public const int W = 20, Hgt = 42;
     public Vector2 Center => Pos + new Vector2(W / 2f, Hgt / 2f);
@@ -112,12 +118,17 @@ public struct PilotState
     {
         Pos = p.position, Vel = p.velocity, Jump = p.jump, WingTime = p.wingTime,
         RocketTime = p.rocketTime, ReleaseJump = p.releaseJump,
+        DashDelay = p.dashDelay, DashTime = p.dashTime, ReleaseLeft = p.releaseLeft, ReleaseRight = p.releaseRight,
     };
+
+    /// <summary>A double-tap toward dir would start a dash this tick (the dash is ready and the key was released).</summary>
+    public readonly bool Released(int dir) => dir > 0 ? ReleaseRight : ReleaseLeft;
 }
 
 /// <summary>
 /// Player kinematics for planning: Player.HorizontalMovement, JumpMovement, WingMovement,
-/// gravity/glide and Collision.TileCollision in kernel order (no slopes, water or dashes).
+/// DashMovement (type 1 only), gravity/glide and Collision.TileCollision in kernel order (no
+/// slopes or water).
 /// </summary>
 public static class PilotSim
 {
@@ -133,11 +144,11 @@ public static class PilotSim
         ref float vx = ref s.Vel.X;
         if (h < 0 && vx > -maxRun) { if (vx > slow) vx -= slow; vx -= acc; }
         else if (h > 0 && vx < maxRun) { if (vx < -slow) vx += slow; vx += acc; }
-        else if (h < 0 && vx > -accRun)
+        else if (h < 0 && vx > -accRun && s.DashDelay >= 0)
         {
             if (!air || wings) { if (vx > slow) vx -= slow; vx -= acc * 0.2f; if (wings) vx -= acc * 0.2f; }
         }
-        else if (h > 0 && vx < accRun)
+        else if (h > 0 && vx < accRun && s.DashDelay >= 0)
         {
             if (!air || wings) { if (vx < -slow) vx += slow; vx += acc * 0.2f; if (wings) vx += acc * 0.2f; }
         }
@@ -165,6 +176,7 @@ public static class PilotSim
             s.Jump = 0;
             s.ReleaseJump = true;
         }
+        if (m.DashType == 1) Dash(ref s, h, Math.Max(accRun, maxRun));
         if (vy == 0f && s.ReleaseJump) s.WingTime = m.WingTimeMax;
         bool flying = wings && up && s.WingTime > 0f && s.Jump == 0 && vy != 0f;
         if (flying)
@@ -196,6 +208,43 @@ public static class PilotSim
         if (Collision.up) s.Jump = 0;
         s.Vel = vel;
         s.Pos += vel;
+        s.ReleaseRight = h <= 0;
+        s.ReleaseLeft = h >= 0;
+    }
+
+    /// <summary>
+    /// Player.DashMovement for dash type 1: a second tap within 15 ticks sets vx to 16.9 (halved
+    /// against a block ahead); the dash then decays (x0.992 above 12, x0.96 above run speed) and
+    /// ends at run speed with a 20-tick cooldown.
+    /// </summary>
+    private static void Dash(ref PilotState s, int h, float runSpeed)
+    {
+        ref float vx = ref s.Vel.X;
+        if (s.DashDelay > 0) { s.DashDelay--; return; }
+        if (s.DashDelay < 0)
+        {
+            if (vx > 12f || vx < -12f) vx *= 0.992f;
+            else if (vx > runSpeed || vx < -runSpeed) vx *= 0.96f;
+            else
+            {
+                s.DashDelay = 20;
+                if (vx < 0f) vx = -runSpeed;
+                else if (vx > 0f) vx = runSpeed;
+            }
+            return;
+        }
+        if (s.DashTime > 0) s.DashTime--;
+        if (s.DashTime < 0) s.DashTime++;
+        int dir = 0;
+        if (h > 0 && s.ReleaseRight) { if (s.DashTime > 0) { dir = 1; s.DashTime = 0; } else s.DashTime = 15; }
+        else if (h < 0 && s.ReleaseLeft) { if (s.DashTime < 0) { dir = -1; s.DashTime = 0; } else s.DashTime = -15; }
+        if (dir == 0) return;
+        vx = 16.9f * dir;
+        Vector2 c = s.Center;
+        Point head = (c + new Vector2(dir * PilotState.W / 2 + 2, -PilotState.Hgt / 2f + 2f)).ToTileCoordinates();
+        Point mid = (c + new Vector2(dir * PilotState.W / 2 + 2, 0f)).ToTileCoordinates();
+        if (WorldGen.SolidOrSlopedTile(head.X, head.Y) || WorldGen.SolidOrSlopedTile(mid.X, mid.Y)) vx /= 2f;
+        s.DashDelay = -1;
     }
 }
 
@@ -374,7 +423,9 @@ public sealed class Planner
     public readonly PilotState[] BestPath = new PilotState[H];
     public readonly Box[] BestBoss = new Box[H];
     private readonly Vector2[] centers = new Vector2[H];
-    private int lastPlan = -1;
+    private int lastPlan = -1, lastDash;
+    /// <summary>Direction of the dash plan chosen last (0: a two-segment plan).</summary>
+    public int DashPlan;
     private readonly System.Diagnostics.Stopwatch sw = new();
 
     public void Reset()
@@ -382,6 +433,7 @@ public sealed class Planner
         Threats.Clear();
         Boss = null;
         lastPlan = -1;
+        lastDash = 0;
     }
 
     /// <summary>Switch ticks of the two-segment plans (the last entry means "no switch").</summary>
@@ -410,7 +462,6 @@ public sealed class Planner
         int bestPlan = Encode(4, Switch.Length - 1, 4);
         int bestHit = -1;
         string bestTag = "";
-        float[] decay = Decay;
         for (int a1 = 0; a1 < 9; a1++)
         for (int ti = 0; ti < Switch.Length; ti++)
         for (int a2 = 0; a2 < 9; a2++)
@@ -419,52 +470,47 @@ public sealed class Planner
             if ((T == H) != (a2 == a1)) continue;
             if (!AllowDown && (a1 % 3 == 2 || a2 % 3 == 2)) continue;
             Rollout(a1, T, a2, m);
-            float cost = 0f;
-            int hitTick = -1;
-            string hitTag = "";
-            foreach (Threat t in Threats)
-            {
-                if (t.Reactive) t.Predict(centers);
-                Box[] bx = t.Boxes;
-                for (int k = 0; k < H; k++)
-                {
-                    if (!bx[k].Valid) continue;
-                    float gap = Box.Gap(path[k].Box, bx[k]) - (t.Margin + t.Grow * k);
-                    if (gap < 0f)
-                    {
-                        cost += HitCost * decay[k] * t.Weight;
-                        if (t.Weight >= 0.5f && (hitTick < 0 || k < hitTick)) { hitTick = k; hitTag = t.Tag; }
-                        break;
-                    }
-                    if (gap < Soft) cost += SoftWeight * (1f - gap / Soft) * decay[k] * t.Weight;
-                }
-                if (cost >= best) break;
-            }
-            if (cost >= best) continue;
-            if (Objective != null)
-            {
-                Box[] boss = Boss?.Boxes;
-                for (int k = 1; k < H; k += 2)
-                    cost += 2f * decay[k] * Objective(k, path[k], boss != null ? boss[k] : Box.None);
-            }
+            float cost = Score(best, out int hitTick, out string hitTag);
             // Hysteresis: keep following the previous first action unless something is clearly better.
-            if (lastPlan >= 0 && a1 == lastPlan / (Switch.Length * 9)) cost -= 6f;
+            if (lastPlan >= 0 && lastDash == 0 && a1 == lastPlan / (Switch.Length * 9)) cost -= 6f;
             if (cost < best) { best = cost; bestPlan = Encode(a1, ti, a2); bestHit = hitTick; bestTag = hitTag; }
         }
+        // Dash plans (dash type 1 ready): double-tap toward d as fast as the key state allows, then a2.
+        int bestDash = 0;
+        if (m.DashType == 1 && start.DashDelay == 0)
+            for (int d = -1; d <= 1; d += 2)
+            for (int a2 = 0; a2 < 9; a2++)
+            {
+                if (!AllowDown && a2 % 3 == 2) continue;
+                RolloutDash(start, d, a2, m);
+                float cost = Score(best, out int hitTick, out string hitTag);
+                // A double-tap already under way loses its first tap if dropped.
+                if (lastDash == d && lastPlan == a2) cost -= 6f;
+                if (cost < best) { best = cost; bestPlan = a2; bestDash = d; bestHit = hitTick; bestTag = hitTag; }
+            }
         lastPlan = bestPlan;
+        lastDash = bestDash;
         // Replay the winner so its path and boss prediction can be checked against reality later.
+        if (bestDash != 0)
+        {
+            RolloutDash(start, bestDash, bestPlan, m);
+            Horizontal = start.Released(bestDash) ? bestDash : 0;
+            Vertical = Vs[bestPlan % 3];
+        }
+        else
         {
             int a1 = bestPlan / (Switch.Length * 9), ti = bestPlan / 9 % Switch.Length, a2 = bestPlan % 9;
             Rollout(a1, Switch[ti], a2, m);
-            Array.Copy(path, BestPath, H);
-            if (Boss != null)
-            {
-                if (Boss.Reactive) Boss.Predict(centers);
-                Array.Copy(Boss.Boxes, BestBoss, H);
-            }
             Horizontal = Hs[a1 / 3];
             Vertical = Vs[a1 % 3];
         }
+        Array.Copy(path, BestPath, H);
+        if (Boss != null)
+        {
+            if (Boss.Reactive) Boss.Predict(centers);
+            Array.Copy(Boss.Boxes, BestBoss, H);
+        }
+        DashPlan = bestDash;
         BestCost = best;
         BestHitTick = bestHit;
         BestHitTag = bestTag;
@@ -473,6 +519,56 @@ public sealed class Planner
     }
 
     private static int Encode(int a1, int ti, int a2) => (a1 * Switch.Length + ti) * 9 + a2;
+
+    /// <summary>Hit + clearance cost of the rolled-out path against every threat, plus the objective; MaxValue once past best.</summary>
+    private float Score(float best, out int hitTick, out string hitTag)
+    {
+        float[] decay = Decay;
+        float cost = 0f;
+        hitTick = -1;
+        hitTag = "";
+        foreach (Threat t in Threats)
+        {
+            if (t.Reactive) t.Predict(centers);
+            Box[] bx = t.Boxes;
+            for (int k = 0; k < H; k++)
+            {
+                if (!bx[k].Valid) continue;
+                float gap = Box.Gap(path[k].Box, bx[k]) - (t.Margin + t.Grow * k);
+                if (gap < 0f)
+                {
+                    cost += HitCost * decay[k] * t.Weight;
+                    if (t.Weight >= 0.5f && (hitTick < 0 || k < hitTick)) { hitTick = k; hitTag = t.Tag; }
+                    break;
+                }
+                if (gap < Soft) cost += SoftWeight * (1f - gap / Soft) * decay[k] * t.Weight;
+            }
+            if (cost >= best) return float.MaxValue;
+        }
+        if (cost >= best) return float.MaxValue;
+        if (Objective != null)
+        {
+            Box[] boss = Boss?.Boxes;
+            for (int k = 1; k < H; k += 2)
+                cost += 2f * decay[k] * Objective(k, path[k], boss != null ? boss[k] : Box.None);
+        }
+        return cost;
+    }
+
+    /// <summary>Fills path/centers for "double-tap toward d (press when released, else release), then a2".</summary>
+    private void RolloutDash(in PilotState start, int d, int a2, MoveStats m)
+    {
+        PilotState s = start;
+        bool dashed = false;
+        for (int k = 0; k < H; k++)
+        {
+            int h = dashed ? Hs[a2 / 3] : s.Released(d) ? d : 0;
+            PilotSim.Step(ref s, h, Vs[a2 % 3], m);
+            dashed |= s.DashDelay < 0;
+            path[k] = s;
+            centers[k] = s.Center;
+        }
+    }
 
     /// <summary>Fills path/centers for "a1 until T, then a2" from the shared constant prefixes.</summary>
     private void Rollout(int a1, int T, int a2, MoveStats m)

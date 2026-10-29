@@ -443,6 +443,10 @@ public struct Goal
     public float PreferY;    // desired center y, NaN for none
     public float WY;
     public bool KeepJump;    // reward ending on the ground / with the cloud jump left
+    public Vector2[] Path;   // time-indexed reference centers (px); when set it replaces X/PreferY
+    public int PathAt;       // reference index at k = 0
+    public int PathRate;     // reference index advance per tick (1 follow, 0 hold at PathAt)
+    public float WP;         // cost per tile away from the reference point
 }
 
 /// <summary>
@@ -465,6 +469,12 @@ public sealed class Planner
     private readonly Dictionary<int, Vector2> predictedHaz = [];
     private readonly SkeletronPart[] skState = new SkeletronPart[16];
     private readonly EyeEmitter[] eyeState = new EyeEmitter[4];
+
+    /// <summary>Optional open-loop input sequence tried as one more candidate (a planned route), from RefAt.</summary>
+    public sbyte[] RefMove;
+    public bool[] RefJump, RefDown;
+    public int RefAt = -1;
+    private bool lastWasRef;
 
     public Cand Last => last;
     public float LastCost { get; private set; }
@@ -589,19 +599,23 @@ public sealed class Planner
         }
         float best = float.MaxValue;
         Cand bestC = cands[2];
+        bool bestRef = false;
         int bestHit = 0;
+        int nRef = RefAt >= 0 && RefMove != null && RefMove.Length > 0 ? 1 : 0;
         Span<Vector2> ppos = stackalloc Vector2[16];
         Span<Vector2> pvel = stackalloc Vector2[16];
         QueenBeeCharge[] qst = qbState;
         SkeletronPart[] sst = skState;
         EyeEmitter[] est = eyeState;
 
-        for (int ci = 0; ci < cands.Count + 1; ci++)
+        for (int ci = 0; ci < cands.Count + 1 + nRef; ci++)
         {
-            Cand c;
+            Cand c = default;
+            bool isRef = ci == cands.Count + 1;
             if (ci < cands.Count) c = cands[ci];
-            else if (continuing) c = Shift(last);
-            else break;
+            else if (isRef) { }
+            else if (continuing && !lastWasRef) c = Shift(last);
+            else continue;
 
             SimState s = s0;
             int ne = 0;
@@ -616,7 +630,10 @@ public sealed class Planner
             float path = 0f;
             for (int k = 1; k <= hz; k++)
             {
-                c.At(k - 1, out int dir, out bool jump, out bool down);
+                int dir;
+                bool jump, down;
+                if (isRef) RefInput(k - 1, out dir, out jump, out down);
+                else c.At(k - 1, out dir, out jump, out down);
                 PlayerSim.Step(ref s, dir, jump, down);
                 float px0 = s.Pos.X, py0 = s.Pos.Y, px1 = px0 + PlayerSim.W, py1 = py0 + PlayerSim.H;
                 Vector2 pc = s.Center;
@@ -703,27 +720,35 @@ public sealed class Planner
                     }
                 }
                 if (hitAt != 0) break;
-                if (k == hz / 2 || k == hz) path += GoalCost(s, goal);
+                if (k == hz / 2 || k == hz) path += GoalCost(s, goal, k);
             }
 
             float cost = path + near * 3f;
-            if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal);
+            if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal, hz);
             else if (goal.KeepJump && s.Vel.Y != 0f && !s.Cloud) cost += 12f;
-            if (ci == cands.Count) cost -= 1.5f; // hysteresis: keep the plan in progress
+            if (ci == cands.Count || (isRef && lastWasRef)) cost -= 1.5f; // hysteresis: keep the plan in progress
             if (cost < best)
             {
                 best = cost;
                 bestC = c;
+                bestRef = isRef;
                 bestHit = hitAt;
             }
         }
 
-        last = bestC;
+        // A won reference plan continues as the reference itself next tick; park a neutral plan in last.
+        last = bestRef ? cands[2] : bestC;
+        lastWasRef = bestRef;
         lastTick = tick;
+        int d0;
+        bool j0, dn0;
+        if (bestRef) RefInput(0, out d0, out j0, out dn0);
+        else bestC.At(0, out d0, out j0, out dn0);
         if (Trace.Verbose)
         {
             SimState t1 = s0;
-            bestC.At(0, out int pd, out bool pj, out bool pdn);
+            int pd = d0;
+            bool pj = j0, pdn = dn0;
             PlayerSim.Step(ref t1, pd, pj, pdn);
             predicted = t1.Pos;
             predictedHaz.Clear();
@@ -732,12 +757,20 @@ public sealed class Planner
         }
         LastCost = best;
         LastHitAt = bestHit;
-        bestC.At(0, out int d0, out bool j0, out bool dn0);
         p.controlLeft = d0 < 0;
         p.controlRight = d0 > 0;
         p.controlJump = j0;
         p.controlDown = dn0;
-        Trace.LastPlan = $"{bestC} cost {best:F1} hit@{bestHit}";
+        Trace.LastPlan = $"{(bestRef ? $"ref@{RefAt}" : bestC.ToString())} cost {best:F1} hit@{bestHit}";
+    }
+
+    private void RefInput(int k, out int dir, out bool jump, out bool down)
+    {
+        int i = RefAt + k;
+        if (i >= RefMove.Length) { dir = RefMove[^1]; jump = false; down = false; return; }
+        dir = RefMove[i];
+        jump = RefJump[i];
+        down = RefDown[i];
     }
 
     private static Cand Shift(Cand c)
@@ -750,10 +783,19 @@ public sealed class Planner
         return c;
     }
 
-    private static float GoalCost(in SimState s, in Goal g)
+    private static float GoalCost(in SimState s, in Goal g, int k)
     {
         float cx = s.Pos.X + PlayerSim.W / 2f;
         float cost = 0f;
+        if (g.Path != null && g.Path.Length > 0)
+        {
+            Vector2 r = g.Path[Math.Clamp(g.PathAt + k * g.PathRate, 0, g.Path.Length - 1)];
+            float dp = Vector2.Distance(s.Center, r) - g.Tol;
+            if (dp > 0f) cost += dp / 16f * g.WP;
+            if (cx < g.MinX) cost += (g.MinX - cx) / 16f * 20f;
+            if (cx > g.MaxX) cost += (cx - g.MaxX) / 16f * 20f;
+            return cost;
+        }
         float dx = Math.Abs(cx - g.X) - g.Tol;
         if (dx > 0f) cost += dx / 16f * g.WX;
         if (cx < g.MinX) cost += (g.MinX - cx) / 16f * 20f;
