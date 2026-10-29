@@ -22,6 +22,8 @@ public sealed class ScenarioConfig
     [JsonPropertyName("max_duration_seconds")] public double MaxDurationSeconds { get; init; } = 300;
     [JsonPropertyName("rescue_budget_ms")] public int RescueBudgetMs { get; init; } = 16;
     [JsonPropertyName("controller")] public string Controller { get; init; } = "auto";
+    /// <summary>Boss-agnostic way of fighting that wraps the boss's plan (Tactics.TacticCatalog); "" = the plan's own.</summary>
+    [JsonPropertyName("tactic")] public string Tactic { get; init; } = "";
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
 
     public static readonly string[] Arenas = ["flat_platforms", "open_sky", "enclosed", "natural", "bridge"];

@@ -65,6 +65,23 @@ public static class Cart
             if (WorldGen.InWorld(x, y, 2)) WorldGen.SquareTileFrame(x, y, resetFrame: true);
     }
 
+    // Minecart track frames (Minecart.Initialize): flat ends whose outer half has tile height -2, the
+    // bouncy bumper. TrackCollision reverses velocity.X there, so a cart keeps its speed both ways.
+    private const short BouncyLeftEnd = 24, BouncyRightEnd = 25;
+
+    /// <summary>
+    /// A straight track from x0 to x1 on row y with a bouncy bumper at each end: a cart on it shuttles
+    /// back and forth at whatever speed it has, with no input (it coasts at 1 px/tick or more). Framing
+    /// keeps an end frame that fits its neighbours (Minecart.FrameTrack), so the bumpers stay.
+    /// </summary>
+    public static void LayShuttle(int x0, int x1, int y)
+    {
+        LayTrack(x0, x1, y);
+        Main.tile[x0, y].TileFrameX = BouncyLeftEnd;
+        Main.tile[x1, y].TileFrameX = BouncyRightEnd;
+        Main.tile[x0, y].TileFrameY = Main.tile[x1, y].TileFrameY = -1;
+    }
+
     /// <summary>
     /// The row in [yMin, yMax] whose track from x0 to x1 needs the least work: solid or liquid cells
     /// in the track row and the `headroom` rows above it (an open row also keeps sight lines open).

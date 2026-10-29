@@ -50,7 +50,7 @@ public sealed class TrialRunner : ModSystem
             return $"unknown boss: {scenario.Boss}";
 
         Scenario = scenario;
-        Plan = BossPlan.For(scenario.Boss);
+        Plan = Tactics.TacticCatalog.Wrap(scenario.Tactic, BossPlan.For(scenario.Boss));
         Result = null;
         Hits = DamageTaken = Kills = 0;
         BossHpFraction = 1f;

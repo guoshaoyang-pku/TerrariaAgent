@@ -222,6 +222,14 @@ public sealed class Golem : PilotPlan
         }
     }
 
+    /// <summary>The head first: the body cannot be damaged while it lives.</summary>
+    public override NPC Focus(Player p)
+    {
+        int i = NPC.FindFirstNPC(NPCID.GolemHead);
+        if (i < 0) i = NPC.FindFirstNPC(NPCID.Golem);
+        return i >= 0 ? Main.npc[i] : null;
+    }
+
     protected override Vector2? AimTarget(Player p, out Vector2 v)
     {
         NPC t = head ?? body;

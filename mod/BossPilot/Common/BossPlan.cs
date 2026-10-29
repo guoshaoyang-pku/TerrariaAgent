@@ -19,6 +19,9 @@ public abstract class BossPlan
 
     public BossCatalog.BossEntry Entry => BossCatalog.Bosses[Boss];
 
+    /// <summary>Name in result rows (a tactic wrapper names the plan it wraps).</summary>
+    public virtual string Name => GetType().Name;
+
     /// <summary>Called once per attempt after the pilot is reset.</summary>
     public virtual void GrantLoadout(Player p, ScenarioConfig s) => LoadoutGiver.Grant(p, Entry, s.Loadout);
 
@@ -51,12 +54,16 @@ public abstract class BossPlan
     /// </summary>
     public virtual bool Control(Player p, NPC boss, FightContext ctx) => false;
 
+    /// <summary>The part to hit now when another controller (a tactic) fights this boss; null = its choice.</summary>
+    public virtual NPC Focus(Player p) => null;
+
     private static Dictionary<string, BossPlan> plans;
 
     public static BossPlan For(string boss)
     {
         plans ??= typeof(BossPlan).Assembly.GetTypes()
-            .Where(t => !t.IsAbstract && typeof(BossPlan).IsAssignableFrom(t))
+            // Tactic wrappers (Tactics/) take the plan they wrap and are built per scenario instead.
+            .Where(t => !t.IsAbstract && typeof(BossPlan).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) != null)
             .Select(t => (BossPlan)Activator.CreateInstance(t))
             .ToDictionary(p => p.Boss);
         return plans.GetValueOrDefault(boss);

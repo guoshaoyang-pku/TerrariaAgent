@@ -197,6 +197,7 @@ def main():
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--difficulty", choices=["classic", "expert", "master"],
                     help="override every scenario's world game mode (default: the matrix's, classic)")
+    ap.add_argument("--tactic", help="wrap every scenario's plan in this tactic (renamed <name>.<tactic>)")
     a = ap.parse_args()
 
     scenarios = [s for s in load_scenarios()
@@ -205,6 +206,8 @@ def main():
         sys.exit("no scenarios selected (use --boss, --scenario or --all)")
     if a.difficulty:
         scenarios = [{**s, "difficulty": a.difficulty} for s in scenarios]
+    if a.tactic:
+        scenarios = [{**s, "tactic": a.tactic, "name": f"{s['name']}.{a.tactic}"} for s in scenarios]
 
     tmod = BUILD / "Mods" / "BossPilot.tmod" if a.no_build else build_mod()
     wld = ensure_world(tmod, a.seed)
