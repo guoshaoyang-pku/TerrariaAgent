@@ -153,10 +153,13 @@
             "Daedalus Stormbow"
           ]
         },
-        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there.",
+        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there. Classic only: in Master the pilot dies within 8-9 hits (m_cartgun1 0/6).",
         "runs": {
           "classic": [
             "dst_cartgun1"
+          ],
+          "master": [
+            "m_cartgun1"
           ]
         }
       },

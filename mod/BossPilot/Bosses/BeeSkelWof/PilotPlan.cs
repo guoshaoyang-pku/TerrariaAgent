@@ -33,7 +33,7 @@ public abstract class PilotPlan : BossPlan
             Planner = new Planner();
             Begin(p, ctx);
         }
-        PlayerSim.HasCloud = HasCloud(p);
+        PlayerSim.Bottles = Common.Movement.Bottles.Of(p);
         Planner.BeginTick(ctx.Tick);
         Goal g = Think(p, boss, ctx, out Vector2 aim, out bool shoot);
         // A tactic's errand (BossPlan.Detour, e.g. the nurse) replaces where the plan wants to stand.
@@ -54,16 +54,6 @@ public abstract class PilotPlan : BossPlan
             Trace.Line($"t {ctx.Tick} p {p.Center.X / 16f:F1},{p.Center.Y / 16f:F1} v {p.velocity.X:F2},{p.velocity.Y:F2} hz {Planner.Hazards.Count} {Trace.LastPlan} " +
                        $"goal {g.X / 16f:F1} aim {aim.X / 16f:F1},{aim.Y / 16f:F1} boss {(boss == null ? "-" : $"{boss.Center.X / 16f:F1},{boss.Center.Y / 16f:F1} ai {boss.ai[0]:F0},{boss.ai[1]:F0},{boss.ai[2]:F0} hp {boss.life}")}");
         return true;
-    }
-
-    private static bool HasCloud(Player p)
-    {
-        for (int i = 3; i < 10; i++)
-        {
-            int t = p.armor[i].type;
-            if (t is ItemID.CloudinaBottle or ItemID.CloudinaBalloon) return true;
-        }
-        return false;
     }
 
     /// <summary>
