@@ -31,6 +31,27 @@ public sealed class Twins : MechPlan
 {
     public override string Boss => "twins";
 
+    /// <summary>
+    /// Master: the second forms chase faster the farther the pilot gets (Spazmatism 4 to 7.3 px/tick),
+    /// so fleeing needs room. Extend the floor row into a 360-tile skybridge with 40 tiles of open air
+    /// above it, as Master players build for the mechs.
+    /// </summary>
+    public override void DecorateArena(Point site, ScenarioConfig s)
+    {
+        base.DecorateArena(site, s);
+        if (!Main.masterMode || s.Arena == "enclosed") return;
+        int half = MechKit.TwinsRunwayHalf;
+        for (int x = site.X - half; x < site.X + half; x++)
+        {
+            if (!WorldGen.InWorld(x, site.Y, 2)) continue;
+            for (int y = site.Y - 40; y < site.Y; y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType != TileID.PeaceCandle)
+                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+            if (!Main.tile[x, site.Y].HasTile)
+                WorldGen.PlaceTile(x, site.Y, TileID.Platforms, mute: true, forced: true, style: 0);
+        }
+    }
+
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         SpawnAt(p, NPCID.Retinazer, -30, -35);
@@ -92,6 +113,7 @@ public sealed class Twins : MechPlan
 
     private static NPC PickTarget(Player p, NPC ret, NPC spaz)
     {
+        // Master too: Spazmatism first measured 0/12 against Retinazer first's 6/12.
         if (ret != null && ret.Center.Y > p.Center.Y - 560f) return ret;
         if (spaz != null && spaz.Center.Y > p.Center.Y - 560f) return spaz;
         return ret ?? spaz;

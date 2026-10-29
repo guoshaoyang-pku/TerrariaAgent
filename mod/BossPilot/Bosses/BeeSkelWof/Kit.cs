@@ -39,6 +39,8 @@ public static class Kit
         p.armor[1].SetDefaults(t.Body);
         p.armor[2].SetDefaults(t.Legs);
         // Accessory slots armor[3..9]: 3..7 always, 8 with the Demon Heart in Expert/Master, 9 in Master.
+        // These bosses come before the Wall of Flesh: no Demon Heart yet (a hardmode kit may have set it).
+        p.extraAccessory = false;
         int next = 0;
         for (int slot = 3; slot <= 9 && next < t.Accessories.Length; slot++)
             if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(t.Accessories[next++]);
