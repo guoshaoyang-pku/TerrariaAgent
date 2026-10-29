@@ -18,6 +18,17 @@ public sealed class RowPlan
     public int Start { get; set; }
     /// <summary>The far end over lava: where the Guide Voodoo Doll is thrown in.</summary>
     public int ThrowX { get; set; }
+    /// <summary>
+    /// Row the shaft ends on: the runway row, or the bottom of the ceiling above it (a rope hung through
+    /// it then links it down to the row). 0: the runway row.
+    /// </summary>
+    public int PierRow { get; set; }
+    /// <summary>Ground row at the shaft's top (read before it was dug). 0: not recorded.</summary>
+    public int Top { get; set; }
+
+    /// <summary>The platform row at column x.</summary>
+    public int RowAt(int x) => Row;
+
 }
 
 /// <summary>
@@ -29,12 +40,15 @@ public sealed class RowPlan
 /// pilot runs the bridge's length toward the center. Built like the sky bridge: the navigator gets the
 /// pilot onto the row at its near end (pillaring if it has to), then platforms are laid walking along it.
 /// </summary>
-internal sealed class HellBridgeTask(int length, RowPlan known) : Step
+internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter = 0) : Step
 {
     public RowPlan Plan { get; private set; } = known;
+
+    /// <summary>Rows kept clear over the row: the body (3) and room to jump while dodging.</summary>
+    private const int Headroom = 6;
     public Point Site => new(Plan.ThrowX, Plan.Row);
 
-    private enum Phase { Find, Go, Extend, Done }
+    private enum Phase { Find, Go, Link, Extend, Done }
     private Phase phase;
     private int phaseTicks, nextX, placeTicks, placed, mined;
     private string note, siting;
@@ -47,7 +61,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
 
     public override void Start(Player p)
     {
-        if (Plan != null) note = $"continuing the row at {Plan.Row}";
+        if (Plan == null) return;
+        note = $"continuing the row at {Plan.Row}";
+        // A longer run past the center than the row was laid for: the near end moves out.
+        if (pastCenter > 0)
+        {
+            if (Plan.ThrowX > Plan.Start) Plan.X0 = Math.Min(Plan.X0, Math.Max(80, Main.maxTilesX / 2 - pastCenter));
+            else Plan.X1 = Math.Max(Plan.X1, Math.Min(Main.maxTilesX - 80, Main.maxTilesX / 2 + pastCenter));
+        }
     }
 
     private static bool Hard(int x, int y)
@@ -56,21 +77,26 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
         return t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
     }
 
+    private readonly System.Text.StringBuilder rowsSeen = new();
+
     private RowPlan Find(Player p)
     {
         int ux = Math.Clamp((int)(p.Center.X / 16), 200, Main.maxTilesX - 200);
         // Run toward the world's center: the span lies on the far side of the pilot from it.
         int dirToCenter = ux < Main.maxTilesX / 2 ? 1 : -1;
         int far = Math.Clamp(ux - dirToCenter * length, 80, Main.maxTilesX - 80);
-        int x0 = Math.Min(ux, far) - 20, x1 = Math.Max(ux, far) + 20;
+        // The near end: the pilot's side, or `pastCenter` tiles on past the world's center.
+        int near = pastCenter > 0 ? Math.Clamp(Main.maxTilesX / 2 + dirToCenter * pastCenter, 80, Main.maxTilesX - 80) : ux;
+        int x0 = Math.Min(near, far) - 20, x1 = Math.Max(near, far) + 20;
         RowPlan best = null;
         float bestScore = float.MaxValue;
         int piers = 0;
+        string pierWhy = null;
         for (int r = Main.UnderworldLayer + 25; r <= Main.UnderworldLayer + 60; r++)
         {
             int body = 0, hell = 0, lava = 0;
             for (int x = x0; x <= x1; x++)
-            for (int y = r - 3; y <= r; y++)
+            for (int y = r - Headroom; y <= r; y++)
             {
                 Tile t = Main.tile[x, y];
                 if (t.HasTile && t.TileType == TileID.Hellstone) hell++;
@@ -95,29 +121,38 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
             }
             // A pier near the pilot's end: natural ground at the row to arrive on from above, with the way
             // down to it free of hellstone (lava) and liquid in the underworld.
-            int pier = -1;
-            for (int pass2 = 0; pass2 < 2 && pier < 0; pass2++)
-            for (int k = 0; k < 600 && pier < 0; k++)
-            foreach (int x in new[] { ux - dirToCenter * k, ux + dirToCenter * k })
+            // Of those, the one whose shaft crosses the least open air (falls, a longer way down after every
+            // death), the fewest cells of an evil biome (eaters, devourers), of spider nests (cobwebs to be
+            // held in by wall creepers), of marble (hoplites) and of water (floods the shaft).
+            int pier = -1, pierAir = 0, pierRow = r;
+            float pierScore = float.MaxValue;
+            for (int x = Math.Max(Math.Max(x0, ux - 600), Math.Min(ux, far) - 20); x <= Math.Min(Math.Min(x1, ux + 600), Math.Max(ux, far) + 20); x++)
             {
                 // The shaft is columns x, x+1: ground at the row under both, and from the surface down no
                 // lava within two columns (it would pour in) and no hellstone in the underworld.
-                if (x < x0 || x > x1 || !Hard(x, r) || !Hard(x + 1, r)) continue;
-                bool ok = true;
-                for (int y = Landmarks.SurfaceY(x) - 2; y < r && ok; y++)
-                    for (int cx = x - 2; cx <= x + 3 && ok; cx++)
-                    {
-                        Tile t = Main.tile[cx, y];
-                        // First a dry column (water pouring in floods the shaft and drowns the digger),
-                        // else one without lava (water then has to be swum through).
-                        if (t.LiquidAmount > 0 && (pass2 == 0 || t.LiquidType == LiquidID.Lava) || t.HasTile && t.TileType == TileID.Hellstone && y > Main.UnderworldLayer) ok = false;
-                    }
-                if (ok)
+                // The shaft ends on ground at the row or up to 12 rows under it (a short pillar back up), or
+                // on the bottom of the ceiling up to 8 rows above it (a ramp down to the row).
+                int floor = -1;
+                for (int y = r; y <= r + 12 && floor < 0; y++)
+                    if (Hard(x, y) && Hard(x + 1, y)) floor = y;
+                if (floor < 0)
+                    for (int y = r - 1; y >= r - 8 && floor < 0; y--)
+                        if (Hard(x, y) && Hard(x + 1, y) && !Hard(x, y + 1) && !Hard(x + 1, y + 1)) floor = y;
+                if (floor < 0) continue;
+                Column c = Shaft(x);
+                if (c.Lava <= floor || c.Hell <= floor) continue;
+                int air = c.Air[floor - c.Top];
+                float sc = air + 0.5f * c.Evil + 0.3f * c.Webs + 0.3f * c.Marble + 2f * c.Wet + Math.Abs(x - ux) * 0.05f + Math.Abs(floor - r) * 2f;
+                if (sc < pierScore)
                 {
+                    pierScore = sc;
                     pier = x;
-                    break;
+                    pierAir = air;
+                    pierRow = floor;
+                    pierWhy = $"{air} rows of air, {c.Evil} evil, {c.Webs} cobweb, {c.Marble} marble, {c.Wet} water cells";
                 }
             }
+            rowsSeen.Append($" {r}:{body}{(throwX < 0 ? "-nolava" : "")}{(pier < 0 ? "-nopier" : $"@{pier}/{pierScore:0}")}");
             if (throwX < 0 || pier < 0) continue;
             piers++;
             float score = body + 50f * hell + 20f * lava + Math.Abs(pier - ux) * 0.2f;
@@ -126,12 +161,58 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
                 bestScore = score;
                 // The row stops two columns short of the lava column, so a doll thrown off its end falls in.
                 int farEnd = throwX + dirToCenter * 2;
-                best = new RowPlan { Row = r, X0 = Math.Min(farEnd, ux), X1 = Math.Max(farEnd, ux), Start = pier, ThrowX = throwX };
-                siting = $"row {r}: {body} blocks in the way, {hell} hellstone, {lava} lava cells; pier {pier}, doll at {throwX}";
+                best = new RowPlan { Row = r, X0 = Math.Min(farEnd, near), X1 = Math.Max(farEnd, near), Start = pier, ThrowX = throwX, PierRow = pierRow < r ? pierRow : 0, Top = Landmarks.GroundY(pier) };
+                siting = $"row {r}: {body} blocks in the way, {hell} hellstone, {lava} lava cells; pier {pier} at row {pierRow} (on the way down {pierWhy}), doll at {throwX}";
             }
         }
         if (best == null) siting = $"{piers} rows with a pier and lava at the far end";
+        siting += "; rows" + rowsSeen;
         return best;
+    }
+
+    /// <summary>
+    /// A shaft column's profile from the ground around it down (a chasm's open air counts as air): first
+    /// lava/hellstone rows within two columns, air rows so far; evil-biome, cobweb, marble and water cells
+    /// within two columns down to the underworld.
+    /// </summary>
+    private sealed class Column
+    {
+        public int Top, Lava = int.MaxValue, Hell = int.MaxValue, Evil, Webs, Marble, Wet;
+        public int[] Air;
+    }
+
+    private readonly System.Collections.Generic.Dictionary<int, Column> columns = [];
+
+    private Column Shaft(int x)
+    {
+        if (columns.TryGetValue(x, out Column c)) return c;
+        int ground = int.MaxValue;
+        for (int gx = x - 3; gx <= x + 4; gx++) ground = Math.Min(ground, Landmarks.GroundY(gx));
+        c = new Column { Top = ground - 2 };
+        int bottom = Main.UnderworldLayer + 70;
+        c.Air = new int[Math.Max(1, bottom - c.Top + 1)];
+        int air = 0;
+        for (int y = c.Top; y <= bottom; y++)
+        {
+            for (int cx = x - 2; cx <= x + 3; cx++)
+            {
+                Tile t = Main.tile[cx, y];
+                if (t.LiquidAmount > 0)
+                {
+                    if (t.LiquidType == LiquidID.Lava) c.Lava = Math.Min(c.Lava, y);
+                    else if (y < Main.UnderworldLayer) c.Wet++;
+                }
+                if (t.HasTile && t.TileType == TileID.Hellstone && y > Main.UnderworldLayer) c.Hell = Math.Min(c.Hell, y);
+                if (y >= Main.UnderworldLayer) continue;
+                if (t.HasTile && t.TileType is TileID.Ebonstone or TileID.Crimstone or TileID.CorruptGrass or TileID.CrimsonGrass or TileID.Ebonsand or TileID.Crimsand
+                    || t.WallType is WallID.EbonstoneUnsafe or WallID.CrimstoneUnsafe or WallID.CorruptGrassUnsafe or WallID.CrimsonGrassUnsafe) c.Evil++;
+                if (t.HasTile && t.TileType == TileID.Cobweb || t.WallType == WallID.SpiderUnsafe) c.Webs++;
+                if (t.HasTile && t.TileType == TileID.Marble || t.WallType == WallID.MarbleUnsafe) c.Marble++;
+            }
+            if (!Hard(x, y) && !Hard(x + 1, y) && y > c.Top + 4) air++;
+            c.Air[y - c.Top] = air;
+        }
+        return columns[x] = c;
     }
 
     private static bool IsRow(int x, int y) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Hard(x, y));
@@ -149,7 +230,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
                     Result = "fail: no runway row with lava at its far end";
                     return;
                 }
-                nextX = Plan.Start + Dir;
+                nextX = Origin + Dir;
                 GoToRow();
                 break;
             case Phase.Go:
@@ -160,11 +241,35 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
                     phaseTicks = 0;
                     break;
                 }
+                // On a ceiling pier: down the rope to the row (hung on the first trip).
+                int feetRow = (int)Math.Round((p.position.Y + p.height) / 16f);
+                if (Plan.PierRow > 0 && feetRow >= Plan.PierRow && feetRow <= Plan.Row && Math.Abs(p.Center.X / 16f - (Plan.Start + 1)) < 2.5f
+                    && (Navigator.Grounded(p) || p.pulley || feetRow > Plan.PierRow))
+                {
+                    phase = Phase.Link;
+                    phaseTicks = 0;
+                    break;
+                }
                 if (Shaft(p)) break;
                 Nav.Control(p);
-                if (Nav.Failure != null || phaseTicks > 120000) Result = "fail: cannot get onto the row: " + (Nav.Failure ?? "timeout");
+                if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
+                else if (Nav.Failure != null && Tick - lastGoFail > 120)
+                {
+                    // Under the pier (fallen past the row) the way back up may take a few plans.
+                    lastGoFail = Tick;
+                    if (++goFails > 6) Result = "fail: cannot get onto the row: " + Nav.Failure;
+                    else
+                    {
+                        GoToRow();
+                        phaseTicks = goTicks;
+                    }
+                }
+                goTicks = phaseTicks;
                 break;
             }
+            case Phase.Link:
+                Link(p);
+                break;
             case Phase.Extend:
                 Extend(p);
                 break;
@@ -174,57 +279,186 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
         }
     }
 
-    private int regoes;
+    private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
+
+    /// <summary>Where the row grows from: the pier (the first platforms of a ceiling pier's row hang under it).</summary>
+    private int Origin => Plan.Start;
+
+    /// <summary>
+    /// From a ceiling pier down to the row: the pier's floor in the rope column is opened, a rope hung from
+    /// it down to the row above, the other floor tile opened so the pilot drops onto the rope; hanging at its
+    /// end, the row's first two platforms go under it (anchored to the rope), and the pilot lets go onto them.
+    /// Each step is read off the world, so a trip down after a death just slides on down the rope.
+    /// </summary>
+    private void Link(Player p)
+    {
+        int sx = Plan.Start, pr = Plan.PierRow, row = Plan.Row;
+        if (OnRow(p) && !p.pulley)
+        {
+            phase = Phase.Extend;
+            phaseTicks = 0;
+            return;
+        }
+        if (++linkTicks > 12000)
+        {
+            Result = "fail: the rope down to the row did not get hung: " + note;
+            return;
+        }
+        int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+        int end = pr - 1;
+        while (end + 1 < row && (IsRope(sx, end + 1) || Platform(sx, end + 1))) end++;
+        bool hung = IsRope(sx, pr) && end >= row - 1;
+        bool laid = IsRow(sx, row) && IsRow(sx + 1, row);
+        int rope = Bag.Find(p, it => it.type == ItemID.Rope);
+        if (p.pulley)
+        {
+            // At the rope's end: the row's first platforms under it, then let go onto them (a tap sideways).
+            if (feet < row - 1)
+            {
+                p.controlDown = true;
+                return;
+            }
+            if (!laid)
+            {
+                int plat = Bag.Find(p, IsPlatformItem);
+                if (plat < 0)
+                {
+                    Result = "fail: platforms ran out under the rope";
+                    return;
+                }
+                UseAt(p, plat, new Point(IsRow(sx, row) ? sx + 1 : sx, row));
+                return;
+            }
+            p.controlRight = true;
+            return;
+        }
+        if (!Navigator.Grounded(p))
+        {
+            // Dropping into the opened pier: catch the rope as it passes the head.
+            int head = (int)((p.position.Y - 8f) / 16f);
+            if (IsRope(sx, head) || IsRope(sx, head + 1)) p.controlDown = true;
+            return;
+        }
+        if (feet > pr + 1)
+        {
+            // Standing somewhere under the pier (fell past the rope): back up the navigator's way.
+            note = $"grounded at row {feet} off the rope";
+            GoToRow();
+            return;
+        }
+        Center(p, sx * 16f + 13f);
+        if (Navigator.SolidTile(sx, pr))
+        {
+            UseAt(p, Kit.PickSlot, new Point(sx, pr));
+            return;
+        }
+        if (!hung)
+        {
+            if (rope < 0)
+            {
+                Result = "fail: no rope for the pier";
+                return;
+            }
+            Tile next = Main.tile[sx, end + 1];
+            if (end >= pr && next.HasTile)
+            {
+                // Something in the rope's way under the pier.
+                if (!Navigator.InReach(p, new Point(sx, end + 1), Navigator.PickBoost(p)))
+                {
+                    Result = $"fail: {TileID.Search.GetName(next.TileType)} in the rope's way at {sx},{end + 1}";
+                    return;
+                }
+                UseAt(p, Kit.PickSlot, new Point(sx, end + 1));
+                return;
+            }
+            if (next.LiquidAmount > 0)
+            {
+                Result = $"fail: liquid in the rope's way at {sx},{end + 1}";
+                return;
+            }
+            // The first coil in the opened floor tile, then each one hung under the lowest.
+            UseAt(p, rope, new Point(sx, pr));
+            return;
+        }
+        // Rope down: open the other floor tile, and the pilot drops onto the rope.
+        if (Navigator.SolidTile(sx + 1, pr))
+        {
+            UseAt(p, Kit.PickSlot, new Point(sx + 1, pr));
+            return;
+        }
+        // Standing on what is left of the pier: step over the rope.
+        p.controlDown = true;
+    }
 
     private bool OnRow(Player p)
     {
         Point n = Navigator.NodeOf(p);
-        return Navigator.Grounded(p) && n.Y + 1 == Plan.Row && (IsRow(n.X, Plan.Row) || IsRow(n.X + 1, Plan.Row) || IsRow(n.X + 2, Plan.Row));
+        int x = n.X + 1, row = Plan.RowAt(x);
+        return Navigator.Grounded(p) && n.Y + 1 == row && (IsRow(x - 1, row) || IsRow(x, row) || IsRow(x + 1, row));
     }
 
     /// <summary>
     /// Onto the row: down the hellevator onto the pier (natural ground at the row's height) the first
     /// time, else onto any part of the row already laid next to the pier.
     /// </summary>
-    private int shaftTicks, shaftDepth, stallTicks;
+    private int shaftTicks, shaftDepth, stallTicks, restTicks;
     private readonly System.Collections.Generic.Dictionary<int, int> landingTicks = [];
     private bool toShaft;
 
     /// <summary>
     /// The hellevator: a 2-wide shaft (columns Start, Start+1) dug straight down from the surface to the
-    /// pier, standing in it and mining the two tiles under the feet, falling through caves. Liquid that
-    /// shows up next to the shaft is sealed with a block first. True while it holds the controls.
+    /// pier, standing in it and mining the two tiles under the feet. Liquid that shows up next to the shaft
+    /// is sealed with a block first, cobwebs in the way are cut. Where the floor opens into a cave a rope is
+    /// hung from it down to the cave's floor and slid down; elsewhere landings (no more than 18 rows apart)
+    /// break the falls of later trips down. True while it holds the controls.
     /// </summary>
     private bool Shaft(Player p)
     {
         int sx = Plan.Start;
-        float cx = (sx + 1) * 16f;
-        if (p.position.Y / 16f > Plan.Row) return false; // under the row: the navigator's job
-        bool inShaft = Math.Abs(p.Center.X - cx) < 20f && p.position.Y / 16f > Landmarks.SurfaceY(sx) - 4;
+        // Centered over the rope column (sx), the body still over both columns.
+        float cx = sx * 16f + 13f;
+        int stop = Plan.PierRow > 0 ? Plan.PierRow : Plan.Row;
+        if (p.position.Y / 16f > stop) return false; // under the row: the navigator's job
+        int top = ShaftTop;
+        bool inShaft = Math.Abs(p.Center.X - cx) < 20f && p.position.Y / 16f > top - 4;
         if (!inShaft)
         {
-            // Walk to the top of the shaft first (a fresh one, or the one dug before a death).
-            int top = Landmarks.SurfaceY(sx);
-            if (!toShaft)
+            // Knocked into a cave beside the shaft: back into it at this depth. Else (a fresh shaft, or
+            // the one dug before a death) walk to its top.
+            int row = (int)(p.position.Y / 16f);
+            bool beside = row > top + 4 && Math.Abs(p.Center.X / 16f - (sx + 1)) < 16 && besideFails < 4;
+            if (!toShaft || beside != toBeside)
             {
-                Nav.SetGoal(new BoxGoal(sx, top - 4, sx, top - 1));
+                if (beside)
+                {
+                    int fl = FloorUnder(row, stop);
+                    Nav.SetGoal(new BoxGoal(sx, fl - 4, sx + 1, fl - 1));
+                }
+                else Nav.SetGoal(new BoxGoal(sx, top - 4, sx, top - 1));
                 toShaft = true;
+                toBeside = beside;
             }
             Nav.Control(p);
             if (Nav.Arrived && Navigator.Grounded(p)) Center(p, cx);
+            if (beside && Nav.Failure != null)
+            {
+                besideFails++;
+                toShaft = false;
+            }
             return true;
         }
         toShaft = false;
+        besideFails = 0;
         shaftTicks++;
         // The floor being dug: the first solid row under the feet (floating in water lifts them a little).
         int fy = (int)((p.position.Y + p.height) / 16f), f = fy;
         for (int y = fy; y <= fy + 2; y++)
-            if (Navigator.SolidTile(sx, y) || Navigator.SolidTile(sx + 1, y) || y >= Plan.Row)
+            if (Navigator.SolidTile(sx, y) || Navigator.SolidTile(sx + 1, y) || y >= stop)
             {
                 f = y;
                 break;
             }
-        if (f >= Plan.Row) return false;
+        if (f >= stop) return false;
         if (f > shaftDepth)
         {
             shaftDepth = f;
@@ -239,9 +473,36 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
                 Tile t = Main.tile[x, y];
                 cells.Add($"{x},{y}:{(t.HasTile ? TileID.Search.GetName(t.TileType) : "-")}{(t.LiquidAmount > 0 ? "/liq" + t.LiquidAmount : "")}");
             }
-            note = $"shaft stalled at row {f}: wet {p.wet} breath {p.breath} grounded {Navigator.Grounded(p)} v {p.velocity} held {Bag.Name(p.HeldItem.type)} anim {p.itemAnimation} "
+            note = $"shaft stalled at row {f}: wet {p.wet} breath {p.breath} grounded {Navigator.Grounded(p)} pulley {p.pulley} v {p.velocity} held {Bag.Name(p.HeldItem.type)} anim {p.itemAnimation} "
                 + string.Join(" ", cells);
             Result = "fail: shaft stalled";
+            return true;
+        }
+        // Cobwebs (a spider nest the shaft crosses) hold the body for the nest's spiders: cut the ones it
+        // touches and the ones in the shaft just under it.
+        for (int y = (int)(p.position.Y / 16f) - 1; y <= fy + 3; y++)
+        for (int x = sx - 1; x <= sx + 2; x++)
+        {
+            Tile t = Main.tile[x, y];
+            if (!t.HasTile || t.TileType != TileID.Cobweb) continue;
+            if ((x < sx || x > sx + 1) && !p.Hitbox.Intersects(new Rectangle(x * 16 - 4, y * 16 - 4, 24, 24))) continue;
+            var c = new Point(x, y);
+            if (!Navigator.InReach(p, c, Navigator.PickBoost(p))) continue;
+            UseAt(p, Kit.PickSlot, c);
+            return true;
+        }
+        int drop = FloorUnder(fy, stop) - fy;
+        if (noGrab > 0) noGrab--;
+        if (p.pulley)
+        {
+            // On the rope: slide down it; just over the floor let go (a tap sideways, not a jump that would
+            // only catch the rope again) and stand.
+            if (drop > 2) p.controlDown = true;
+            else
+            {
+                p.controlRight = true;
+                noGrab = 30;
+            }
             return true;
         }
         Center(p, cx);
@@ -265,32 +526,92 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
             p.controlJump = true;
             return true;
         }
-        // Falling down the shaft or a cave (in water the body bobs and is never "grounded": dig on).
-        if (!Navigator.Grounded(p) && !p.wet) return true;
-        // Standing on one of the shaft's landings (going down again after a death): drop through it.
-        if (Main.tile[sx, f].HasTile && TileID.Sets.Platforms[Main.tile[sx, f].TileType])
+        if (!Navigator.Grounded(p) && !p.wet)
+        {
+            // Falling down the shaft or a cave: catch a rope as it passes the head (FindPulley grabs on a
+            // down press); landings catch the rest. In water the body bobs and is never "grounded": dig on.
+            int head = (int)((p.position.Y - 8f) / 16f);
+            if (drop > 3 && noGrab == 0 && (IsRope(sx, head) || IsRope(sx, head + 1))) p.controlDown = true;
+            return true;
+        }
+        // Caves the shaft crosses may have no rope yet: falls there hurt. Heal before going on down.
+        if (p.statLife < p.statLifeMax2 * 0.7f)
+        {
+            if (p.statLife < p.statLifeMax2 * 0.5f && p.potionDelay == 0) p.QuickHeal();
+            stallTicks = 0;
+            if (++restTicks < 2400) return true;
+        }
+        restTicks = 0;
+        // Standing on one of the shaft's landings (going down again after a death): drop through it. A
+        // block beside it (one put there by something else) is mined below.
+        if ((Platform(sx, f) || Platform(sx + 1, f)) && !Navigator.SolidTile(sx, f) && !Navigator.SolidTile(sx + 1, f))
         {
             p.controlDown = true;
             return true;
         }
-        // Landings every 18 rows behind the pilot: a later trip down falls from one to the next, never more
-        // than the 25 rows that start fall damage.
-        int land = f - 4;
-        if (land > Landmarks.SurfaceY(sx) + 6 && (land - Landmarks.SurfaceY(sx)) % 18 == 0 && landingTicks.GetValueOrDefault(land) < 90)
-            for (int x = sx; x <= sx + 1; x++)
-                if (!Main.tile[x, land].HasTile)
+        int rope = Bag.Find(p, it => it.type == ItemID.Rope);
+        if (rope >= 0)
+        {
+            // A rope in reach whose end hangs over open air (a cave under the floor just dug): one more
+            // coil at its end (the game hangs it under the lowest one). A cobweb under the end is cut.
+            for (int y = fy - 6; y <= fy + 1; y++)
+            {
+                if (!IsRope(sx, y) || !Navigator.InReach(p, new Point(sx, y), 3)) continue;
+                int end = y;
+                while (end + 1 < stop && (IsRope(sx, end + 1) || Platform(sx, end + 1))) end++;
+                int open = 0;
+                while (open < 3 && end + 1 + open < stop && !Main.tile[sx, end + 1 + open].HasTile && Main.tile[sx, end + 1 + open].LiquidAmount == 0) open++;
+                if (open >= 3)
                 {
-                    landingTicks[land] = landingTicks.GetValueOrDefault(land) + 1;
-                    int plat = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
-                    if (plat >= 0 && Navigator.InReach(p, new Point(x, land)))
+                    // A coil that will not hang (240 ticks without the end moving) is given up on.
+                    if (end != ropeEnd)
                     {
-                        UseAt(p, plat, new Point(x, land));
+                        if (end == ropeEnd + 1) coils++;
+                        ropeEnd = end;
+                        ropeTicks = 0;
+                        stallTicks = 0;
+                    }
+                    if (++ropeTicks < 240)
+                    {
+                        UseAt(p, rope, new Point(sx, y));
                         return true;
                     }
                 }
+                Tile under = Main.tile[sx, end + 1];
+                if (under.HasTile && under.TileType == TileID.Cobweb && Navigator.InReach(p, new Point(sx, end + 1), Navigator.PickBoost(p)))
+                {
+                    UseAt(p, Kit.PickSlot, new Point(sx, end + 1));
+                    return true;
+                }
+                break;
+            }
+        }
+        // Landings behind the pilot: a later trip down falls from one to the next, never more than the
+        // 25 rows that start fall damage (rope counts: a down press grabs it).
+        int land = f - 4;
+        if (land > top + 6 && landingTicks.GetValueOrDefault(land) < 90)
+        {
+            bool caught = false;
+            for (int y = land - 17; y <= land && !caught; y++)
+                caught = IsRope(sx, y) || Platform(sx, y) || Platform(sx + 1, y);
+            if (!caught)
+                for (int x = sx; x <= sx + 1; x++)
+                    if (!Main.tile[x, land].HasTile)
+                    {
+                        landingTicks[land] = landingTicks.GetValueOrDefault(land) + 1;
+                        int plat = Bag.Find(p, IsPlatformItem);
+                        if (plat >= 0 && Navigator.InReach(p, new Point(x, land)))
+                        {
+                            UseAt(p, plat, new Point(x, land));
+                            return true;
+                        }
+                    }
+        }
         for (int x = sx; x <= sx + 1; x++)
         {
             if (!Navigator.SolidTile(x, f) && !(Main.tile[x, f].HasTile && Main.tileSolidTop[Main.tile[x, f].TileType])) continue;
+            // A landing over the shaft already dug is left in place.
+            if (Platform(x, f) && !Navigator.SolidTile(x, f + 1)) continue;
             // Before opening this tile, block any liquid it would let in (sides and below).
             foreach (Point n in new[] { new Point(x == sx ? x - 1 : x + 1, f), new Point(x, f + 1) })
             {
@@ -310,10 +631,54 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
                 Result = $"fail: hellstone in the shaft at {x},{f}";
                 return true;
             }
+            // Opening the rope column's tile over a cave: hang the rope's first coil above it first (on
+            // the floor tile, which anchors it), so the coils go on down into the cave once it is open.
+            if (x == sx && rope >= 0 && !Main.tile[sx, f - 1].HasTile && Drop(sx, f + 1, stop) >= 8)
+            {
+                UseAt(p, rope, new Point(sx, f - 1));
+                return true;
+            }
+            // A tree standing on it holds the tile in place (WorldGen.CanKillTile): fell the tree first.
+            Tile above = Main.tile[x, f - 1];
+            int axe = Bag.Find(p, it => it.axe > 0);
+            if (above.HasTile && Main.tileAxe[above.TileType] && axe >= 0)
+            {
+                UseAt(p, axe, new Point(x, f - 1));
+                return true;
+            }
             UseAt(p, Kit.PickSlot, new Point(x, f));
             return true;
         }
         return true;
+    }
+
+    private int besideFails, ropeTicks, ropeEnd, coils, noGrab;
+    private bool toBeside;
+
+    /// <summary>Top of the shaft: the ground there before it was dug (its own column reads deeper after).</summary>
+    private int ShaftTop => Plan.Top > 0 ? Plan.Top : Math.Min(Landmarks.SurfaceY(Plan.Start - 2), Landmarks.SurfaceY(Plan.Start + 3));
+
+    /// <summary>Any platform item (wood, stone...): the row, the landings and the rope's foot take them all.</summary>
+    private static bool IsPlatformItem(Item it) => it.createTile >= 0 && TileID.Sets.Platforms[it.createTile];
+
+    private static bool IsRope(int x, int y) => Main.tile[x, y].HasTile && Main.tileRope[Main.tile[x, y].TileType];
+
+    private static bool Platform(int x, int y) => Main.tile[x, y].HasTile && TileID.Sets.Platforms[Main.tile[x, y].TileType];
+
+    /// <summary>First row at or under y with a solid tile in either shaft column (platforms and rope fall through), at most `stop`.</summary>
+    private int FloorUnder(int y, int stop)
+    {
+        for (; y < stop; y++)
+            if (Navigator.SolidTile(Plan.Start, y) || Navigator.SolidTile(Plan.Start + 1, y)) return y;
+        return stop;
+    }
+
+    /// <summary>Open rows in column x from row y down (no tile, no liquid), counted up to 60.</summary>
+    private static int Drop(int x, int y, int stop)
+    {
+        int n = 0;
+        while (n < 60 && y + n < stop && !Main.tile[x, y + n].HasTile && Main.tile[x, y + n].LiquidAmount == 0) n++;
+        return n;
     }
 
     private static void Center(Player p, float x)
@@ -327,9 +692,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
     private void GoToRow()
     {
         int a = Plan.Start, b = Plan.Start;
-        while (a - 1 >= Plan.X0 && IsRow(a - 1, Plan.Row)) a--;
-        while (b + 1 <= Plan.X1 && IsRow(b + 1, Plan.Row)) b++;
-        Nav.SetGoal(new BoxGoal(a - 1, Plan.Row - 1, Math.Max(a - 1, b - 2), Plan.Row - 1));
+        while (a - 1 >= Plan.X0 && IsRow(a - 1, Plan.RowAt(a - 1))) a--;
+        while (b + 1 <= Plan.X1 && IsRow(b + 1, Plan.RowAt(b + 1))) b++;
+        int top = Plan.PierRow > 0 ? Math.Min(Plan.PierRow, Plan.Row) : Plan.Row;
+        Nav.SetGoal(new BoxGoal(a - 1, top - 1, Math.Max(a - 1, b - 2), Plan.Row - 1));
         phase = Phase.Go;
         phaseTicks = 0;
     }
@@ -349,7 +715,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
             return;
         }
         int end = End;
-        while ((Dir > 0 ? nextX <= end : nextX >= end) && IsRow(nextX, Plan.Row))
+        while ((Dir > 0 ? nextX <= end : nextX >= end) && (IsRow(nextX, Plan.RowAt(nextX)) || left.Contains(new Point(nextX, Plan.RowAt(nextX)))) && HeadClear(nextX))
         {
             nextX += Dir;
             placeTicks = 0;
@@ -360,7 +726,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
             if (pass == 0)
             {
                 pass = 1;
-                nextX = Plan.Start + Dir;
+                nextX = Origin + Dir;
                 return;
             }
             phase = Phase.Done;
@@ -368,27 +734,59 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
         }
         // Clear the body's way at the next column (rows above the row), and whatever non-block stands in
         // the row cell itself (a torch or a chair of a ruined house).
-        for (int y = Plan.Row - 3; y <= Plan.Row; y++)
+        int rowHere = Plan.RowAt(nextX);
+        bool farBlock = false;
+        for (int y = rowHere - Headroom; y <= rowHere; y++)
         {
             var c = new Point(nextX, y);
             Tile t = Main.tile[c.X, c.Y];
-            if (!t.HasTile || y == Plan.Row && (Hard(c.X, c.Y) || TileID.Sets.Platforms[t.TileType])) continue;
-            if (y < Plan.Row && !Hard(c.X, c.Y) && !Main.tileCut[t.TileType] && !Main.tileFrameImportant[t.TileType]) continue;
-            if (!Navigator.InReach(p, c, Navigator.PickBoost(p))) break;
+            if (!t.HasTile || y == rowHere && (Hard(c.X, c.Y) || TileID.Sets.Platforms[t.TileType]) || left.Contains(c)) continue;
+            if (y < rowHere && !Hard(c.X, c.Y) && (y < rowHere - 3 || !Main.tileCut[t.TileType] && !Main.tileFrameImportant[t.TileType])) continue;
+            if (!Navigator.InReach(p, c, Navigator.PickBoost(p)))
+            {
+                farBlock = true;
+                break;
+            }
+            // A block that something stands on or hangs from (WorldGen.CanKillTile): that object first.
+            Point hit = c;
+            if (Hard(c.X, c.Y) && !WorldGen.CanKillTile(c.X, c.Y))
+                foreach (Point d in new[] { new Point(c.X, c.Y - 1), new Point(c.X, c.Y + 1) })
+                {
+                    Tile dt = Main.tile[d.X, d.Y];
+                    if (dt.HasTile && Main.tileFrameImportant[dt.TileType] && !left.Contains(d) && Navigator.InReach(p, d, Navigator.PickBoost(p)))
+                    {
+                        hit = d;
+                        break;
+                    }
+                }
             Brake(p);
-            UseAt(p, Kit.PickSlot, c);
-            if (++placeTicks > 600) Result = $"fail: {c} stays blocked";
+            UseAt(p, Kit.PickSlot, hit);
+            if (++placeTicks > 600)
+            {
+                // An object that will not break (a chest with something in it): the body walks through it,
+                // and in the row cell it leaves a one-tile gap that the run steps over. A block that will not
+                // go over the body's rows only takes away some headroom there.
+                if (!Hard(c.X, c.Y) || y < rowHere - 3)
+                {
+                    left.Add(c);
+                    if (hit != c) left.Add(hit);
+                    note = $"left a {TileID.Search.GetName(t.TileType)} at {c.X},{c.Y}";
+                    placeTicks = 0;
+                }
+                else Result = $"fail: {TileID.Search.GetName(t.TileType)} at {c.X},{c.Y} stays in the way";
+            }
             if (placeTicks == 1) mined++;
             return;
         }
-        int slot = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+        int slot = Bag.Find(p, IsPlatformItem);
         if (slot < 0)
         {
             Result = $"fail: platforms ran out at x {nextX}";
             return;
         }
-        var cell = new Point(nextX, Plan.Row);
-        if (Navigator.Grounded(p) && Navigator.InReach(p, cell))
+        var cell = new Point(nextX, rowHere);
+        // A laid cell with something over it out of reach: walk closer (nothing to place).
+        if (!farBlock && Navigator.Grounded(p) && Navigator.InReach(p, cell) && !IsRow(cell.X, cell.Y))
         {
             Brake(p);
             // A platform that will not go in (liquid, an odd tile): a plain block serves as the row too.
@@ -405,7 +803,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
         }
         int stand = nextX - Dir * 4;
         if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
-            Nav.SetGoal(new BoxGoal(stand - 1, Plan.Row - 1, stand - 1, Plan.Row - 1));
+            Nav.SetGoal(new BoxGoal(stand - 1, Plan.RowAt(stand) - 1, stand - 1, Plan.RowAt(stand) - 1));
         Nav.Control(p);
         if (Nav.Failure != null || phaseTicks > 1800)
         {
@@ -416,9 +814,19 @@ internal sealed class HellBridgeTask(int length, RowPlan known) : Step
 
     private int offRow;
 
+    /// <summary>No block in the rows over the row cell at x (up to the headroom), other than one left standing.</summary>
+    private bool HeadClear(int x)
+    {
+        int row = Plan.RowAt(x);
+        for (int y = row - Headroom; y < row; y++)
+            if (Hard(x, y) && !left.Contains(new Point(x, y))) return false;
+        return true;
+    }
+    private readonly System.Collections.Generic.HashSet<Point> left = [];
+
     public override bool UsesItem => phase is Phase.Extend or Phase.Go;
     public override bool HoldStill => phase == Phase.Extend;
-    public override object Detail => Plan == null ? new { note, siting } : new { row = Plan.Row, span = new[] { Plan.X0, Plan.X1 }, start = Plan.Start, doll = Plan.ThrowX, shaft = shaftDepth, pass, placed, mined, at = nextX, note, siting };
+    public override object Detail => Plan == null ? new { note, siting } : new { row = Plan.Row, span = new[] { Plan.X0, Plan.X1 }, start = Plan.Start, doll = Plan.ThrowX, shaft = shaftDepth, coils, pass, placed, mined, at = nextX, note, siting };
 }
 
 /// <summary>

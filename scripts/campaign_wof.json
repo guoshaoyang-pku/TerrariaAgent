@@ -165,6 +165,22 @@
    "count": 1560
   },
   {
+   "name": "w_bricks",
+   "type": "craft",
+   "item": "GrayBrick",
+   "count": 700,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_splat",
+   "type": "craft",
+   "item": "StonePlatform",
+   "count": 1400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "w_stone2",
    "type": "dig",
    "item": "StoneBlock",
@@ -190,10 +206,18 @@
    "attempts": 1
   },
   {
+   "name": "w_jester",
+   "type": "craft",
+   "item": "JestersArrow",
+   "count": 100,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "w_mushrooms",
    "type": "plants",
    "item": "Mushroom",
-   "count": 6,
+   "count": 10,
    "max_seconds": 600,
    "optional": true,
    "attempts": 1
@@ -247,14 +271,42 @@
    "length": 1500,
    "max_seconds": 6000,
    "attempts": 6,
-   "checkpoint": true
+   "checkpoint": true,
+   "past_center": 1300
+  },
+  {
+   "name": "w_restock1",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_restock2",
+   "type": "craft",
+   "item": "LesserHealingPotion",
+   "count": 6,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
   },
   {
    "name": "w_runway",
+   "type": "hellbridge",
+   "length": 1500,
+   "max_seconds": 1800,
+   "attempts": 3,
+   "past_center": 1300
+  },
+  {
+   "name": "w_far",
    "type": "goto_arena",
-   "target": "runway",
-   "max_seconds": 1200,
-   "attempts": 3
+   "target": "runway_far",
+   "max_seconds": 900,
+   "attempts": 2
   },
   {
    "name": "w_voodoo",
@@ -264,7 +316,7 @@
    },
    "max_seconds": 2400,
    "attempts": 1,
-   "on_fail": "w_runway"
+   "on_fail": "w_restock1"
   },
   {
    "name": "w_buffs",
@@ -278,7 +330,7 @@
    "type": "doll",
    "max_seconds": 900,
    "attempts": 2,
-   "on_fail": "w_runway"
+   "on_fail": "w_restock1"
   },
   {
    "name": "w_fight",
@@ -287,7 +339,7 @@
    "arena": "bridge",
    "max_seconds": 900,
    "attempts": 1,
-   "on_fail": "w_runway"
+   "on_fail": "w_restock1"
   },
   {
    "name": "w_loot",

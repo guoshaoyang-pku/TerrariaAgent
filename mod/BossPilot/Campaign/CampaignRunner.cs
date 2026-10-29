@@ -383,6 +383,7 @@ public sealed class CampaignRunner
                 Finish("complete");
                 return;
             }
+            if (returnTo != null && s.Type is "hellbridge" or "home") returnTo = null; // finds its own way there
             if (returnTo is Point back)
             {
                 // Resumed: walk from the spawn point back to where the checkpoint was taken, then go on.
@@ -470,11 +471,19 @@ public sealed class CampaignRunner
             case "wait":
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
-                if (arenaSite.X < 0 && !(s.Target == "runway" && hellRow != null)) throw new InvalidOperationException("no arena built yet");
+                if (arenaSite.X < 0 && !(s.Target is "runway" or "runway_far" && hellRow != null)) throw new InvalidOperationException("no arena built yet");
                 // target "ground": the ground under the arena (below a sky bridge); "runway": the middle of the
                 // hellbridge (away from both ends over the lava).
                 if (s.Target == "runway" && hellRow != null)
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = (hellRow.X0 + hellRow.X1) / 2, Y = hellRow.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                // "runway_far": 30 tiles in from the doll's end (a Voodoo Demon killed there drops the doll into
+                // the lava at the right end of the runway).
+                if (s.Target == "runway_far" && hellRow != null)
+                    return TaskExec.Create(new ExploreTask
+                    {
+                        Name = s.Label, Type = "goto", X = hellRow.ThrowX < hellRow.Start ? hellRow.X0 + 30 : hellRow.X1 - 30, Y = hellRow.Row - 1,
+                        MaxSeconds = s.MaxSeconds, Start = "continue",
+                    });
                 return TaskExec.Create(new ExploreTask
                 {
                     Name = s.Label, Type = "goto", X = arenaSite.X, Y = s.Target == "ground" ? Landmarks.GroundY(arenaSite.X) - 1 : arenaSite.Y - 1,
@@ -497,7 +506,7 @@ public sealed class CampaignRunner
                     : arenaSite.X >= 0 ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
                     : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena);
             case "hellbridge":
-                return new HellBridgeTask(s.Length, hellRow);
+                return new HellBridgeTask(s.Length, hellRow, s.PastCenter);
             case "doll":
                 return new DollTask(() => hellRow);
             case "loot":

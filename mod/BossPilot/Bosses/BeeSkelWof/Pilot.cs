@@ -455,6 +455,8 @@ public sealed class Planner
     public int Horizon = 40;
     public float HitCost = 1000f;
     public readonly List<Hazard> Hazards = [];
+    /// <summary>False over a platform runway with nothing under it: no candidate drops through.</summary>
+    public bool AllowDown = true;
 
     private readonly List<Cand> cands = [];
     private Vector2[][] lin = [];
@@ -602,6 +604,7 @@ public sealed class Planner
             if (ci < cands.Count) c = cands[ci];
             else if (continuing) c = Shift(last);
             else break;
+            if (!AllowDown && c.DownUntil > 0) continue;
 
             SimState s = s0;
             int ne = 0;

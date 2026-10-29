@@ -110,13 +110,16 @@ internal sealed class ChopTask(int count) : Step
         return true;
     }
 
-    private Point? Nearest(Player p)
+    /// <summary>The nearest tree within 160 columns, else (the near forest felled) within 900.</summary>
+    private Point? Nearest(Player p) => Nearest(p, 160) ?? Nearest(p, 900);
+
+    private Point? Nearest(Player p, int reach)
     {
         Point at = Navigator.NodeOf(p);
         Point? best = null;
         float bestD = float.MaxValue;
         int top = (int)(Main.worldSurface * 0.3);
-        for (int x = Math.Max(45, at.X - 160); x < Math.Min(Main.maxTilesX - 45, at.X + 160); x++)
+        for (int x = Math.Max(45, at.X - reach); x < Math.Min(Main.maxTilesX - 45, at.X + reach); x++)
         // Trees grow on the surface: search it from wherever the pilot is (a stone dig can end deep down).
         for (int y = top; y < (int)Main.worldSurface + 30; y++)
         {
@@ -538,7 +541,14 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
     private bool active;
     private int idleThreatTicks, chaseTicks, chases, moves;
 
-    public override void Start(Player p) => home = p.Center;
+    private bool onRow;
+
+    public override void Start(Player p)
+    {
+        home = p.Center;
+        Tile under = Main.tile[(int)(p.Center.X / 16f), (int)((p.position.Y + p.height + 2f) / 16f)];
+        onRow = p.position.Y / 16f > Main.UnderworldLayer && under.HasTile && TileID.Sets.Platforms[under.TileType];
+    }
 
     public static bool TimeReached(string until) => until switch
     {
@@ -592,6 +602,15 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
                 idleThreatTicks = 0;
                 NPC n = Main.npc[Combat.Threats.All.Where(t => t.Npc >= 0).OrderBy(t => Vector2.Distance(Main.npc[t.Npc].Center, p.Center)).First().Npc];
                 Point g = Kinematics.NodeOf(n.position, n.width, n.height);
+                // Hunting on a platform row over the underworld: never after something below it (the way
+                // there is a drop into the lava) or high above it; move the spot along the row instead.
+                int homeRow = (int)((home.Y + 21f) / 16f);
+                if (onRow && (g.Y > homeRow - 1 || g.Y < homeRow - 12))
+                {
+                    home += new Vector2((++moves % 2 == 1 ? 50 : -100) * 16f, 0f);
+                    Nav.Log?.Invoke($"hunt: {Lang.GetNPCNameValue(n.type)} at {g} is under the row; moving the spot to {home / 16f}");
+                    return;
+                }
                 Nav.SetGoal(new BoxGoal(g.X - 4, g.Y - 3, g.X + 4, g.Y + 2));
                 Nav.Log?.Invoke($"hunt: chasing {Lang.GetNPCNameValue(n.type)} at {g} (out of reach for 10 s)");
                 chaseTicks = 900;

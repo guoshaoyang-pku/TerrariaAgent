@@ -541,9 +541,10 @@ internal sealed class ShopTask(int npcType, Dictionary<int, int> items) : Step
         {
             if (!InTalkRange(p, n) || !Navigator.Grounded(p))
             {
+                // Anywhere within talk range: an NPC indoors is talked to through the wall or the roof.
                 Point g = Kinematics.NodeOf(n.position, n.width, n.height);
-                if (Nav.Goal is not BoxGoal b || Math.Abs(b.X0 + 2 - g.X) > 3 || Nav.Failure != null)
-                    Nav.SetGoal(new BoxGoal(g.X - 2, g.Y - 2, g.X + 2, g.Y + 1));
+                if (Nav.Goal is not BoxGoal b || Math.Abs(b.X0 + 4 - g.X) > 3 || Nav.Failure != null)
+                    Nav.SetGoal(new BoxGoal(g.X - 4, g.Y - 3, g.X + 4, g.Y + 1));
                 Nav.Control(p);
                 if (phaseTicks > 3600) Result = $"fail: cannot reach the {Lang.GetNPCNameValue(npcType)}";
                 return;

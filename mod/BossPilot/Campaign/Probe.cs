@@ -58,6 +58,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
         File.WriteAllText(Path.Combine(outDir, "orb_maps.txt"), OrbMaps());
         File.WriteAllText(Path.Combine(outDir, "evil_grid.txt"), Grid(Landmarks.Spans().Where(s => s.Biome is "corruption" or "crimson")));
         File.WriteAllText(Path.Combine(outDir, "hell_grid.txt"), HellGrid());
+        File.WriteAllText(Path.Combine(outDir, "world_map.txt"), WorldMap());
         Result = "success";
     }
 
@@ -127,6 +128,48 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
                     c = t.TileType switch { TileID.Hellstone => 'H', TileID.Ash => 'A', TileID.ObsidianBrick or TileID.HellstoneBrick => 'B', _ => TileID.Sets.Platforms[t.TileType] ? '-' : '=' };
                 else if (t.HasTile) c = t.TileType == TileID.Hellforge ? 'F' : ',';
                 else if (t.LiquidAmount > 0) c = t.LiquidType == LiquidID.Lava ? 'L' : '~';
+                sb.Append(c);
+            }
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The whole world, one char per tile, for siting shafts: . open air, ' air in front of a wall,
+    /// s spider-nest wall, m/g marble/granite wall, = solid, # evil stone, M marble, G granite, J jungle,
+    /// I ice/snow, D sand, H hellstone, - platform, w cobweb, , other tile (furniture, pots, plants),
+    /// ~ water, L lava, h honey.
+    /// </summary>
+    private static string WorldMap()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"map {Main.maxTilesX} {Main.maxTilesY} surface {(int)Main.worldSurface} rock {(int)Main.rockLayer} hell {Main.UnderworldLayer} spawn {Main.spawnTileX} {Main.spawnTileY}");
+        for (int y = 0; y < Main.maxTilesY; y++)
+        {
+            for (int x = 0; x < Main.maxTilesX; x++)
+            {
+                Tile t = Main.tile[x, y];
+                char c;
+                if (t.HasTile && TileID.Sets.Platforms[t.TileType]) c = '-';
+                else if (t.HasTile && Main.tileSolid[t.TileType])
+                    c = t.TileType switch
+                    {
+                        TileID.Hellstone => 'H',
+                        TileID.Ebonstone or TileID.Crimstone or TileID.CorruptGrass or TileID.CrimsonGrass or TileID.Ebonsand or TileID.Crimsand => '#',
+                        TileID.Marble => 'M',
+                        TileID.Granite => 'G',
+                        TileID.Mud or TileID.JungleGrass => 'J',
+                        TileID.SnowBlock or TileID.IceBlock => 'I',
+                        TileID.Sand or TileID.HardenedSand or TileID.Sandstone => 'D',
+                        _ => '=',
+                    };
+                else if (t.HasTile) c = t.TileType == TileID.Cobweb ? 'w' : ',';
+                else if (t.LiquidAmount > 0) c = t.LiquidType switch { LiquidID.Lava => 'L', LiquidID.Honey => 'h', _ => '~' };
+                else if (t.WallType == WallID.SpiderUnsafe) c = 's';
+                else if (t.WallType == WallID.MarbleUnsafe) c = 'm';
+                else if (t.WallType == WallID.GraniteUnsafe) c = 'g';
+                else c = t.WallType > 0 ? '\'' : '.';
                 sb.Append(c);
             }
             sb.AppendLine();

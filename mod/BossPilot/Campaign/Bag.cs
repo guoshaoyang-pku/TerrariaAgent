@@ -248,6 +248,9 @@ internal static class Bag
     private static bool Keep(Player p, Item it)
     {
         if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
+        // Crystals past the life cap, food (a minor buff), gear the pilot never puts on: room for the route.
+        if (it.type == ItemID.LifeCrystal) return p.statLifeMax < 400;
+        if (ItemID.Sets.IsFood[it.type] || Unmodeled(it)) return false;
         if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock
             or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom or ItemID.SuspiciousLookingEye) return true;
         if (it.type is ItemID.CopperOre or ItemID.TinOre or ItemID.IronOre or ItemID.LeadOre or ItemID.SilverOre or ItemID.TungstenOre
@@ -266,7 +269,8 @@ internal static class Bag
             float melee = MeleeScore(it), bow = BowScore(p, it);
             if (melee >= 0) return melee >= MeleeScore(p.inventory[Kit.WeaponSlot]);
             if (bow >= 0) return bow >= BowScore(p, p.inventory[Kit.BowSlot]);
-            return true; // guns, magic, thrown: kept (the route may use them)
+            // Guns kept (the route may buy bullets); magic and thrown weapons the pilot does not use.
+            return it.useAmmo == AmmoID.Bullet;
         }
         // Furniture and stations a route can place (not seeds, saplings, banners, webs, statues).
         return it.createTile >= 0 && CraftPlan.IsStation(it.createTile);

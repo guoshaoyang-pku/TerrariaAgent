@@ -128,6 +128,7 @@ public sealed class WallOfFlesh : PilotPlan
 
     private int fleeDir;
     private float minX, maxX;
+    private bool noDrop;
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
@@ -164,17 +165,21 @@ public sealed class WallOfFlesh : PilotPlan
         fleeDir = wof != null ? (wof.Center.X < p.Center.X ? 1 : -1) : ctx.Site.X >= Main.maxTilesX / 2 ? -1 : 1;
         int y = ctx.Site.Y;
         bool Row(int x) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Main.tileSolid[Main.tile[x, y].TileType]);
-        // From the site (or the pilot, standing on the row) out to both ends of the laid row.
+        // From the site (or the pilot, standing on the row) out to both ends of the laid row; a gap of a
+        // tile or two (an object left standing in the row) is stepped over.
         int x0 = Row(ctx.Site.X) ? ctx.Site.X : (int)(p.Center.X / 16), x1 = x0;
-        while (x0 > 45 && Row(x0 - 1)) x0--;
-        while (x1 < Main.maxTilesX - 45 && Row(x1 + 1)) x1++;
+        while (x0 > 45 && (Row(x0 - 1) || Row(x0 - 2) || Row(x0 - 3))) x0--;
+        while (x1 < Main.maxTilesX - 45 && (Row(x1 + 1) || Row(x1 + 2) || Row(x1 + 3))) x1++;
         minX = (x0 + 3) * 16f;
         maxX = (x1 - 3) * 16f;
-        Trace.Line($"wof adopted: flee {fleeDir}, runway {x0}..{x1} at row {y}");
+        // A platform runway hangs over the underworld: dropping through it is a fall into the lava.
+        noDrop = TileID.Sets.Platforms[Main.tile[(x0 + x1) / 2, y].TileType];
+        Trace.Line($"wof adopted: flee {fleeDir}, runway {x0}..{x1} at row {y}, drops {(noDrop ? "off" : "allowed")}");
     }
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
+        Planner.AllowDown = !noDrop;
         var goal = new Goal { X = p.Center.X, Tol = 16, WX = 0.5f, MinX = minX, MaxX = maxX, PreferY = float.NaN, KeepJump = true };
         NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : boss;
         aim = p.Center + new Vector2(-fleeDir * 300, 0);

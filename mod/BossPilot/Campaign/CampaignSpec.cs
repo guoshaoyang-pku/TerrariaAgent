@@ -121,6 +121,8 @@ public sealed class CampaignSegment
     [JsonPropertyName("arena")] public string Arena { get; init; } = "natural";
     /// <summary>hellbridge: runway length in tiles.</summary>
     [JsonPropertyName("length")] public int Length { get; init; } = 1200;
+    /// <summary>hellbridge: tiles the runway runs on past the world's center (the wall keeps going); 0: it ends at the pilot's side.</summary>
+    [JsonPropertyName("past_center")] public int PastCenter { get; init; }
     /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
     [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
 
