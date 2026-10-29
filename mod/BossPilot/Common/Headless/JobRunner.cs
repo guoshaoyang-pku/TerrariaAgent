@@ -153,9 +153,30 @@ public sealed class JobRunner
         Console.WriteLine("[BossPilot] " + line);
     }
 
+    /// <summary>
+    /// World events a kill starts that outlive the fight (the template world has none of them). A Lunatic
+    /// Cultist kill starts the lunar event (WorldGen.TriggerLunarApocalypse); once the pillars are cleared
+    /// below, WorldGen.UpdateLunarApocalypse counts them as defeated and summons Moon Lord into the next
+    /// scenario. A Moon Lord kill rolls the credits (drawing and music only). A Wall of Flesh kill converts
+    /// the world to hardmode on a thread-pool thread (WorldGen.smCallBack) that is still writing hallow and
+    /// evil strips when the next attempt restores the tiles, so wait for it first.
+    /// </summary>
+    private static void ClearWorldEvents()
+    {
+        NPC.LunarApocalypseIsUp = false;
+        NPC.TowerActiveSolar = NPC.TowerActiveVortex = NPC.TowerActiveNebula = NPC.TowerActiveStardust = false;
+        NPC.ShieldStrengthTowerSolar = NPC.ShieldStrengthTowerVortex = NPC.ShieldStrengthTowerNebula = NPC.ShieldStrengthTowerStardust = 0;
+        NPC.MoonLordCountdown = 0;
+        Terraria.GameContent.Events.CreditsRollEvent.Reset();
+        var wait = Stopwatch.StartNew();
+        while (WorldGen.IsGeneratingHardMode && wait.Elapsed.TotalSeconds < 120) System.Threading.Thread.Sleep(10);
+        if (WorldGen.IsGeneratingHardMode) Console.Error.WriteLine("[BossPilot] hardmode conversion still running after 120 s; restoring the world anyway");
+    }
+
     private void ResetWorld()
     {
         for (int i = 0; i < progressFlags.Length; i++) progressFlags[i].SetValue(null, templateProgress[i]);
+        ClearWorldEvents();
         templateWorld.Restore();
         // Weather is global state too; the scenario's own weather is applied after this.
         Main.raining = false;
