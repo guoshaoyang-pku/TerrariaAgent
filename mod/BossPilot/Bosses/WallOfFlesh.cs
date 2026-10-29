@@ -82,12 +82,13 @@ public sealed class WallOfFlesh : PilotPlan
     }
 
     /// <summary>
-    /// Master fights in the natural underworld ride a minecart on a track laid straight across it:
-    /// the walkable natural route runs out (~240 tiles) long before the wall dies, and a track needs
-    /// no support, so it is the quickest bridge. On a built hellbridge walking does better
+    /// Fights in the natural underworld ride a minecart on a track laid straight across it: the
+    /// walkable natural route runs out (~240 tiles) long before the wall dies, and a track needs no
+    /// support, so it is the quickest bridge (Classic walking won 0-100% of 2-4 attempts per run;
+    /// riding 6/6 on both seeds; Master 0/6 walking, 12/12 riding). On a built hellbridge walking does better
     /// (10/10 no-hit vs 10/10 with 1-4 hits riding): the pilot runs past lasers, a cart cannot.
     /// </summary>
-    private static bool Rides(ScenarioConfig s) => Main.masterMode && s.Arena == "natural";
+    private static bool Rides(ScenarioConfig s) => s.Arena == "natural";
 
     // A cart is 52 px tall and its jump peaks ~110 px up: anything lower and a dodge jump catches
     // the cut's ceiling at a terrain step, which stops the cart dead.
@@ -297,7 +298,7 @@ public sealed class WallOfFlesh : PilotPlan
         }
         // The eyes' X is snapped to the mouth every tick with velocity.X left at 0, so lead them with
         // the wall's: unled, a ~7 px/tick wall (below 3.5%) meets the shot 4-5 tiles under the eye.
-        aim = Gun.Lead(p.Center, target.Center, new Vector2(wof.velocity.X, target.velocity.Y), Math.Max(Gun.ShotSpeed(p, out _), 1f));
+        aim = Gun.Lead(p, target.Center, new Vector2(wof.velocity.X, target.velocity.Y));
         shoot = Collision.CanHit(p.Center, 1, 1, target.position, target.width, target.height);
         return goal;
     }

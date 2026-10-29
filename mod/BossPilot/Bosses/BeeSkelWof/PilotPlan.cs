@@ -109,13 +109,8 @@ public abstract class PilotPlan : BossPlan
         return best;
     }
 
-    /// <summary>Aim point leading a moving NPC with the held weapon's projectile speed.</summary>
-    protected static Vector2 LeadAt(Player p, NPC n, Vector2? point = null)
-    {
-        float speed = Gun.ShotSpeed(p, out _);
-        Vector2 target = point ?? n.Center;
-        return Gun.Lead(p.Center, target, n.velocity, Math.Max(speed, 1f));
-    }
+    /// <summary>Aim point leading a moving NPC with the held weapon's projectile (speed and arrow drop).</summary>
+    protected static Vector2 LeadAt(Player p, NPC n, Vector2? point = null) => Gun.Lead(p, point ?? n.Center, n.velocity);
 
     private static int CountHostiles()
     {

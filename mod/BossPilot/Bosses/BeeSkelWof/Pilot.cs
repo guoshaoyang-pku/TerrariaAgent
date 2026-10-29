@@ -900,6 +900,23 @@ public static class Gun
         return target + tvel * t;
     }
 
+    /// <summary>
+    /// The intercept point for the held weapon, raised by the drop its arrows take on the way
+    /// (Common.Combat.Ballistics: 0.1 px/update^2 after 15 updates; bullets and Jester's Arrows fly straight).
+    /// </summary>
+    public static Vector2 Lead(Player p, Vector2 target, Vector2 tvel)
+    {
+        (float speed, float grav, float delay) = Common.Combat.Ballistics.Of(p);
+        speed = Math.Max(speed, 1f);
+        Vector2 aim = Lead(p.Center, target, tvel, speed);
+        if (grav > 0f)
+        {
+            float t = Vector2.Distance(p.Center, aim) / speed, ft = Math.Max(0f, t - delay);
+            aim.Y -= 0.5f * grav * ft * ft;
+        }
+        return aim;
+    }
+
     /// <summary>Aims at a world point and pulls the trigger (re-pressing for weapons without autofire).</summary>
     public static void Fire(Player p, Vector2 aim, bool shoot)
     {
