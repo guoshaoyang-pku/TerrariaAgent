@@ -35,7 +35,8 @@ public sealed class CampaignRunner
     private readonly CampaignJob job;
     private readonly string outDir;
     private StreamWriter rows;
-    private readonly Stopwatch wall = new();
+    private DateTime wallStart;
+    private double WallSeconds => (DateTime.UtcNow - wallStart).TotalSeconds;
     private long ticks;
     private int segIndex, attempt, runs;
     private Run cur;
@@ -132,7 +133,7 @@ public sealed class CampaignRunner
         JumpTemplates.Live = true;
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
-        wall.Start();
+        wallStart = DateTime.UtcNow;
         StartSegment();
     }
 
@@ -510,8 +511,8 @@ public sealed class CampaignRunner
             result = result ?? "running",
             boss_defeated = NPC.downedBoss1,
             game_seconds = Math.Round(ticks / 60.0, 1),
-            wall_seconds = Math.Round(wall.Elapsed.TotalSeconds, 1),
-            speedup = wall.Elapsed.TotalSeconds > 0 ? Math.Round(ticks / 60.0 / wall.Elapsed.TotalSeconds, 1) : 0,
+            wall_seconds = Math.Round(WallSeconds, 1),
+            speedup = WallSeconds > 0 ? Math.Round(ticks / 60.0 / WallSeconds, 1) : 0,
             segments_done = segIndex,
             rescues,
             segments_total = job.Segments.Count,

@@ -247,11 +247,15 @@ internal static class Placing
     {
         carve = [];
         Point n = Navigator.NodeOf(p);
-        int floor = n.Y + 1, cx = n.X + 1;
+        int cx = n.X + 1;
         int pl = (int)(p.position.X / 16f), pr = (int)((p.position.X + p.width - 1) / 16f);
-        foreach (int dx in new[] { 2, -2 - w + 1, 3, -3 - w + 1, 1, -1 - w + 1, 4, -4 - w + 1 })
+        // Nearest columns first, the player's own floor row first; uneven ground can put the object's floor a
+        // row or two higher or lower and still inside the crafting box (feet row -3..+2).
+        foreach (int d in new[] { 2, 3, 1, 4, 5, 6 })
+        foreach (int dx in new[] { d, -d - w + 1 })
+        foreach (int df in new[] { 1, 0, 2, -1 })
         {
-            int x0 = cx + dx;
+            int x0 = cx + dx, floor = n.Y + df;
             if (x0 <= pr && x0 + w - 1 >= pl) continue;
             int y0 = floor - h;
             bool ok = true;
@@ -275,7 +279,7 @@ internal static class Placing
                     }
                 }
             }
-            if (ok)
+            if (ok && Navigator.InReach(p, new Point(x0 + w / 2, floor - 1)))
             {
                 carve = dig;
                 return new Point(x0, y0);

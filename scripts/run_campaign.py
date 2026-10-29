@@ -71,12 +71,18 @@ def report(d):
     c = json.loads(f.read_text())
     print(f"\n{'#':>3} {'segment':26} {'result':28} {'start_s':>8} {'secs':>7} {'deaths':>6} life")
     for t in c["timeline"]:
-        if "checkpoint" in t:
+        if "rescue" in t:
+            print(f"    rescue in {t['rescue']} at {t['at']} ({t['game_seconds']} s): recall item used")
+            continue
+        if "segment" not in t or str(t.get("result", "")).startswith("skipped"):
             continue
         print(f"{t['index']:>3} {t['segment'][:26]:26} {str(t['result'])[:28]:28} {t.get('start_s', ''):>8} {t.get('seconds', ''):>7} "
               f"{t.get('deaths', ''):>6} {t.get('life', '')}")
     print(f"\nresult: {c['result']}  eye defeated: {c['boss_defeated']}  game {c['game_seconds']} s  wall {c['wall_seconds']} s "
           f"(x{c['speedup']})  deaths {c['deaths']}")
+    skipped = sum(1 for t in c["timeline"] if str(t.get("result", "")).startswith("skipped"))
+    cps = sum(1 for t in c["timeline"] if "checkpoint" in t)
+    print(f"({skipped} segments skipped by skip_if/only, {cps} checkpoints saved, {c.get('rescues', 0)} rescues)")
     print("crafted:", ", ".join(f"{k} {v}" for k, v in c["crafted"].items()) or "-")
     for dd in c["death_log"]:
         print("death:", json.dumps(dd))
@@ -116,7 +122,8 @@ def main():
     print(f"run {run_dir.name}: {len(job['segments'])} segments, seed {a.seed}, spawns {'on' if job.get('spawns', True) else 'off'}"
           + (f", resume from {a.resume}" if a.resume else ""), flush=True)
     p, log, d = stage(run_dir, job, tmod, wld, a.resume)
-    deadline = time.time() + a.timeout
+    t0 = time.time()
+    deadline = t0 + a.timeout
     retry = 0
     while True:
         if time.time() > deadline:
@@ -142,7 +149,8 @@ def main():
     if not log.closed:
         log.close()
     c = report(d)
-    print(f"\nresults: {d / 'out'}")
+    print(f"\nwall time (server start to exit): {time.time() - t0:.0f} s")
+    print(f"results: {d / 'out'}")
     sys.exit(0 if c and c["boss_defeated"] and c["cheat_audit"]["total"] == 0 else 1)
 
 
