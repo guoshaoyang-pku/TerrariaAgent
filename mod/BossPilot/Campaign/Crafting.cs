@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.Enums;
 using Terraria.ID;
 using Terraria.ObjectData;
 using BossPilot.Explore;
@@ -284,6 +285,32 @@ internal static class Placing
                 carve = dig;
                 return new Point(x0, y0);
             }
+        }
+        return null;
+    }
+
+    /// <summary>Objects that stand on a table, work bench or platform only (a placed Bottle, candles).</summary>
+    public static bool TableOnly(Item item)
+    {
+        TileObjectData d = TileObjectData.GetTileData(item.createTile, item.placeStyle);
+        return d != null && (d.AnchorBottom.type & AnchorType.Table) != 0 && (d.AnchorBottom.type & AnchorType.SolidTile) == 0;
+    }
+
+    /// <summary>
+    /// A free cell on top of a platform, work bench or table inside the crafting box and in reach (what
+    /// TileObject.CanPlace accepts for AnchorType.Table), or null.
+    /// </summary>
+    public static Point? TableSpot(Player p, HashSet<Point> taken)
+    {
+        Point n = Navigator.NodeOf(p);
+        for (int x = n.X - 3; x <= n.X + 5; x++)
+        for (int y = n.Y - 2; y <= n.Y + 2; y++)
+        {
+            Tile t = Main.tile[x, y], b = Main.tile[x, y + 1];
+            if (t.HasTile || t.LiquidAmount > 0 || taken.Contains(new Point(x, y)) || !b.HasTile || b.IsHalfBlock) continue;
+            bool table = TileID.Sets.Platforms[b.TileType] ? WorldGen.PlatformProperTopFrame(b.TileFrameX)
+                : Main.tileSolid[b.TileType] && Main.tileSolidTop[b.TileType] || Main.tileTable[b.TileType] && b.BlockType == BlockType.Solid;
+            if (table && Navigator.InReach(p, new Point(x, y))) return new Point(x, y);
         }
         return null;
     }

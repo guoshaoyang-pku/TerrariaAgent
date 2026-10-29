@@ -1,0 +1,453 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>Where a sky bridge stands (kept across attempts and checkpoints so a half-built one is finished).</summary>
+public sealed class BridgePlan
+{
+    /// <summary>Fight-span center column, bridge row (the platforms' tile row), pillar column and its floor row.</summary>
+    public int Center { get; set; }
+    public int Row { get; set; }
+    public int TowerX { get; set; }
+    public int Ground { get; set; }
+    /// <summary>+1: the pillar is right of the span (the row runs left from it), -1: left.</summary>
+    public int Side { get; set; }
+    public int Half { get; set; }
+}
+
+/// <summary>
+/// A sky bridge for the Eater of Worlds, built from the inventory the way a player does it: a dirt pillar
+/// jumped up block by block, with 2-wide platform rungs on its outer side every 4 rows as a ladder back up,
+/// then a row of wooden platforms `rise` tiles above the highest ground under it, laid out from the pillar
+/// top while walking along the row. A worm head steers only while it overlaps tiles and is ballistic in the
+/// air (EaterOfWorlds plan), so the row is out of its reach from the ground; the pillar is a tile column it
+/// could climb, so it stands `offset` tiles beyond the end of the fight span (center +- half), well outside
+/// where the plan keeps the pilot. The span has to be in the corruption/crimson (the head despawns
+/// otherwise), counted like SceneMetrics does around the pilot.
+/// </summary>
+internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset, BridgePlan known) : Step
+{
+    public BridgePlan Plan { get; private set; } = known;
+    /// <summary>Center of the fight span on the bridge row (where goto_arena brings the pilot).</summary>
+    public Point Site => new(Plan.Center, Plan.Row);
+
+    private enum Phase { Find, Go, Night, Pillar, Extend, Board, Done }
+    private Phase phase;
+    private int phaseTicks, top, jumpPhase, tries, placedDirt, placedPlatforms, nextX, falls, rungTicks, airTicks, placeTicks;
+    private string note;
+
+    private int Dir => -Plan.Side;
+    private int End => Plan.Center + Dir * Plan.Half;
+
+    public override void Start(Player p)
+    {
+        if (Plan != null) note = "continuing the bridge at " + Plan.Center;
+    }
+
+    private static int Platforms(Player p) => Bag.Count(p, ItemID.WoodPlatform);
+
+    private BridgePlan Find(Player p)
+    {
+        Landmarks.Span span = Landmarks.Nearest(biome, Navigator.NodeOf(p).X);
+        if (span == null) return null;
+        int blocks = Bag.BuildBlocks(p), planks = Bag.Count(p, ItemID.WoodPlatform);
+        var evil = new EvilMap();
+        int[] rejected = new int[6];
+        BridgePlan best = null;
+        float bestScore = float.MaxValue;
+        for (int c = span.X0 + half / 2; c <= span.X1 - half / 2; c += 2)
+        foreach (int side in new[] { 1, -1 })
+        for (int off = offset; off <= offset + 120; off += 4)
+        {
+            int tx = c + side * off;
+            int x0 = Math.Min(tx, c - half), x1 = Math.Max(tx, c + half);
+            if (x0 < 60 || x1 > Main.maxTilesX - 60) continue;
+            // A head leaves the ground anywhere under the fight span and arcs ~30 tiles up: the row is
+            // `rise` above the span's highest ground. A head is despawned (NPC.CheckActive) after 12.5 s
+            // more than ~36 tiles from the pilot, and after each arc it plunges ~45 tiles into the ground:
+            // the span's ground has to be flat so the arcs keep coming close.
+            var ground = new List<int>();
+            for (int x = c - half - 12; x <= c + half + 12; x++) ground.Add(Landmarks.GroundY(x));
+            ground.Sort();
+            int highest = ground[0], median = ground[ground.Count / 2];
+            if (median - highest > 6)
+            {
+                rejected[5]++;
+                continue;
+            }
+            int row = highest - rise;
+            for (int x = Math.Min(tx, c - half); x <= Math.Max(tx, c + half); x++)
+                if (Landmarks.GroundY(x) - 8 < row) row = -1;
+            if (row < 0)
+            {
+                rejected[0]++;
+                continue;
+            }
+            int gy = Landmarks.GroundY(tx);
+            int g = Arena.Ground(tx, gy - 8, gy + 8);
+            if (g < 0 || row < 45 || g - row > blocks - 4 || Math.Abs(c - side * half - tx) + (g - row) / 2 + 4 > planks)
+            {
+                rejected[0]++;
+                continue;
+            }
+            // The pilot drifts +-34 tiles around the center during the fight: corrupt everywhere there.
+            if (evil.Count(c - 34, row) < 500 || evil.Count(c, row) < 500 || evil.Count(c + 34, row) < 500)
+            {
+                rejected[1]++;
+                continue;
+            }
+            if (!Arena.Clear(x0, x1, row - 4, row) || !Arena.Clear(tx, tx, row, g - 1))
+            {
+                rejected[2]++;
+                continue;
+            }
+            // The pillar outside the biome's zone: by day only slimes come there, nothing that knocks the pilot off.
+            bool safe = evil.Count(tx, g) < 150 && evil.Count(tx, row) < 150;
+            if (safe) rejected[3]++;
+            else rejected[4]++;
+            float score = (safe ? 0f : 400f) + (g - row) * 6f + (off + half) * 1.5f + Math.Abs(tx - Main.spawnTileX) * 0.3f + (median - highest) * 30f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = new BridgePlan { Center = c, Row = row, TowerX = tx, Ground = g, Side = side, Half = half };
+            }
+        }
+        siting = $"rejected ground/blocks {rejected[0]}, not flat {rejected[5]}, not evil {rejected[1]}, not clear {rejected[2]}; ok safe {rejected[3]}, unsafe {rejected[4]}"
+            + (best != null ? $"; pillar evil {evil.Count(best.TowerX, best.Ground)}" : "");
+        return best;
+    }
+
+    private string siting;
+
+    /// <summary>
+    /// Corruption/crimson tiles in SceneMetrics' scan box around a point (Main.buffScanArea*), from a prefix
+    /// sum over the surface band.
+    /// </summary>
+    private sealed class EvilMap
+    {
+        private const int Y0 = 40, Y1 = 600;
+        private readonly int[,] sum = new int[Main.maxTilesX + 1, Y1 - Y0 + 1];
+
+        public EvilMap()
+        {
+            for (int x = 0; x < Main.maxTilesX; x++)
+            {
+                int col = 0;
+                for (int y = Y0; y < Y1; y++)
+                {
+                    Tile t = Main.tile[x, y];
+                    if (t.HasTile && (TileID.Sets.Corrupt[t.TileType] || TileID.Sets.Crimson[t.TileType])) col++;
+                    sum[x + 1, y - Y0 + 1] = sum[x, y - Y0 + 1] + col;
+                }
+            }
+        }
+
+        // sum[x+1, k] = tiles in columns 0..x, rows Y0..Y0+k-1.
+        public int Count(int cx, int cy)
+        {
+            int hw = Main.buffScanAreaWidth / 2, hh = Main.buffScanAreaHeight / 2;
+            int x0 = Math.Clamp(cx - hw, 0, Main.maxTilesX), x1 = Math.Clamp(cx + hw, 0, Main.maxTilesX);
+            int k0 = Math.Clamp(cy - hh - Y0, 0, Y1 - Y0), k1 = Math.Clamp(cy + hh - Y0, 0, Y1 - Y0);
+            return sum[x1, k1] - sum[x0, k1] - sum[x1, k0] + sum[x0, k0];
+        }
+    }
+
+    /// <summary>Row of the pillar's top block (Ground when nothing is built yet).</summary>
+    private int PillarTop()
+    {
+        int s = Plan.Ground;
+        while (s > Plan.Row && Navigator.SolidTile(Plan.TowerX, s - 1)) s--;
+        return s;
+    }
+
+    private bool IsPlatform(int x, int y) => Main.tile[x, y].HasTile && TileID.Sets.Platforms[Main.tile[x, y].TileType];
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        switch (phase)
+        {
+            case Phase.Find:
+            {
+                Plan ??= Find(p);
+                if (Plan == null)
+                {
+                    Result = $"fail: no bridge site in the {biome} (blocks {Bag.BuildBlocks(p)}, platforms {Platforms(p)})";
+                    return;
+                }
+                int need = Math.Abs(End - Plan.TowerX) + 2 * ((Plan.Ground - Plan.Row) / 4) + 2;
+                if (Platforms(p) < need - CountRow()) note = $"only {Platforms(p)} platforms for {need}";
+                GoToTop();
+                break;
+            }
+            case Phase.Go:
+            {
+                Point n = Navigator.NodeOf(p);
+                if (Navigator.Grounded(p) && n.Y + 1 == top && Math.Abs(p.Center.X - (Plan.TowerX * 16 + 8)) < 6f)
+                {
+                    Set(Phase.Pillar);
+                    break;
+                }
+                if (Nav.Arrived && Navigator.Grounded(p))
+                {
+                    // Close enough (on a rung or the floor beside the pillar): step onto the column.
+                    Center(p, Plan.TowerX);
+                    if (phaseTicks > 600) Fail("cannot stand on the pillar");
+                    break;
+                }
+                Nav.Control(p);
+                // The site can be a long walk (from an altar under the desert): 10 minutes.
+                if (Nav.Failure != null || phaseTicks > 36000) Fail("cannot reach the pillar: " + (Nav.Failure ?? "timeout"));
+                break;
+            }
+            case Phase.Night:
+                if (Main.dayTime)
+                {
+                    GoToTop();
+                    break;
+                }
+                if (!Nav.Arrived && Nav.Failure == null) Nav.Control(p);
+                else Brake(p);
+                break;
+            case Phase.Pillar:
+                Pillar(p);
+                break;
+            case Phase.Extend:
+                Extend(p);
+                break;
+            case Phase.Board:
+                if (Nav.Arrived)
+                {
+                    Set(Phase.Done);
+                    break;
+                }
+                Nav.Control(p);
+                if (Nav.Failure != null || phaseTicks > 36000) Fail("cannot get onto the bridge: " + (Nav.Failure ?? "timeout"));
+                break;
+            case Phase.Done:
+                Result = "success";
+                break;
+        }
+    }
+
+    private int CountRow()
+    {
+        int n = 0;
+        for (int x = Math.Min(Plan.TowerX, End); x <= Math.Max(Plan.TowerX, End); x++)
+            if (IsPlatform(x, Plan.Row)) n++;
+        return n;
+    }
+
+    /// <summary>The pillar, its rungs and the row are not terrain to dig through (NavGrid.Blacklist: NoDig).</summary>
+    public static void Protect(BridgePlan b)
+    {
+        if (b == null) return;
+        for (int y = b.Row; y <= b.Ground; y++)
+            for (int k = 0; k <= 2; k++)
+                NavGrid.Blacklist.Add(NavGrid.Key(b.TowerX + b.Side * k, y));
+        int end = b.Center - b.Side * b.Half;
+        for (int x = Math.Min(b.TowerX, end); x <= Math.Max(b.TowerX, end); x++)
+            NavGrid.Blacklist.Add(NavGrid.Key(x, b.Row));
+    }
+
+    /// <summary>Walk (or climb the rungs) to the pillar top; the pillar phase then continues it.</summary>
+    private void GoToTop()
+    {
+        Protect(Plan);
+        top = PillarTop();
+        if (top == Plan.Row)
+        {
+            nextX = Plan.TowerX + Dir;
+            Set(Phase.Extend);
+            return;
+        }
+        if (!Main.dayTime)
+        {
+            // The pillar goes up by day (zombies and flying eyes at night): wait on the ground beside it.
+            int a = Plan.TowerX + 3 * Plan.Side - 1, b = Plan.TowerX + 5 * Plan.Side - 1;
+            Nav.SetGoal(new BoxGoal(Math.Min(a, b), Plan.Ground - 12, Math.Max(a, b), Plan.Ground + 4));
+            Set(Phase.Night);
+            return;
+        }
+        // Node (x, y): center column x + 1, floor row y + 1.
+        Nav.SetGoal(new BoxGoal(Math.Min(Plan.TowerX - 1, Plan.TowerX - 1 + 2 * Plan.Side), top - 1, Math.Max(Plan.TowerX - 1, Plan.TowerX - 1 + 2 * Plan.Side), top - 1));
+        Set(Phase.Go);
+    }
+
+    private static void Center(Player p, int column)
+    {
+        float dx = column * 16 + 8 - p.Center.X;
+        if (dx > 2f && p.velocity.X < 1.5f) p.controlRight = true;
+        else if (dx < -2f && p.velocity.X > -1.5f) p.controlLeft = true;
+        else Brake(p);
+    }
+
+    /// <summary>
+    /// One block per jump: rise, place dirt in the cell the feet just left, land on it. On every 4th row a
+    /// 2-wide platform rung goes on the outer side first (the way back up after a death).
+    /// </summary>
+    private void Pillar(Player p)
+    {
+        if (top <= Plan.Row)
+        {
+            nextX = Plan.TowerX + Dir;
+            Set(Phase.Extend);
+            return;
+        }
+        int dirt = Bag.FindBlock(p);
+        if (dirt < 0)
+        {
+            Fail("out of blocks");
+            return;
+        }
+        var cell = new Point(Plan.TowerX, top - 1);
+        if (jumpPhase == 0 && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) != top)
+        {
+            // Knocked off the pillar: back up the rungs (or around on the ground) to its top.
+            note = $"fell off at row {top}";
+            falls++;
+            if (falls > 6) Fail("knocked off the pillar too often");
+            else GoToTop();
+            return;
+        }
+        if (phaseTicks > 1800)
+        {
+            Fail($"no pillar progress at row {top}");
+            return;
+        }
+        if (jumpPhase == 0)
+        {
+            Center(p, Plan.TowerX);
+            if (!Navigator.Grounded(p) || Math.Abs(p.Center.X - (Plan.TowerX * 16 + 8)) > 4f || Math.Abs(p.velocity.X) > 0.4f) return;
+            if (top < Plan.Ground && (Plan.Ground - top) % 4 == 0)
+                for (int k = 1; k <= 2; k++)
+                {
+                    var rung = new Point(Plan.TowerX + Plan.Side * k, top);
+                    if (Main.tile[rung.X, rung.Y].HasTile) continue;
+                    int slot = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+                    if (slot < 0 || rungTicks > 120) break;
+                    rungTicks++;
+                    UseAt(p, slot, rung);
+                    return;
+                }
+            Tile c = Main.tile[cell.X, cell.Y];
+            if (c.HasTile && !Main.tileCut[c.TileType] && !Navigator.SolidTile(cell.X, cell.Y))
+            {
+                UseAt(p, Kit.PickSlot, cell);
+                return;
+            }
+            p.controlJump = true;
+            jumpPhase = 1;
+            rungTicks = 0;
+            return;
+        }
+        // Rising: once the feet are above the cell, fill it and land on it.
+        p.controlJump = p.velocity.Y < 0f;
+        Center(p, Plan.TowerX);
+        if (Navigator.SolidTile(cell.X, cell.Y))
+        {
+            top--;
+            placedDirt++;
+            tries = 0;
+            phaseTicks = 0;
+            return;
+        }
+        if (p.position.Y + p.height <= cell.Y * 16 - 1) UseAt(p, dirt, cell);
+        if (++airTicks > 20 && Navigator.Grounded(p) || airTicks > 150)
+        {
+            jumpPhase = 0;
+            airTicks = 0;
+            if (++tries > 8) Fail($"pillar block at {cell} did not take");
+        }
+    }
+
+    /// <summary>Lays the row from the pillar top toward the far end, walking on what is already laid.</summary>
+    private void Extend(Player p)
+    {
+        int end = End;
+        while ((Dir > 0 ? nextX <= end : nextX >= end) && IsPlatform(nextX, Plan.Row))
+        {
+            nextX += Dir;
+            placedPlatforms++;
+            placeTicks = 0;
+            phaseTicks = 0;
+        }
+        if (Dir > 0 ? nextX > end : nextX < end)
+        {
+            // Finished (or already standing): walk to the middle of the fight span.
+            Nav.SetGoal(new BoxGoal(Plan.Center - 3, Plan.Row - 1, Plan.Center + 1, Plan.Row - 1));
+            Set(Phase.Board);
+            return;
+        }
+        int slot = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+        if (slot < 0)
+        {
+            note = $"platforms ran out at x {nextX}";
+            Fail(note);
+            return;
+        }
+        var cell = new Point(nextX, Plan.Row);
+        if (Main.tile[cell.X, cell.Y].HasTile && !IsPlatform(cell.X, cell.Y))
+        {
+            // A leaf or a vine in the row: clear it first.
+            int tool = Main.tileAxe[Main.tile[cell.X, cell.Y].TileType] ? Bag.Find(p, it => it.axe > 0) : Kit.PickSlot;
+            if (tool >= 0 && Navigator.InReach(p, cell, Navigator.PickBoost(p))) UseAt(p, tool, cell);
+            if (phaseTicks > 600) Fail($"cell {cell} stays blocked");
+            return;
+        }
+        if (Navigator.Grounded(p) && Navigator.InReach(p, cell))
+        {
+            Brake(p);
+            UseAt(p, slot, cell);
+            // Counted from the first tick in reach (walking there takes its own time).
+            if (++placeTicks > 240) Fail($"platform at {cell} did not take");
+            return;
+        }
+        // Walk along the row to four tiles short of the edge (node x: center column - 1): a hit's
+        // knockback (4.5 px/tick for ~17 ticks) must not carry the pilot over it.
+        int stand = nextX - Dir * 4;
+        if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
+            Nav.SetGoal(new BoxGoal(stand - 1, Plan.Row - 1, stand - 1, Plan.Row - 1));
+        Nav.Control(p);
+        if (Nav.Failure != null || phaseTicks > 1800) Fail($"walking the row stopped at x {nextX}: {Nav.Failure ?? "timeout"}");
+    }
+
+    private void Fail(string why)
+    {
+        note = why;
+        Result = "fail: " + why;
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+        jumpPhase = 0;
+    }
+
+    public override bool UsesItem => phase is Phase.Pillar or Phase.Extend;
+    public override bool HoldStill => phase is Phase.Pillar or Phase.Extend;
+
+    private int Rungs()
+    {
+        int n = 0;
+        for (int y = Plan.Row; y < Plan.Ground; y++)
+            for (int k = 1; k <= 2; k++)
+                if (IsPlatform(Plan.TowerX + Plan.Side * k, y)) n++;
+        return n;
+    }
+
+    public override object Detail => Plan == null ? new { note } : new
+    {
+        rungs = Rungs(), falls, siting,
+        center = Plan.Center, row = Plan.Row, tower = new[] { Plan.TowerX, Plan.Ground }, height = Plan.Ground - Plan.Row,
+        span = new[] { Math.Min(Plan.TowerX, End), Math.Max(Plan.TowerX, End) }, dirt = placedDirt, platforms = placedPlatforms, row_now = CountRow(), note,
+    };
+}

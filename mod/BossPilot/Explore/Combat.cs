@@ -83,9 +83,10 @@ internal sealed class Combat
             return false;
         bool imminent = Threats.Contact <= Imminent && !(p.immune && p.immuneTime > Threats.Contact + 10);
         // Nothing to hit: stop only for an evasive move that beats holding still, else keep the task going.
+        holdStill = task.HoldStill;
         if (imminent && (target == null || target.Turret))
         {
-            Search(p, p.immune ? p.immuneTime : 0);
+            if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
             imminent = evadeT >= 0;
         }
         bool engage = false;
@@ -113,7 +114,7 @@ internal sealed class Combat
     /// <summary>Preempted tick: evade predicted contact (or hold still), and attack the target.</summary>
     public void Fight(Player p)
     {
-        if (!Evade(p))
+        if (holdStill || !Evade(p))
         {
             if (p.velocity.X > 0.3f) p.controlLeft = true;
             else if (p.velocity.X < -0.3f) p.controlRight = true;
@@ -305,6 +306,7 @@ internal sealed class Combat
     private Policy evadePolicy;
     private PolicyRun evadeRun;
     private int evadeT = -1;
+    private bool holdStill;
 
     private static readonly Policy[] EvadeCandidates = BuildCandidates();
 

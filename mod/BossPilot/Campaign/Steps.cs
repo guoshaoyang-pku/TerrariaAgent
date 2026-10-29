@@ -299,9 +299,23 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Ste
                     break;
                 }
                 Item st = p.inventory[slot];
-                (int w, int h) = Placing.Size(st);
                 var taken = new HashSet<Point>(placed.SelectMany(q => Cells(q.topLeft, q.w, q.h)));
-                Point? spot = Placing.Spot(p, w, h, taken, null, out List<Point> carve);
+                // A bottle stands on a table, bench or platform: put a carried work bench (else a platform) down first.
+                Point? onTable = Placing.TableOnly(st) ? Placing.TableSpot(p, taken) : null;
+                if (Placing.TableOnly(st) && onTable == null)
+                {
+                    slot = Bag.Find(p, it => it.createTile == TileID.WorkBenches);
+                    if (slot < 0) slot = Bag.Find(p, it => it.createTile >= 0 && TileID.Sets.Platforms[it.createTile]);
+                    if (slot < 0)
+                    {
+                        Fail(p, $"no table, bench or platform for {Bag.Name(st.type)}");
+                        break;
+                    }
+                    st = p.inventory[slot];
+                }
+                (int w, int h) = Placing.Size(st);
+                List<Point> carve = [];
+                Point? spot = onTable ?? Placing.Spot(p, w, h, taken, null, out carve);
                 spot ??= Placing.Spot(p, w, h, taken, new Miner(p, p.inventory[Kit.PickSlot]), out carve);
                 if (spot != null && carve.Count > 0)
                 {
@@ -392,7 +406,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Ste
                     Set(Phase.Done);
                     break;
                 }
-                var q0 = left[0];
+                var q0 = left[^1];
                 Point t = new(q0.topLeft.X, q0.topLeft.Y + q0.h - 1);
                 Brake(p);
                 if (phaseTicks > 600)
@@ -700,7 +714,8 @@ internal sealed class AltarTask : Step
     private void Next(Player p)
     {
         Point at = Navigator.NodeOf(p);
-        // Altars in the corruption/crimson sit in ebonstone/crimstone (65 pick power) among its flyers: far last.
+        // Altars in the corruption/crimson sit in ebonstone/crimstone (65 pick power) caves reached by falling
+        // down chasms, among its flyers: last resort (a pilot that gets there may not climb back out).
         current = Enumerable.Range(0, altars.Count).Where(i => !skipped.Contains(i))
             .OrderBy(i => Resources.TravelEstimate(at, altars[i][0]) + (Evil(altars[i][0]) ? 1e6f : 0f)).DefaultIfEmpty(-1).First();
         if (current < 0)
@@ -763,7 +778,7 @@ internal sealed class ArenaTask(int width, int height, int away) : Step
     {
         int need = width + 1;
         if (Bag.Count(p, ItemID.WoodPlatform) < need) note = $"only {Bag.Count(p, ItemID.WoodPlatform)} platforms for {need}";
-        if (Bag.Count(p, ItemID.DirtBlock) < height - 1) note = $"need {height - 1} dirt for the anchor";
+        if (Bag.BuildBlocks(p) < height - 1) note = $"need {height - 1} blocks for the anchor";
     }
 
     public override void Control(Player p)
@@ -836,7 +851,7 @@ internal sealed class ArenaTask(int width, int height, int away) : Step
                     UseAt(p, Kit.PickSlot, cell);
                     if (phaseTicks <= 300) break;
                 }
-                int slot = Bag.Find(p, it => it.type == ItemID.DirtBlock);
+                int slot = Bag.FindBlock(p);
                 if (phaseTicks % 60 == 59)
                 {
                     Tile c = Main.tile[cell.X, cell.Y];
@@ -1023,7 +1038,7 @@ internal sealed class HomeTask : Step
     /// </summary>
     private void Climb(Player p)
     {
-        if (p.position.Y / 16f < Main.worldSurface - 5 || ++climbTicks > 6000 || Bag.Count(p, ItemID.DirtBlock) == 0)
+        if (p.position.Y / 16f < Main.worldSurface - 5 || ++climbTicks > 6000 || Bag.BuildBlocks(p) == 0)
         {
             climbing = false;
             StartWalk(p);
@@ -1060,7 +1075,7 @@ internal sealed class HomeTask : Step
             return;
         }
         if (p.position.Y + p.height <= climbCell.Y * 16 - 1)
-            UseAt(p, Bag.Find(p, it => it.type == ItemID.DirtBlock), climbCell);
+            UseAt(p, Bag.FindBlock(p), climbCell);
     }
 
     public override bool UsesItem => walk == null || climbing;
@@ -1114,10 +1129,13 @@ internal sealed class SummonTask(int item, int boss) : Step
 /// loadout, buffs or spawn of its own) and the boss plan's Control drives the pilot until the fight ends.
 /// The campaign runner does not touch the controls meanwhile.
 /// </summary>
-internal sealed class FightTask(string boss, Func<Point> site) : Step
+internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds) : Step
 {
     public string Outcome;
     private bool adopted;
+    private int[] parts = [];
+    /// <summary>Where the boss (any of its parts) was last seen: its drops lie around there.</summary>
+    public Vector2? LastBossAt;
 
     public override void Start(Player p)
     {
@@ -1134,7 +1152,8 @@ internal sealed class FightTask(string boss, Func<Point> site) : Step
         // The plan reads the held weapon: hold the best ranged weapon (else the melee one).
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
         p.selectedItem = slot;
-        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = "natural", Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = 600 };
+        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = "natural", Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds };
+        parts = [e.NpcId, .. e.ExtraPartIds];
         string msg = TrialRunner.Instance.Adopt(s, site());
         adopted = msg.StartsWith("adopted");
         if (!adopted) Result = "fail: " + msg;
@@ -1146,6 +1165,12 @@ internal sealed class FightTask(string boss, Func<Point> site) : Step
     public void Poll()
     {
         if (!adopted || Result != null) return;
+        foreach (NPC n in Main.npc)
+            if (n.active && parts.Contains(n.type))
+            {
+                LastBossAt = n.Center;
+                break;
+            }
         TrialRunner t = TrialRunner.Instance;
         if (t.Current != TrialRunner.Phase.Finished) return;
         Outcome = t.Result;

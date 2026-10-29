@@ -29,6 +29,8 @@ public sealed class CampaignJob
     /// and never changes Main.GameMode. Null: no check.
     /// </summary>
     [JsonPropertyName("difficulty")] public string Difficulty { get; init; }
+    /// <summary>The boss whose defeat makes the run a success (BossCatalog key; summary boss_defeated).</summary>
+    [JsonPropertyName("goal")] public string Goal { get; init; } = "eye_of_cthulhu";
 
     public static int GameModeOf(string difficulty) => difficulty switch
     {
@@ -63,7 +65,9 @@ public sealed class CampaignJob
 /// <item>wait [until: night|day|dusk]: hold a safe spot (fighting what comes) until the clock gets there;</item>
 /// <item>altar: walk into crafting range of the nearest reachable demon/crimson altar;</item>
 /// <item>arena [width, height]: platforms row and campfire from the inventory;</item>
-/// <item>summon [item]: use a boss summon at night; fight [boss]: the boss plan's Control on the held gear.</item>
+/// <item>summon [item]: use a boss summon at night; fight [boss, site_dy]: the boss plan's Control on the held gear;</item>
+/// <item>loot [radius]: pick up the drops around the last fight; plants [item, count]: cut plants that drop it;</item>
+/// <item>skybridge [target biome, rise, half, offset]: pillar + platform row high above the biome's ground.</item>
 /// </list>
 /// </summary>
 public sealed class CampaignSegment
@@ -100,6 +104,15 @@ public sealed class CampaignSegment
     [JsonPropertyName("checkpoint")] public bool Checkpoint { get; init; }
     /// <summary>"day" or "night": the segment is skipped at other times (daytime chores between night hunts).</summary>
     [JsonPropertyName("only")] public string Only { get; init; }
+
+    /// <summary>skybridge: tiles above the highest ground, half-width of the fight span, pillar distance from its center.</summary>
+    [JsonPropertyName("rise")] public int Rise { get; init; } = 40;
+    [JsonPropertyName("half")] public int Half { get; init; } = 48;
+    [JsonPropertyName("offset")] public int Offset { get; init; } = 72;
+    /// <summary>fight: rows added to the arena site for the plan (a sky bridge's plan floor lies `rise` below it).</summary>
+    [JsonPropertyName("site_dy")] public int SiteDy { get; init; }
+    /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
+    [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
 
     public string Label => Name ?? (Type == "landmark" ? Target : Item != null ? $"{Type}_{Item}" : Type);
 }

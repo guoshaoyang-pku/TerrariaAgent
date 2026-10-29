@@ -36,6 +36,17 @@ public static class Kit
         p.selectedItem = PickSlot;
     }
 
+    /// <summary>
+    /// Plain building blocks the navigator may pillar and bridge with: solid, not a platform, not falling
+    /// (sand, silt), not an ore. Explore kits hold dirt; a campaign also uses stone and the like.
+    /// </summary>
+    public static bool IsBuildBlock(Item it) =>
+        !it.IsAir && it.createTile >= 0 && it.createWall < 0 && Main.tileSolid[it.createTile] && !Main.tileSolidTop[it.createTile]
+        && !TileID.Sets.Falling[it.createTile] && !TileID.Sets.Ore[it.createTile] && !Main.tileFrameImportant[it.createTile];
+
+    /// <summary>Blocks the navigator can place from BlockSlot.</summary>
+    public static int Blocks(Player p) => IsBuildBlock(p.inventory[BlockSlot]) ? p.inventory[BlockSlot].stack : 0;
+
     public static int Count(Player p, int type)
     {
         int n = 0;

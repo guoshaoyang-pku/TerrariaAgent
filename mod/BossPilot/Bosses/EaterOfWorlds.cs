@@ -171,7 +171,7 @@ public sealed class EaterOfWorlds : BossPlan
         string hs = "";
         foreach (NPC n in Main.npc)
             if (n.active && n.type == NPCID.EaterofWorldsHead)
-                hs += $" ({(n.Center.X - p.Center.X) / 16f:F0},{(n.Center.Y - p.Center.Y) / 16f:F0})";
+                hs += $" ({(n.Center.X - p.Center.X) / 16f:F0},{(n.Center.Y - p.Center.Y) / 16f:F0} tl{n.timeLeft})";
         Trace.Line($"[eow] t={ctx.Tick} life={life} segs={segs} exposed={exposed.Count} near={near / 16f:F0} pierce={lastCount} shots={gunner.Shots} hits={HitStats.Hits} p=({p.Center.X / 16f:F0},{p.Center.Y / 16f:F0}) hit={planner.PredictedHit} heads{hs}");
     }
 
@@ -188,19 +188,29 @@ public sealed class EaterOfWorlds : BossPlan
             else if (p.inventory[i].useAmmo == AmmoID.Arrow || p.inventory[i].useAmmo == AmmoID.Bullet) bowSlot = i;
         }
         p.selectedItem = Math.Max(bowSlot, 0);
+        // Fall damage (Player.Update): 10 per tile beyond 25 (Lucky Horseshoe and the like: none).
+        int ground = ctx.Site.Y;
+        while (ground < Main.maxTilesY - 50 && !WorldGen.SolidOrSlopedTile(ctx.Site.X, ground)) ground++;
+        int fall = ground - (ctx.Site.Y - BridgeRise);
+        lethalDrop = !p.noFallDmg && (fall - 25 - p.extraFall) * 10 >= p.statLifeMax2 / 2;
+        planner.AllowDown = !lethalDrop;
         gunner.Configure(p);
         gunner.Shots = 0;
         HitStats.Hits = 0;
-        Trace.Line($"[eow] {ctx.Scenario.Name} start corrupt={p.ZoneCorrupt} evil={Main.SceneMetrics.EvilTileCount} pos={p.position / 16f} speed={gunner.Speed:F1}");
+        Trace.Line($"[eow] {ctx.Scenario.Name} start corrupt={p.ZoneCorrupt} evil={Main.SceneMetrics.EvilTileCount} pos={p.position / 16f} speed={gunner.Speed:F1} lethalDrop={lethalDrop} fall={fall}");
     }
 
     private float Objective(in PilotState s, int t)
     {
         float dx = s.Pos.X + 10f - attendX;
         float c = 0.0015f * dx * dx;
-        if (s.Pos.Y + 42f > bridgeFeet + 8f) c += 3000f;
+        // Off the bridge: a lost position, or a lethal fall for a pilot without fall protection
+        // (worse than any predicted hit: Planner.HitCost tops out near 6e7).
+        if (s.Pos.Y + 42f > bridgeFeet + 8f) c += lethalDrop ? 1e9f : 3000f;
         return c;
     }
+
+    private bool lethalDrop;
 
     /// <summary>
     /// Throws a grenade where the most exposed segments will be inside its blast, else fires the

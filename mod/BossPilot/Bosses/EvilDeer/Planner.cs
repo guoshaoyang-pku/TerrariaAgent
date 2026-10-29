@@ -206,9 +206,12 @@ public sealed class Planner
         p.controlDown = down;
     }
 
+    /// <summary>False when a drop through the platform underfoot would be a lethal fall (no fall protection).</summary>
+    public bool AllowDown = true;
+
     private bool Consider(in Maneuver m, in PilotState start, StateCost objective, bool onPlatform, ref float best, ref Maneuver bestM, ref int bestHit, float bonus)
     {
-        if (m.Down && !onPlatform) return false;
+        if (m.Down && (!onPlatform || !AllowDown)) return false;
         float score = Evaluate(m, start, objective, out int hit) - bonus;
         if (score >= best) return false;
         best = score; bestM = m; bestHit = hit;

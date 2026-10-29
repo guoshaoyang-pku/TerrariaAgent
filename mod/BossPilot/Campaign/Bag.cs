@@ -91,7 +91,7 @@ internal static class Bag
     {
         if (p.itemAnimation > 0 || p.itemTime > 0 || Main.mouseItem.stack > 0) return;
         Place(p, Kit.PickSlot, it => it.pick > 0 ? it.pick * 100 - it.useTime : -1);
-        Place(p, Kit.BlockSlot, it => it.type == ItemID.DirtBlock ? it.stack : -1);
+        Place(p, Kit.BlockSlot, BlockScore);
         Place(p, Kit.PlatformSlot, it => it.type == ItemID.WoodPlatform ? it.stack : -1);
         Place(p, Kit.TorchSlot, it => it.type == ItemID.Torch ? it.stack : -1);
         Place(p, Kit.MirrorSlot, it => it.type is ItemID.MagicMirror or ItemID.IceMirror ? 1 : -1);
@@ -109,6 +109,33 @@ internal static class Bag
             if (slot >= 58) break;
             Swap(p, i, slot++);
         }
+    }
+
+    /// <summary>Building blocks for the navigator's pillars and bridges: dirt first, then stone, then the biggest stack.</summary>
+    private static float BlockScore(Item it) =>
+        !Kit.IsBuildBlock(it) ? -1 : (it.type == ItemID.DirtBlock ? 2e6f : it.type == ItemID.StoneBlock ? 1e6f : 0f) + it.stack;
+
+    /// <summary>All building blocks held (any type <see cref="Kit.IsBuildBlock"/> accepts).</summary>
+    public static int BuildBlocks(Player p)
+    {
+        int n = 0;
+        for (int i = 0; i < 58; i++)
+            if (Kit.IsBuildBlock(p.inventory[i])) n += p.inventory[i].stack;
+        return n;
+    }
+
+    /// <summary>Slot of a building block to place by hand: dirt first, else stone or another plain block; -1 if none.</summary>
+    public static int FindBlock(Player p)
+    {
+        int slot = Find(p, it => it.type == ItemID.DirtBlock);
+        return slot >= 0 ? slot : Find(p, Kit.IsBuildBlock);
+    }
+
+    /// <summary>Refills an emptied block slot from the other block stacks (mid-segment; between uses only).</summary>
+    public static void RefillBlocks(Player p)
+    {
+        if (Kit.Blocks(p) > 0 || p.itemAnimation > 0 || Main.mouseItem.stack > 0) return;
+        Place(p, Kit.BlockSlot, BlockScore);
     }
 
     /// <summary>Moves the highest-scoring item (score >= 0) into `slot` unless the slot already holds the best.</summary>
@@ -180,9 +207,28 @@ internal static class Bag
 
     // ---------------------------------------------------------------- space
 
+    /// <summary>Items the route names (crafted, hunted, held) and their recipes' ingredients: never trashed.</summary>
+    public static readonly HashSet<int> RouteItems = [];
+
+    /// <summary>Fills <see cref="RouteItems"/> from item names and the ingredients of their recipes (sub-recipes too).</summary>
+    public static void NoteRouteItems(IEnumerable<string> names)
+    {
+        var todo = new Queue<(int type, int depth)>();
+        foreach (string n in names)
+            if (n != null && ItemID.Search.TryGetId(n, out int id)) todo.Enqueue((id, 0));
+        while (todo.Count > 0)
+        {
+            (int type, int depth) = todo.Dequeue();
+            if (!RouteItems.Add(type) || depth >= 3) continue;
+            foreach (Recipe r in CraftPlan.RecipesFor(type))
+                foreach (Item req in r.requiredItem)
+                    if (req.type > 0) todo.Enqueue((req.type, depth + 1));
+        }
+    }
+
     /// <summary>Items kept even when space runs low (route materials, tools, weapons, equipment).</summary>
     private static bool Keep(Item it) =>
-        it.pick > 0 || it.axe > 0 || it.hammer > 0 || it.damage > 0 || it.ammo > 0 || it.accessory || it.headSlot >= 0 || it.bodySlot >= 0
+        RouteItems.Contains(it.type) || it.pick > 0 || it.axe > 0 || it.hammer > 0 || it.damage > 0 || it.ammo > 0 || it.accessory || it.headSlot >= 0 || it.bodySlot >= 0
         || it.legSlot >= 0 || it.createTile >= TileID.Dirt && it.type != ItemID.DirtBlock && it.createTile != TileID.Stone && !Main.tileSolid[it.createTile]
         || it.potion || it.healLife > 0 || it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar
             or ItemID.StoneBlock or ItemID.DirtBlock or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom

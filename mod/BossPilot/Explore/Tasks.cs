@@ -27,6 +27,9 @@ internal abstract class TaskExec
     /// <summary>The task itself holds the item/interaction channel this tick (mining a vein, opening a chest, recalling).</summary>
     public virtual bool UsesItem => false;
 
+    /// <summary>The pilot stands where a step would drop it (a pillar top in the sky): fights hold still, no evasive moves.</summary>
+    public virtual bool HoldStill => false;
+
     public static TaskExec Create(ExploreTask t) => t.Type switch
     {
         "landmark" => new LandmarkTask(t.Target),
@@ -131,6 +134,15 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
     private Miner miner;
 
     private int Have(Player p) => itemTypes.Sum(t => Kit.Count(p, t)) - startCount;
+
+    /// <summary>
+    /// Veins (by centroid) a campaign gave up on after its navigator got trapped or timed out on the way:
+    /// later gather tasks skip them. Explore jobs never fill it.
+    /// </summary>
+    public static readonly HashSet<Point> Avoid = [];
+
+    /// <summary>The vein being worked toward, if any.</summary>
+    public Point? Target => vein?.Centroid;
 
     public override void Start(Player p)
     {
@@ -269,7 +281,7 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
     private Resources.Vein PickVein(Player p)
     {
         Point at = Navigator.NodeOf(p);
-        return veins.Where(v => !skipped.Contains(v.Id))
+        return veins.Where(v => !skipped.Contains(v.Id) && !Avoid.Contains(v.Centroid))
             .Where(v =>
             {
                 v.Tiles.RemoveAll(t => !Main.tile[t.X, t.Y].HasTile || Main.tile[t.X, t.Y].TileType != v.Type);

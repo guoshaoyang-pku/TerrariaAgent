@@ -11,6 +11,7 @@ saved by the game after segment k-1). A server that dies mid-run is resumed from
 
 Usage:
     python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028, Classic world
+    python3 scripts/run_campaign.py --route scripts/campaign_evil.json   # ... -> Eye of Cthulhu -> Eater of Worlds
     python3 scripts/run_campaign.py --difficulty master   # a Master world of the same seed (later target)
     python3 scripts/run_campaign.py --route my_route.json --run my-run
     python3 scripts/run_campaign.py --resume .runs/<run>/w0/out/checkpoints/07
@@ -106,8 +107,11 @@ def report(d):
             continue
         print(f"{t['index']:>3} {t['segment'][:26]:26} {str(t['result'])[:28]:28} {t.get('start_s', ''):>8} {t.get('seconds', ''):>7} "
               f"{t.get('deaths', ''):>6} {t.get('life', '')}")
-    print(f"\nresult: {c['result']}  world: {c['world'].get('difficulty', 'classic')}  eye defeated: {c['boss_defeated']}  game {c['game_seconds']} s  wall {c['wall_seconds']} s "
-          f"(x{c['speedup']})  deaths {c['deaths']}")
+    downed = [b for b, v in c['world'].get('downed', {}).items() if v]
+    print(f"\nresult: {c['result']}  world: {c['world'].get('difficulty', 'classic')}  goal {c.get('goal', 'eye_of_cthulhu')} defeated: {c['boss_defeated']}"
+          f"  game {c['game_seconds']} s  wall {c['wall_seconds']} s (x{c['speedup']})  deaths {c['deaths']}")
+    if downed:
+        print("bosses down:", ", ".join(downed))
     skipped = sum(1 for t in c["timeline"] if str(t.get("result", "")).startswith("skipped"))
     cps = sum(1 for t in c["timeline"] if "checkpoint" in t)
     print(f"({skipped} segments skipped by skip_if/only, {cps} checkpoints saved, {c.get('rescues', 0)} rescues)")

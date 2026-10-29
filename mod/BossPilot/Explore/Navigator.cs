@@ -418,7 +418,7 @@ internal sealed class Navigator
                 foreach (Point o in around)
                     if (grid.BodyFree(node.X + o.X, node.Y + o.Y)) { pick = new Point(node.X + o.X, node.Y + o.Y); break; }
             if (pick != null) start = pick.Value;
-            int blocks = Kit.Count(p, ItemID.DirtBlock);
+            int blocks = Kit.Blocks(p);
             planner = new Planner(grid, Goal, start.X, start.Y, blocks) { FrontierSlack = planFailStreak == 0 ? -20f : 60f * planFailStreak };
             if (planFailStreak > 0) planner.Escape();
             Replans++;
@@ -869,7 +869,7 @@ internal sealed class Navigator
                     act = Act.None;
                     return;
                 }
-                if (workTicks > 60 || Kit.Count(p, ItemID.DirtBlock) == 0)
+                if (workTicks > 60 || Kit.Blocks(p) == 0)
                 {
                     Log?.Invoke($"bridge at {workCell} failed\n{Dump(node.X, node.Y)}");
                     BanNextEdge(node);
@@ -886,7 +886,7 @@ internal sealed class Navigator
             case Act.Pillar:
             {
                 Mode = "pillar";
-                if (workTicks > 200 || pillarTries > 3 || Kit.Count(p, ItemID.DirtBlock) == 0)
+                if (workTicks > 200 || pillarTries > 3 || Kit.Blocks(p) == 0)
                 {
                     Log?.Invoke($"pillar at {workCell} failed\n{Dump(node.X, node.Y)}");
                     BanNextEdge(node);

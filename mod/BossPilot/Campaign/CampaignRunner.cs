@@ -41,6 +41,8 @@ public sealed class CampaignRunner
     private int segIndex, attempt, runs;
     private Run cur;
     private Point arenaSite = new(-1, -1);
+    private BridgePlan bridge;
+    private Vector2? lastFightAt;
     private Point? returnTo;
     private string finalResult;
     private bool wasDead;
@@ -48,6 +50,7 @@ public sealed class CampaignRunner
     private readonly List<object> timeline = [];
     private readonly List<object> deaths = [];
     private readonly Dictionary<string, int> crafted = [];
+    private readonly Dictionary<string, int> visits = [];
     private readonly List<object> craftLog = [];
     private object startingItems;
     private readonly ResumeState resumed;
@@ -75,6 +78,9 @@ public sealed class CampaignRunner
         public string SegmentName { get; set; }
         public long Ticks { get; set; }
         public int[] ArenaSite { get; set; }
+        public BridgePlan Bridge { get; set; }
+        public float[] LastFightAt { get; set; }
+        public List<int[]> Avoid { get; set; } = [];
         /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
         public int[] Position { get; set; }
         public List<JsonElement> Timeline { get; set; } = [];
@@ -123,6 +129,9 @@ public sealed class CampaignRunner
             if (byName >= 0) segIndex = byName;
             ticks = resumed.Ticks;
             if (resumed.ArenaSite is { Length: 2 }) arenaSite = new Point(resumed.ArenaSite[0], resumed.ArenaSite[1]);
+            bridge = resumed.Bridge;
+            foreach (int[] a in resumed.Avoid ?? []) GatherTask.Avoid.Add(new Point(a[0], a[1]));
+            if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
                 returnTo = new Point(resumed.Position[0], resumed.Position[1]);
             timeline.AddRange(resumed.Timeline.Cast<object>());
@@ -137,6 +146,7 @@ public sealed class CampaignRunner
             Console.WriteLine($"[BossPilot] campaign: fresh character {JsonSerializer.Serialize(startingItems)}, {CampaignJob.NameOf(Main.GameMode)} world, time {(Main.dayTime ? "day" : "night")} {Main.time:F0}");
         }
         JumpTemplates.Live = true;
+        Bag.NoteRouteItems(job.Segments.SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys)));
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
         wallStart = DateTime.UtcNow;
@@ -191,7 +201,11 @@ public sealed class CampaignRunner
             }
         }
         string result = cur.Exec.Result;
-        if (result == null && cur.Ticks / 60.0 >= cur.Spec.MaxSeconds && cur.Exec is not FightTask) result = "timeout";
+        if (result == null && cur.Ticks / 60.0 >= cur.Spec.MaxSeconds && cur.Exec is not FightTask)
+        {
+            result = "timeout";
+            if (cur.Exec is GatherTask g && g.Target is Point t) GatherTask.Avoid.Add(t);
+        }
         if (result == null) return;
         EndSegment(result);
         bool ok = result == "success";
@@ -243,8 +257,10 @@ public sealed class CampaignRunner
             Console.WriteLine($"[BossPilot] campaign: rescue in {cur.Spec.Label}: {rescue.Result ?? "timeout"}");
             cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, rescue = rescue.Result ?? "timeout" }));
             rescue = null;
-            // Counts as a failed attempt: retrying from spawn would walk the same route into the same trap.
+            // Counts as a failed attempt: retrying from spawn would walk the same route into the same trap,
+            // so a gather target it was heading for is avoided from now on.
             if (cur.Exec.Result == null) cur.Exec.Result = "fail: stuck (rescued)";
+            if (cur.Exec is GatherTask g && g.Target is Point t) GatherTask.Avoid.Add(t);
             return false;
         }
         if (Vector2.Distance(p.Center, moveAnchor) > 4 * 16f || cur.Ticks < 2)
@@ -286,6 +302,7 @@ public sealed class CampaignRunner
         cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
         UseLifeCrystal(p);
+        if (cur.Ticks % 30 == 0) Bag.RefillBlocks(p);
     }
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
@@ -335,6 +352,12 @@ public sealed class CampaignRunner
                 return;
             }
             CampaignSegment s = job.Segments[segIndex];
+            if (s.Type == "end")
+            {
+                // The route's last segment; what follows it is only reached through on_fail jumps.
+                Finish("complete");
+                return;
+            }
             if (returnTo is Point back)
             {
                 // Resumed: walk from the spawn point back to where the checkpoint was taken, then go on.
@@ -342,6 +365,13 @@ public sealed class CampaignRunner
                 s = new CampaignSegment { Name = "return_" + s.Label, Type = "goto", X = back.X, Y = back.Y, MaxSeconds = 900, Attempts = 1, Optional = true };
                 job.Segments.Insert(segIndex, s);
             }
+            // on_fail loops (a craft failing back to its gathering step) must not spin forever.
+            if (visits.GetValueOrDefault(s.Label) > 30)
+            {
+                Finish($"failed: {s.Label} started more than 30 times");
+                return;
+            }
+            visits[s.Label] = visits.GetValueOrDefault(s.Label) + 1;
             if (s.SkipIf.Count > 0 && s.SkipIf.All(kv => Bag.Count(p, Bag.Id(kv.Key)) >= kv.Value))
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (held)" });
@@ -380,6 +410,7 @@ public sealed class CampaignRunner
             }
             cur = run;
             NavGrid.Blacklist.Clear();
+            SkyBridgeTask.Protect(bridge);
             Planner.BannedEdges.Clear();
             run.Exec.Start(p);
             Console.WriteLine($"[BossPilot] campaign: segment {segIndex} {s.Label} attempt {attempt} at {Navigator.NodeOf(p)} ({(Main.dayTime ? "day" : "night")} {Main.time:F0})");
@@ -414,7 +445,12 @@ public sealed class CampaignRunner
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
                 if (arenaSite.X < 0) throw new InvalidOperationException("no arena built yet");
-                return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = arenaSite.X, Y = arenaSite.Y - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                // target "ground": the ground under the arena (below a sky bridge).
+                return TaskExec.Create(new ExploreTask
+                {
+                    Name = s.Label, Type = "goto", X = arenaSite.X, Y = s.Target == "ground" ? Landmarks.GroundY(arenaSite.X) - 1 : arenaSite.Y - 1,
+                    MaxSeconds = s.MaxSeconds, Start = "continue",
+                });
             case "use":
                 return new UseTask(Item(), s.Count);
             case "equip":
@@ -428,7 +464,14 @@ public sealed class CampaignRunner
             case "summon":
                 return new SummonTask(Item(), BossCatalog.Bosses[s.Boss ?? "eye_of_cthulhu"].NpcId);
             case "fight":
-                return new FightTask(s.Boss, () => arenaSite.X >= 0 ? arenaSite : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16)));
+                return new FightTask(s.Boss, () => arenaSite.X >= 0 ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
+                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds);
+            case "loot":
+                return new LootTask(lastFightAt ?? p.Center, s.Radius);
+            case "plants":
+                return new PlantTask(Item(), s.Count);
+            case "skybridge":
+                return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
             case "probe":
                 return new ProbeTask(s.Items.Keys.ToList(), outDir);
             case "dev_spawn_test":
@@ -444,6 +487,12 @@ public sealed class CampaignRunner
         Player p = Main.LocalPlayer;
         Main.playerInventory = false;
         if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
+        if (r.Exec is SkyBridgeTask sky)
+        {
+            bridge = sky.Plan;
+            if (result == "success") arenaSite = sky.Site;
+        }
+        if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
         Dictionary<int, int> inv = Bag.Counts(p);
         var gained = new SortedDictionary<string, int>();
         var used = new SortedDictionary<string, int>();
@@ -515,7 +564,8 @@ public sealed class CampaignRunner
         var summary = new
         {
             result = result ?? "running",
-            boss_defeated = NPC.downedBoss1,
+            goal = job.Goal,
+            boss_defeated = Downed(job.Goal),
             game_seconds = Math.Round(ticks / 60.0, 1),
             wall_seconds = Math.Round(WallSeconds, 1),
             speedup = WallSeconds > 0 ? Math.Round(ticks / 60.0 / WallSeconds, 1) : 0,
@@ -539,12 +589,42 @@ public sealed class CampaignRunner
             {
                 difficulty = CampaignJob.NameOf(Main.GameMode), day = Main.dayTime, time = (int)Main.time, Main.hardMode,
                 downed_eye = NPC.downedBoss1, seed = Main.ActiveWorldFileData?.SeedText, size = $"{Main.maxTilesX}x{Main.maxTilesY}",
+                downed = DownedFlags(),
             },
             resumed_from_segment = resumed?.Segment,
             cheat_audit = CheatAudit.Report(),
         };
         File.WriteAllText(Path.Combine(outDir, "campaign.json"), JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
     }
+
+    /// <summary>The world's progress flag for a boss (BossCatalog key).</summary>
+    public static bool Downed(string boss) => boss switch
+    {
+        "king_slime" => NPC.downedSlimeKing,
+        "eye_of_cthulhu" => NPC.downedBoss1,
+        "eater_of_worlds" or "brain_of_cthulhu" or "evil_boss" => NPC.downedBoss2,
+        "queen_bee" => NPC.downedQueenBee,
+        "skeletron" => NPC.downedBoss3,
+        "deerclops" => NPC.downedDeerclops,
+        "wall_of_flesh" => Main.hardMode,
+        "queen_slime" => NPC.downedQueenSlime,
+        "twins" => NPC.downedMechBoss2,
+        "destroyer" => NPC.downedMechBoss1,
+        "skeletron_prime" => NPC.downedMechBoss3,
+        "plantera" => NPC.downedPlantBoss,
+        "golem" => NPC.downedGolemBoss,
+        "duke_fishron" => NPC.downedFishron,
+        "empress_of_light" => NPC.downedEmpressOfLight,
+        "lunatic_cultist" => NPC.downedAncientCultist,
+        "moon_lord" => NPC.downedMoonlord,
+        _ => false,
+    };
+
+    private static readonly string[] Milestones =
+        ["king_slime", "eye_of_cthulhu", "evil_boss", "queen_bee", "skeletron", "deerclops", "wall_of_flesh", "queen_slime", "twins",
+         "destroyer", "skeletron_prime", "plantera", "golem", "duke_fishron", "empress_of_light", "lunatic_cultist", "moon_lord"];
+
+    private static Dictionary<string, bool> DownedFlags() => Milestones.ToDictionary(b => b, Downed);
 
     // ---------------------------------------------------------------- checkpoints
 
@@ -574,6 +654,9 @@ public sealed class CampaignRunner
                 SegmentName = job.Segments.ElementAtOrDefault(nextSegment)?.Label,
                 Ticks = ticks,
                 ArenaSite = new[] { arenaSite.X, arenaSite.Y },
+                Bridge = bridge,
+                Avoid = GatherTask.Avoid.Select(a => new[] { a.X, a.Y }).ToList(),
+                LastFightAt = lastFightAt is Vector2 f ? new[] { f.X, f.Y } : null,
                 Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },
                 Timeline = timeline,
                 Deaths = deaths,
