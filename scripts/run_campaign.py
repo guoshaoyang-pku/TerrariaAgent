@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a serial playthrough ("campaign") headless on one tModLoader dedicated server.
 
-One world (a never-played template generated from the seed, in the chosen difficulty: Master by default)
+One world (a never-played template generated from the seed, in the chosen difficulty: Classic by default)
 and one fresh character: the job's
 segments run in order, each continuing from the state the last one left. Nothing is granted, restored or
 forced; mod/BossPilot/Campaign/CheatAudit.cs counts every harness shortcut, and the run is only valid with
@@ -10,8 +10,8 @@ cheat audit), segments.jsonl (one row per segment attempt), trace-*.jsonl, check
 saved by the game after segment k-1). A server that dies mid-run is resumed from its last checkpoint.
 
 Usage:
-    python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028, Master world
-    python3 scripts/run_campaign.py --difficulty classic  # the Classic world the first milestone was run on
+    python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028, Classic world
+    python3 scripts/run_campaign.py --difficulty master   # a Master world of the same seed (later target)
     python3 scripts/run_campaign.py --route my_route.json --run my-run
     python3 scripts/run_campaign.py --resume .runs/<run>/w0/out/checkpoints/07
 """
@@ -131,7 +131,7 @@ def main():
     ap.add_argument("--run", default="campaign-" + time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--seed", type=int, default=20261028)
     ap.add_argument("--difficulty", choices=list(GAME_MODES),
-                    help="world difficulty: a new world is generated in it and the runner checks it (default master; "
+                    help="world difficulty: a new world is generated in it and the runner checks it (default classic; "
                          "with --resume the checkpoint world's own)")
     ap.add_argument("--resume", help="checkpoint directory to continue from")
     ap.add_argument("--timeout", type=int, default=7200, help="wall seconds")
@@ -146,7 +146,7 @@ def main():
     job = json.loads(Path(a.route).read_text(encoding="utf-8"))
     job = {k: v for k, v in job.items() if not k.startswith("_")}
     job["kind"] = "campaign"
-    difficulty = a.difficulty or ("master" if not a.resume else None)
+    difficulty = a.difficulty or ("classic" if not a.resume else None)
     if difficulty:
         job["difficulty"] = difficulty
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod" if a.no_build else rt.build_mod()

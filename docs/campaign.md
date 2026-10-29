@@ -8,8 +8,8 @@
 ## 运行
 
 ```bash
-python3 scripts/run_campaign.py                                  # 路线 scripts/campaign_eoc.json，种子 20261028，大师世界
-python3 scripts/run_campaign.py --difficulty classic             # 经典世界（第一个里程碑就是在这上面打通的）
+python3 scripts/run_campaign.py                                  # 路线 scripts/campaign_eoc.json，种子 20261028，经典世界
+python3 scripts/run_campaign.py --difficulty master              # 同一种子的大师世界（后续目标）
 python3 scripts/run_campaign.py --route my_route.json --run my-run
 python3 scripts/run_campaign.py --resume .runs/<run>/w0/out/checkpoints/21   # 从存档点继续
 python3 scripts/run_campaign.py --report .runs/<run>                         # 只打印已有运行的报告
@@ -18,7 +18,8 @@ python3 scripts/run_campaign.py --report .runs/<run>                         # �
 一个 `-server -nosteam` 进程（同 `run_trials.py` 的无头 harness），世界是种子生成后从未进过的模板，
 角色是新建的软核角色。
 
-**世界难度是参数，默认大师**（用户倾向整局按大师模式走，见 `docs/master_mode.md`，`work/master-mode` 分支）。
+**世界难度是参数，默认经典**：完整流程先以经典模式打通（用户 2026-10-29 的意见），大师模式放到后面
+（用户最终倾向大师，见 `docs/master_mode.md`，`work/master-mode` 分支）。
 `--difficulty classic|expert|master` 决定生成哪个模板：经典 + 默认种子直接用 Boss harness 的模板
 （`.runs/_world/Worlds/arena.wld`），其余在 `.runs/_world_<种子>_<难度>/Worlds/campaign.wld` 生成一次——
 专用服务器只能从配置文件取难度，所以生成时传 `-config serverconfig.txt`（`difficulty=2`），
@@ -152,11 +153,31 @@ campaign 任务在模组加载时（任何内容运行之前）给 BossPilot 自
 - 主要失败原因依次是：没有云瓶时规划了 44 格坠落；铜工具 `tileBoost` −1；城镇 NPC 范围内刷怪减半；
   打不到的敌怪占满刷怪上限；场地选在浮空岛；家具放置区有草；Boss 规划器在自然地形上走下悬崖。都已修复（见上节）。
 
+## Boss 战：按实际装备打
+
+用户要求 Boss 脚本"装备感知"：按身上真正有的武器、饰品和机动性来打，不假设固定 Kit，也要能在没有好平台的地方打。
+通关模式里已经做到的：
+
+- 武器：`Bag.Organize` 按伤害/使用时间给持有的近战和弓评分，放进固定格位；`FightTask` 拿持有的最好的远程武器，
+  方案的 `Gunner.Ballistics` 按手上武器和实际选中的弹药算弹速、重力、提前量（铁弓、铂金弓、木箭、火焰箭都一样处理）。
+- 机动性：Boss 方案的玩家模型（`SlimesEye/Kinematics.cs` `PlayerModel.Load`）读实时的跑速、跳跃、云瓶、翅膀；
+  探索层的跳跃模板和坠落上限在 campaign 里也按实时属性生成。
+- 饰品与增益：每段开始穿上最好的盔甲和饰品（大师的额外饰品栏也算），战前喝掉持有的增益药水，低血量用持有的治疗药水。
+- 场地：只用背包里有的平台和营火搭；EoC 方案在自然地形上不会走下比场地地面低 4 格以上的落差。
+
+还没有的（下一步）：
+
+- 按 Boss 选武器和饰品，而不只是"最好的弓"：近战/魔法/投掷/悠悠球，弹药选择，冲刺类饰品（克苏鲁护盾）的用法。
+  其他 Boss 方案的打法仍按各自试炼的配装调过，换成实际装备时要重新验证。
+- 没有平台时的打法：按自然地形选场地和走位（现在只有 EoC 加了防坠落），必要时现场搭更大的场地或天桥。
+- 速通常用打法：矿车轨道上来回跑（矿车机动性要进运动模型）、矿车 + 骑枪（Jousting Lance）、
+  护士回血（要先有房子、护士入住和钱）。这些都依赖建房、铺轨道和买卖，属于后面的分段类型。
+
 ## 大师模式：现状与差距
 
-第一个里程碑是在**经典**世界上打通的（`--difficulty classic`）。默认已经切到大师世界，但现在的路线在大师下走不通。
+第一个里程碑是在**经典**世界上打通的（默认）。大师是后面的目标，现在的路线在大师下走不通。
 
-**基线**（`.runs/m1`，`python3 scripts/run_campaign.py --run m1`，种子 20261028 的大师世界，路线不变）：
+**基线**（`.runs/m1`，`python3 scripts/run_campaign.py --run m1 --difficulty master`，种子 20261028 的大师世界，路线不变）：
 开局到宝箱、铁弓、场地都照常完成，之后从第一个夜晚开始反复阵亡：游戏内 6635 s 时达到死亡上限停止（41 次），
 只攒到 5 个晶状体，从未召唤 EoC；最终 120 生命、0 防御，没有铂金矿。
 死因：僵尸 24 次（含雨衣、蛆虫僵尸）、史莱姆 7、坠落 4、恶魔之眼 3、蚁狮 1；
