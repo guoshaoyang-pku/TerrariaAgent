@@ -36,11 +36,14 @@ public sealed class MoveStats
     public bool SeenAir;
     public float Gravity = 0.4f, MaxFall = 10f, JumpSpeed = 5.01f;
     public int JumpHeight = 15;
-    /// <summary>The same in water (Player.Update's wet branch: gravity 0.2, max fall 5, jump 6.01 + boosts for 30 ticks).</summary>
-    public float WetGravity = 0.2f, WetMaxFall = 5f, WetJumpSpeed = 6.01f;
-    public int WetJumpHeight = 30;
-    /// <summary>Wet: Player.wet at capture. Water: the planner tracks wetness per tick (half-speed moves) instead of holding Wet.</summary>
-    public bool Wet, Water;
+    /// <summary>
+    /// Ocean model only: the same when dry and in water (Player.Update's wet branch: gravity 0.2,
+    /// max fall 5, jump 6.01 + boosts for 30 ticks); the live values above hold whichever applies now.
+    /// </summary>
+    public float DryGravity = 0.4f, DryMaxFall = 10f, DryJumpSpeed = 5.01f, WetGravity = 0.2f, WetMaxFall = 5f, WetJumpSpeed = 6.01f;
+    public int DryJumpHeight = 15, WetJumpHeight = 30;
+    /// <summary>Set by the planner per decision: rollouts also model water and the world edges (see PilotSim).</summary>
+    public bool Ocean;
     public float WingTimeMax;
     public int WingsLogic;
     public int RocketTimeMax;
@@ -86,18 +89,17 @@ public sealed class ProbePlayer : ModPlayer
             s.MaxRunA = Player.maxRunSpeed; s.AccRunA = Player.accRunSpeed; s.RunAccA = Player.runAcceleration; s.SlowA = Player.runSlowdown;
             s.SeenAir = true;
         }
-        s.Wet = Player.wet;
+        s.Gravity = Player.gravity;
+        s.MaxFall = Player.maxFallSpeed;
+        s.JumpSpeed = Player.jumpSpeed;
+        s.JumpHeight = Player.jumpHeight;
         if (Player.wet)
         {
-            s.WetGravity = Player.gravity; s.WetMaxFall = Player.maxFallSpeed;
-            s.WetJumpSpeed = Player.jumpSpeed; s.WetJumpHeight = Player.jumpHeight;
+            s.WetGravity = s.Gravity; s.WetMaxFall = s.MaxFall; s.WetJumpSpeed = s.JumpSpeed; s.WetJumpHeight = s.JumpHeight;
         }
         else
         {
-            s.Gravity = Player.gravity;
-            s.MaxFall = Player.maxFallSpeed;
-            s.JumpSpeed = Player.jumpSpeed;
-            s.JumpHeight = Player.jumpHeight;
+            s.DryGravity = s.Gravity; s.DryMaxFall = s.MaxFall; s.DryJumpSpeed = s.JumpSpeed; s.DryJumpHeight = s.JumpHeight;
             // Water sets the base jump to 6.01 x 30 before boosts; a jump boost (balloon) overrides both.
             s.WetJumpSpeed = Player.jumpBoost ? s.JumpSpeed : s.JumpSpeed + 1f;
             s.WetJumpHeight = Player.jumpBoost ? s.JumpHeight : 30;
@@ -125,7 +127,7 @@ public struct PilotState
     /// <summary>Dash state: DashDelay &lt; 0 dashing, &gt; 0 cooldown; DashTime is the double-tap window (+right/-left).</summary>
     public int DashDelay, DashTime;
     public bool ReleaseLeft, ReleaseRight;
-    /// <summary>In water (tracked only when MoveStats.Water is set).</summary>
+    /// <summary>In water (tracked only by the ocean model).</summary>
     public bool Wet;
 
     public const int W = 20, Hgt = 42;
@@ -147,8 +149,9 @@ public struct PilotState
 
 /// <summary>
 /// Player kinematics for planning: Player.HorizontalMovement, JumpMovement, WingMovement,
-/// DashMovement (type 1 only), gravity/glide, Collision.TileCollision and BordersMovement in
-/// kernel order (no slopes). Water (WaterCollision's half-speed moves) only with MoveStats.Water.
+/// DashMovement (type 1 only), gravity/glide and Collision.TileCollision in kernel order (no
+/// slopes). The ocean model (MoveStats.Ocean) adds water (WaterCollision's half-speed moves, the
+/// wet branch's gravity and jump) and BordersMovement; without it the live wetness holds.
 /// </summary>
 public static class PilotSim
 {
@@ -156,10 +159,15 @@ public static class PilotSim
     /// <param name="v">1 hold jump (jump/fly), 0 none, -1 hold down (drop through platforms).</param>
     public static void Step(ref PilotState s, int h, int v, MoveStats m)
     {
-        bool wet = m.Water ? s.Wet : m.Wet;
-        float gravity = wet ? m.WetGravity : m.Gravity, maxFall = wet ? m.WetMaxFall : m.MaxFall;
-        float jumpSpeed = wet ? m.WetJumpSpeed : m.JumpSpeed;
-        int jumpHeight = wet ? m.WetJumpHeight : m.JumpHeight;
+        float gravity = m.Gravity, maxFall = m.MaxFall, jumpSpeed = m.JumpSpeed;
+        int jumpHeight = m.JumpHeight;
+        if (m.Ocean)
+        {
+            gravity = s.Wet ? m.WetGravity : m.DryGravity;
+            maxFall = s.Wet ? m.WetMaxFall : m.DryMaxFall;
+            jumpSpeed = s.Wet ? m.WetJumpSpeed : m.DryJumpSpeed;
+            jumpHeight = s.Wet ? m.WetJumpHeight : m.DryJumpHeight;
+        }
         bool air = s.Vel.Y != 0f;
         bool wings = m.WingsLogic > 0;
         bool airStats = air && wings;
@@ -230,7 +238,7 @@ public static class PilotSim
 
         Vector2 vel = Collision.TileCollision(s.Pos, s.Vel, PilotState.W, PilotState.Hgt, v < 0, false, 1);
         if (Collision.up) s.Jump = 0;
-        if (m.Water && s.Wet)
+        if (m.Ocean && s.Wet)
         {
             // WaterCollision: half the displacement, except along an axis the collision clipped.
             Vector2 d = vel * 0.5f;
@@ -240,11 +248,11 @@ public static class PilotSim
         }
         else s.Pos += vel;
         s.Vel = vel;
-        // BordersMovement: the pilot stops 41 tiles from either world edge.
-        if (s.Pos.X < Main.leftWorld + 656f) { s.Pos.X = Main.leftWorld + 656f; s.Vel.X = 0f; }
-        if (s.Pos.X + PilotState.W > Main.rightWorld - 672f) { s.Pos.X = Main.rightWorld - 672f - PilotState.W; s.Vel.X = 0f; }
-        if (m.Water)
+        if (m.Ocean)
         {
+            // BordersMovement: the pilot stops 41 tiles from either world edge.
+            if (s.Pos.X < Main.leftWorld + 656f) { s.Pos.X = Main.leftWorld + 656f; s.Vel.X = 0f; }
+            if (s.Pos.X + PilotState.W > Main.rightWorld - 672f) { s.Pos.X = Main.rightWorld - 672f - PilotState.W; s.Vel.X = 0f; }
             bool wasWet = s.Wet;
             s.Wet = Collision.WetCollision(s.Pos, PilotState.W, PilotState.Hgt) && !Collision.honey && !Collision.shimmer;
             // Leaving the water cuts a jump under way to a fifth of the (water) jump height.
@@ -453,8 +461,8 @@ public sealed class Planner
     public float Soft = 28f, SoftWeight = 30f;
     /// <summary>When false, plans never hold Down (which drops through platforms).</summary>
     public bool AllowDown = true;
-    /// <summary>Track water per rollout tick (half-speed moves, water jump); off, the live wetness holds.</summary>
-    public bool Water;
+    /// <summary>Ocean arenas: rollouts also model water and the world edges (MoveStats.Ocean).</summary>
+    public bool Ocean;
 
     public int Horizontal, Vertical;
     public float BestCost;
@@ -488,7 +496,7 @@ public sealed class Planner
     {
         sw.Restart();
         MoveStats m = ProbePlayer.Stats;
-        m.Water = Water;
+        m.Ocean = Ocean;
         PilotState start = PilotState.From(p);
         foreach (Threat t in Threats)
             if (!t.Reactive) t.Predict(null);

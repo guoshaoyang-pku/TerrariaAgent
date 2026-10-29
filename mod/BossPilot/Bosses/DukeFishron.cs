@@ -234,7 +234,7 @@ public sealed class DukeFishron : PilotPlan
         // The sea is as bad as a hit: swimming halves speed, and with the wing time spent there is no
         // way up before the seabed (no flippers). Rollouts model water so a climb out can be planned.
         Planner.AllowDown = false;
-        Planner.Water = true;
+        Planner.Ocean = true;
         Static("sea", new Box(0f, waterTop + 6f, seaRight, waterTop + 2000f), 0f).Weight = 0.6f;
         float a0 = duke.ai[0], a3 = duke.ai[3];
         flee = bubbles || a0 == 2f || a0 == 7f || (a0 == 0f && a3 == 10f) || (a0 == 5f && a3 == 6f);
