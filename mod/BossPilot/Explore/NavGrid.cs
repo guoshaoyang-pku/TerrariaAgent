@@ -216,7 +216,13 @@ internal sealed class NavGrid
         {
             byte f = F(x + i, y + j);
             bool core = i is 0 or 1;
-            if ((f & Hazard) != 0) p += core ? 240 : j <= 0 ? 40 : 0;
+            if ((f & Hazard) != 0)
+            {
+                p += core ? 240 : j <= 0 ? 40 : 0;
+                // A pressure plate fires whatever it is wired to: dart traps, boulders, explosives
+                // (one underground killed a 400-life pilot outright). Walk around them.
+                if (core && In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 4000;
+            }
             if (core && j <= 0 && (f & Water) != 0) p += j == -2 ? 40 : 5;
         }
         // Under a sand ceiling any nearby dig brings it down.

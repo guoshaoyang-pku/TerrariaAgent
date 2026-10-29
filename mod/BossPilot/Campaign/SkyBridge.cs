@@ -413,15 +413,22 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             nextX += Dir;
             return;
         }
-        if (Main.tile[cell.X, cell.Y].HasTile && !IsPlatform(cell.X, cell.Y))
+        Tile blocker = Main.tile[cell.X, cell.Y];
+        if (blocker.HasTile && !IsPlatform(cell.X, cell.Y))
         {
-            // A leaf or a vine in the row: clear it first.
-            int tool = Main.tileAxe[Main.tile[cell.X, cell.Y].TileType] ? Bag.Find(p, it => it.axe > 0) : Kit.PickSlot;
-            if (tool >= 0 && Navigator.InReach(p, cell, Navigator.PickBoost(p))) UseAt(p, tool, cell);
-            if (phaseTicks > 600) Fail($"cell {cell} stays blocked");
-            return;
+            // A branch, a vine, a torch in the row: clear it first (axe for tree tiles), from where the tool
+            // reaches it; else walk closer below.
+            int tool = Main.tileAxe[blocker.TileType] ? Bag.Find(p, it => it.axe > 0) : Kit.PickSlot;
+            int boost = tool >= 0 ? p.inventory[tool].tileBoost : 0;
+            if (tool >= 0 && Navigator.Grounded(p) && Navigator.InReach(p, cell, boost))
+            {
+                Brake(p);
+                UseAt(p, tool, cell);
+                if (++placeTicks > 1500) Fail($"cell {cell} stays blocked ({TileID.Search.GetName(blocker.TileType)})");
+                return;
+            }
         }
-        if (Navigator.Grounded(p) && Navigator.InReach(p, cell))
+        else if (Navigator.Grounded(p) && Navigator.InReach(p, cell))
         {
             Brake(p);
             UseAt(p, slot, cell);
@@ -431,7 +438,7 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         }
         // Walk along the row to four tiles short of the edge (node x: center column - 1): a hit's
         // knockback (4.5 px/tick for ~17 ticks) must not carry the pilot over it.
-        int stand = nextX - Dir * 4;
+        int stand = nextX - Dir * (blocker.HasTile && !IsPlatform(cell.X, cell.Y) ? 2 : 4);
         if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
             Nav.SetGoal(new BoxGoal(stand - 1, Plan.Row - 1, stand - 1, Plan.Row - 1));
         Nav.Control(p);

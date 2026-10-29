@@ -214,9 +214,11 @@ public sealed class CampaignRunner
         if (result == null) return;
         EndSegment(result);
         bool ok = result == "success";
+        // "attempts": also after a failed attempt (long builds keep their progress for a resume).
+        if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex);
         if (ok)
         {
-            if (cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints == "every") SaveCheckpoint(segIndex + 1);
+            if (cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints is "every" or "attempts") SaveCheckpoint(segIndex + 1);
             segIndex++;
             attempt = 0;
         }
@@ -424,7 +426,7 @@ public sealed class CampaignRunner
             if (job.Trace)
             {
                 string name = string.Concat(s.Label.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
-                run.Trace = new StreamWriter(Path.Combine(outDir, $"trace-{++runs:D3}-{segIndex:D2}-{name}.jsonl"));
+                run.Trace = new StreamWriter(Path.Combine(outDir, $"trace-{++runs:D3}-{segIndex:D2}-{name}.jsonl")) { AutoFlush = true };
                 run.Exec.Nav.Log = msg => run.Trace.WriteLine(JsonSerializer.Serialize(new { t = run.Ticks, log = msg }));
                 run.Combat.Log = run.Exec.Nav.Log;
             }
@@ -465,8 +467,11 @@ public sealed class CampaignRunner
             case "wait":
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
-                if (arenaSite.X < 0) throw new InvalidOperationException("no arena built yet");
-                // target "ground": the ground under the arena (below a sky bridge).
+                if (arenaSite.X < 0 && !(s.Target == "runway" && hellRow != null)) throw new InvalidOperationException("no arena built yet");
+                // target "ground": the ground under the arena (below a sky bridge); "runway": the middle of the
+                // hellbridge (away from both ends over the lava).
+                if (s.Target == "runway" && hellRow != null)
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = (hellRow.X0 + hellRow.X1) / 2, Y = hellRow.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 return TaskExec.Create(new ExploreTask
                 {
                     Name = s.Label, Type = "goto", X = arenaSite.X, Y = s.Target == "ground" ? Landmarks.GroundY(arenaSite.X) - 1 : arenaSite.Y - 1,
