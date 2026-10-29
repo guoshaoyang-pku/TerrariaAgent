@@ -34,10 +34,11 @@ public static class Kits
         p.inventory[9].stack = 10;
         for (int i = 0; i < kit.Armor.Length && i < 3; i++) p.armor[i].SetDefaults(kit.Armor[i]);
         // Every unlocked accessory slot: 3..7, 8 (Demon Heart, eaten after the Wall of Flesh in
-        // Expert/Master) and 9 (Master), the extra ones with the evil boss's Expert item and the Bone Glove.
+        // Expert/Master) and 9 (Master), the extra ones with the evil boss's Expert item and the Shield
+        // of Cthulhu (a tap dash the planner models).
         p.extraAccessory = Main.expertMode;
         int[] accessories = Main.expertMode
-            ? [.. kit.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.BoneGlove]
+            ? [.. kit.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.EoCShield]
             : kit.Accessories;
         int next = 0;
         for (int slot = 3; slot <= 9 && next < accessories.Length; slot++)

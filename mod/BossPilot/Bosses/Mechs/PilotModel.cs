@@ -1,6 +1,7 @@
 using System;
 using Terraria;
 using Terraria.ModLoader;
+using BossPilot.Common.Movement;
 
 namespace BossPilot.Bosses.Mechs;
 
@@ -10,6 +11,7 @@ public struct PState
     public float X, Y, VX, VY, Wing;
     public int Jump;
     public bool Ground, Released;
+    public DashState Dash;
 }
 
 /// <summary>
@@ -31,8 +33,9 @@ public sealed class PilotStatsPlayer : ModPlayer
 
 /// <summary>
 /// Simplified copy of Player.HorizontalMovement / JumpMovement / WingMovement and the
-/// gravity branch of Player.Update (Terraria 1.4.4.9), plus tile landing. It ignores
-/// extra jumps, dashes and slopes; the planner re-plans every tick, so small drift is fine.
+/// gravity branch of Player.Update (Terraria 1.4.4.9), plus tile landing and the tap dashes
+/// (Common.Movement.Dash). It ignores extra jumps and slopes; the planner re-plans every tick,
+/// so small drift is fine.
 /// </summary>
 public sealed class PilotModel
 {
@@ -56,6 +59,7 @@ public sealed class PilotModel
             Wing = p.wingTime + (p.rocketBoots != 0 && p.wingsLogic > 0 ? p.rocketTime * 6 : 0),
             Jump = p.jump, Released = p.releaseJump,
             Ground = p.velocity.Y == 0f && Supported(p.Center.X, p.Center.Y, platforms: true),
+            Dash = Common.Movement.Dash.From(p),
         };
     }
 
@@ -88,6 +92,10 @@ public sealed class PilotModel
         }
         else { s.Jump = 0; s.Released = true; }
         if (s.Ground && s.Released) s.Wing = WingMax;
+
+        // Dash (Player.DashMovement runs after JumpMovement).
+        Common.Movement.Dash.Step(ref s.Dash, ref s.VX, h, MaxRun, AccRun,
+            h != 0 && Blocked(s.X + h * (HalfW + 1f), s.Y));
 
         // Wings or gravity.
         bool flying = Wings && jumpHeld && s.Wing > 0 && s.Jump == 0 && !s.Ground;

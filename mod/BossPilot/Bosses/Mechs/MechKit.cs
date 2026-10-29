@@ -92,13 +92,13 @@ public static class MechKit
     /// <summary>
     /// Fills every unlocked accessory slot: armor[3..7], plus 8 (the Demon Heart, eaten after the
     /// Wall of Flesh in Expert/Master) and 9 (Master). The extra slots take the Expert items a
-    /// Master run holds by the mechs: the evil boss's (Worm Scarf / Brain of Confusion) and
-    /// Skeletron's Bone Glove.
+    /// Master run holds by the mechs: the evil boss's (Worm Scarf / Brain of Confusion) and the Eye
+    /// of Cthulhu's Shield of Cthulhu (a 14.5 px/tick tap dash the mech planner models).
     /// </summary>
     private static void Accessories(Player p, params int[] types)
     {
         p.extraAccessory = Main.expertMode;
-        if (Main.expertMode) types = [.. types, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.BoneGlove];
+        if (Main.expertMode) types = [.. types, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.EoCShield];
         int next = 0;
         for (int slot = 3; slot <= 9 && next < types.Length; slot++)
             if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(types[next++]);

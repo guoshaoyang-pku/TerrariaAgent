@@ -154,6 +154,7 @@ public sealed class JobRunner
             plan = t.Plan?.GetType().Name ?? $"none:{s.Controller}",
             loadout = s.Loadout,
             difficulty = s.Difficulty,
+            gear = t.Gear,
             speedup = wall > 0 ? Math.Round(t.FightTicks / 60.0 / wall, 1) : 0,
             state = StateExport.Instance.RunPath,
         };

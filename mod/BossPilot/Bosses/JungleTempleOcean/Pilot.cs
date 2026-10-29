@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
+using BossPilot.Common.Movement;
 using Terraria.ModLoader;
 
 namespace BossPilot.Bosses.JungleTempleOcean;
@@ -102,6 +103,7 @@ public struct PilotState
     public float WingTime;
     public int RocketTime;
     public bool ReleaseJump;
+    public DashState Dash;
 
     public const int W = 20, Hgt = 42;
     public Vector2 Center => Pos + new Vector2(W / 2f, Hgt / 2f);
@@ -111,13 +113,14 @@ public struct PilotState
     public static PilotState From(Player p) => new()
     {
         Pos = p.position, Vel = p.velocity, Jump = p.jump, WingTime = p.wingTime,
-        RocketTime = p.rocketTime, ReleaseJump = p.releaseJump,
+        RocketTime = p.rocketTime, ReleaseJump = p.releaseJump, Dash = Common.Movement.Dash.From(p),
     };
 }
 
 /// <summary>
 /// Player kinematics for planning: Player.HorizontalMovement, JumpMovement, WingMovement,
-/// gravity/glide and Collision.TileCollision in kernel order (no slopes, water or dashes).
+/// the tap dashes (Common.Movement.Dash), gravity/glide and Collision.TileCollision in kernel order
+/// (no slopes or water).
 /// </summary>
 public static class PilotSim
 {
@@ -165,6 +168,9 @@ public static class PilotSim
             s.Jump = 0;
             s.ReleaseJump = true;
         }
+        // Player.DashMovement runs after JumpMovement.
+        bool wall = h != 0 && Collision.SolidCollision(s.Pos + new Vector2(h * 2f, 0f), PilotState.W, PilotState.Hgt);
+        Common.Movement.Dash.Step(ref s.Dash, ref s.Vel.X, h, maxRun, accRun, wall);
         if (vy == 0f && s.ReleaseJump) s.WingTime = m.WingTimeMax;
         bool flying = wings && up && s.WingTime > 0f && s.Jump == 0 && vy != 0f;
         if (flying)
@@ -364,6 +370,8 @@ public sealed class Planner
     public bool AllowDown = true;
 
     public int Horizontal, Vertical;
+    /// <summary>Whether the chosen plan opens with a dash (diagnostics).</summary>
+    public bool LastDash;
     public float BestCost;
     public int BestHitTick = -1;
     public string BestHitTag = "";
@@ -386,7 +394,12 @@ public sealed class Planner
 
     /// <summary>Switch ticks of the two-segment plans (the last entry means "no switch").</summary>
     private static readonly int[] Switch = [5, 12, 22, 32, H];
-    private readonly PilotState[,] prefix = new PilotState[9, H];
+    // Actions 0..8: horizontal Hs[a / 3] x vertical Vs[a % 3]; 9..14: tap dash left / right (Dash.Input
+    // until the dash starts, then hold) x vertical Vs[a % 3], only as a first segment.
+    private const int Actions = 15;
+    private readonly PilotState[,] prefix = new PilotState[Actions, H];
+
+    private static int HOf(int a, in PilotState s) => a < 9 ? Hs[a / 3] : Common.Movement.Dash.Input(s.Dash, a < 12 ? -1 : 1);
 
     public void Decide(Player p)
     {
@@ -396,12 +409,14 @@ public sealed class Planner
         foreach (Threat t in Threats)
             if (!t.Reactive) t.Predict(null);
         // Constant-action rollouts double as the shared prefixes of every two-segment plan.
-        for (int a = 0; a < 9; a++)
+        bool canDash = Common.Movement.Dash.Supported(start.Dash.Kind) && !start.Dash.Mounted;
+        int actions = canDash ? Actions : 9;
+        for (int a = 0; a < actions; a++)
         {
             PilotState s = start;
             for (int k = 0; k < H; k++)
             {
-                PilotSim.Step(ref s, Hs[a / 3], Vs[a % 3], m);
+                PilotSim.Step(ref s, HOf(a, s), Vs[a % 3], m);
                 prefix[a, k] = s;
             }
         }
@@ -411,12 +426,14 @@ public sealed class Planner
         int bestHit = -1;
         string bestTag = "";
         float[] decay = Decay;
-        for (int a1 = 0; a1 < 9; a1++)
+        for (int a1 = 0; a1 < actions; a1++)
         for (int ti = 0; ti < Switch.Length; ti++)
         for (int a2 = 0; a2 < 9; a2++)
         {
             int T = Switch[ti];
-            if ((T == H) != (a2 == a1)) continue;
+            // A plan without a switch repeats its first action; a dash plan's "no switch" is a2 = 0 only.
+            if (T == H && (a1 < 9 ? a2 != a1 : a2 != 0)) continue;
+            if (T != H && a2 == a1) continue;
             if (!AllowDown && (a1 % 3 == 2 || a2 % 3 == 2)) continue;
             Rollout(a1, T, a2, m);
             float cost = 0f;
@@ -462,8 +479,9 @@ public sealed class Planner
                 if (Boss.Reactive) Boss.Predict(centers);
                 Array.Copy(Boss.Boxes, BestBoss, H);
             }
-            Horizontal = Hs[a1 / 3];
+            Horizontal = HOf(a1, start);
             Vertical = Vs[a1 % 3];
+            LastDash = a1 >= 9;
         }
         BestCost = best;
         BestHitTick = bestHit;

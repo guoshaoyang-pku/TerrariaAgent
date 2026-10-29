@@ -27,6 +27,8 @@ public sealed class TrialRunner : ModSystem
     public BossPlan Plan { get; private set; }
     public FightContext Context { get; private set; }
     public string Result { get; private set; }
+    /// <summary>The pilot's gear when the fight started (null before the first fight).</summary>
+    public Loadout Gear { get; private set; }
 
     // Per-attempt metrics; Hits/DamageTaken/Kills are fed by TrialMetrics hooks.
     public int Hits { get; internal set; }
@@ -383,6 +385,7 @@ public sealed class TrialRunner : ModSystem
         // none taken (e.g. a Dungeon Guardian roll beside Skeletron). Credit the boss's slots now.
         foreach (NPC n in Main.npc)
             if (n.active && trackedTypes.Contains(n.type)) p.nearbyActiveNPCs += n.npcSlots;
+        Gear = Loadout.Snapshot(p);
         StateExport.Instance.Begin(Scenario.Name);
         Current = Phase.Fighting;
         Mod.Logger.Info($"[BossPilot] fight start: {Scenario.Name}, boss npc id {entry.NpcId}");
