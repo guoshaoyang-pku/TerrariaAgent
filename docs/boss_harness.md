@@ -72,6 +72,8 @@ GUI 自动运行（`scripts/run_trial.sh`）在进入世界约 1 秒后才准备
 每 4 帧重扫，无头时每 4 tick 调 `ForceUpdateBiomes`，否则丛林/腐化/猩红/雪原等 Zone 一直是出生点的值）、网络线程会把无客户端的玩家槽设为不活跃、
 云/血肉/伤害数字/拾取文字/RGB 键盘、死亡时存档线程崩溃、致命错误弹窗。
 沙尘暴/暴风雪的覆盖层占位必须是 `SimpleOverlay`（`Player.UpdateBiomes` 会强转后设透明度，否则该 tick 的群落更新被截断）。
+暴风雪循环音效：服务端 `SoundEngine.GetActiveSound` 恒为 null，`UpdateBiomes` 设音量时抛 NRE（内核自己会捕获），
+启动时直接置 `Player.disabledBlizzardSound`。
 近战：`Player.ItemCheck_ApplyUseStyle_Inner` 在 `dedServ` 下直接返回，`itemLocation` 停在 (0, 0)，挥砍判定框落在世界原点，
 剑永远打不中；探索任务里已在 `Explore/ExploreHooks.cs` 修正（只对探索任务生效），Boss 方案若要用近战需同样处理。
 新出现的问题看 `out/exception_counts.json`：除 `Throw.OutOfBounds`（tML 日志钩子）和网络类异常外应为空；
