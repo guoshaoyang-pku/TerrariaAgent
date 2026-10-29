@@ -269,7 +269,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 break;
             case Phase.Go:
             {
-                if (OnRow(p))
+                // On the row, or arrived and standing at its height (at an end the doll's gap took away).
+                if (OnRow(p) || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
                 {
                     phase = Phase.Extend;
                     phaseTicks = 0;
@@ -474,7 +475,20 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 toBeside = beside;
             }
             Nav.Control(p);
-            if (Nav.Arrived && Navigator.Grounded(p)) Center(p, cx);
+            if (Nav.Arrived && Navigator.Grounded(p))
+            {
+                // On the shaft's top: a block across the hole (the navigator bridges it walking by) is mined,
+                // and the pilot drops in.
+                int feetRow = (int)((p.position.Y + p.height) / 16f);
+                for (int x = sx; x <= sx + 1; x++)
+                    if (!beside && feetRow >= top - 3 && Navigator.SolidTile(x, feetRow) && Navigator.InReach(p, new Point(x, feetRow), Navigator.PickBoost(p)))
+                    {
+                        Brake(p);
+                        UseAt(p, Kit.PickSlot, new Point(x, feetRow));
+                        return true;
+                    }
+                Center(p, cx);
+            }
             if (beside && Nav.Failure != null)
             {
                 besideFails++;
@@ -1038,6 +1052,13 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
             return;
         }
         wait = 0;
+        // Thrown and back in the hand (it landed on the row and was picked up again after its no-grab
+        // delay): the gap over the lava instead.
+        if (throws > 0 && !gap && Tick - thrownAt > 90)
+        {
+            gap = true;
+            return;
+        }
         slot = Bag.Hold(p, slot);
         if (p.inventory[p.selectedItem].type != ItemID.GuideVoodooDoll || p.itemAnimation > 0) return;
         p.controlThrow = p.releaseThrow && Tick % 10 == 0;

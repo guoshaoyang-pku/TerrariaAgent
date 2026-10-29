@@ -484,7 +484,8 @@
    "length": 1500,
    "max_seconds": 1800,
    "attempts": 3,
-   "past_center": 600
+   "past_center": 600,
+   "on_death": "w_restock0"
   },
   {
    "name": "m_fireblossom",
@@ -639,7 +640,8 @@
    "type": "doll",
    "max_seconds": 900,
    "attempts": 2,
-   "on_fail": "w_restock0"
+   "on_fail": "w_restock0",
+   "on_death": "w_restock0"
   },
   {
    "name": "w_fight",

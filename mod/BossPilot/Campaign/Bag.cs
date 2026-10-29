@@ -278,8 +278,13 @@ internal static class Bag
             or ItemID.HellstoneBar or ItemID.CobaltBar or ItemID.PalladiumBar or ItemID.MythrilBar or ItemID.OrichalcumBar
             or ItemID.ShadowScale or ItemID.TissueSample) return true;
         if (it.potion || it.healLife > 0 || it.buffType > 0 && it.consumable || it.ammo > 0) return true;
-        // Equipment worth wearing, not vanity.
-        if ((it.accessory || it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity) return true;
+        // Equipment worth wearing, not vanity: one of each accessory; armor that beats the piece worn there.
+        if (it.accessory && !it.vanity) return Owned(p, it.type) <= 1;
+        if ((it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity)
+        {
+            int slot = it.headSlot >= 0 ? 0 : it.bodySlot >= 0 ? 1 : 2;
+            return Owned(p, it.type) <= 1 && it.defense > p.armor[slot].defense;
+        }
         // Tools and weapons: only the best of each kind (the kit slots hold those).
         if (it.pick > 0) return it.pick >= p.inventory[Kit.PickSlot].pick;
         if (it.axe > 0) return it.axe >= BestOf(p, i => i.axe);
