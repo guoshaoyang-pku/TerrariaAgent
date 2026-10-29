@@ -13,11 +13,12 @@ using Terraria.ModLoader;
 namespace BossPilot.Common.Recording;
 
 /// <summary>
-/// Films fights on a GUI client. After every drawn frame the back buffer is copied into an ffmpeg
-/// child that encodes BOSSPILOT_VIDEO_DIR/&lt;scenario&gt;.mp4 at 60 fps. Video frame i shows fight
-/// tick i: a tick that was never drawn repeats the previous frame and a second draw of the same tick
-/// is dropped, so the video is exactly as long as the logged fight. ClientJob starts and ends each
-/// recording; a writer thread feeds ffmpeg so encoding never runs on the game thread.
+/// Films fights and exploration tasks on a GUI client. After every drawn frame the back buffer is
+/// copied into an ffmpeg child that encodes BOSSPILOT_VIDEO_DIR/&lt;name&gt;.mp4 at 60 fps. Video frame
+/// i shows tick i of the fight or task: a tick that was never drawn repeats the previous frame and a
+/// second draw of the same tick is dropped, so the video is exactly as long as the logged run.
+/// ClientJob starts and ends each recording; a writer thread feeds ffmpeg so encoding never runs on
+/// the game thread.
 /// </summary>
 public sealed class FightRecorder : ModSystem
 {
@@ -29,6 +30,9 @@ public sealed class FightRecorder : ModSystem
     private static log4net.ILog log;
 
     private static string scenario, videoPath;
+    private static Func<int> ticks;
+    private static int resultRow;
+    private static readonly System.Collections.Generic.List<object> hurts = [];
     private static Process ffmpeg;
     private static Thread writer;
     private static BlockingCollection<(Color[] frame, int copies)> queue;
@@ -50,6 +54,17 @@ public sealed class FightRecorder : ModSystem
         log = Mod.Logger;
         Directory.CreateDirectory(videoDir);
         On_Main.DoDraw += CaptureAfterDraw;
+        // BOSSPILOT_VIDEO_LIGHT=<0..1>: a floor under every tile's light, so unlit caves, dug shafts and the
+        // night surface stay visible on video. Drawing only: lighting does not feed any AI or player
+        // logic, and a headless server computes none at all.
+        if (float.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_LIGHT"),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float light) && light > 0f)
+        {
+            var floor = new Vector3(light);
+            Terraria.Graphics.Light.On_LightingEngine.GetColor += (orig, self, x, y) => Vector3.Max(orig(self, x, y), floor);
+            Terraria.Graphics.Light.On_LegacyLighting.GetColor += (orig, self, x, y) => Vector3.Max(orig(self, x, y), floor);
+            log.Info($"[BossPilot] recorder: light floor {light}");
+        }
     }
 
     public override void Unload()
@@ -58,18 +73,30 @@ public sealed class FightRecorder : ModSystem
         videoDir = null;
     }
 
-    /// <summary>Starts a recording; the encoder opens on the first drawn frame of the fight.</summary>
-    public static void Begin(string scenarioName)
+    /// <summary>
+    /// Starts a recording; the encoder opens on the first drawn frame. `tickCount` gives the ticks the
+    /// fight or task has run, and `row` is the index its row will have in OutDir/results.jsonl.
+    /// </summary>
+    public static void Begin(string name, Func<int> tickCount, int row)
     {
         if (videoDir == null || Recording) return;
-        scenario = scenarioName;
+        scenario = name;
+        ticks = tickCount;
+        resultRow = row;
+        hurts.Clear();
         written = draws = repeated = failedReads = 0;
         (unfocused0, minimized0, hidden0) = (ClientJob.UnfocusedTicks, ClientJob.MinimizedTicks, ClientJob.HiddenTicks);
         readClock.Reset();
         fightClock.Restart();
     }
 
-    /// <summary>Pads the video to the fight's final tick, closes the encoder and writes the sidecar.</summary>
+    /// <summary>Damage the pilot took, stamped with the video time (for review stills).</summary>
+    public static void NoteHurt(int damage, string source)
+    {
+        if (Recording) hurts.Add(new { t = Math.Round(ticks() / 60.0, 2), damage, source });
+    }
+
+    /// <summary>Pads the video to the run's final tick, closes the encoder and writes the sidecar.</summary>
     public static void End(int fightTicks, string result)
     {
         if (!Recording) return;
@@ -100,6 +127,10 @@ public sealed class FightRecorder : ModSystem
             width,
             height,
             fight_ticks = fightTicks,
+            // This run's row in the client's results.jsonl (hits, damage, items...).
+            results_file = ClientJob.OutDir == null ? null : Path.Combine(ClientJob.OutDir, "results.jsonl"),
+            result_row = resultRow,
+            hurts,
             frames = written,
             drawn_frames = draws,
             repeated_frames = repeated,
@@ -124,7 +155,7 @@ public sealed class FightRecorder : ModSystem
     {
         orig(self, gameTime);
         if (!Recording) return;
-        int due = TrialRunner.Instance.FightTicks - written;
+        int due = ticks() - written;
         if (due <= 0) return;
         GraphicsDevice device = self.GraphicsDevice;
         if (ffmpeg == null && !Open(device.PresentationParameters)) return;

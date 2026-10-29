@@ -1,0 +1,25 @@
+{
+ "_doc": "Video gallery plan for scripts/video_gallery.py. Each group records into <batch>/<dir>/. light is a video-only floor under tile light (caves, night). Numbers are estimated game seconds (from headless runs), used only to pack clips onto clients of about client_seconds each. Boss groups set the world difficulty (master needs a mod with ScenarioConfig.Difficulty, i.e. work/master-mode); explore groups take task names from scripts/explore_tasks.json.",
+ "width": 1920,
+ "height": 1080,
+ "video_args": "-c:v h264_videotoolbox -b:v 6M -pix_fmt yuv420p -movflags +faststart",
+ "client_seconds": 420,
+ "groups": [
+  {"dir": "boss/classic", "title": "Boss · 经典", "difficulty": "classic", "scenarios": {
+   "ks_natural_rain": 38, "eoc_flat_night": 40, "eow_surface_flat": 107, "boc_surface_flat": 41,
+   "qb_jungle_natural": 40, "sk_dungeon_flat": 35, "dc_snow_blizzard": 56, "wof_bridge": 42,
+   "qs_hallow_day": 77, "tw_flat_night": 76, "dst_flat_night": 100, "sp_flat_night": 49,
+   "pl_jungle_natural": 80, "gl_temple_natural": 62, "df_ocean_rain": 82, "eol_hallow_night": 75,
+   "lc_dungeon_day": 63, "ml_flat_night": 80}},
+  {"dir": "boss/master", "title": "Boss · 大师", "difficulty": "master", "scenarios": {
+   "ks_flat_day": 77, "eoc_sky_night_rain": 61, "eow_surface_flat": 150, "boc_surface_flat": 90,
+   "qb_hive_enclosed": 76, "sk_dungeon_flat": 135, "dc_snow_flat_night": 114, "wof_bridge": 120,
+   "qs_hallow_night_rain": 148, "tw_space_night": 163, "dst_flat_night": 164, "sp_sky_night": 120,
+   "pl_jungle_enclosed": 200, "gl_temple_enclosed": 136, "df_ocean_rain": 126, "eol_hallow_night": 135,
+   "lc_dungeon_day": 104, "ml_flat_night": 135}},
+  {"dir": "explore", "title": "跑图（地标，自然刷怪）", "spawns": true, "light": 0.35, "tasks": {
+   "dungeon": 166, "jungle": 108, "underworld": 276, "ocean_left": 195, "snow": 67, "desert": 49}},
+  {"dir": "gather", "title": "资源搜集（矿石、生命水晶、开箱，自然刷怪）", "spawns": true, "light": 0.35, "tasks": {
+   "copper": 24, "iron": 64, "gold": 104, "life_crystal": 109, "chests3": 120}}
+ ]
+}

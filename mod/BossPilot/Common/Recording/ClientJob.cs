@@ -12,9 +12,10 @@ namespace BossPilot.Common.Recording;
 /// <summary>
 /// Windowed counterpart of HeadlessSim, for filming fights. A GUI client started with
 /// BOSSPILOT_JOB set enters BOSSPILOT_WORLD from the main menu (via MenuBootstrap), runs the job
-/// with the same JobRunner as the headless servers (results.jsonl in BOSSPILOT_OUT), keeps
-/// simulating while its window is unfocused, and quits when the job is done. FightRecorder films
-/// each fight when BOSSPILOT_VIDEO_DIR is set. Launched by scripts/record_fights.py.
+/// with the same JobRunner as the headless servers (boss scenarios or an explore job; results.jsonl
+/// in BOSSPILOT_OUT), keeps simulating while its window is unfocused, and quits when the job is
+/// done. FightRecorder films each fight or exploration task when BOSSPILOT_VIDEO_DIR is set.
+/// Launched by scripts/record_fights.py.
 /// </summary>
 public sealed class ClientJob : ModSystem
 {
@@ -28,6 +29,8 @@ public sealed class ClientJob : ModSystem
     public static long HiddenTicks { get; private set; }
 
     private static JobRunner job;
+    private static Explore.ExploreRunner explore;
+    private static int exploreFilmed;
     private static log4net.ILog log;
     private static string windowMode;
     private static bool windowPlaced;
@@ -91,6 +94,8 @@ public sealed class ClientJob : ModSystem
     {
         Active = false;
         job = null;
+        explore = null;
+        exploreFilmed = 0;
     }
 
     private static void KeepActive(On_Main.orig_DoUpdate orig, Main self, ref GameTime gameTime)
@@ -124,21 +129,51 @@ public sealed class ClientJob : ModSystem
         if (!job.Started)
         {
             // A GUI world entry spawns the player a few ticks after the world loads.
-            if (Main.LocalPlayer is { active: true, dead: false }) job.Begin();
+            if (Main.LocalPlayer is not { active: true, dead: false }) return;
+            job.Begin();
+            explore = Explore.ExploreRunner.Current;
+            if (explore != null) FilmExplore();
             return;
         }
-        TrialRunner t = TrialRunner.Instance;
-        if (t.Current == TrialRunner.Phase.Fighting && !FightRecorder.Recording)
-            FightRecorder.Begin(t.Scenario.Name);
-        else if (t.Current == TrialRunner.Phase.Finished && FightRecorder.Recording)
-            FightRecorder.End(t.FightTicks, t.Result);
-        job.AfterTick();
+        if (explore == null)
+        {
+            TrialRunner t = TrialRunner.Instance;
+            if (t.Current == TrialRunner.Phase.Fighting && !FightRecorder.Recording)
+                FightRecorder.Begin(t.Scenario.Name, () => TrialRunner.Instance.FightTicks, ResultRows());
+            else if (t.Current == TrialRunner.Phase.Finished && FightRecorder.Recording)
+                FightRecorder.End(t.FightTicks, t.Result);
+            job.AfterTick();
+        }
+        else
+        {
+            job.AfterTick();
+            FilmExplore();
+        }
         if (job.Done)
         {
             File.WriteAllText(Path.Combine(OutDir, "client_done"),
                 $"unfocused_ticks={UnfocusedTicks} minimized_ticks={MinimizedTicks} hidden_ticks={HiddenTicks}\n");
             Main.instance.Exit();
         }
+    }
+
+    /// <summary>One video per exploration task: a task ends and the next starts within one AfterTick.</summary>
+    private static void FilmExplore()
+    {
+        if (FightRecorder.Recording && explore.TasksFinished > exploreFilmed)
+        {
+            exploreFilmed = explore.TasksFinished;
+            FightRecorder.End(explore.LastTask.Ticks, explore.LastTask.Result);
+        }
+        if (!FightRecorder.Recording && explore.TaskLabel != null && !explore.Done)
+            FightRecorder.Begin(explore.TaskLabel, () => explore.TaskTicks, ResultRows());
+    }
+
+    /// <summary>Rows in results.jsonl so far: the next row is the one the run being filmed will write.</summary>
+    private static int ResultRows()
+    {
+        string path = Path.Combine(OutDir, "results.jsonl");
+        return File.Exists(path) ? File.ReadAllLines(path).Length : 0;
     }
 }
 
@@ -155,5 +190,15 @@ public sealed class ClientJobPlayer : ModPlayer
         if (!ClientJob.Active || Player.whoAmI != Main.myPlayer) return;
         Player.mouseInterface = false;
         Player.delayUseItem = false;
+    }
+
+    public override void OnHurt(Player.HurtInfo info)
+    {
+        if (!FightRecorder.Recording || Player.whoAmI != Main.myPlayer) return;
+        var src = info.DamageSource;
+        string what = src.SourceNPCIndex >= 0 ? Lang.GetNPCNameValue(Main.npc[src.SourceNPCIndex].type)
+            : src.SourceProjectileType > 0 ? Terraria.ID.ProjectileID.Search.GetName(src.SourceProjectileType)
+            : src.SourceOtherIndex == 0 ? "fall" : "other";
+        FightRecorder.NoteHurt(info.Damage, what);
     }
 }
