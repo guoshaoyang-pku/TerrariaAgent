@@ -97,8 +97,120 @@ GUI 自动运行（`scripts/run_trial.sh`）在进入世界约 1 秒后才准备
 新出现的问题看 `out/exception_counts.json`：除 `Throw.OutOfBounds`（tML 日志钩子）和网络类异常外应为空；
 任何 `Main.DoUpdate`/`Player.Update` 下的异常都意味着该 tick 被截断，结果不可信。
 
+## 录像：真实游戏画面 → mp4（`scripts/record_fights.py`）
+
+无头服务器从不渲染。要看真实画面，起 tModLoader **GUI 客户端**跑同样的场景、同样的 Boss 方案，逐帧录成 mp4：
+
+```bash
+python3 scripts/record_fights.py --scenario ks_flat_day eol_hallow_night --parallel 2 --run demo
+python3 scripts/record_fights.py --scenario wof_bridge --width 1920 --height 1080 --codec videotoolbox --run demo   # 同一 run 追加客户端
+python3 scripts/record_fights.py --scenario sk_dungeon_flat --difficulty master     # 需要带 ScenarioConfig.Difficulty 的代码
+python3 scripts/record_fights.py --explore dungeon copper life_crystal --spawns    # explore 任务（同 run_explore.py）
+```
+
+`--explore` 用 `scripts/explore_tasks.json` 的任务名，生成和 `run_explore.py` 一样的 `kind: explore` 任务，
+客户端上由同一个 `ExploreRunner` 执行，每个任务一个视频（视频长度 = 任务的游戏时间）。
+
+流程：
+
+1. 每个客户端一个独立存档目录 `.runs/<run>/c<k>/`（`-tmlsavedirectory`：Mods、世界副本、脚本生成的
+   `config.json`、`job.json`），不碰 `~/Library/Application Support/Terraria/tModLoader`。进程经软链
+   `.runs/_kernel/BossPilotClient.dll` 启动，`pkill -f tModLoader.dll` 杀不到它。`config.json`：窗口化固定尺寸
+   （默认 1280x720）、全部静音、跳过首次启动/语言菜单、关自动存档、FrameSkip=Subtle、画质固定 High。
+2. `MenuBootstrap` 在主菜单创建 Pilot 角色，进入 `BOSSPILOT_WORLD`；`Common/Recording/ClientJob.cs` 用与无头
+   **同一个 `JobRunner`** 跑 `job.json`（每次尝试前恢复模板世界；结果行和 6 Hz 状态快照写 `c<k>/out/`，格式同
+   `run_trials.py`），做完退出游戏。
+3. `Common/Recording/FightRecorder.cs`：每次 `Main.DoDraw` 之后用 `GraphicsDevice.GetBackBufferData` 读回后台缓冲
+   （OpenGL 驱动，方向正确，720p 约 0.8–2 ms/帧），由后台线程按 rawvideo RGBA 管道喂给
+   `/opt/homebrew/bin/ffmpeg`（默认 libx264 veryfast crf 20，`--codec videotoolbox` 为硬件编码）。不需要 macOS
+   屏幕录制权限。**视频第 i 帧 = 战斗第 i tick**：没画出来的 tick 重复上一帧，同一 tick 画两次只取一次，
+   所以视频时长严格等于日志里的战斗时间（`repeated_frames` 记录补帧数，目前都是 0）。
+4. 输出 `.runs/<run>/videos/<scenario>.mp4`（`--videos` 可改目录；同名已存在则 `-2`、`-3`…），同名 `.json`
+   （帧数、补帧、读回耗时、实际耗时与实时倍率、无焦点/最小化/隐藏的 tick 数、每次受击的视频时间和来源 `hurts`、
+   对应结果行 `results_file` + `result_row`）、`.ffmpeg.log`、默认 3 张 PNG 截图（`--stills`），
+   以及 `.runs/<run>/index.json`（含 ffprobe 时长和全部结果行）。
+
+窗口：默认 `--window hidden`。tML 加载的约 10 秒窗口可见但不抢焦点（`SDL_MAC_BACKGROUND_APP=1`），进入世界后
+`SDL_HideWindow`。`--window normal|minimized` 保留窗口，`--foreground` 允许启动时抢焦点。
+
+客户端与无头的差异（`ClientJob` 已处理）：
+
+- 单机模式窗口一失焦就暂停（`Main.DoUpdate`：`!hasFocus && netMode == 0` → `gamePaused`）。每次更新前把 FNA 的
+  `Game.IsActive`（字段 `INTERNAL_isActive`）置真，`InactiveSleepTime` 置 0。
+- macOS App Nap：窗口全部隐藏/最小化时进程被节流，实测只有 0.58×（最小化）/0.77×（隐藏）实时。
+  `NSProcessInfo beginActivityWithOptions`（UserInitiated | LatencyCritical）关掉后，隐藏窗口恢复 1.00×。
+- 光标就是瞄准点：瞄准点落在快捷栏、血条或 buff 图标上时 UI 置 `mouseInterface`，`Player.Update` 转成
+  `delayUseItem`，而 `delayUseItem` 只在不按使用键的 tick 才清，按住自动武器时永远不清 → 永久停火。EoL 悬在玩家
+  头顶，客户端因此 420 秒超时（无头约 73 秒胜）。`ClientJobPlayer.PreUpdate` 每 tick 清这两个标志，与无头
+  （不画 UI）一致。`scripts/run_trial.sh` 的 GUI 试炼不走 `ClientJob`，仍有这个问题。
+- 小地图关闭（1280x720 下挡住右侧四分之一，常常正好挡住 Boss）。
+- 视野：缩放最小 1×，1280x720 只看得到左右各 40 格。`wof_bridge` 中肉山离玩家始终约 40–50 格，要用
+  `--width 1920 --height 1080`（左右 60 格）才拍得到墙。
+
+实测（M5 Max，同一模板世界，`.runs/final`）：
+
+| 场景 | 结果 | 战斗 | mp4（ffprobe） | 帧数 | 补帧 | 战斗实际耗时 | 实时倍率 | 文件 |
+|---|---|---|---|---|---|---|---|---|
+| ks_flat_day（720p，2 客户端并行） | victory，0 伤 | 32.13 s | 32.13 s | 1928 | 0 | 36.7 s | 0.88× | 10 MB |
+| eol_hallow_night（720p，2 客户端并行） | victory，0 伤 | 72.48 s | 72.48 s | 4349 | 0 | 78.3 s | 0.93× | 37 MB |
+| wof_bridge（1080p，单客户端，libx264） | victory，0 伤 | 41.45 s | 41.45 s | 2487 | 0 | 60.3 s | 0.69× | 39 MB |
+
+- 单个客户端 720p：正常窗口、前台或后台无焦点、隐藏（关 App Nap 后）都是 1.00× 实时；3 个隐藏客户端并行
+  0.91–0.94×。录像跟不上时游戏本身变慢（Subtle 模式每画一帧才更新一次），视频不丢帧、时长不变。
+- 1080p 下 libx264 veryfast 是瓶颈（合成画面也只有 2.3× 实时，真实画面更慢，上表 0.69×）；
+  `--codec videotoolbox`（硬件编码，10 Mbps）同一场 wof_bridge 1080p 是 1.00× 实时，40 秒 50 MB。
+- 启动开销：启动到开打约 13 秒（tML 加载约 10 秒 + 进世界 + 场地准备 105 tick），同一客户端相邻两场之间约 2 秒，
+  结束后编码收尾 + 退出约 1–2 秒。单场 KS 从启动到进程退出 49 秒；3 场 KS 用 3 个客户端并行共 121 秒。
+
+### 视频画廊（`scripts/video_gallery.py`）
+
+按计划文件 `scripts/gallery_plan.json` 一次录一批：Boss（经典、大师各一组，每个 Boss 一个代表场景）、跑图
+（地标）、资源搜集（矿石、生命水晶、开箱）。输出到主仓库的 `videos/<批次>/<组>/`（`videos/` 在
+`.git/info/exclude` 里，不进 git；从 worktree 运行也写到主仓库）。
+
+```bash
+python3 scripts/video_gallery.py --parallel 3                       # 整个计划，批次名默认今天的日期
+python3 scripts/video_gallery.py --only boss/master --batch 2026-10-29
+python3 scripts/video_gallery.py --index --batch 2026-10-29         # 改完 reviews.json 后只重建 index.md
+```
+
+- 计划里每项的数字是预估游戏秒数（来自无头结果），只用来把视频装进每个约 `client_seconds` 的客户端；客户端按
+  从长到短排队，最多 `--parallel` 个同时跑。默认 1920x1080、`h264_videotoolbox` 6 Mbps。
+- 每个视频旁边生成 `.jpg`（12 帧等间隔缩略图）和 `_hits.jpg`（前 8 次受击前 0.1 秒的画面，标注时间、伤害、来源）。
+- `manifest.json`：每个视频的元数据 + 对应结果行 + 每次录制的代码版本（渲染树 HEAD，以及沿第一父提交逐个
+  拆开的合并来源分支和提交）。`index.md` 由它和人工点评 `reviews.json`（`{"<组>/<名>.mp4": "点评", "_summary": "总评"}`）生成。
+- 各组都设了 `"light": 0.35`（`--light`，环境变量 `BOSSPILOT_VIDEO_LIGHT`）：每格光照下限，只影响画面。
+  不设的话，跑图任务从清晨 4:30 开始，地表很暗，挖开的竖井和洞穴全黑（导航从不放火把），看不见人物；神庙、地牢、
+  地下丛林和夜晚的 Boss 场地也接近全黑（0.25 时岩层可见、大厅内部仍暗）。光照不参与任何 AI 或玩家逻辑，
+  无头服务器根本不算光照。
+- `--pick <组>/<名>` 只补录几条（存为 `<名>-2.mp4`，`index.md` 里排在原视频后面）。
+- 一个客户端里按矩阵顺序跑场景：杀死邪教徒会开启月球事件，2026-10-29 批次里它漏进了下一场（经典克脑开打 6 秒
+  被月总的幻影眼打死）。`fix/lunar-event-leak` 起 `JobRunner.ClearWorldEvents` 在每次尝试前清掉月球事件和
+  血肉墙的困难模式转换；按矩阵顺序跑仍保留，和无头全量矩阵一致。
+  月总被杀后的片尾字幕（只影响画面和音乐）由 `ClientJob` 在每场开打前清掉。
+- 要录最新打法，先建一个临时的 detached worktree，把各分支合在一起再录（只用于渲染，不移动任何分支）：
+
+```bash
+git worktree add --detach .worktrees/render work/record-video
+git -C .worktrees/render merge --no-edit work/master-mode claude/epic-cray-07ddae
+```
+
+没有 `.runs/_world` 时脚本会自己生成模板世界（几分钟）；也可以从别的 worktree 复制同种子的 `.runs/_world`。
+
+第一批（`videos/2026-10-29/`）：Boss 经典、大师各 18 个场景 + 跑图 6 + 搜集 5，共 47 条，14 个客户端、3 个并行，
+29 分钟录完；另补录 5 条。1080p、`h264_videotoolbox` 6 Mbps，3 个客户端并行时每条都是 0.99–1.00× 实时，
+52 条共 86 分钟、3.9 GB。
+
+### 能否逐帧复现无头尝试
+
+能否让客户端逐帧复现某次无头尝试：**不能**（试过，未保留代码）。在战斗第 0 tick 用固定种子重设
+`Main.rand`，再对比 6 Hz 状态快照：两次**无头**、同种子、同 `GameUpdateCount` 的运行，Boss 血量在 0.3 秒内
+就出现 1–2 点差（`Main.DamageVar` 的伤害浮动，说明有别的代码以不确定的次数消耗 `Main.rand`），位置在
+1–4 秒后随之分叉。客户端与无头也一样：前 1–4 秒玩家和 Boss 位置逐位相同，之后分叉；设不设种子没有可测的区别。
+要看某次无头尝试，只能看坐标回放；客户端录像是同一方案的另一次独立尝试。
+
 ## 约束
 
-- 只用无头服务器跑试炼，不启动游戏客户端窗口。
+- 批量试炼只用无头服务器；GUI 客户端只用于录像（`scripts/record_fights.py`），其他场合不启动游戏客户端窗口。
 - 世界规则、Boss AI 以 `third_party/kernel/tModLoader-v2026.08.3.0/`（运行时内核，Terraria 1.4.4.9）为准。
 - 目标：标准平台场地、对应群落/时间，尽量无伤（`hits == 0`）且用时最短；配装要符合该 Boss 的流程阶段。
