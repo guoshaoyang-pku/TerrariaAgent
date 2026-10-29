@@ -57,6 +57,13 @@ public abstract class BossPlan
     /// <summary>The part to hit now when another controller (a tactic) fights this boss; null = its choice.</summary>
     public virtual NPC Focus(Player p) => null;
 
+    /// <summary>
+    /// A point a tactic wants the pilot to reach (a nurse, a pickup); null = none. Plans whose
+    /// planner supports it steer for it while dodging as usual (JungleTempleOcean.PilotPlan adds the
+    /// distance to its objective, Endgame.EndgamePlan makes it the goal); others ignore it.
+    /// </summary>
+    public Vector2? Detour { get; set; }
+
     private static Dictionary<string, BossPlan> plans;
 
     public static BossPlan For(string boss)

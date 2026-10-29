@@ -23,6 +23,7 @@ public static class TacticCatalog
         // brakes a cart by 0.2/tick (onWrongGround), and the rail must give that back at 0.04/tick.
         "joust_pin" when plan != null => new CartJoust(plan, 6, "CartJoustPin"),
         "cart_gun" when plan != null => new CartGun(plan, 40),
+        "nurse" when plan != null => new NurseCall(plan),
         _ => throw new ArgumentException($"unknown tactic '{tactic}' for {plan?.Boss ?? "a plan-less boss"}"),
     };
 }

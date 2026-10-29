@@ -220,6 +220,37 @@
           ]
         }
       }
+    ],
+    "moon_lord": [
+      {
+        "id": "nurse",
+        "tactic": "nurse",
+        "scenario": "ml_space_night",
+        "needs": {},
+        "build": "A Nurse within talk range of the arena (here sealed in a stone cell one tile under the floor; in a run, her house next to the arena: she needs the Merchant, a free house and over 100 max life), and coins: a full Master heal after Golem costs about 20 gold.",
+        "runs": {
+          "master": [
+            "ml_nurse_m",
+            "ml_ab_nurse"
+          ]
+        }
+      },
+      {
+        "id": "plain",
+        "tactic": "",
+        "scenario": "ml_space_night",
+        "needs": {},
+        "build": "The plan's arena.",
+        "runs": {
+          "master": [
+            "ml_ab_plain",
+            "ml_m1"
+          ],
+          "classic": [
+            "cc_reg_ball"
+          ]
+        }
+      }
     ]
   }
 }
