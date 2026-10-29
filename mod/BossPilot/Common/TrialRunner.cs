@@ -35,6 +35,8 @@ public sealed class TrialRunner : ModSystem
     public int DamageTaken { get; internal set; }
     public int Kills { get; private set; }
     public float BossHpFraction { get; private set; } = 1f;
+    /// <summary>Damage the pilot dealt this attempt, per NPC internal name: shows damage spent on parts and minions that do not end the fight.</summary>
+    public Dictionary<string, int> Dealt { get; } = [];
     public int FightTicks => Context?.Tick ?? 0;
 
     private HashSet<int> trackedTypes = [];
@@ -53,6 +55,7 @@ public sealed class TrialRunner : ModSystem
         Plan = Tactics.TacticCatalog.Wrap(scenario.Tactic, BossPlan.For(scenario.Boss));
         Result = null;
         Hits = DamageTaken = Kills = 0;
+        Dealt.Clear();
         BossHpFraction = 1f;
         bossSeen = bossDefeated = false;
         trackedTypes = [entry.NpcId, .. entry.ExtraPartIds];
@@ -591,4 +594,22 @@ public sealed class TrialMetricsPlayer : ModPlayer
 public sealed class TrialMetricsNPC : GlobalNPC
 {
     public override void OnKill(NPC npc) => TrialRunner.Instance.NoteKill(npc);
+
+    public override void OnHitByProjectile(NPC npc, Projectile projectile, NPC.HitInfo hit, int damageDone)
+    {
+        if (projectile.owner == Main.myPlayer && !projectile.npcProj) Note(npc, damageDone);
+    }
+
+    public override void OnHitByItem(NPC npc, Player player, Item item, NPC.HitInfo hit, int damageDone)
+    {
+        if (player.whoAmI == Main.myPlayer) Note(npc, damageDone);
+    }
+
+    private static void Note(NPC npc, int damage)
+    {
+        TrialRunner t = TrialRunner.Instance;
+        if (t.Current != TrialRunner.Phase.Fighting) return;
+        string name = Terraria.ID.NPCID.Search.GetName(npc.type);
+        t.Dealt[name] = (t.Dealt.TryGetValue(name, out int d) ? d : 0) + damage;
+    }
 }
