@@ -66,18 +66,6 @@ public sealed class PilotModel
         }
     }
 
-    /// <summary>
-    /// Upper bound on how much higher the pilot can still get from s: the rest of a held jump
-    /// (else the coast of its upward speed), plus every bottle jump it has left.
-    /// </summary>
-    public float Reach(in PilotState s)
-    {
-        float coast = JumpSpeed * JumpSpeed / (2f * Gravity);
-        float r = s.Jump > 0 && s.Vel.Y < 0f ? JumpSpeed * s.Jump + coast : s.Vel.Y < 0f ? s.Vel.Y * s.Vel.Y / (2f * Gravity) : 0f;
-        for (int i = s.Used; i < Bottles.Length; i++) r += JumpSpeed * (int)(JumpHeight * Bottles[i]) + coast;
-        return r;
-    }
-
     public static PilotState Capture(Player p) => new()
     {
         Pos = p.position,
