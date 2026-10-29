@@ -6,13 +6,13 @@
 
 | 分支 | 比 main 多 | 内容 | 试合并 |
 |---|---|---|---|
-| `work/master-mode` | 28 个提交 | 大师模式方案、冲刺、矿车、骑枪、打法层、专家 AI 模型、随机配装、共用弹道、路由 | 干净 |
+| `work/master-mode` | 44 个提交 | 大师模式方案、冲刺、矿车、骑枪、打法层、专家 AI 模型、随机配装、共用弹道、路由、护士、瓶子二段跳、邪恶子弹、风暴弓 | 干净 |
 | `fix/lunar-event-leak` | 1 | 每次尝试之间清掉月球事件、片尾字幕和困难模式转换 | 干净 |
 | `work/record-video` | 6 | GUI 客户端录像 | 干净 |
 | `claude/epic-cray-07ddae` | 3 | 跑图战斗层（开着自然刷怪） | 干净 |
-| `claude/campaign-eoc` | 10（到 db16124） | 通关模式：新角色 → 克眼 → 世吞，城镇房屋和商店 | `HeadlessSim.cs` 一处小冲突：两边都加了屏蔽错误弹窗，保留战斗层那份的 `SuppressErrorDialogs()`，加上作弊审计的安装 |
+| `claude/campaign-eoc` | 24（到 d9c0608；试合并用的是 51fad9c） | 通关模式：新角色 → 克眼 → 世吞 → 血肉墙，城镇房屋和商店，困难模式路线 | 两处小冲突：`HeadlessSim.cs`（两边都加了屏蔽错误弹窗，保留战斗层那份的 `SuppressErrorDialogs()`，加上作弊审计的安装）；`EaterOfWorlds.cs` 天桥代价（两边都改了同一行，合起来：下桥 1e5，没有摔落保护时 1e9，跑出桥两端 3000） |
 | `claude/beautiful-pike-34aa31` | 6 | 弱场景调参：猪龙鱼桥到世界边缘，玩家模型加水和世界边界，血肉墙按实时属性重算路线 | **冲突大**，见下 |
-| `work/speedrun-kb` | 8 | 只有 `docs/kb/`，和其他分支不重叠 | 未试，应当干净 |
+| `work/speedrun-kb` | 12 | 只有 `docs/kb/`，和其他分支不重叠 | 未试，应当干净 |
 
 ## 调参分支的冲突
 
@@ -54,3 +54,11 @@
 4. `claude/beautiful-pike-34aa31`：建议在 `work/master-mode` 之上重做。
 
 `scratch/integration` 留着，可以直接看合并结果。合并要你点头才做。
+
+## 第二次试合并（2026-10-30 晚）
+
+`scratch/integration` 再合上 `work/master-mode` 5368c4a（含当天的护士推广、瓶子二段跳、邪恶子弹、风暴弓等）和 `claude/campaign-eoc` 51fad9c：
+- 只多了 `EaterOfWorlds.cs` 一处冲突，解法见上表。
+- 经典全量回归，每场景 2 次：**94/94**，46 次无伤（第一次试合并是 92/94）。
+- 通关模式之后又有新提交（到 d9c0608），真正合并时用最新的。
+
