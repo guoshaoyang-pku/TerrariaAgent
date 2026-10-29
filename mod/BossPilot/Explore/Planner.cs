@@ -133,7 +133,30 @@ internal static class JumpTemplates
 
     public static Template[] All => all ??= Build(new MoveStats());
 
-    public static void Reset() => all = null;
+    public static void Reset()
+    {
+        all = null;
+        liveKey = null;
+        Planner.Cloud = true;
+    }
+
+    /// <summary>
+    /// Campaign jobs: the pilot has no fixed kit (no Hermes Boots or Cloud in a Bottle at first), so the
+    /// templates and the fall limits follow the live stats instead of the kit defaults. Exploration jobs keep
+    /// the defaults (their kit). Rebuilt only when the stats that shape a jump change.
+    /// </summary>
+    public static bool Live;
+    private static string liveKey;
+
+    public static void Use(MoveStats m)
+    {
+        if (!Live) return;
+        string key = $"{m.MaxRun:F1}/{m.AccRun:F1}/{m.JumpSpeed:F2}/{m.JumpHeight}/{m.Cloud}";
+        if (key == liveKey) return;
+        liveKey = key;
+        all = Build(m);
+        Planner.Cloud = m.Cloud;
+    }
 
     private static Template[] Build(MoveStats m)
     {
@@ -263,6 +286,8 @@ internal sealed class Planner
     private float bestH = float.MaxValue;
 
     public static int MaxFallFree = 24, MaxFallCloud = 44;
+    /// <summary>The pilot can fire a Cloud in a Bottle mid-fall (falls up to MaxFallCloud are then safe).</summary>
+    public static bool Cloud = true;
 
     /// <summary>Jump edges the controller could not execute this attempt (from, to node keys).</summary>
     public static readonly HashSet<(long, long)> BannedEdges = [];
@@ -394,7 +419,7 @@ internal sealed class Planner
     private float FallPenalty(int rows, int lx, int ly)
     {
         if (rows <= MaxFallFree || Grid.WetBody(lx, ly)) return 0f;
-        if (rows <= MaxFallCloud) return 20f; // needs the cloud jump mid-fall to reset fall damage
+        if (rows <= MaxFallCloud && Cloud) return 20f; // needs the cloud jump mid-fall to reset fall damage
         return float.NaN;
     }
 

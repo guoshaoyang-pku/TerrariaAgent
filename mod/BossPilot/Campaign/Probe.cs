@@ -1,0 +1,177 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Terraria;
+using Terraria.ID;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// Read-only world/recipe dump for planning a route ("probe" segment): the recipes of the listed items as
+/// tModLoader has them (ingredients, groups, stations), the starting state, altars and trees near spawn.
+/// </summary>
+internal sealed class ProbeTask(List<string> items, string outDir) : Step
+{
+    public override void Start(Player p)
+    {
+        var recipes = new Dictionary<string, object>();
+        foreach (string name in items)
+        {
+            if (!ItemID.Search.TryGetId(name, out int id)) continue;
+            recipes[name] = CraftPlan.RecipesFor(id).Select(r => new
+            {
+                stack = r.createItem.stack,
+                ingredients = r.requiredItem.Where(i => i.type > 0).Select(i => $"{Bag.Name(i.type)} x{i.stack}").ToArray(),
+                groups = r.acceptedGroups.Select(g => RecipeGroup.recipeGroups.TryGetValue(g, out var rg) ? rg.GetText() : g.ToString()).ToArray(),
+                stations = r.requiredTile.Where(t => t >= 0).Select(CraftPlan.TileName).ToArray(),
+            }).ToArray();
+        }
+        int altars = 0, trees = 0;
+        var altarList = new List<int[]>();
+        for (int x = 45; x < Main.maxTilesX - 45; x++)
+        for (int y = 40; y < Main.UnderworldLayer; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (t.HasTile && t.TileType == TileID.DemonAltar && t.TileFrameX % 54 == 0 && t.TileFrameY % 36 == 0)
+            {
+                altars++;
+                altarList.Add([x, y, y - Landmarks.SurfaceY(x)]);
+            }
+            if (System.Math.Abs(x - Main.spawnTileX) < 160 && ChopTask.IsTrunk(x, y)) trees++;
+        }
+        var info = new
+        {
+            spawn = new[] { Main.spawnTileX, Main.spawnTileY },
+            world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText },
+            time = new { Main.dayTime, Main.time },
+            altars,
+            altar_list = altarList.OrderBy(a => System.Math.Abs(a[0] - Main.spawnTileX)).ToArray(),
+            trees_near_spawn = trees,
+            player = new { life = p.statLifeMax, inv = Bag.Counts(p).ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value) },
+            landmarks = Landmarks.Info(),
+            orbs = Orbs(),
+            recipes,
+        };
+        File.WriteAllText(Path.Combine(outDir, "probe.json"), JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(outDir, "orb_maps.txt"), OrbMaps());
+        File.WriteAllText(Path.Combine(outDir, "evil_grid.txt"), Grid(Landmarks.Spans().Where(s => s.Biome is "corruption" or "crimson")));
+        Result = "success";
+    }
+
+    public override void Control(Player p) { }
+
+    /// <summary>Top-left tiles of the Shadow Orbs / Crimson Hearts (2x2, tile 31).</summary>
+    public static List<Microsoft.Xna.Framework.Point> OrbTiles()
+    {
+        var list = new List<Microsoft.Xna.Framework.Point>();
+        for (int x = 45; x < Main.maxTilesX - 45; x++)
+        for (int y = 40; y < Main.UnderworldLayer; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (t.HasTile && t.TileType == TileID.ShadowOrbs && t.TileFrameX % 36 == 0 && t.TileFrameY % 36 == 0) list.Add(new(x, y));
+        }
+        return list;
+    }
+
+    private static object Orbs() => OrbTiles().Select(o =>
+    {
+        int surf = Landmarks.SurfaceY(o.X);
+        int evil = 0, solidAbove = int.MaxValue;
+        for (int x = o.X - 7; x <= o.X + 8; x++)
+        for (int y = o.Y - 7; y <= o.Y + 8; y++)
+            if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Ebonstone or TileID.Demonite or TileID.Crimstone or TileID.Crimtane) evil++;
+        // The clearest column up to the surface within 6 tiles to each side (solid tiles in the way).
+        for (int x = o.X - 6; x <= o.X + 7; x++)
+        {
+            int n = 0;
+            for (int y = Landmarks.SurfaceY(x); y < o.Y; y++)
+                if (Navigator.SolidTile(x, y)) n++;
+            solidAbove = System.Math.Min(solidAbove, n);
+        }
+        return new { x = o.X, y = o.Y, surface = surf, depth = o.Y - surf, evil_tiles = evil, solid_above = solidAbove, from_spawn = o.X - Main.spawnTileX };
+    }).ToArray();
+
+    /// <summary>Tile classes (as in OrbMaps) over each evil span +-40 columns, rows 150..600, for offline route checks.</summary>
+    private static string Grid(IEnumerable<Landmarks.Span> spans)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var s in spans)
+        {
+            int x0 = s.X0 - 40, x1 = s.X1 + 40, y0 = 150, y1 = 600;
+            sb.AppendLine($"grid {x0} {y0} {x1} {y1}");
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++) sb.Append(Cell(x, y));
+                sb.AppendLine();
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static char Cell(int x, int y)
+    {
+        Tile t = Main.tile[x, y];
+        if (t.HasTile && t.TileType == TileID.ShadowOrbs) return 'O';
+        if (t.HasTile && t.TileType is TileID.Ebonstone or TileID.Crimstone) return '#';
+        if (t.HasTile && t.TileType is TileID.Demonite or TileID.Crimtane) return 'D';
+        if (t.HasTile && TileID.Sets.Platforms[t.TileType]) return '-';
+        if (t.HasTile && Main.tileSolid[t.TileType]) return '=';
+        if (t.HasTile && t.TileType is TileID.CorruptThorns or TileID.CrimsonThorns) return 't';
+        if (t.HasTile) return ',';
+        if (t.LiquidAmount > 0) return t.LiquidType == LiquidID.Lava ? 'L' : '~';
+        return '.';
+    }
+
+    /// <summary>ASCII maps around each orb: # ebonstone/crimstone, D demonite/crimtane, = other solid, - platform, O orb, ~ liquid.</summary>
+    private static string OrbMaps()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var o in OrbTiles())
+        {
+            int surf = Landmarks.SurfaceY(o.X);
+            int y0 = System.Math.Min(surf, o.Y) - 12, y1 = o.Y + 12;
+            sb.AppendLine($"orb at {o.X},{o.Y} (surface {surf}), columns {o.X - 30}..{o.X + 31}, rows {y0}..{y1}");
+            for (int y = y0; y <= y1; y++)
+            {
+                sb.Append($"{y,5} ");
+                for (int x = o.X - 30; x <= o.X + 31; x++)
+                {
+                    sb.Append(Cell(x, y));
+                }
+                sb.AppendLine();
+            }
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+}
+
+/// <summary>
+/// Development check only (never in a campaign route): does NPC.SpawnOnPlayer place the Eye on this
+/// headless server? It sets night and calls the spawn directly, so the cheat audit counts it.
+/// </summary>
+internal sealed class DevSpawnTest : Step
+{
+    private int t;
+
+    public override void Start(Player p)
+    {
+        Main.dayTime = false;
+        Main.time = 0;
+        NPC.SpawnOnPlayer(p.whoAmI, NPCID.EyeofCthulhu);
+    }
+
+    public override void Control(Player p)
+    {
+        if (++t < 5) return;
+        NPC eye = Main.npc.FirstOrDefault(n => n.active && n.type == NPCID.EyeofCthulhu);
+        where = eye != null ? $"eye at {(int)(eye.Center.X / 16)},{(int)(eye.Center.Y / 16)}, player {(int)(p.Center.X / 16)},{(int)(p.Center.Y / 16)}" : null;
+        Result = eye != null ? "success" : "fail: no eye";
+        if (eye != null) eye.active = false;
+    }
+
+    private string where;
+    public override object Detail => new { where };
+}

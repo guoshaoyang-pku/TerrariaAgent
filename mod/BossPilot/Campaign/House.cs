@@ -1,0 +1,612 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// A row of town NPC rooms built from the inventory near the spawn point, each valid for WorldGen's room
+/// check (StartRoomCheck/RoomNeeds/ScoreRoom): 8x4 interior with Wood Walls behind it, blocks for the
+/// ceiling and the wall tops, the ground as the floor, a door in every wall column (closed doors are
+/// room boundaries, so neighbours share them), a work bench, a chair and a torch per room. Rooms are
+/// 9 columns apart (shared walls). The floor spot ScoreRoom picks lies mid-room, away from the doors.
+/// Town NPCs move in by themselves (UpdateTime_SpawnTownNPCs, random tile updates on house walls);
+/// the first free room goes to the homeless Guide.
+/// Everything is placed by the player with the item in hand and in reach; the last outer door is
+/// set from inside too, walking left to right; then the pilot opens the right door and walks out.
+/// </summary>
+internal sealed class HouseTask(int rooms) : Step
+{
+    private const int Inner = 8, High = 4, Pitch = 9;
+    private int x0, f;
+    private bool sited;
+    private readonly List<Job> jobs = [];
+    private int jobIndex, jobTicks, tries, skipped, switchTicks;
+    private readonly Dictionary<int, int> standOffset = [];
+    private readonly HashSet<Point> watched = [];
+    private string note;
+    private readonly List<object> checks = [];
+
+    private enum Kind { Mine, Block, Wall, Object }
+
+    private sealed class Job
+    {
+        public Kind Kind;
+        public Point Cell;
+        /// <summary>Object jobs: the item to place (its tile is checked at the cell).</summary>
+        public int Item;
+        /// <summary>Column to stand at (center), and whether outside the house.</summary>
+        public int StandX;
+        public int Requeued;
+        /// <summary>Mine a floor tile that is sloped or half (it is refilled with a full block next).</summary>
+        public bool Reshape;
+        public override string ToString() => $"{Kind} {Bag.Name(Item)} {Cell}";
+    }
+
+    public static Point? Site => Planned is { Length: 3 } ? new Point(Planned[0], Planned[1]) : null;
+
+    private int Width => rooms * Pitch + 1;
+
+    /// <summary>The house being built (x0, floor row, rooms): kept across attempts and checkpoints.</summary>
+    public static int[] Planned;
+
+    public override void Start(Player p)
+    {
+        int want = rooms;
+        if (Planned is { Length: 3 })
+        {
+            (x0, f, rooms) = (Planned[0], Planned[1], Planned[2]);
+            sited = true;
+        }
+        // Fewer rooms if no site fits them all.
+        while (!sited && rooms >= 2 && !Find()) rooms--;
+        if (!sited)
+        {
+            Result = $"fail: no site for {want} rooms near spawn";
+            return;
+        }
+        Planned = [x0, f, rooms];
+        Plan(p);
+    }
+
+    /// <summary>
+    /// Ground within 3 rows of one floor row over the house and two columns each side (bumps are dug out,
+    /// dips filled), no liquid, out of hostile biomes; the most even site nearest the spawn point.
+    /// Trees standing in the house are felled.
+    /// </summary>
+    private bool Find()
+    {
+        int w = Width;
+        float best = float.MaxValue;
+        // Away from the spawn point, where the Guide wanders (a solid block cannot go where an NPC stands).
+        for (int r = 25; r < 340; r += 2)
+        foreach (int start in new[] { Main.spawnTileX + r, Main.spawnTileX - r - w })
+        {
+            if (start < 60 || start + w > Main.maxTilesX - 60 || Arena.NearHostileBiome(start, start + w)) continue;
+            var gs = new List<int>();
+            bool ok = true;
+            for (int x = start - 2; x <= start + w + 1 && ok; x++)
+            {
+                int g0 = Landmarks.GroundY(x);
+                int gy = g0 < Main.worldSurface ? Arena.Ground(x, g0 - 2, g0 + 4) : -1;
+                if (gy < 0) ok = false;
+                else gs.Add(gy);
+            }
+            if (!ok) continue;
+            var sorted = gs.OrderBy(v => v).ToList();
+            int g = sorted[sorted.Count / 2];
+            if (gs.Any(v => Math.Abs(v - g) > 3)) continue;
+            // Level ground just outside both ends: the pilot walks out there and sets the last door from outside.
+            if (Math.Abs(gs[0] - g) > 1 || Math.Abs(gs[1] - g) > 1 || Math.Abs(gs[^1] - g) > 1 || Math.Abs(gs[^2] - g) > 1) continue;
+            for (int x = start; x < start + w && ok; x++)
+            for (int y = g - High - 1; y <= g && ok; y++)
+                if (Main.tile[x, y].LiquidAmount > 0) ok = false;
+            if (!ok) continue;
+            int trees = 0;
+            for (int x = start - 3; x <= start + w + 2; x++)
+                if (Main.tile[x, g - 1].HasTile && Main.tileAxe[Main.tile[x, g - 1].TileType]) trees++;
+            float score = gs.Sum(v => Math.Abs(v - g)) * 4f + trees * 25f + r;
+            if (score < best)
+            {
+                best = score;
+                x0 = start;
+                f = g;
+                sited = true;
+            }
+        }
+        return sited;
+    }
+
+    /// <summary>The ordered build list; done jobs are skipped when the task runs again after a death.</summary>
+    private void Plan(Player p)
+    {
+        int w = Width;
+        int Mid(int x) => Math.Clamp(x, x0 + 2, x0 + w - 3);
+        // Clear the volume: natural blocks and plants inside the rooms and the ceiling row.
+        for (int x = x0; x < x0 + w; x++)
+        for (int y = f - High - 1; y < f; y++)
+            jobs.Add(new Job { Kind = Kind.Mine, Cell = new(x, y), StandX = Mid(x) });
+        // Floor (the ground, filled bottom-up where it dips), placed from solid floor two or more columns
+        // away: a block never goes where the body stands.
+        var level = new Dictionary<int, int>();
+        for (int x = x0 - 6; x < x0 + w + 6; x++) level[x] = Arena.Ground(x, f - 4, f + 5);
+        int FloorStand(int x)
+        {
+            for (int d = 2; d <= 5; d++)
+                foreach (int c in new[] { x - d, x + d })
+                    if (level.TryGetValue(c, out int gy) && gy >= 0 && gy <= f) return c;
+            return x - 3;
+        }
+        for (int x = x0; x < x0 + w; x++)
+        {
+            int gy = level[x];
+            // A sloped or half floor tile is no anchor for a door or a chair: replace it with a full block.
+            Tile ft = Main.tile[x, f];
+            if (ft.HasTile && (ft.IsHalfBlock || ft.Slope != Terraria.ID.SlopeType.Solid))
+                jobs.Add(new Job { Kind = Kind.Mine, Cell = new(x, f), StandX = FloorStand(x), Reshape = true });
+            for (int y = gy > f ? gy - 1 : f; y >= f; y--)
+                jobs.Add(new Job { Kind = Kind.Block, Cell = new(x, y), StandX = FloorStand(x) });
+        }
+        // Background walls bottom-up (a wall needs a tile or wall next to it), then the wall tops and ceiling.
+        for (int y = f - 1; y >= f - High; y--)
+        for (int k = 0; k < rooms; k++)
+        for (int i = 1; i <= Inner; i++)
+            jobs.Add(new Job { Kind = Kind.Wall, Cell = new(x0 + k * Pitch + i, y), Item = ItemID.WoodWall, StandX = Mid(x0 + k * Pitch + i) });
+        for (int j = 0; j <= rooms; j++)
+            jobs.Add(new Job { Kind = Kind.Block, Cell = new(x0 + j * Pitch, f - High), StandX = Mid(x0 + j * Pitch + (j == rooms ? -2 : 2)) });
+        for (int x = x0; x < x0 + w; x++)
+            jobs.Add(new Job { Kind = Kind.Block, Cell = new(x, f - High - 1), StandX = Mid(x) });
+        // Furniture per room: work bench (2x1, origin left), chair (1x2, origin bottom), torch on the wall.
+        for (int k = 0; k < rooms; k++)
+        {
+            int xa = x0 + k * Pitch;
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 1, f - 1), Item = ItemID.WorkBench, StandX = xa + 4 });
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 7, f - 1), Item = ItemID.WoodenChair, StandX = xa + 5 });
+        }
+        // Torches make the rooms valid (RoomNeeds): last before the doors, so no NPC moves in mid-build.
+        for (int k = 0; k < rooms; k++)
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(x0 + k * Pitch + 4, f - 3), Item = ItemID.Torch, StandX = x0 + k * Pitch + 5 });
+        // Doors, left to right from the room on their right; the last one from outside.
+        for (int j = 0; j <= rooms; j++)
+        {
+            int xc = x0 + j * Pitch;
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xc, f - 3), Item = ItemID.WoodenDoor, StandX = j < rooms ? xc + 3 : xc - 3 });
+        }
+        note = $"house at {x0},{f}: {jobs.Count} jobs";
+        Protect();
+    }
+
+    /// <summary>The house's blocks are not terrain for the navigator to dig through (NavGrid.Blacklist).</summary>
+    public static void Protect()
+    {
+        if (Planned is not { Length: 3 }) return;
+        int hx = Planned[0], hf = Planned[1], w = Planned[2] * Pitch + 1;
+        for (int x = hx; x < hx + w; x++)
+        for (int y = hf - High - 1; y <= hf; y++)
+            NavGrid.Blacklist.Add(NavGrid.Key(x, y));
+    }
+
+    private bool Done(Job j)
+    {
+        Tile t = Main.tile[j.Cell.X, j.Cell.Y];
+        switch (j.Kind)
+        {
+            case Kind.Mine when j.Reshape:
+                return !t.HasTile || !t.IsHalfBlock && t.Slope == Terraria.ID.SlopeType.Solid;
+            case Kind.Mine:
+                // Natural blocks and plants in the rooms go; the house's own tiles stay (a retry after a death).
+                // Furniture counts as ours only on (or under) the cells planned for it; a station left
+                // behind by an earlier craft is in the way like any other tile.
+                return !t.HasTile || IsOurs(j.Cell) || t.TileType is TileID.ClosedDoor or TileID.OpenDoor or TileID.WorkBenches or TileID.Chairs or TileID.Torches && OurObjectCell(j.Cell)
+                    || !Main.tileSolid[t.TileType] && !Main.tileCut[t.TileType] && !Main.tileAxe[t.TileType] && !Main.tileFrameImportant[t.TileType];
+            case Kind.Block:
+                return Navigator.SolidTile(j.Cell.X, j.Cell.Y);
+            case Kind.Wall:
+                return t.WallType != WallID.None;
+            default:
+                int tile = ContentSamples.ItemsByType[j.Item].createTile;
+                return t.HasTile && (t.TileType == tile || tile == TileID.ClosedDoor && t.TileType == TileID.OpenDoor);
+        }
+    }
+
+    /// <summary>A cell our door, bench, chair or torch occupies.</summary>
+    private bool OurObjectCell(Point c)
+    {
+        int k = (c.X - x0) % Pitch;
+        if (k == 0) return c.Y >= f - 3 && c.Y <= f - 1; // door column
+        return c.Y == f - 1 && (k is 1 or 2 or 7) || c.Y == f - 2 && k == 7 || c.Y == f - 3 && k == 4;
+    }
+
+    /// <summary>Wall tops and ceiling blocks are this house's own, not obstacles.</summary>
+    private bool IsOurs(Point c) => c.Y == f - High - 1 || c.Y == f - High && (c.X - x0) % Pitch == 0;
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (Result != null) return;
+        while (jobIndex < jobs.Count && Done(jobs[jobIndex]))
+        {
+            jobIndex++;
+            jobTicks = tries = 0;
+        }
+        if (jobIndex >= jobs.Count)
+        {
+            if (!Leave(p)) return;
+            Finish();
+            return;
+        }
+        Job job = jobs[jobIndex];
+        jobTicks++;
+        // Diagnostics: a furniture cell of a later job taken by something else.
+        foreach (Job o in jobs.Skip(jobIndex + 1))
+            if (o.Kind == Kind.Object && o.Item == ItemID.WoodenChair && !watched.Contains(o.Cell) && Main.tile[o.Cell.X, o.Cell.Y].HasTile)
+            {
+                watched.Add(o.Cell);
+                Nav.Log?.Invoke($"house: {o} cell taken by {TileID.Search.GetName(Main.tile[o.Cell.X, o.Cell.Y].TileType)} during job {job} (sel {p.selectedItem} {Bag.Name(p.HeldItem.type)} use {p.controlUseItem} anim {p.itemAnimation} target {Player.tileTargetX},{Player.tileTargetY} nav {Nav.Mode})");
+            }
+        Tile jt = Main.tile[job.Cell.X, job.Cell.Y];
+        if (jt.HasTile && jt.TileType == TileID.Trees)
+        {
+            // Fell the whole tree from its lowest trunk tile (WorldGen.CheckTree drops everything above).
+            int by = job.Cell.Y;
+            while (Main.tile[job.Cell.X, by + 1].HasTile && Main.tile[job.Cell.X, by + 1].TileType == TileID.Trees) by++;
+            if (by != job.Cell.Y)
+            {
+                jobs.Insert(jobIndex, new Job { Kind = Kind.Mine, Cell = new(job.Cell.X, by), StandX = job.StandX });
+                return;
+            }
+        }
+        // A plant, sapling or sunflower where a block goes: clear it first.
+        bool clear = job.Kind == Kind.Mine || job.Kind == Kind.Block && jt.HasTile && !Navigator.SolidTile(job.Cell.X, job.Cell.Y);
+        int slot = job.Kind switch
+        {
+            _ when clear && jt.HasTile && Main.tileAxe[jt.TileType] => Bag.Find(p, it => it.axe > 0),
+            _ when clear => Kit.PickSlot,
+            Kind.Block => Bag.FindBlock(p),
+            _ => Bag.Find(p, it => it.type == job.Item),
+        };
+        if (slot < 0)
+        {
+            Result = $"fail: out of {(job.Kind == Kind.Block ? "blocks" : Bag.Name(job.Item))} at {job}";
+            return;
+        }
+        // The last door: stand outside the right end (the house is closed once it is in).
+        // All doors are set from inside (the last one from its own room); the pilot then opens it and leaves.
+        bool outside = false;
+        int standX = outside ? x0 + Width + 1 : job.StandX + standOffset.GetValueOrDefault(jobIndex);
+        int boost = p.inventory[slot].tileBoost; // copper/tin tools reach one tile less
+        bool there = Navigator.Grounded(p) && Navigator.InReach(p, job.Cell, boost) && Math.Abs(p.Center.X - (standX * 16 + 8)) < 3 * 16f;
+        // Blocks and doors never go where the body is: step aside first.
+        bool solidJob = job.Kind == Kind.Block || job.Kind == Kind.Object && job.Item == ItemID.WoodenDoor;
+        var cellBox = new Rectangle(job.Cell.X * 16 - 2, job.Cell.Y * 16, 20, job.Item == ItemID.WoodenDoor ? 48 : 16);
+        if (solidJob && there && p.Hitbox.Intersects(cellBox))
+        {
+            there = false;
+            int away = p.Center.X >= job.Cell.X * 16 + 8 ? 1 : -1;
+            standOffset[jobIndex] = standOffset.GetValueOrDefault(jobIndex) + away * 2;
+            standX = (outside ? x0 + Width + 1 : job.StandX) + standOffset[jobIndex];
+        }
+        if (!there)
+        {
+            // Inside, the floor is f; outside, wherever the ground is.
+            int gy = outside ? Arena.Ground(standX, f - 6, f + 6) : f;
+            if (gy < 0) gy = f;
+            if (Nav.Goal is not BoxGoal b || b.X0 != standX - 1)
+                Nav.SetGoal(new BoxGoal(standX - 1, gy - 1, standX - 1, gy - 1));
+            Nav.Control(p);
+            if (Nav.Failure != null || jobTicks > 1800) Skip(job, Nav.Failure ?? "cannot get there");
+            // Reach with this tool, from a little closer than the stand column when it falls short.
+            else if (jobTicks > 600 && Nav.Arrived) standOffset[jobIndex] = Math.Sign(job.Cell.X - standX);
+            return;
+        }
+        Brake(p);
+        if (!Navigator.InReach(p, job.Cell, boost))
+        {
+            Skip(job, "out of reach");
+            return;
+        }
+        // A solid tile cannot go where an NPC stands (Collision.EmptyTile: the Guide, a bunny): later.
+        bool isDoor = job.Item == ItemID.WoodenDoor;
+        if (solidJob && Main.npc.Any(n => n.active && n.Hitbox.Intersects(cellBox)))
+        {
+            // Doors keep their order (the house closes behind the last one): wait for the NPC to move on.
+            if (isDoor && jobTicks < 3600)
+            {
+                tries = 0;
+                return;
+            }
+            if (isDoor || job.Requeued >= 6)
+            {
+                Skip(job, "an NPC keeps standing there");
+                return;
+            }
+            job.Requeued++;
+            Requeue(job);
+            jobTicks = tries = 0;
+            return;
+        }
+        // Switching items: let the last use end with the button up first (an auto-reusing bench would
+        // otherwise land on the next cell).
+        if (p.HeldItem.type != p.inventory[slot].type && (p.itemAnimation > 0 || switchTicks++ < 2))
+            return;
+        switchTicks = 0;
+        if (tries == 0 && job.Kind == Kind.Object)
+            Nav.Log?.Invoke($"house: {job} with slot {slot} ({Bag.Name(p.inventory[slot].type)}), held {p.selectedItem} ({Bag.Name(p.HeldItem.type)}) anim {p.itemAnimation} at {p.position / 16f}");
+        // Object cells are their placement origins (bench: left, chair: bottom, door: top).
+        UseAt(p, slot, job.Cell);
+        if (job.Item == ItemID.WoodenChair && tries < 25)
+            Nav.Log?.Invoke($"house tick: job {job} slot {slot} sel {p.selectedItem} held {Bag.Name(p.HeldItem.type)} use {p.controlUseItem} anim {p.itemAnimation} time {p.itemTime} target {Player.tileTargetX},{Player.tileTargetY} mouse {Main.mouseItem.type} cell {Main.tile[job.Cell.X, job.Cell.Y].TileType}/{Main.tile[job.Cell.X, job.Cell.Y].HasTile}");
+        // A copper axe needs a dozen swings per trunk tile (axe power 7 x 1.2 per hit, 100 to break).
+        if (++tries > (Main.tileAxe[jt.TileType] && jt.HasTile ? 1500 : 240))
+        {
+            Tile c = Main.tile[job.Cell.X, job.Cell.Y];
+            Tile up = Main.tile[job.Cell.X, job.Cell.Y - 1], down = Main.tile[job.Cell.X, job.Cell.Y + (job.Item == ItemID.WoodenDoor ? 3 : 1)];
+            Skip(job, $"did not take: cell {(c.HasTile ? TileID.Search.GetName(c.TileType) : "-")} f{c.TileFrameX},{c.TileFrameY} wall {c.WallType}, held {Bag.Name(p.HeldItem.type)}, "
+                + $"above {(up.HasTile ? TileID.Search.GetName(up.TileType) : "-")} below {(down.HasTile ? TileID.Search.GetName(down.TileType) : "-")}, "
+                + $"pilot {p.position.X / 16f:F1},{p.position.Y / 16f:F1}, target {Player.tileTargetX},{Player.tileTargetY}, anim {p.itemAnimation}");
+        }
+    }
+
+    /// <summary>Retry a job later, but before the doors (each one seals the room behind it).</summary>
+    private void Requeue(Job job)
+    {
+        jobs.RemoveAt(jobIndex);
+        int doors = jobs.FindIndex(jobIndex, j => j.Item == ItemID.WoodenDoor);
+        if (job.Item == ItemID.WoodenDoor || doors < 0) jobs.Add(job);
+        else jobs.Insert(doors, job);
+    }
+
+    private void Skip(Job job, string why)
+    {
+        if (job.Requeued < 2 && job.Item != ItemID.WoodenDoor)
+        {
+            // Once more at the end of the list (what blocked it may be gone by then).
+            job.Requeued++;
+            Requeue(job);
+            jobTicks = tries = 0;
+            return;
+        }
+        skipped++;
+        checks.Add(new { skipped = job.ToString(), why });
+        // Missing walls or furniture make the room invalid; the check at the end says which.
+        jobIndex++;
+        jobTicks = tries = 0;
+    }
+
+    /// <summary>Runs the game's own room check on every room (read-only) and reports.</summary>
+    private int leaveTicks;
+
+    /// <summary>
+    /// Out through the right door: open it like a right click (controlUseTile on the door; headless the
+    /// interaction path does not fire, so after a moment the same WorldGen.OpenDoor it calls), walk out.
+    /// True once outside (or given up).
+    /// </summary>
+    private bool Leave(Player p)
+    {
+        int dx = x0 + Width - 1, outX = x0 + Width + 3;
+        if (p.Center.X / 16f > dx + 1 || ++leaveTicks > 2400) return true;
+        Tile d = Main.tile[dx, f - 3];
+        if (d.HasTile && d.TileType == TileID.ClosedDoor)
+        {
+            if (Math.Abs(p.Center.X / 16f - dx) > 4)
+            {
+                if (Nav.Goal is not BoxGoal b || b.X0 != dx - 4)
+                    Nav.SetGoal(new BoxGoal(dx - 4, f - 1, dx - 3, f - 1));
+                Nav.Control(p);
+                return false;
+            }
+            Brake(p);
+            Navigator.Aim(new Point(dx, f - 2));
+            p.controlUseTile = leaveTicks % 2 == 1;
+            if (leaveTicks % 40 == 39) WorldGen.OpenDoor(dx, f - 3, 1);
+            return false;
+        }
+        int gy = Arena.Ground(outX, f - 6, f + 6);
+        if (Nav.Goal is not BoxGoal g || g.X0 != outX - 1)
+            Nav.SetGoal(new BoxGoal(outX - 1, (gy < 0 ? f : gy) - 1, outX, (gy < 0 ? f : gy) - 1));
+        Nav.Control(p);
+        return Nav.Arrived;
+    }
+
+    private void Finish()
+    {
+        int valid = 0;
+        for (int k = 0; k < rooms; k++)
+        {
+            int cx = x0 + k * Pitch + 4, cy = f - 2;
+            bool ok = WorldGen.StartRoomCheck(cx, cy);
+            bool needs = ok && WorldGen.RoomNeeds(NPCID.Merchant);
+            if (ok && needs) valid++;
+            checks.Add(new { room = k, at = new[] { cx, cy }, ok, needs, tiles = WorldGen.numRoomTiles, reason = WorldGen.roomCheckFailureReason.ToString(),
+                chair = Flag("roomChair"), table = Flag("roomTable"), door = Flag("roomDoor"), torch = Flag("roomTorch") });
+        }
+        if (valid < rooms) checks.Add(new { map = Map() });
+        Result = valid == rooms ? "success" : valid > 0 ? "success" : $"fail: no valid room ({skipped} jobs skipped)";
+        note = $"{valid}/{rooms} rooms valid at {x0},{f}";
+    }
+
+    /// <summary>The house as text: # block (/ sloped, h half), D door, = platform/bench, f furniture, t tree, w wall only, . air.</summary>
+    private string[] Map()
+    {
+        var rows = new List<string>();
+        for (int y = f - High - 3; y <= f + 2; y++)
+        {
+            var sb = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = x0 - 3; x <= x0 + Width + 3; x++)
+            {
+                Tile t = Main.tile[x, y];
+                char c = t.WallType != 0 ? 'w' : '.';
+                if (t.HasTile)
+                {
+                    ushort ty = t.TileType;
+                    c = ty is TileID.ClosedDoor or TileID.OpenDoor ? 'D' : ty == TileID.Trees ? 't' : Main.tileSolid[ty] && !Main.tileSolidTop[ty]
+                        ? (t.IsHalfBlock ? 'h' : t.Slope != Terraria.ID.SlopeType.Solid ? '/' : '#') : Main.tileSolidTop[ty] ? '=' : Main.tileFrameImportant[ty] ? 'f' : ',';
+                }
+                if (t.LiquidAmount > 0) c = '~';
+                sb.Append(c);
+            }
+            rows.Add(sb.ToString());
+        }
+        return rows.ToArray();
+    }
+
+    /// <summary>RoomNeeds' result flags (private statics of WorldGen).</summary>
+    private static bool Flag(string name) =>
+        typeof(WorldGen).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null) is true;
+
+    public override bool UsesItem => true;
+    public override object Detail => new { note, jobs = jobs.Count, done = jobIndex, skipped, checks };
+}
+
+/// <summary>
+/// Waits near the house until the wanted town NPCs live in the world (they move in by themselves) or the
+/// time runs out; fights what comes meanwhile.
+/// </summary>
+internal sealed class NpcWaitTask(int[] wanted) : Step
+{
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (wanted.All(NPC.AnyNPCs))
+        {
+            Result = "success";
+            return;
+        }
+        if (HouseTask.Site is Point s && Math.Abs(p.Center.X / 16f - (s.X + 10)) > 25)
+        {
+            if (Nav.Goal == null || Nav.Arrived) Nav.SetGoal(new BoxGoal(s.X + 3, s.Y - 1, s.X + 6, s.Y - 1));
+            Nav.Control(p);
+            return;
+        }
+        Brake(p);
+    }
+
+    public override object Detail => new { wanted = wanted.Select(t => Lang.GetNPCNameValue(t)).ToArray(), present = wanted.Where(NPC.AnyNPCs).Select(t => Lang.GetNPCNameValue(t)).ToArray() };
+}
+
+/// <summary>
+/// Buys from a town NPC the way the UI does: walk up to it, talk (Player.SetTalkNPC), press the chat's
+/// Shop button (Main.OpenShop, which fills the shop through Chest.SetupShop) and left-click the shop slot
+/// (ItemSlot.LeftClick, context 15: Player.BuyItem takes the coins, the item goes onto the cursor), then
+/// put the cursor stack into the inventory. Buys until `items` counts are held or the money runs out.
+/// </summary>
+internal sealed class ShopTask(int npcType, Dictionary<int, int> items) : Step
+{
+    /// <summary>Main.OpenShop's legacy shop index per NPC type (Main.GUIChatDrawInner).</summary>
+    private static readonly Dictionary<int, int> ShopIndex = new()
+    {
+        [NPCID.Merchant] = 1, [NPCID.ArmsDealer] = 2, [NPCID.Dryad] = 3, [NPCID.Demolitionist] = 4, [NPCID.Clothier] = 5,
+        [NPCID.GoblinTinkerer] = 6, [NPCID.Wizard] = 7, [NPCID.Mechanic] = 8,
+    };
+
+    private int npc = -1, phaseTicks, clicks;
+    private bool open;
+    private readonly Dictionary<string, int> bought = [];
+    private readonly HashSet<int> unaffordable = [];
+    private string note;
+
+    public override void Start(Player p)
+    {
+        if (!ShopIndex.ContainsKey(npcType)) Result = $"fail: no shop for {Lang.GetNPCNameValue(npcType)}";
+    }
+
+    private static bool InTalkRange(Player p, NPC n) =>
+        new Rectangle((int)(p.Center.X - Player.tileRangeX * 16), (int)(p.Center.Y - Player.tileRangeY * 16), Player.tileRangeX * 32, Player.tileRangeY * 32).Intersects(n.Hitbox);
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        if (npc < 0 || !Main.npc[npc].active || Main.npc[npc].type != npcType)
+        {
+            npc = Array.FindIndex(Main.npc, n => n.active && n.type == npcType);
+            if (npc < 0)
+            {
+                Result = $"fail: no {Lang.GetNPCNameValue(npcType)} in the world";
+                return;
+            }
+        }
+        NPC n = Main.npc[npc];
+        if (!open)
+        {
+            if (!InTalkRange(p, n) || !Navigator.Grounded(p))
+            {
+                Point g = Kinematics.NodeOf(n.position, n.width, n.height);
+                if (Nav.Goal is not BoxGoal b || Math.Abs(b.X0 + 2 - g.X) > 3 || Nav.Failure != null)
+                    Nav.SetGoal(new BoxGoal(g.X - 2, g.Y - 2, g.X + 2, g.Y + 1));
+                Nav.Control(p);
+                if (phaseTicks > 3600) Result = $"fail: cannot reach the {Lang.GetNPCNameValue(npcType)}";
+                return;
+            }
+            Brake(p);
+            // Right-click on the NPC: talk; then the chat's Shop button.
+            p.SetTalkNPC(npc);
+            Main.npcChatText = n.GetChat();
+            typeof(Main).GetMethod("OpenShop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(Main.instance, [ShopIndex[npcType]]);
+            open = true;
+            return;
+        }
+        Brake(p);
+        if (!InTalkRange(p, n) || p.talkNPC != npc)
+        {
+            note = "walked out of talk range";
+            Close(p);
+            open = false;
+            return;
+        }
+        Chest shop = Main.instance.shop[Main.npcShop];
+        var want = items.Where(kv => !unaffordable.Contains(kv.Key) && Bag.Count(p, kv.Key) + (Main.mouseItem.type == kv.Key ? Main.mouseItem.stack : 0) < kv.Value).Select(kv => kv.Key).FirstOrDefault(-1);
+        if (want < 0 || clicks > 5000)
+        {
+            Bag.StowMouseItem(p);
+            Close(p);
+            Result = items.All(kv => Bag.Count(p, kv.Key) >= kv.Value) ? "success" : bought.Count > 0 ? "success" : "fail: bought nothing";
+            return;
+        }
+        int slot = Array.FindIndex(shop.item, it => it != null && it.type == want);
+        if (slot < 0)
+        {
+            unaffordable.Add(want);
+            note = $"{Bag.Name(want)} not in the shop";
+            return;
+        }
+        if (!Main.mouseItem.IsAir && (Main.mouseItem.type != want || Main.mouseItem.stack >= Main.mouseItem.maxStack))
+        {
+            Bag.StowMouseItem(p);
+            return;
+        }
+        int before = Main.mouseItem.type == want ? Main.mouseItem.stack : 0;
+        // A left click on the shop slot (stackSplit is the UI's click-repeat timer).
+        Main.stackSplit = 0;
+        Main.mouseLeft = Main.mouseLeftRelease = true;
+        Terraria.UI.ItemSlot.LeftClick(shop.item, 15, slot);
+        Main.mouseLeft = false;
+        clicks++;
+        int after = Main.mouseItem.type == want ? Main.mouseItem.stack : 0;
+        if (after > before) bought[Bag.Name(want)] = bought.GetValueOrDefault(Bag.Name(want)) + after - before;
+        else
+        {
+            unaffordable.Add(want);
+            note = $"could not buy {Bag.Name(want)}";
+        }
+    }
+
+    private static void Close(Player p)
+    {
+        Bag.StowMouseItem(p);
+        Main.SetNPCShopIndex(0);
+        Main.npcChatText = "";
+        p.SetTalkNPC(-1);
+        Main.playerInventory = false;
+    }
+
+    public override bool UsesItem => open;
+    public override object Detail => new { npc = Lang.GetNPCNameValue(npcType), bought, note, clicks };
+}

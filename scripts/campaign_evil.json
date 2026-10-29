@@ -1,0 +1,266 @@
+{
+ "_doc": "Campaign milestones 0-1: fresh character -> Eye of Cthulhu -> Eater of Worlds (Worm Food from Vile Powder + Rotten Chunks at a demon altar, fought from a sky bridge 40 tiles above the corruption). Nothing granted; scripts/run_campaign.py, segment fields in mod/BossPilot/Campaign/CampaignSpec.cs.",
+ "include": "campaign_eoc.json",
+ "spawns": true,
+ "max_game_hours": 30,
+ "max_deaths": 90,
+ "goal": "eater_of_worlds",
+ "segments": [
+  {
+   "name": "loot_eye",
+   "type": "loot",
+   "radius": 70,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "e_wood",
+   "type": "chop",
+   "count": 210,
+   "max_seconds": 900
+  },
+  {
+   "name": "e_platforms",
+   "type": "craft",
+   "item": "WoodPlatform",
+   "count": 260
+  },
+  {
+   "name": "e_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 1000,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "e_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "e_equip",
+   "type": "equip"
+  },
+  {
+   "name": "vile",
+   "type": "plants",
+   "item": "VileMushroom",
+   "count": 6,
+   "max_seconds": 1200,
+   "checkpoint": true
+  },
+  {
+   "name": "powder",
+   "type": "craft",
+   "item": "VilePowder",
+   "count": 30,
+   "attempts": 2
+  },
+  {
+   "name": "chunks",
+   "type": "hunt",
+   "items": {
+    "RottenChunk": 15
+   },
+   "max_seconds": 2400,
+   "attempts": 3,
+   "checkpoint": true
+  },
+  {
+   "name": "e_altar",
+   "type": "altar",
+   "max_seconds": 1500,
+   "attempts": 4
+  },
+  {
+   "name": "wormfood",
+   "type": "craft",
+   "item": "WormFood",
+   "carry": false,
+   "attempts": 1,
+   "on_fail": "e_altar"
+  },
+  {
+   "name": "e_restock",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 600,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "WoodenArrow": 600
+   }
+  },
+  {
+   "name": "skybridge",
+   "type": "skybridge",
+   "target": "evil",
+   "rise": 36,
+   "half": 48,
+   "offset": 72,
+   "max_seconds": 1800,
+   "attempts": 4,
+   "checkpoint": true
+  },
+  {
+   "name": "e_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "e_summon",
+   "type": "summon",
+   "item": "WormFood",
+   "boss": "eater_of_worlds",
+   "max_seconds": 300,
+   "attempts": 2
+  },
+  {
+   "name": "e_fight",
+   "type": "fight",
+   "boss": "eater_of_worlds",
+   "site_dy": 40,
+   "max_seconds": 1500,
+   "attempts": 1,
+   "on_fail": "e_down"
+  },
+  {
+   "name": "loot_eow",
+   "type": "loot",
+   "radius": 90,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "e_done",
+   "type": "home",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "e_end",
+   "type": "end"
+  },
+  {
+   "name": "e_down",
+   "type": "goto_arena",
+   "target": "ground",
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "e_vile_again",
+   "type": "plants",
+   "item": "VileMushroom",
+   "count": 6,
+   "max_seconds": 1200,
+   "skip_if": {
+    "WormFood": 1
+   }
+  },
+  {
+   "name": "e_powder_again",
+   "type": "craft",
+   "item": "VilePowder",
+   "count": 30,
+   "attempts": 2,
+   "skip_if": {
+    "WormFood": 1
+   }
+  },
+  {
+   "name": "e_chunks_again",
+   "type": "hunt",
+   "items": {
+    "RottenChunk": 15
+   },
+   "max_seconds": 2400,
+   "attempts": 3,
+   "skip_if": {
+    "WormFood": 1
+   }
+  },
+  {
+   "name": "e_altar_again",
+   "type": "altar",
+   "max_seconds": 1500,
+   "attempts": 4,
+   "skip_if": {
+    "WormFood": 1
+   }
+  },
+  {
+   "name": "e_wormfood_again",
+   "type": "craft",
+   "item": "WormFood",
+   "carry": false,
+   "attempts": 1,
+   "on_fail": "e_altar_again"
+  },
+  {
+   "name": "e_rearm",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 800,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "WoodenArrow": 800
+   }
+  },
+  {
+   "name": "e_back",
+   "type": "skybridge",
+   "target": "evil",
+   "rise": 36,
+   "half": 48,
+   "offset": 72,
+   "max_seconds": 1800,
+   "attempts": 4
+  },
+  {
+   "name": "e_buffs2",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "e_summon2",
+   "type": "summon",
+   "item": "WormFood",
+   "boss": "eater_of_worlds",
+   "max_seconds": 300,
+   "attempts": 2
+  },
+  {
+   "name": "e_fight2",
+   "type": "fight",
+   "boss": "eater_of_worlds",
+   "site_dy": 40,
+   "max_seconds": 1500,
+   "attempts": 1,
+   "on_fail": "e_down"
+  },
+  {
+   "name": "loot_eow2",
+   "type": "loot",
+   "radius": 90,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  }
+ ]
+}

@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// A serial playthrough ({"kind": "campaign", ...}): one world, one fresh character, segments run in order,
+/// each continuing from where the last one left the world and the player. Nothing is granted or restored;
+/// the only state changes are the player's own actions. Run by <see cref="CampaignRunner"/>.
+/// </summary>
+public sealed class CampaignJob
+{
+    [JsonPropertyName("kind")] public string Kind { get; init; } = "campaign";
+    [JsonPropertyName("segments")] public List<CampaignSegment> Segments { get; init; } = [];
+    /// <summary>Natural hostile spawns (the normal game).</summary>
+    [JsonPropertyName("spawns")] public bool Spawns { get; init; } = true;
+    /// <summary>Save world + player + campaign state after every segment marked checkpoint (or all: "every").</summary>
+    [JsonPropertyName("checkpoints")] public string Checkpoints { get; init; } = "marked";
+    /// <summary>Continue from the checkpoint the runner staged in the save dir (player file + state.json).</summary>
+    [JsonPropertyName("resume")] public bool Resume { get; init; }
+    /// <summary>Whole-campaign limits: game hours and deaths.</summary>
+    [JsonPropertyName("max_game_hours")] public double MaxGameHours { get; init; } = 8;
+    [JsonPropertyName("max_deaths")] public int MaxDeaths { get; init; } = 12;
+    [JsonPropertyName("trace")] public bool Trace { get; init; } = true;
+    /// <summary>
+    /// World difficulty the route is meant for ("classic", "expert", "master"). The world is generated with it
+    /// (scripts/run_campaign.py: server config difficulty=N); the runner only checks the loaded world matches
+    /// and never changes Main.GameMode. Null: no check.
+    /// </summary>
+    [JsonPropertyName("difficulty")] public string Difficulty { get; init; }
+    /// <summary>The boss whose defeat makes the run a success (BossCatalog key; summary boss_defeated).</summary>
+    [JsonPropertyName("goal")] public string Goal { get; init; } = "eye_of_cthulhu";
+
+    public static int GameModeOf(string difficulty) => difficulty switch
+    {
+        "master" => Terraria.ID.GameModeID.Master,
+        "expert" => Terraria.ID.GameModeID.Expert,
+        "journey" => Terraria.ID.GameModeID.Creative,
+        _ => Terraria.ID.GameModeID.Normal,
+    };
+
+    public static string NameOf(int gameMode) => gameMode switch
+    {
+        Terraria.ID.GameModeID.Master => "master",
+        Terraria.ID.GameModeID.Expert => "expert",
+        Terraria.ID.GameModeID.Creative => "journey",
+        _ => "classic",
+    };
+
+    public static CampaignJob Parse(string json) =>
+        JsonSerializer.Deserialize<CampaignJob>(json, new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })
+        ?? throw new JsonException("empty campaign job");
+}
+
+/// <summary>
+/// One campaign segment. Types (fields in brackets):
+/// <list type="bullet">
+/// <item>explore tasks, as in explore jobs: landmark [target], goto [x, y], ore [ores, count], chests [count],
+/// life_crystal [count];</item>
+/// <item>chop [count]: fell trees with the held axe until `count` wood;</item>
+/// <item>craft [item, count]: craft through Main.recipe, sub-recipes and stations included;</item>
+/// <item>hunt [items]: let the combat layer kill hostiles and collect the drops until the counts are held;</item>
+/// <item>use [item, count]: use a consumable (life crystals); equip: wear the best armor/accessories held;</item>
+/// <item>wait [until: night|day|dusk]: hold a safe spot (fighting what comes) until the clock gets there;</item>
+/// <item>altar: walk into crafting range of the nearest reachable demon/crimson altar;</item>
+/// <item>arena [width, height]: platforms row and campfire from the inventory;</item>
+/// <item>summon [item]: use a boss summon at night; fight [boss, site_dy]: the boss plan's Control on the held gear;</item>
+/// <item>loot [radius]: pick up the drops around the last fight; plants [item, count]: cut plants that drop it;</item>
+/// <item>skybridge [target biome, rise, half, offset]: pillar + platform row high above the biome's ground;</item>
+/// <item>house [count rooms]: town NPC rooms near spawn; npcs [items: NPC names]: wait until they moved in;</item>
+/// <item>shop [target NPC, items]: buy through the NPC's shop UI; dig [item, count]: dig dirt or stone.</item>
+/// </list>
+/// </summary>
+public sealed class CampaignSegment
+{
+    [JsonPropertyName("name")] public string Name { get; init; }
+    [JsonPropertyName("type")] public string Type { get; init; }
+    [JsonPropertyName("target")] public string Target { get; init; }
+    [JsonPropertyName("ores")] public List<string> Ores { get; init; } = [];
+    [JsonPropertyName("count")] public int Count { get; init; } = 1;
+    [JsonPropertyName("x")] public int? X { get; init; }
+    [JsonPropertyName("y")] public int? Y { get; init; }
+    [JsonPropertyName("item")] public string Item { get; init; }
+    /// <summary>hunt: item name -> count to hold; skip_if: segment is skipped when all of these are held.</summary>
+    [JsonPropertyName("items")] public Dictionary<string, int> Items { get; init; } = [];
+    [JsonPropertyName("skip_if")] public Dictionary<string, int> SkipIf { get; init; } = [];
+    [JsonPropertyName("until")] public string Until { get; init; }
+    /// <summary>hunt: wait until this time of day before hunting (night: demon eyes), then hunt until `until`.</summary>
+    [JsonPropertyName("at")] public string At { get; init; }
+    [JsonPropertyName("boss")] public string Boss { get; init; }
+    [JsonPropertyName("width")] public int Width { get; init; } = 30;
+    [JsonPropertyName("height")] public int Height { get; init; } = 6;
+    /// <summary>arena: minimum distance (tiles) from the spawn point, out of the Guide's town range.</summary>
+    [JsonPropertyName("away")] public int Away { get; init; } = 80;
+    /// <summary>craft: pick the placed stations back up afterwards (carry them to the next site).</summary>
+    [JsonPropertyName("carry")] public bool Carry { get; init; } = true;
+    [JsonPropertyName("max_seconds")] public double MaxSeconds { get; init; } = 600;
+    [JsonPropertyName("spawns")] public bool? Spawns { get; init; }
+    /// <summary>Attempts before the segment counts as failed (deaths and timeouts both use one).</summary>
+    [JsonPropertyName("attempts")] public int Attempts { get; init; } = 3;
+    /// <summary>A failed optional segment does not stop the campaign.</summary>
+    [JsonPropertyName("optional")] public bool Optional { get; init; }
+    /// <summary>On failure, continue from this segment (by name) instead, e.g. a fight goes back to farming.</summary>
+    [JsonPropertyName("on_fail")] public string OnFail { get; init; }
+    [JsonPropertyName("checkpoint")] public bool Checkpoint { get; init; }
+    /// <summary>"day" or "night": the segment is skipped at other times (daytime chores between night hunts).</summary>
+    [JsonPropertyName("only")] public string Only { get; init; }
+
+    /// <summary>skybridge: tiles above the highest ground, half-width of the fight span, pillar distance from its center.</summary>
+    [JsonPropertyName("rise")] public int Rise { get; init; } = 40;
+    [JsonPropertyName("half")] public int Half { get; init; } = 48;
+    [JsonPropertyName("offset")] public int Offset { get; init; } = 72;
+    /// <summary>fight: rows added to the arena site for the plan (a sky bridge's plan floor lies `rise` below it).</summary>
+    [JsonPropertyName("site_dy")] public int SiteDy { get; init; }
+    /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
+    [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
+
+    public string Label => Name ?? (Type == "landmark" ? Target : Item != null ? $"{Type}_{Item}" : Type);
+}

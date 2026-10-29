@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Terraria;
+using Terraria.ID;
+using Terraria.ModLoader;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// The player's own inventory, handled the way the inventory UI does: items are only moved between slots
+/// (drag and drop, equip swaps, trash), never created or changed. Keeps the fixed slot layout the
+/// navigator and combat layer read (<see cref="Kit"/>): best pickaxe, dirt, platforms, torches, mirror,
+/// healing potion, best melee weapon, best bow, arrows in the ammo slots; slot 9 is the work slot for
+/// whatever is being placed or used.
+/// </summary>
+internal static class Bag
+{
+    public const int WorkSlot = 9, AxeSlot = 10;
+
+    public static int Id(string name) =>
+        ItemID.Search.TryGetId(name, out int id) ? id : throw new ArgumentException($"unknown item {name}");
+
+    public static string Name(int type) => ItemID.Search.TryGetName(type, out string n) ? n : type.ToString();
+
+    public static int Count(Player p, int type) => Kit.Count(p, type);
+
+    public static Dictionary<int, int> Counts(Player p)
+    {
+        var d = new Dictionary<int, int>();
+        for (int i = 0; i < 58; i++)
+        {
+            Item it = p.inventory[i];
+            if (!it.IsAir) d[it.type] = d.GetValueOrDefault(it.type) + it.stack;
+        }
+        return d;
+    }
+
+    public static int Find(Player p, Func<Item, bool> f)
+    {
+        for (int i = 0; i < 58; i++)
+            if (!p.inventory[i].IsAir && f(p.inventory[i])) return i;
+        return -1;
+    }
+
+    public static int FreeSlots(Player p)
+    {
+        int n = 0;
+        for (int i = 0; i < 50; i++)
+            if (p.inventory[i].IsAir) n++;
+        return n;
+    }
+
+    public static void Swap(Player p, int a, int b)
+    {
+        if (a == b) return;
+        (p.inventory[a], p.inventory[b]) = (p.inventory[b], p.inventory[a]);
+    }
+
+    /// <summary>Moves the stack in slot `from` into the hotbar work slot and selects it; returns the slot.</summary>
+    public static int Hold(Player p, int from)
+    {
+        if (from < 0) return -1;
+        if (from > 9)
+        {
+            Swap(p, from, WorkSlot);
+            from = WorkSlot;
+        }
+        p.selectedItem = from;
+        return from;
+    }
+
+    // ---------------------------------------------------------------- layout
+
+    private static float MeleeScore(Item it) =>
+        it.damage <= 0 || it.useAmmo > 0 || it.pick > 0 || it.axe > 0 || it.hammer > 0 || it.shoot > 0 && it.useStyle != ItemUseStyleID.Swing && it.useStyle != ItemUseStyleID.Rapier
+            || !it.CountsAsClass(DamageClass.Melee) ? -1f
+            : it.damage * 60f / Math.Max(1, it.useAnimation) * (1f + it.scale * 0.3f);
+
+    private static float BowScore(Player p, Item it)
+    {
+        if (it.damage <= 0 || it.useAmmo != AmmoID.Arrow || !it.CountsAsClass(DamageClass.Ranged)) return -1f;
+        Item ammo = p.ChooseAmmo(it);
+        if (ammo == null) return 0.01f * it.damage;
+        return (it.damage + ammo.damage) * 60f / Math.Max(1, it.useTime);
+    }
+
+    /// <summary>Puts the best tools and weapons into the kit slots (call when no item is in use).</summary>
+    public static void Organize(Player p)
+    {
+        if (p.itemAnimation > 0 || p.itemTime > 0 || Main.mouseItem.stack > 0) return;
+        Place(p, Kit.PickSlot, it => it.pick > 0 ? it.pick * 100 - it.useTime : -1);
+        Place(p, Kit.BlockSlot, BlockScore);
+        Place(p, Kit.PlatformSlot, it => it.type == ItemID.WoodPlatform ? it.stack : -1);
+        Place(p, Kit.TorchSlot, it => it.type == ItemID.Torch ? it.stack : -1);
+        Place(p, Kit.MirrorSlot, it => it.type is ItemID.MagicMirror or ItemID.IceMirror ? 1 : -1);
+        Place(p, Kit.PotionSlot, it => it.healLife > 0 && it.potion ? it.healLife * 1000 + it.stack : -1);
+        Place(p, Kit.WeaponSlot, it => MeleeScore(it));
+        Place(p, Kit.BowSlot, it => BowScore(p, it));
+        Place(p, AxeSlot, it => it.axe > 0 && it.pick == 0 ? it.axe * 100 - it.useTime : -1);
+        // Arrows into the ammo slots (ChooseAmmo reads those first), best damage first.
+        var arrows = Enumerable.Range(0, 54).Where(i => p.inventory[i].ammo == AmmoID.Arrow && !p.inventory[i].IsAir)
+            .OrderByDescending(i => p.inventory[i].damage).ToList();
+        int slot = Kit.AmmoSlot;
+        foreach (int i in arrows)
+        {
+            while (slot < 58 && p.inventory[slot].ammo == AmmoID.Arrow && !p.inventory[slot].IsAir) slot++;
+            if (slot >= 58) break;
+            Swap(p, i, slot++);
+        }
+    }
+
+    /// <summary>Building blocks for the navigator's pillars and bridges: dirt first, then stone, then the biggest stack.</summary>
+    private static float BlockScore(Item it) =>
+        !Kit.IsBuildBlock(it) ? -1 : (it.type == ItemID.DirtBlock ? 2e6f : it.type == ItemID.StoneBlock ? 1e6f : 0f) + it.stack;
+
+    /// <summary>All building blocks held (any type <see cref="Kit.IsBuildBlock"/> accepts).</summary>
+    public static int BuildBlocks(Player p)
+    {
+        int n = 0;
+        for (int i = 0; i < 58; i++)
+            if (Kit.IsBuildBlock(p.inventory[i])) n += p.inventory[i].stack;
+        return n;
+    }
+
+    /// <summary>Slot of a building block to place by hand: dirt first, else stone or another plain block; -1 if none.</summary>
+    public static int FindBlock(Player p)
+    {
+        int slot = Find(p, it => it.type == ItemID.DirtBlock);
+        return slot >= 0 ? slot : Find(p, Kit.IsBuildBlock);
+    }
+
+    /// <summary>Refills an emptied block slot from the other block stacks (mid-segment; between uses only).</summary>
+    public static void RefillBlocks(Player p)
+    {
+        if (Kit.Blocks(p) > 0 || p.itemAnimation > 0 || Main.mouseItem.stack > 0) return;
+        Place(p, Kit.BlockSlot, BlockScore);
+    }
+
+    /// <summary>Moves the highest-scoring item (score >= 0) into `slot` unless the slot already holds the best.</summary>
+    private static void Place(Player p, int slot, Func<Item, float> score)
+    {
+        int best = -1;
+        float bestScore = -1f;
+        for (int i = 0; i < 54; i++)
+        {
+            Item it = p.inventory[i];
+            if (it.IsAir) continue;
+            float s = score(it);
+            if (s >= 0f && (s > bestScore || s == bestScore && i == slot))
+            {
+                bestScore = s;
+                best = i;
+            }
+        }
+        if (best >= 0 && best != slot && !(bestScore == score(p.inventory[slot]) && !p.inventory[slot].IsAir)) Swap(p, best, slot);
+    }
+
+    // ---------------------------------------------------------------- equipment
+
+    /// <summary>
+    /// Wears the best armor piece per slot and fills the accessory slots with accessories carried, like
+    /// right-click equipping (the old piece goes back into the inventory slot). Returns what was equipped.
+    /// </summary>
+    public static List<string> Equip(Player p)
+    {
+        var done = new List<string>();
+        for (int part = 0; part < 3; part++)
+        {
+            int best = -1, bestDef = p.armor[part].IsAir ? -1 : p.armor[part].defense;
+            for (int i = 0; i < 50; i++)
+            {
+                Item it = p.inventory[i];
+                bool fits = part == 0 ? it.headSlot >= 0 : part == 1 ? it.bodySlot >= 0 : it.legSlot >= 0;
+                if (!it.IsAir && fits && !it.vanity && it.defense > bestDef)
+                {
+                    best = i;
+                    bestDef = it.defense;
+                }
+            }
+            if (best < 0) continue;
+            done.Add(Name(p.inventory[best].type));
+            (p.armor[part], p.inventory[best]) = (p.inventory[best], p.armor[part]);
+        }
+        // armor[3..7] always; [8] with the Demon Heart in Expert/Master; [9] in Master (Player.IsItemSlotUnlockedAndUsable).
+        int[] slots = Enumerable.Range(3, 7).Where(p.IsItemSlotUnlockedAndUsable).ToArray();
+        for (int i = 0; i < 50; i++)
+        {
+            Item it = p.inventory[i];
+            // Wall climbing is not in the navigator's kinematic model (its rollouts would not match the body).
+            if (it.IsAir || !it.accessory || it.vanity || it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear) continue;
+            bool worn = false;
+            foreach (int a in slots)
+                worn |= p.armor[a].type == it.type || it.wingSlot > 0 && p.armor[a].wingSlot > 0;
+            if (worn) continue;
+            foreach (int a in slots)
+            {
+                if (!p.armor[a].IsAir) continue;
+                done.Add(Name(it.type));
+                (p.armor[a], p.inventory[i]) = (p.inventory[i], p.armor[a]);
+                break;
+            }
+        }
+        return done;
+    }
+
+    // ---------------------------------------------------------------- space
+
+    /// <summary>Items the route names (crafted, hunted, held) and their recipes' ingredients: never trashed.</summary>
+    public static readonly HashSet<int> RouteItems = [];
+
+    /// <summary>Fills <see cref="RouteItems"/> from item names and the ingredients of their recipes (sub-recipes too).</summary>
+    public static void NoteRouteItems(IEnumerable<string> names)
+    {
+        var todo = new Queue<(int type, int depth)>();
+        foreach (string n in names)
+            if (n != null && ItemID.Search.TryGetId(n, out int id)) todo.Enqueue((id, 0));
+        while (todo.Count > 0)
+        {
+            (int type, int depth) = todo.Dequeue();
+            if (!RouteItems.Add(type) || depth >= 3) continue;
+            foreach (Recipe r in CraftPlan.RecipesFor(type))
+                foreach (Item req in r.requiredItem)
+                    if (req.type > 0) todo.Enqueue((req.type, depth + 1));
+        }
+    }
+
+    /// <summary>Items kept even when space runs low (route materials, tools, weapons, equipment).</summary>
+    private static bool Keep(Player p, Item it)
+    {
+        if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
+        if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock
+            or ItemID.Torch or ItemID.WoodPlatform or ItemID.Rope or ItemID.Mushroom or ItemID.SuspiciousLookingEye) return true;
+        if (it.type is ItemID.CopperOre or ItemID.TinOre or ItemID.IronOre or ItemID.LeadOre or ItemID.SilverOre or ItemID.TungstenOre
+            or ItemID.GoldOre or ItemID.PlatinumOre or ItemID.DemoniteOre or ItemID.CrimtaneOre or ItemID.Meteorite or ItemID.Hellstone or ItemID.Obsidian
+            or ItemID.CopperBar or ItemID.TinBar or ItemID.IronBar or ItemID.LeadBar or ItemID.SilverBar or ItemID.TungstenBar
+            or ItemID.GoldBar or ItemID.PlatinumBar or ItemID.DemoniteBar or ItemID.CrimtaneBar or ItemID.ShadowScale or ItemID.TissueSample) return true;
+        if (it.potion || it.healLife > 0 || it.buffType > 0 && it.consumable || it.ammo > 0) return true;
+        // Equipment worth wearing, not vanity.
+        if ((it.accessory || it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity) return true;
+        // Tools and weapons: only the best of each kind (the kit slots hold those).
+        if (it.pick > 0) return it.pick >= p.inventory[Kit.PickSlot].pick;
+        if (it.axe > 0) return it.axe >= BestOf(p, i => i.axe);
+        if (it.hammer > 0) return it.hammer >= BestOf(p, i => i.hammer);
+        if (it.damage > 0)
+        {
+            float melee = MeleeScore(it), bow = BowScore(p, it);
+            if (melee >= 0) return melee >= MeleeScore(p.inventory[Kit.WeaponSlot]);
+            if (bow >= 0) return bow >= BowScore(p, p.inventory[Kit.BowSlot]);
+            return true; // guns, magic, thrown: kept (the route may use them)
+        }
+        // Furniture and stations a route can place (not seeds, saplings, banners, webs, statues).
+        return it.createTile >= 0 && CraftPlan.IsStation(it.createTile);
+    }
+
+    private static int BestOf(Player p, Func<Item, int> f)
+    {
+        int best = 0;
+        for (int i = 0; i < 58; i++) best = Math.Max(best, f(p.inventory[i]));
+        return best;
+    }
+
+    /// <summary>Trashes the least useful stack (the trash slot keeps only the last one) while fewer than `free` slots are open.</summary>
+    public static List<string> MakeRoom(Player p, int free = 3)
+    {
+        var trashed = new List<string>();
+        while (FreeSlots(p) < free)
+        {
+            int worst = -1;
+            for (int i = 11; i < 50; i++)
+            {
+                Item it = p.inventory[i];
+                if (it.IsAir || Keep(p, it) || it.favorited) continue;
+                if (worst < 0 || it.value * it.stack < p.inventory[worst].value * p.inventory[worst].stack) worst = i;
+            }
+            if (worst < 0) break;
+            trashed.Add($"{Name(p.inventory[worst].type)} x{p.inventory[worst].stack}");
+            (p.trashItem, p.inventory[worst]) = (p.inventory[worst], new Item());
+        }
+        return trashed;
+    }
+
+    /// <summary>Puts the item on the cursor (after a craft) into the inventory the way the UI does.</summary>
+    public static void StowMouseItem(Player p)
+    {
+        if (Main.mouseItem.IsAir) return;
+        Main.mouseItem = p.GetItem(p.whoAmI, Main.mouseItem, GetItemSettings.InventoryUIToInventorySettings);
+    }
+}

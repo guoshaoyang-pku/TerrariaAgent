@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -41,10 +42,14 @@ internal sealed class Combat
     private const int EvadeHorizon = 60, Immunity = 40;
 
     private Threat target;
+
+    /// <summary>A target was chosen this tick (in reach of the sword or a clear line for the bow).</summary>
+    public bool HasTarget => target != null;
     private Vector2 aim;
     private bool melee;
     private int tick, preemptRun, cooldownUntil, lastTarget = -1;
     private bool wasPreempting;
+    private int runLife, runDealt;
 
     private struct Engagement
     {
@@ -80,9 +85,10 @@ internal sealed class Combat
             return false;
         bool imminent = Threats.Contact <= Imminent && !(p.immune && p.immuneTime > Threats.Contact + 10);
         // Nothing to hit: stop only for an evasive move that beats holding still, else keep the task going.
+        holdStill = task.HoldStill;
         if (imminent && (target == null || target.Turret))
         {
-            Search(p, p.immune ? p.immuneTime : 0);
+            if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
             imminent = evadeT >= 0;
         }
         bool engage = false;
@@ -96,12 +102,20 @@ internal sealed class Combat
             preemptRun = 0;
             return false;
         }
-        // Never stand off forever: after 15 s of fighting give the task 3 s to move on.
+        // Never stand off forever: after 15 s of fighting give the task 3 s to move on; when those 15 s
+        // cost no life and hit nothing (hostiles crawling on walls out of line, never reaching the
+        // pilot), give it 30 s.
+        if (preemptRun == 0)
+        {
+            runLife = p.statLife;
+            runDealt = MeleeDealt + Dealt.Values.Sum();
+        }
         if (++preemptRun > 900)
         {
+            bool idle = p.statLife >= runLife && MeleeDealt + Dealt.Values.Sum() == runDealt;
             preemptRun = 0;
-            cooldownUntil = tick + 180;
-            Log?.Invoke("fight: 15 s without a break, letting the task run");
+            cooldownUntil = tick + (idle ? 1800 : 180);
+            Log?.Invoke(idle ? "fight: 15 s of nothing happening, letting the task run for 30 s" : "fight: 15 s without a break, letting the task run");
             return false;
         }
         return true;
@@ -110,7 +124,7 @@ internal sealed class Combat
     /// <summary>Preempted tick: evade predicted contact (or hold still), and attack the target.</summary>
     public void Fight(Player p)
     {
-        if (!Evade(p))
+        if (holdStill || !Evade(p))
         {
             if (p.velocity.X > 0.3f) p.controlLeft = true;
             else if (p.velocity.X < -0.3f) p.controlRight = true;
@@ -302,6 +316,7 @@ internal sealed class Combat
     private Policy evadePolicy;
     private PolicyRun evadeRun;
     private int evadeT = -1;
+    private bool holdStill;
 
     private static readonly Policy[] EvadeCandidates = BuildCandidates();
 

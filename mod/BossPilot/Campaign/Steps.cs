@@ -1,0 +1,1258 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using BossPilot.Common;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// Campaign steps on top of the exploration tasks. Like them, a step runs in ModPlayer.SetControls (controls
+/// already cleared, the combat layer around it) and ends by setting Result. Every effect goes through the
+/// player's controls (item use at the cursor, movement) or the inventory UI's own operations (crafting,
+/// moving stacks); nothing is written into the world or the player directly.
+/// </summary>
+internal abstract class Step : TaskExec
+{
+    /// <summary>The runner's combat layer for this segment (set before Start).</summary>
+    public Combat Combat;
+
+    /// <summary>Crafted items (type, stack) the runner adds to the campaign's crafting log.</summary>
+    public readonly List<(int type, int stack, string station)> Crafted = [];
+
+    protected static void Brake(Player p)
+    {
+        if (p.velocity.X > 0.3f) p.controlLeft = true;
+        else if (p.velocity.X < -0.3f) p.controlRight = true;
+    }
+
+    /// <summary>Uses the item in `slot` at a tile (press on the first free tick; held items auto-reuse).</summary>
+    protected static void UseAt(Player p, int slot, Point tile)
+    {
+        if (p.itemAnimation > 0 && p.selectedItem != slot) return;
+        Bag.Hold(p, slot);
+        Navigator.Aim(tile);
+        p.controlUseItem = p.selectedItem == slot && (p.inventory[slot].autoReuse || p.itemAnimation == 0 && p.releaseUseItem);
+    }
+
+    // ---- drop collection shared by gathering steps
+
+    private int collectItem = -1, collectTicks;
+    private readonly HashSet<int> skippedDrops = [];
+
+    /// <summary>
+    /// Walks to the nearest dropped item of the given types within `radius` tiles of `around`. Returns
+    /// false when there is none left to fetch (the caller then does its own work).
+    /// </summary>
+    protected bool Collect(Player p, ICollection<int> types, Vector2 around, float radius)
+    {
+        Item it = collectItem >= 0 ? Main.item[collectItem] : null;
+        if (it == null || !it.active || !types.Contains(it.type) || ++collectTicks > 900)
+        {
+            if (it != null && it.active && collectTicks > 900) skippedDrops.Add(collectItem);
+            collectItem = -1;
+            float best = radius * 16f;
+            for (int i = 0; i < Main.maxItems; i++)
+            {
+                Item c = Main.item[i];
+                if (!c.active || !types.Contains(c.type) || skippedDrops.Contains(i) || c.playerIndexTheItemIsReservedFor != p.whoAmI && c.playerIndexTheItemIsReservedFor != 255 && Main.netMode != 0) continue;
+                float d = Vector2.Distance(c.Center, around);
+                if (d < best)
+                {
+                    best = d;
+                    collectItem = i;
+                }
+            }
+            if (collectItem < 0) return false;
+            Item t = Main.item[collectItem];
+            Point n = Kinematics.NodeOf(t.position, t.width, t.height);
+            Nav.SetGoal(new BoxGoal(n.X - 2, n.Y - 2, n.X + 1, n.Y + 2));
+            collectTicks = 0;
+        }
+        Nav.Control(p);
+        if (Nav.Failure != null || Nav.Arrived && collectTicks > 120)
+        {
+            skippedDrops.Add(collectItem);
+            collectItem = -1;
+        }
+        return true;
+    }
+}
+
+/// <summary>Fells trees with the axe (the bottom trunk tile, so the whole tree drops) until `count` wood is held.</summary>
+internal sealed class ChopTask(int count) : Step
+{
+    private enum Phase { Select, Approach, Chop, Collect }
+    private Phase phase;
+    private Point tree;
+    private Vector2 treeAt;
+    private int phaseTicks, felled;
+    private readonly HashSet<Point> skip = [];
+    private static readonly int[] Drops = [ItemID.Wood, ItemID.Acorn];
+
+    public override void Start(Player p)
+    {
+        if (Bag.Find(p, it => it.axe > 0) < 0) Result = "fail: no axe";
+    }
+
+    public static bool IsTrunk(int x, int y)
+    {
+        if (!WorldGen.InWorld(x, y, 10)) return false;
+        Tile t = Main.tile[x, y], below = Main.tile[x, y + 1];
+        if (!t.HasTile || t.TileType != TileID.Trees || below.HasTile && below.TileType == TileID.Trees) return false;
+        if (!Navigator.SolidTile(x, y + 1)) return false;
+        // Trunk, not a root: the tree continues upwards.
+        for (int k = 1; k <= 3; k++)
+            if (!Main.tile[x, y - k].HasTile || Main.tile[x, y - k].TileType != TileID.Trees) return false;
+        return true;
+    }
+
+    private Point? Nearest(Player p)
+    {
+        Point at = Navigator.NodeOf(p);
+        Point? best = null;
+        float bestD = float.MaxValue;
+        int top = (int)(Main.worldSurface * 0.3);
+        for (int x = Math.Max(45, at.X - 160); x < Math.Min(Main.maxTilesX - 45, at.X + 160); x++)
+        // Trees grow on the surface: search it from wherever the pilot is (a stone dig can end deep down).
+        for (int y = top; y < (int)Main.worldSurface + 30; y++)
+        {
+            if (!IsTrunk(x, y) || skip.Contains(new Point(x, y))) continue;
+            float d = Resources.TravelEstimate(at, new Point(x, y)) + Math.Abs(y - at.Y) * 20f;
+            if (d < bestD)
+            {
+                bestD = d;
+                best = new Point(x, y);
+            }
+        }
+        return best;
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        if (Bag.Count(p, ItemID.Wood) >= count)
+        {
+            Result = "success";
+            return;
+        }
+        switch (phase)
+        {
+            case Phase.Select:
+            {
+                Point? t = Nearest(p);
+                if (t == null)
+                {
+                    Result = "fail: no reachable tree";
+                    return;
+                }
+                tree = t.Value;
+                treeAt = new Vector2(tree.X * 16 + 8, tree.Y * 16);
+                Nav.SetGoal(new ReachGoal([tree], AxeBoost(p)));
+                Set(Phase.Approach);
+                break;
+            }
+            case Phase.Approach:
+                if (Nav.Arrived || Navigator.Grounded(p) && Navigator.InReach(p, tree, AxeBoost(p)))
+                {
+                    Set(Phase.Chop);
+                    break;
+                }
+                Nav.Control(p);
+                if (Nav.Failure != null || phaseTicks > 3600)
+                {
+                    skip.Add(tree);
+                    Set(Phase.Select);
+                }
+                break;
+            case Phase.Chop:
+                if (!Main.tile[tree.X, tree.Y].HasTile || Main.tile[tree.X, tree.Y].TileType != TileID.Trees)
+                {
+                    felled++;
+                    Set(Phase.Collect);
+                    break;
+                }
+                if (phaseTicks > 900 || !Navigator.InReach(p, tree, AxeBoost(p)))
+                {
+                    skip.Add(tree);
+                    Set(Phase.Select);
+                    break;
+                }
+                Brake(p);
+                UseAt(p, Bag.Find(p, it => it.axe > 0), tree);
+                break;
+            case Phase.Collect:
+                // Wood rains down along the trunk for a moment; then fetch what is within 12 tiles.
+                if (phaseTicks < 45) break;
+                if (!Collect(p, Drops, treeAt, 14f) || phaseTicks > 1500) Set(Phase.Select);
+                break;
+        }
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+    }
+
+    /// <summary>The axe's reach adjustment (copper and tin axes: -1).</summary>
+    private static int AxeBoost(Player p)
+    {
+        int slot = Bag.Find(p, it => it.axe > 0);
+        return slot < 0 ? 0 : p.inventory[slot].tileBoost;
+    }
+
+    public override bool UsesItem => phase == Phase.Chop;
+    public override object Detail => new { trees = felled, skipped = skip.Count };
+}
+
+/// <summary>
+/// Crafts `count` of an item through the game's recipe list. Plans the crafts (CraftPlan), places the
+/// stations it needs from the inventory next to the player, opens the inventory (Player.AdjTiles then
+/// sees the stations), and for each craft does what a click on the recipe does: Recipe.FindRecipes, then
+/// Main.CraftItem (Recipe.Create consumes the materials) and the result goes from the cursor into the
+/// inventory. Placed stations are mined back afterwards when `carry` is set.
+/// </summary>
+internal sealed class CraftTask(int[] alternatives, int count, bool carry) : Step
+{
+    private int item = alternatives[0];
+    private enum Phase { Plan, Site, Place, Craft, Pickup, Done }
+    private Phase phase;
+    private CraftPlan plan;
+    private int stepIndex, craftedInStep, phaseTicks, failures, placeTries;
+    private readonly List<(Point topLeft, int tile, int item, int w, int h)> placed = [];
+    private readonly List<object> log = [];
+    private string why;
+
+    public override void Start(Player p)
+    {
+        // Alternatives ("IronBow|LeadBow"): done if one is held, else the first the materials allow.
+        foreach (int alt in alternatives)
+            if (Bag.Count(p, alt) >= count)
+            {
+                item = alt;
+                Result = "success";
+                return;
+            }
+        foreach (int alt in alternatives)
+        {
+            if (!CraftPlan.Make(Bag.Counts(p), Nearby(p), alt, count).Ok) continue;
+            item = alt;
+            break;
+        }
+        Replan(p);
+    }
+
+    private HashSet<int> Nearby(Player p)
+    {
+        // Stations already standing within the crafting box of the current spot.
+        var s = new HashSet<int>();
+        Point n = Navigator.NodeOf(p);
+        for (int x = n.X - 3; x <= n.X + 5; x++)
+        for (int y = n.Y - 2; y <= n.Y + 2; y++)
+            if (Main.tile[x, y].HasTile) s.Add(Main.tile[x, y].TileType);
+        return s;
+    }
+
+    private void Replan(Player p)
+    {
+        plan = CraftPlan.Make(Bag.Counts(p), Nearby(p), item, count);
+        stepIndex = craftedInStep = 0;
+        log.Add(new { plan = plan.ToString() });
+        if (!plan.Ok)
+        {
+            Result = "fail: " + plan;
+            return;
+        }
+        Set(Phase.Place);
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        switch (phase)
+        {
+            case Phase.Place:
+            {
+                Brake(p);
+                if (!Navigator.Grounded(p)) break;
+                if (stepIndex >= plan.Steps.Count)
+                {
+                    Set(Phase.Pickup);
+                    break;
+                }
+                Recipe r = plan.Steps[stepIndex].recipe;
+                int missing = r.requiredTile.FirstOrDefault(t => t >= 0 && !StationInBox(p, t), -1);
+                if (missing < 0)
+                {
+                    Set(Phase.Craft);
+                    break;
+                }
+                int slot = Bag.Find(p, it => it.createTile == missing);
+                if (slot < 0)
+                {
+                    Fail(p, $"no station {CraftPlan.TileName(missing)} to place");
+                    break;
+                }
+                Item st = p.inventory[slot];
+                var taken = new HashSet<Point>(placed.SelectMany(q => Cells(q.topLeft, q.w, q.h)));
+                // A bottle stands on a table, bench or platform: put a carried work bench (else a platform) down first.
+                Point? onTable = Placing.TableOnly(st) ? Placing.TableSpot(p, taken) : null;
+                if (Placing.TableOnly(st) && onTable == null)
+                {
+                    slot = Bag.Find(p, it => it.createTile == TileID.WorkBenches);
+                    if (slot < 0) slot = Bag.Find(p, it => it.createTile >= 0 && TileID.Sets.Platforms[it.createTile]);
+                    if (slot < 0)
+                    {
+                        Fail(p, $"no table, bench or platform for {Bag.Name(st.type)}");
+                        break;
+                    }
+                    st = p.inventory[slot];
+                }
+                (int w, int h) = Placing.Size(st);
+                List<Point> carve = [];
+                Point? spot = onTable ?? Placing.Spot(p, w, h, taken, null, out carve);
+                spot ??= Placing.Spot(p, w, h, taken, new Miner(p, p.inventory[Kit.PickSlot]), out carve);
+                if (spot != null && carve.Count > 0)
+                {
+                    // Cramped (a dug tunnel): mine the niche out first.
+                    UseAt(p, Kit.PickSlot, carve[0]);
+                    if (phaseTicks > 900) Fail(p, "carving a niche took too long");
+                    break;
+                }
+                if (spot == null)
+                {
+                    // No room here: walk to a flat spot within 30 tiles and try again.
+                    if (!MoveToFlat(p, w + 6))
+                    {
+                        Point n = Navigator.NodeOf(p);
+                        log.Add(new { no_room = Navigator.Dump(n.X, n.Y, 20, 8) });
+                        Fail(p, "no flat ground for " + Bag.Name(st.type));
+                    }
+                    break;
+                }
+                Point aim = Placing.AimTile(st, spot.Value);
+                int type = st.type, tile = st.createTile;
+                UseAt(p, slot, aim);
+                if (Main.tile[aim.X, aim.Y].HasTile && Main.tile[aim.X, aim.Y].TileType == tile)
+                {
+                    placed.Add((spot.Value, tile, type, w, h));
+                    log.Add(new { placed = Bag.Name(type), at = new[] { spot.Value.X, spot.Value.Y } });
+                    placeTries = 0;
+                }
+                else if (++placeTries > 120)
+                {
+                    var cells = new List<string>();
+                    for (int x = spot.Value.X - 1; x <= spot.Value.X + w; x++)
+                    for (int y = spot.Value.Y - 1; y <= spot.Value.Y + h; y++)
+                    {
+                        Tile c = Main.tile[x, y];
+                        if (c.HasTile || c.LiquidAmount > 0) cells.Add($"{x},{y}:{(c.HasTile ? TileID.Search.GetName(c.TileType) : "-")}/f{c.TileFrameX},{c.TileFrameY}/l{c.LiquidAmount}");
+                    }
+                    log.Add(new { place_failed = Bag.Name(type), aim = new[] { aim.X, aim.Y }, player = new[] { p.position.X / 16f, p.position.Y / 16f },
+                        held = Bag.Name(p.HeldItem.type), target = new[] { Player.tileTargetX, Player.tileTargetY }, cells,
+                        map = Navigator.Dump(aim.X, aim.Y, 8, 5) });
+                    Fail(p, $"placing {Bag.Name(type)} at {aim} did not take");
+                }
+                break;
+            }
+            case Phase.Craft:
+            {
+                Brake(p);
+                // The inventory must be open for AdjTiles; give it a tick to see the stations.
+                if (!Main.playerInventory)
+                {
+                    Main.playerInventory = true;
+                    break;
+                }
+                if (p.itemAnimation > 0 || !p.ItemTimeIsZero || phaseTicks % 3 != 0) break;
+                Bag.StowMouseItem(p);
+                if (!Main.mouseItem.IsAir)
+                {
+                    Fail(p, "inventory full");
+                    break;
+                }
+                (Recipe r, int times) = plan.Steps[stepIndex];
+                if (craftedInStep >= times)
+                {
+                    stepIndex++;
+                    craftedInStep = 0;
+                    Main.playerInventory = false;
+                    Set(Phase.Place);
+                    break;
+                }
+                Recipe.FindRecipes();
+                int index = Array.IndexOf(Main.recipe, r);
+                bool available = false;
+                for (int i = 0; i < Main.numAvailableRecipes; i++)
+                    available |= Main.availableRecipe[i] == index;
+                if (!available)
+                {
+                    Main.playerInventory = false;
+                    if (++failures > 3) Fail(p, $"recipe {Bag.Name(r.createItem.type)} not available ({Stations(r)})");
+                    else Replan(p);
+                    break;
+                }
+                int before = Bag.Count(p, r.createItem.type);
+                Main.CraftItem(r);
+                Bag.StowMouseItem(p);
+                int made = Bag.Count(p, r.createItem.type) - before + Main.mouseItem.stack;
+                craftedInStep++;
+                Crafted.Add((r.createItem.type, Math.Max(made, r.createItem.stack), Stations(r)));
+                if (Bag.Count(p, item) >= count && stepIndex == plan.Steps.Count - 1 && craftedInStep >= times)
+                {
+                    Main.playerInventory = false;
+                    Set(Phase.Pickup);
+                }
+                break;
+            }
+            case Phase.Pickup:
+            {
+                Main.playerInventory = false;
+                var left = placed.Where(q => Main.tile[q.topLeft.X, q.topLeft.Y + q.h - 1].HasTile && Main.tile[q.topLeft.X, q.topLeft.Y + q.h - 1].TileType == q.tile).ToList();
+                if (!carry || left.Count == 0)
+                {
+                    Set(Phase.Done);
+                    break;
+                }
+                var q0 = left[^1];
+                Point t = new(q0.topLeft.X, q0.topLeft.Y + q0.h - 1);
+                Brake(p);
+                if (phaseTicks > 600)
+                {
+                    log.Add(new { left_behind = Bag.Name(q0.item) });
+                    placed.Remove(q0);
+                    phaseTicks = 0;
+                    break;
+                }
+                UseAt(p, Kit.PickSlot, t);
+                break;
+            }
+            case Phase.Done:
+            {
+                // Stations dropped as items when mined: pick them up before finishing.
+                var types = placed.Select(q => q.item).ToHashSet();
+                if (carry && types.Count > 0 && phaseTicks < 600 && Collect(p, types, p.Center, 8f)) break;
+                Result = Bag.Count(p, item) >= count ? "success" : $"fail: crafted short ({Bag.Count(p, item)}/{count})";
+                break;
+            }
+        }
+    }
+
+    private static IEnumerable<Point> Cells(Point tl, int w, int h)
+    {
+        for (int x = tl.X; x < tl.X + w; x++)
+        for (int y = tl.Y; y < tl.Y + h; y++)
+            yield return new Point(x, y);
+    }
+
+    private static string Stations(Recipe r) => string.Join("+", r.requiredTile.Where(t => t >= 0).Select(CraftPlan.TileName));
+
+    private static bool StationInBox(Player p, int tile)
+    {
+        Point n = Navigator.NodeOf(p);
+        for (int x = n.X - 3; x <= n.X + 5; x++)
+        for (int y = n.Y - 2; y <= n.Y + 2; y++)
+            if (Main.tile[x, y].HasTile && (Main.tile[x, y].TileType == tile || tile == TileID.Furnaces && Main.tile[x, y].TileType is TileID.Hellforge
+                    || tile == TileID.Anvils && Main.tile[x, y].TileType == TileID.MythrilAnvil || tile == TileID.WorkBenches && false))
+                return true;
+        return false;
+    }
+
+    private int flatTries;
+
+    private bool MoveToFlat(Player p, int width)
+    {
+        if (!Nav.Arrived && Nav.Goal != null && Nav.Failure == null && phaseTicks < 1800)
+        {
+            Nav.Control(p);
+            return true;
+        }
+        if (++flatTries > 4) return false;
+        Point n = Navigator.NodeOf(p);
+        for (int r = 4; r < 40; r += 3)
+        foreach (int dx in new[] { r, -r })
+        {
+            int x = n.X + dx;
+            int g = Arena.Ground(x, n.Y - 20, n.Y + 20);
+            if (g < 0 || !Arena.Flat(x - width / 2, x + width / 2, g, 3)) continue;
+            Nav.SetGoal(new BoxGoal(x - 1, g - 1, x + 1, g - 1));
+            phaseTicks = 0;
+            return true;
+        }
+        return false;
+    }
+
+    private void Fail(Player p, string reason)
+    {
+        why = reason;
+        Main.playerInventory = false;
+        if (placed.Count > 0 && carry && phase != Phase.Pickup && phase != Phase.Done)
+        {
+            // Take the stations along even when the craft fails.
+            log.Add(new { fail = reason });
+            Set(Phase.Pickup);
+            failedAfterPickup = true;
+            return;
+        }
+        Result = "fail: " + reason;
+    }
+
+    private bool failedAfterPickup;
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+        if (ph == Phase.Done && failedAfterPickup) Result = null;
+    }
+
+    public override bool UsesItem => phase is Phase.Place or Phase.Craft or Phase.Pickup;
+
+    public override object Detail => new { item = Bag.Name(item), count, why, log };
+}
+
+/// <summary>
+/// Holds a spot while the combat layer fights whatever comes, and fetches the wanted drops (gel from
+/// slimes, lenses from demon eyes). Ends when the counts are held, or with `until`, when the clock gets
+/// there (wait steps).
+/// </summary>
+internal sealed class HuntTask(Dictionary<int, int> want, string until, string at) : Step
+{
+    private Vector2 home;
+    private bool active;
+    private int idleThreatTicks, chaseTicks, chases, moves;
+
+    public override void Start(Player p) => home = p.Center;
+
+    public static bool TimeReached(string until) => until switch
+    {
+        "night" => !Main.dayTime,
+        "day" => Main.dayTime,
+        "dusk" => Main.dayTime && Main.time > 48600.0,
+        "midnight" => !Main.dayTime && Main.time > 16200.0,
+        _ => false,
+    };
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (want.Count > 0 && want.All(kv => Bag.Count(p, kv.Key) >= kv.Value))
+        {
+            Result = "success";
+            return;
+        }
+        // `at`: only hunts once the clock gets there (demon eyes come out at night); waits until then.
+        active |= at == null || TimeReached(at);
+        if (active && until != null && TimeReached(until))
+        {
+            Result = want.Count == 0 ? "success" : "fail: time up";
+            return;
+        }
+        var types = want.Keys.Where(t => Bag.Count(p, t) < want[t]).ToList();
+        if (types.Count > 0 && Collect(p, types, p.Center, 40f)) return;
+        // Hostiles nearby that never come into line of fire (stuck behind terrain) fill the spawn cap, so
+        // nothing new spawns: go after the nearest one, and when that fails move the spot.
+        if (Combat != null && active)
+        {
+            bool idle = Combat.Threats.All.Any(t => t.Npc >= 0) && !Combat.HasTarget;
+            idleThreatTicks = idle ? idleThreatTicks + 1 : 0;
+            if (chaseTicks > 0)
+            {
+                chaseTicks--;
+                Nav.Control(p);
+                if (Nav.Arrived || Nav.Failure != null || chaseTicks == 0)
+                {
+                    if ((Nav.Failure != null || chaseTicks == 0) && ++chases % 2 == 0)
+                    {
+                        home += new Vector2((++moves % 2 == 1 ? 50 : -100) * 16f, 0f);
+                        Nav.Log?.Invoke($"hunt: moving the spot to {home / 16f}");
+                    }
+                    chaseTicks = 0;
+                }
+                return;
+            }
+            if (idleThreatTicks > 600)
+            {
+                idleThreatTicks = 0;
+                NPC n = Main.npc[Combat.Threats.All.Where(t => t.Npc >= 0).OrderBy(t => Vector2.Distance(Main.npc[t.Npc].Center, p.Center)).First().Npc];
+                Point g = Kinematics.NodeOf(n.position, n.width, n.height);
+                Nav.SetGoal(new BoxGoal(g.X - 4, g.Y - 3, g.X + 4, g.Y + 2));
+                Nav.Log?.Invoke($"hunt: chasing {Lang.GetNPCNameValue(n.type)} at {g} (out of reach for 10 s)");
+                chaseTicks = 900;
+                return;
+            }
+        }
+        // Back to the spot when a fetch or a fight moved us far.
+        if (Vector2.Distance(p.Center, home) > 30 * 16f)
+        {
+            if (Nav.Goal is not BoxGoal || Nav.Arrived)
+            {
+                Point n = Kinematics.NodeOf(home - new Vector2(10, 21), 20, 42);
+                Nav.SetGoal(new BoxGoal(n.X - 2, n.Y - 3, n.X + 2, n.Y + 1));
+            }
+            Nav.Control(p);
+            return;
+        }
+        Brake(p);
+    }
+
+    public override object Detail => new { want = want.ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value), until, at, chases, moves };
+}
+
+/// <summary>Uses a consumable (life crystal...) up to `count` times; it is the item's own use code that applies it.</summary>
+internal sealed class UseTask(int item, int count) : Step
+{
+    private int used, last = -1, idle;
+
+    public override void Start(Player p)
+    {
+        if (Bag.Count(p, item) == 0) Result = "fail: none held";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        int n = Bag.Count(p, item);
+        if (last >= 0 && n < last) used += last - n;
+        last = n;
+        if (used >= count || n == 0)
+        {
+            Result = used > 0 ? "success" : "fail: not used";
+            return;
+        }
+        if (++idle > 1200)
+        {
+            Result = used > 0 ? "success" : "fail: item use had no effect";
+            return;
+        }
+        Brake(p);
+        int slot = Bag.Find(p, it => it.type == item);
+        Bag.Hold(p, slot);
+        p.controlUseItem = p.itemAnimation == 0 && p.releaseUseItem;
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { item = Bag.Name(item), used };
+}
+
+/// <summary>
+/// Drinks the combat buff potions carried (one of each, skipping buffs already active) before a fight;
+/// the potion's own use applies the buff. Potions that raise spawns (Battle, Hunter's sight is harmless) are left.
+/// </summary>
+internal sealed class BuffTask : Step
+{
+    private static readonly int[] Potions =
+    [
+        ItemID.IronskinPotion, ItemID.RegenerationPotion, ItemID.SwiftnessPotion, ItemID.ArcheryPotion, ItemID.EndurancePotion,
+        ItemID.LifeforcePotion, ItemID.HeartreachPotion, ItemID.WrathPotion, ItemID.RagePotion, ItemID.ThornsPotion, ItemID.ObsidianSkinPotion,
+    ];
+    private readonly List<string> drunk = [];
+    private int wait;
+
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (p.itemAnimation > 0 || ++wait < 4) return;
+        foreach (int type in Potions)
+        {
+            int slot = Bag.Find(p, it => it.type == type);
+            if (slot < 0) continue;
+            Item it = p.inventory[slot];
+            if (it.buffType > 0 && p.HasBuff(it.buffType)) continue;
+            if (drunk.Contains(Bag.Name(type)) && Tick < 600) return; // wait for the buff to show up
+            Brake(p);
+            Bag.Hold(p, slot);
+            p.controlUseItem = p.releaseUseItem;
+            if (!drunk.Contains(Bag.Name(type))) drunk.Add(Bag.Name(type));
+            wait = 0;
+            return;
+        }
+        Result = "success";
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { drunk };
+}
+
+internal sealed class EquipTask : Step
+{
+    private List<string> equipped = [];
+
+    public override void Start(Player p)
+    {
+        equipped = Bag.Equip(p);
+        Result = "success";
+    }
+
+    public override void Control(Player p) { }
+    public override object Detail => new { equipped };
+}
+
+/// <summary>Walks into crafting range of the nearest reachable demon/crimson altar (a 3x2 tile that cannot be carried).</summary>
+internal sealed class AltarTask : Step
+{
+    private readonly List<List<Point>> altars = [];
+    private readonly HashSet<int> skipped = [];
+    private int current = -1, phaseTicks;
+
+    public override void Start(Player p)
+    {
+        var seen = new HashSet<Point>();
+        for (int x = 45; x < Main.maxTilesX - 45; x++)
+        for (int y = (int)Main.worldSurface - 40; y < Main.UnderworldLayer; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (!t.HasTile || t.TileType != TileID.DemonAltar || seen.Contains(new Point(x, y))) continue;
+            // Top-left of a 3x2 altar.
+            int x0 = x - t.TileFrameX % 54 / 18, y0 = y - t.TileFrameY % 36 / 18;
+            var tiles = new List<Point>();
+            for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 2; j++)
+            {
+                tiles.Add(new Point(x0 + i, y0 + j));
+                seen.Add(new Point(x0 + i, y0 + j));
+            }
+            altars.Add(tiles);
+        }
+        Next(p);
+    }
+
+    private void Next(Player p)
+    {
+        Point at = Navigator.NodeOf(p);
+        // Altars in the corruption/crimson sit in ebonstone/crimstone (65 pick power) caves reached by falling
+        // down chasms, among its flyers: last resort (a pilot that gets there may not climb back out).
+        current = Enumerable.Range(0, altars.Count).Where(i => !skipped.Contains(i))
+            .OrderBy(i => Resources.TravelEstimate(at, altars[i][0]) + (Evil(altars[i][0]) ? 1e6f : 0f)).DefaultIfEmpty(-1).First();
+        if (current < 0)
+        {
+            Result = $"fail: no reachable altar ({altars.Count} in world)";
+            return;
+        }
+        Nav.SetGoal(new StationGoal(altars[current]));
+        phaseTicks = 0;
+    }
+
+    private static bool Evil(Point t)
+    {
+        foreach (Landmarks.Span s in Landmarks.Spans())
+            if (s.Biome is "corruption" or "crimson" && t.X >= s.X0 - 20 && t.X <= s.X1 + 20) return true;
+        for (int x = t.X - 6; x <= t.X + 8; x++)
+        for (int y = t.Y - 6; y <= t.Y + 6; y++)
+            if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Ebonstone or TileID.Crimstone) return true;
+        return false;
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        if (current < 0) return;
+        Point n = Navigator.NodeOf(p);
+        if (Navigator.Grounded(p) && altars[current].Any(t => StationGoal.InBox(n.X, n.Y, t)))
+        {
+            Result = "success";
+            return;
+        }
+        Nav.Control(p);
+        if (Nav.Failure != null || phaseTicks > 9000 || Nav.Arrived && phaseTicks > 300)
+        {
+            skipped.Add(current);
+            Next(p);
+        }
+    }
+
+    public override object Detail => new { altars = altars.Count, skipped = skipped.Count, at = current >= 0 ? new[] { altars[current][0].X, altars[current][0].Y } : null };
+}
+
+/// <summary>
+/// Builds a fight arena from the inventory on flat surface ground: a dirt pillar as the anchor, then a row
+/// of wooden platforms `height` tiles above the floor across `width` columns, and a campfire in the middle if
+/// one is carried. Every tile is placed by the player with the item in hand, in reach, like a click.
+/// The site is at least `away` tiles from the spawn point: town NPCs (the Guide) within NPC.townRange of
+/// the player halve hostile spawns, and the arena is also where the lenses are hunted.
+/// </summary>
+internal sealed class ArenaTask(int width, int height, int away) : Step
+{
+    public Point Site { get; private set; }
+    private enum Phase { Find, Go, Pillar, Platforms, Campfire, Done }
+    private Phase phase;
+    private int x0, ground, nextX, phaseTicks, placedPlatforms, pillar, shifts;
+    private string note;
+
+    public override void Start(Player p)
+    {
+        int need = width + 1;
+        if (Bag.Count(p, ItemID.WoodPlatform) < need) note = $"only {Bag.Count(p, ItemID.WoodPlatform)} platforms for {need}";
+        if (Bag.BuildBlocks(p) < height - 1) note = $"need {height - 1} blocks for the anchor";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        int row = ground - height;
+        switch (phase)
+        {
+            case Phase.Find:
+            {
+                int? best = null;
+                // Flattest first: ground within 1 row across the width, else 2, else 3; nearest to spawn beyond `away`.
+                for (int tol = 1; tol <= 3 && best == null; tol++)
+                for (int r = 0; r < 260 && best == null; r += 2)
+                foreach (int dx in new[] { away + r, -away - r - width })
+                {
+                    int x = Main.spawnTileX + dx;
+                    // The real ground (Landmarks.GroundY skips clouds and floating islands), checked on the live map.
+                    int g0 = Landmarks.GroundY(x);
+                    if (g0 >= Main.worldSurface) continue;
+                    int g = Arena.Ground(x, g0 - 8, g0 + 8);
+                    if (g < 0 || Arena.NearHostileBiome(x, x + width) || !Arena.Flat(x, x + width, g, tol) || !Arena.Clear(x, x + width, g - height - 4, g - 1 - tol)) continue;
+                    best = x;
+                    ground = g;
+                    break;
+                }
+                if (best == null)
+                {
+                    Result = $"fail: no flat site {away}-{away + 260} tiles from spawn";
+                    return;
+                }
+                x0 = best.Value;
+                Site = new Point(x0 + width / 2, ground);
+                // Stand clear of the pillar column (a node's body can reach 2 px into the column left of it).
+                Nav.SetGoal(new BoxGoal(x0 + 2, ground - 1, x0 + 3, ground - 1));
+                Set(Phase.Go);
+                break;
+            }
+            case Phase.Go:
+                if (Nav.Arrived)
+                {
+                    pillar = 1;
+                    Set(Phase.Pillar);
+                    break;
+                }
+                Nav.Control(p);
+                if (Nav.Failure != null || phaseTicks > 4000) Result = "fail: cannot reach site: " + Nav.Failure;
+                break;
+            case Phase.Pillar:
+            {
+                Brake(p);
+                if (pillar >= height)
+                {
+                    nextX = x0;
+                    Set(Phase.Platforms);
+                    break;
+                }
+                var cell = new Point(x0, ground - pillar);
+                if (Navigator.SolidTile(cell.X, cell.Y))
+                {
+                    pillar++;
+                    phaseTicks = 0;
+                    break;
+                }
+                Tile occ = Main.tile[cell.X, cell.Y];
+                if (occ.HasTile && !Main.tileCut[occ.TileType])
+                {
+                    // Rubble, a sapling, a pot: break it first (plants are replaced by the block itself).
+                    UseAt(p, Kit.PickSlot, cell);
+                    if (phaseTicks <= 300) break;
+                }
+                int slot = Bag.FindBlock(p);
+                if (phaseTicks % 60 == 59)
+                {
+                    Tile c = Main.tile[cell.X, cell.Y];
+                    Nav.Log?.Invoke($"pillar {cell}: tile {c.HasTile}/{c.TileType} below {Main.tile[cell.X, cell.Y + 1].HasTile}/{Main.tile[cell.X, cell.Y + 1].TileType} "
+                        + $"held {p.selectedItem}:{Bag.Name(p.HeldItem.type)} anim {p.itemAnimation} time {p.itemTime} use {p.controlUseItem} reach {Navigator.InReach(p, cell)} "
+                        + $"target {Player.tileTargetX},{Player.tileTargetY} body {p.position.X / 16f:F2}..{(p.position.X + p.width) / 16f:F2} v {p.velocity.X:F2},{p.velocity.Y:F2}\n{Navigator.Dump(cell.X, cell.Y, 8, 5)}");
+                }
+                if (slot < 0 || phaseTicks > 300)
+                {
+                    // Try another anchor column (a plant, sapling or uneven floor can refuse the block).
+                    if (slot >= 0 && ++shifts <= 3)
+                    {
+                        x0 -= 2;
+                        Site = new Point(x0 + width / 2, ground);
+                        Nav.SetGoal(new BoxGoal(x0 + 2, ground - 1, x0 + 3, ground - 1));
+                        Set(Phase.Go);
+                        break;
+                    }
+                    Result = "fail: anchor pillar: " + (slot < 0 ? "no dirt" : "placement did not take");
+                    return;
+                }
+                UseAt(p, slot, cell);
+                break;
+            }
+            case Phase.Platforms:
+            {
+                if (nextX > x0 + width)
+                {
+                    Set(Phase.Campfire);
+                    break;
+                }
+                var cell = new Point(nextX, row);
+                if (Main.tile[cell.X, cell.Y].HasTile)
+                {
+                    if (TileID.Sets.Platforms[Main.tile[cell.X, cell.Y].TileType]) placedPlatforms++;
+                    nextX++;
+                    phaseTicks = 0;
+                    break;
+                }
+                int slot = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
+                if (slot < 0)
+                {
+                    note = $"platforms ran out at x {nextX}";
+                    Set(Phase.Campfire);
+                    break;
+                }
+                // Walk along under the row; place when the cell is in reach.
+                if (!Navigator.InReach(p, cell) || !Navigator.Grounded(p))
+                {
+                    if (Nav.Goal is not BoxGoal b || b.X0 != nextX)
+                        Nav.SetGoal(new BoxGoal(nextX, ground - 1, nextX + 1, ground - 1));
+                    Nav.Control(p);
+                    if (Nav.Failure != null || phaseTicks > 1200)
+                    {
+                        note = $"row stopped at x {nextX}: {Nav.Failure ?? "timeout"}";
+                        Set(Phase.Campfire);
+                    }
+                    break;
+                }
+                Brake(p);
+                UseAt(p, slot, cell);
+                if (phaseTicks > 240)
+                {
+                    note = $"platform at x {nextX} did not take";
+                    Set(Phase.Campfire);
+                }
+                break;
+            }
+            case Phase.Campfire:
+            {
+                int slot = Bag.Find(p, it => it.type == ItemID.Campfire);
+                if (slot < 0 || phaseTicks > 1800)
+                {
+                    Set(Phase.Done);
+                    break;
+                }
+                int cx = Site.X;
+                if (Main.tile[cx, ground - 1].HasTile && Main.tile[cx, ground - 1].TileType == TileID.Campfire)
+                {
+                    Set(Phase.Done);
+                    break;
+                }
+                Point n = Navigator.NodeOf(p);
+                if (Math.Abs(n.X + 1 - cx) > 3 || !Navigator.Grounded(p))
+                {
+                    if (Nav.Goal is not BoxGoal b || b.X0 != cx + 3)
+                        Nav.SetGoal(new BoxGoal(cx + 3, ground - 1, cx + 4, ground - 1));
+                    Nav.Control(p);
+                    break;
+                }
+                Brake(p);
+                // Campfire: 3x2, origin (1, 1): aim at the bottom-middle cell.
+                UseAt(p, slot, new Point(cx, ground - 1));
+                break;
+            }
+            case Phase.Done:
+                Result = "success";
+                break;
+        }
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+    }
+
+    public override bool UsesItem => phase is Phase.Pillar or Phase.Platforms or Phase.Campfire;
+    public override object Detail => new { site = new[] { Site.X, Site.Y }, width, height, platforms = placedPlatforms, note };
+}
+
+/// <summary>
+/// Goes back to the spawn point: a Recall Potion or Magic Mirror if one is carried (the item's own use
+/// teleports), else on foot. Also the runner's rescue when a navigation segment is stuck.
+/// </summary>
+internal sealed class HomeTask : Step
+{
+    private TaskExec walk;
+    private Vector2 start;
+    private int ticks;
+
+    public static int RecallSlot(Player p) => Bag.Find(p, it => it.type is ItemID.MagicMirror or ItemID.IceMirror or ItemID.CellPhone or ItemID.RecallPotion);
+
+    public override void Start(Player p)
+    {
+        start = p.Center;
+        // On the surface walking is cheap; recall items are kept for getting out of caves.
+        if (RecallSlot(p) < 0 || p.Center.Y / 16f < Main.worldSurface - 10) StartWalk(p);
+    }
+
+    private void StartWalk(Player p)
+    {
+        walk = TaskExec.Create(new ExploreTask { Type = "landmark", Target = "spawn", Start = "continue" });
+        walk.Nav.Threats = Nav.Threats;
+        walk.Nav.Log = Nav.Log;
+        walk.Start(p);
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (climbing)
+        {
+            Climb(p);
+            return;
+        }
+        if (walk != null)
+        {
+            walk.Control(p);
+            // Walking out failed underground: dig up to the surface (once), then walk again.
+            if (walk.Result != null && walk.Result != "success" && !climbed && p.position.Y / 16f > Main.worldSurface - 5)
+            {
+                climbed = climbing = true;
+                climbTicks = 0;
+                return;
+            }
+            Result = walk.Result;
+            return;
+        }
+        if (Landmarks.Arrived("spawn", p) && Vector2.Distance(p.Center, start) > 64f || Landmarks.Arrived("spawn", p) && Tick == 1)
+        {
+            Result = "success";
+            return;
+        }
+        int slot = RecallSlot(p);
+        if (slot < 0 || ++ticks > 600)
+        {
+            StartWalk(p);
+            return;
+        }
+        Brake(p);
+        if (p.itemAnimation > 0) return;
+        Bag.Hold(p, slot);
+        p.controlUseItem = p.releaseUseItem;
+    }
+
+    private bool climbing, climbed;
+    private int climbTicks, climbPhase;
+    private Point climbCell;
+
+    /// <summary>
+    /// Last-resort way up without a hook or double jump: mine the roof above the body, then jump and place
+    /// a dirt block under the feet (pillar), repeated until above the surface layer.
+    /// </summary>
+    private void Climb(Player p)
+    {
+        if (p.position.Y / 16f < Main.worldSurface - 5 || ++climbTicks > 6000 || Bag.BuildBlocks(p) == 0)
+        {
+            climbing = false;
+            StartWalk(p);
+            return;
+        }
+        int top = (int)(p.position.Y / 16f);
+        int c0 = (int)(p.position.X / 16f), c1 = (int)((p.position.X + p.width - 1) / 16f);
+        if (climbPhase == 0)
+        {
+            for (int x = c0; x <= c1; x++)
+            for (int y = top - 2; y < top; y++)
+                if (Navigator.SolidTile(x, y))
+                {
+                    Brake(p);
+                    UseAt(p, Kit.PickSlot, new Point(x, y));
+                    return;
+                }
+            if (!Navigator.Grounded(p))
+            {
+                Brake(p);
+                return;
+            }
+            Point n = Navigator.NodeOf(p);
+            climbCell = new Point((int)(p.Center.X / 16f), n.Y);
+            p.controlJump = true;
+            climbPhase = 1;
+            return;
+        }
+        // Rising: once the body is clear of the cell, fill it and land on it.
+        p.controlJump = p.velocity.Y < 0f;
+        if (Navigator.SolidTile(climbCell.X, climbCell.Y) || Navigator.Grounded(p) && p.velocity.Y == 0f && climbTicks % 30 == 0)
+        {
+            climbPhase = 0;
+            return;
+        }
+        if (p.position.Y + p.height <= climbCell.Y * 16 - 1)
+            UseAt(p, Bag.FindBlock(p), climbCell);
+    }
+
+    public override bool UsesItem => walk == null || climbing;
+    public override object Detail => new { walked = walk != null, climbed };
+}
+
+/// <summary>Uses a boss summon (at night for the Eye); the item's own use spawns the boss (NPC.SpawnOnPlayer from Player.ItemCheck).</summary>
+internal sealed class SummonTask(int item, int boss) : Step
+{
+    private int held = -1, waitAfter;
+
+    public override void Start(Player p)
+    {
+        if (Bag.Count(p, item) == 0) Result = "fail: no summon item";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (NPC.AnyNPCs(boss))
+        {
+            Result = "success";
+            return;
+        }
+        int n = Bag.Count(p, item);
+        if (held >= 0 && n < held)
+        {
+            // Consumed: the boss appears this tick or the next.
+            if (++waitAfter > 120) Result = "fail: summon used but no boss";
+            return;
+        }
+        held = n;
+        if (n == 0)
+        {
+            Result = "fail: no summon item";
+            return;
+        }
+        Brake(p);
+        // The Eye is refused by day and flees at dawn: summon only early in a night (the whole night for the fight).
+        if (item == ItemID.SuspiciousLookingEye && (Main.dayTime || Main.time > 5400.0)) return;
+        int slot = Bag.Find(p, it => it.type == item);
+        Bag.Hold(p, slot);
+        p.controlUseItem = p.itemAnimation == 0 && p.releaseUseItem && Navigator.Grounded(p);
+    }
+
+    public override bool UsesItem => true;
+}
+
+/// <summary>
+/// A boss fight on the held gear: TrialRunner adopts the boss that is already in the world (no arena,
+/// loadout, buffs or spawn of its own) and the boss plan's Control drives the pilot until the fight ends.
+/// The campaign runner does not touch the controls meanwhile.
+/// </summary>
+internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds) : Step
+{
+    public string Outcome;
+    private bool adopted;
+    private int[] parts = [];
+    /// <summary>Where the boss (any of its parts) was last seen: its drops lie around there.</summary>
+    public Vector2? LastBossAt;
+
+    public override void Start(Player p)
+    {
+        if (!BossCatalog.TryGet(boss, out BossCatalog.BossEntry e))
+        {
+            Result = "fail: unknown boss " + boss;
+            return;
+        }
+        if (!NPC.AnyNPCs(e.NpcId))
+        {
+            Result = "fail: no boss in the world";
+            return;
+        }
+        // The plan reads the held weapon: hold the best ranged weapon (else the melee one).
+        int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
+        p.selectedItem = slot;
+        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = "natural", Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds };
+        parts = [e.NpcId, .. e.ExtraPartIds];
+        string msg = TrialRunner.Instance.Adopt(s, site());
+        adopted = msg.StartsWith("adopted");
+        if (!adopted) Result = "fail: " + msg;
+    }
+
+    public override void Control(Player p) { }
+
+    /// <summary>Called after every tick: the fight's own end (victory, death, despawn, timeout).</summary>
+    public void Poll()
+    {
+        if (!adopted || Result != null) return;
+        foreach (NPC n in Main.npc)
+            if (n.active && parts.Contains(n.type))
+            {
+                LastBossAt = n.Center;
+                break;
+            }
+        TrialRunner t = TrialRunner.Instance;
+        if (t.Current != TrialRunner.Phase.Finished) return;
+        Outcome = t.Result;
+        Hits = t.Hits;
+        Damage = t.DamageTaken;
+        Seconds = t.FightTicks / 60.0;
+        BossHp = t.BossHpFraction;
+        t.Abort();
+        Result = Outcome == "victory" ? "success" : "fail: " + Outcome;
+    }
+
+    public int Hits, Damage;
+    public double Seconds;
+    public float BossHp;
+    public override object Detail => new { boss, outcome = Outcome, seconds = Math.Round(Seconds, 1), hits = Hits, damage = Damage, boss_hp_frac = Math.Round(BossHp, 3), plan = TrialRunner.Instance.Plan?.GetType().Name };
+}
+
+/// <summary>Terrain queries for siting arenas and crafting spots.</summary>
+internal static class Arena
+{
+    /// <summary>First standable floor row in column x between y0 and y1 (solid with two free rows above), or -1.</summary>
+    public static int Ground(int x, int y0, int y1)
+    {
+        if (x < 45 || x >= Main.maxTilesX - 45) return -1;
+        for (int y = Math.Max(y0, 10); y < y1; y++)
+        {
+            if (!Navigator.SolidTile(x, y)) continue;
+            Tile a = Main.tile[x, y - 1];
+            if (a.LiquidAmount > 0 || Main.tile[x, y - 1].HasTile && Main.tileSolid[Main.tile[x, y - 1].TileType]) return -1;
+            return y;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Within 140 tiles of the corruption/crimson (Eaters of Souls/Crimeras come with the biome's tiles on
+    /// screen) or 30 of a desert/jungle/snow surface span: a poor place to hunt Demon Eyes and fight.
+    /// </summary>
+    public static bool NearHostileBiome(int x0, int x1)
+    {
+        foreach (Landmarks.Span s in Landmarks.Spans())
+        {
+            int margin = s.Biome is "corruption" or "crimson" ? 140 : s.Biome is "desert" or "jungle" or "snow" ? 30 : 0;
+            if (margin > 0 && x1 >= s.X0 - margin && x0 <= s.X1 + margin) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Ground within `tol` rows of g across [x0, x1].</summary>
+    public static bool Flat(int x0, int x1, int g, int tol)
+    {
+        for (int x = x0; x <= x1; x++)
+        {
+            int gy = Ground(x, g - tol - 3, g + tol + 1);
+            if (gy < 0 || Math.Abs(gy - g) > tol) return false;
+        }
+        return true;
+    }
+
+    /// <summary>No solid tiles and no liquid in the rectangle.</summary>
+    public static bool Clear(int x0, int x1, int y0, int y1)
+    {
+        for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (t.LiquidAmount > 0 || t.HasTile && (Main.tileSolid[t.TileType] || TileID.Sets.Platforms[t.TileType])) return false;
+        }
+        return true;
+    }
+}
