@@ -156,17 +156,18 @@ internal static class Bag
             done.Add(Name(p.inventory[best].type));
             (p.armor[part], p.inventory[best]) = (p.inventory[best], p.armor[part]);
         }
-        int slots = 5 + (p.extraAccessory ? 1 : 0);
+        // armor[3..7] always; [8] with the Demon Heart in Expert/Master; [9] in Master (Player.IsItemSlotUnlockedAndUsable).
+        int[] slots = Enumerable.Range(3, 7).Where(p.IsItemSlotUnlockedAndUsable).ToArray();
         for (int i = 0; i < 50; i++)
         {
             Item it = p.inventory[i];
             // Wall climbing is not in the navigator's kinematic model (its rollouts would not match the body).
             if (it.IsAir || !it.accessory || it.vanity || it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear) continue;
             bool worn = false;
-            for (int a = 3; a < 3 + slots; a++)
+            foreach (int a in slots)
                 worn |= p.armor[a].type == it.type || it.wingSlot > 0 && p.armor[a].wingSlot > 0;
             if (worn) continue;
-            for (int a = 3; a < 3 + slots; a++)
+            foreach (int a in slots)
             {
                 if (!p.armor[a].IsAir) continue;
                 done.Add(Name(it.type));

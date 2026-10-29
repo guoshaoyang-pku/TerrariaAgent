@@ -23,6 +23,28 @@ public sealed class CampaignJob
     [JsonPropertyName("max_game_hours")] public double MaxGameHours { get; init; } = 8;
     [JsonPropertyName("max_deaths")] public int MaxDeaths { get; init; } = 12;
     [JsonPropertyName("trace")] public bool Trace { get; init; } = true;
+    /// <summary>
+    /// World difficulty the route is meant for ("classic", "expert", "master"). The world is generated with it
+    /// (scripts/run_campaign.py: server config difficulty=N); the runner only checks the loaded world matches
+    /// and never changes Main.GameMode. Null: no check.
+    /// </summary>
+    [JsonPropertyName("difficulty")] public string Difficulty { get; init; }
+
+    public static int GameModeOf(string difficulty) => difficulty switch
+    {
+        "master" => Terraria.ID.GameModeID.Master,
+        "expert" => Terraria.ID.GameModeID.Expert,
+        "journey" => Terraria.ID.GameModeID.Creative,
+        _ => Terraria.ID.GameModeID.Normal,
+    };
+
+    public static string NameOf(int gameMode) => gameMode switch
+    {
+        Terraria.ID.GameModeID.Master => "master",
+        Terraria.ID.GameModeID.Expert => "expert",
+        Terraria.ID.GameModeID.Creative => "journey",
+        _ => "classic",
+    };
 
     public static CampaignJob Parse(string json) =>
         JsonSerializer.Deserialize<CampaignJob>(json, new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })

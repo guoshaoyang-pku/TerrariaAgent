@@ -8,14 +8,23 @@
 ## 运行
 
 ```bash
-python3 scripts/run_campaign.py                                  # 路线 scripts/campaign_eoc.json，种子 20261028
+python3 scripts/run_campaign.py                                  # 路线 scripts/campaign_eoc.json，种子 20261028，大师世界
+python3 scripts/run_campaign.py --difficulty classic             # 经典世界（第一个里程碑就是在这上面打通的）
 python3 scripts/run_campaign.py --route my_route.json --run my-run
 python3 scripts/run_campaign.py --resume .runs/<run>/w0/out/checkpoints/21   # 从存档点继续
 python3 scripts/run_campaign.py --report .runs/<run>                         # 只打印已有运行的报告
 ```
 
-一个 `-server -nosteam` 进程（同 `run_trials.py` 的无头 harness），世界是种子生成后从未进过的模板
-（`.runs/_world/Worlds/arena.wld`，小世界、经典难度），角色是新建的软核角色。
+一个 `-server -nosteam` 进程（同 `run_trials.py` 的无头 harness），世界是种子生成后从未进过的模板，
+角色是新建的软核角色。
+
+**世界难度是参数，默认大师**（用户倾向整局按大师模式走，见 `docs/master_mode.md`，`work/master-mode` 分支）。
+`--difficulty classic|expert|master` 决定生成哪个模板：经典 + 默认种子直接用 Boss harness 的模板
+（`.runs/_world/Worlds/arena.wld`），其余在 `.runs/_world_<种子>_<难度>/Worlds/campaign.wld` 生成一次——
+专用服务器只能从配置文件取难度，所以生成时传 `-config serverconfig.txt`（`difficulty=2`），
+`Main.LoadDedConfig` 设好 `GameMode` 后 `-autocreate` 才建世界。任务 JSON 带上 `difficulty`，运行器开局只**检查**
+载入的世界 `Main.GameMode` 是否一致（不一致直接报错退出），从不改它；大师的血量、伤害、掉落都由世界本身决定。
+续跑时默认沿用存档世界的难度。`campaign.json` 的 `world.difficulty` 记录实际难度。
 服务器中途退出时，脚本从最近的存档点自动续跑（最多 2 次）。
 续跑按分段名字找回位置（路线改过也能接上）；读档的角色总是出现在出生点，所以续跑先插入一个
 `return_<段名>` 分段走回存档时站的位置。
@@ -142,6 +151,38 @@ campaign 任务在模组加载时（任何内容运行之前）给 BossPilot 自
 - 铂金弓 + 火焰箭：f3、f4（从 c11r 的存档点重放同一场战斗）两次 107 s 击杀，c14r 一次在 EoC 剩 4% 时死亡，c16 88 s 击杀。
 - 主要失败原因依次是：没有云瓶时规划了 44 格坠落；铜工具 `tileBoost` −1；城镇 NPC 范围内刷怪减半；
   打不到的敌怪占满刷怪上限；场地选在浮空岛；家具放置区有草；Boss 规划器在自然地形上走下悬崖。都已修复（见上节）。
+
+## 大师模式：现状与差距
+
+第一个里程碑是在**经典**世界上打通的（`--difficulty classic`）。默认已经切到大师世界，但现在的路线在大师下走不通。
+
+**基线**（`.runs/m1`，`python3 scripts/run_campaign.py --run m1`，种子 20261028 的大师世界，路线不变）：
+开局到宝箱、铁弓、场地都照常完成，之后从第一个夜晚开始反复阵亡：游戏内 6635 s 时达到死亡上限停止（41 次），
+只攒到 5 个晶状体，从未召唤 EoC；最终 120 生命、0 防御，没有铂金矿。
+死因：僵尸 24 次（含雨衣、蛆虫僵尸）、史莱姆 7、坠落 4、恶魔之眼 3、蚁狮 1；
+地点：夜里守点刷晶状体 20 次、去场地的路上 7、白天下矿（水晶、铂金）11。作弊审计仍为 0。
+同一构建在经典世界上两次都通关（c15、c16），所以差距全在难度。
+
+**数值**（`DataStructures/GameModeData.cs`，相对经典）：敌怪血量 ×3、伤害 ×3、减益时长 ×2.5、受击退 ×0.8；
+Boss 另有平衡系数（EoC 约 4640 血，经典 2800），并且用专家 AI。玩家方面防御 100% 抵扣伤害（经典 50%），
+多一个饰品栏（`armor[9]`，`Bag.Equip` 已按 `IsItemSlotUnlockedAndUsable` 使用），死亡掉落全部钱币（软核不掉物品）。
+例：僵尸 135 血 / 42 伤害，恶魔之眼 180 血 / 54 伤害；100 生命、0 防御的角色三下就死，铁弓加火焰箭每发约 12 伤害，一只僵尸要 11 发左右。
+
+**切到大师还差什么**（按先后）：
+
+1. **第一个夜晚前要有防御和血量**：盔甲比经典重要得多（防御全额抵扣）。铁/铅锭来自宝箱和铁矿，
+   一套铁甲要 60 锭（约 180 矿）；先做锡/铜头盔、仙人掌套或南瓜套也行。生命水晶要在第一个夜晚前做完（至少 200 血），
+   而下矿本身就危险，要先有甲。
+2. **夜里不在开阔地守点**：大师前期的夜晚要躲起来——造房子（墙 + 门，Spec 15 的建房规则）或者
+   平台塔/地下掩体，从安全位置射击；刷晶状体要等装备够了再做，或者换成别的来源。
+3. **更强的武器更早**：铂金弓要排在刷晶状体之前；大师的仆从和恶魔之眼都更耐打，火焰箭之外考虑
+   更多伤害来源（投掷物、炸弹）以及射手药水。
+4. **治疗**：放置瓶子当炼药站总是失败，要修好（可能要放在桌子上），否则只有宝箱里的药。
+5. **EoC 方案**：`EyeOfCthulhu` 的预测模型只写了经典 AI；专家/大师的二阶段有额外的连续冲刺，要按内核的
+   `Main.expertMode` 分支补上。Boss harness 的大师基线里 EoC 在最低配装档是 0/2（见 `docs/master_mode.md`），
+   而通关模式的装备比那一档还弱。
+6. **流程结构**：大师速通的路线（`docs/master_mode.md` §1）普遍先造房子、地狱井，用床跳夜和传送，
+   这些都还没有对应的分段类型。
 
 ## 后续里程碑
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run a serial playthrough ("campaign") headless on one tModLoader dedicated server.
 
-One world (the never-played template generated from the seed) and one fresh character: the job's
+One world (a never-played template generated from the seed, in the chosen difficulty: Master by default)
+and one fresh character: the job's
 segments run in order, each continuing from the state the last one left. Nothing is granted, restored or
 forced; mod/BossPilot/Campaign/CheatAudit.cs counts every harness shortcut, and the run is only valid with
 all counters at 0. Results: .runs/<run>/w0/out/campaign.json (timeline, crafted items, deaths, final result,
@@ -9,7 +10,8 @@ cheat audit), segments.jsonl (one row per segment attempt), trace-*.jsonl, check
 saved by the game after segment k-1). A server that dies mid-run is resumed from its last checkpoint.
 
 Usage:
-    python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028
+    python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028, Master world
+    python3 scripts/run_campaign.py --difficulty classic  # the Classic world the first milestone was run on
     python3 scripts/run_campaign.py --route my_route.json --run my-run
     python3 scripts/run_campaign.py --resume .runs/<run>/w0/out/checkpoints/07
 """
@@ -27,6 +29,32 @@ import run_trials as rt  # noqa: E402  (build, server command, env)
 import run_explore as rx  # noqa: E402  (template world per seed)
 
 ROUTE = Path(__file__).resolve().parent / "campaign_eoc.json"
+GAME_MODES = {"classic": 0, "expert": 1, "master": 2}
+
+
+def campaign_world(tmod, seed, difficulty):
+    """Never-played template world for (seed, difficulty). Classic on the default seed is the boss harness's own
+    template; other worlds are generated once by a server whose config sets difficulty=N, which is how a
+    dedicated server picks the game mode of an -autocreate world (Main.LoadDedConfig, then WorldFile.CreateMetadata)."""
+    if difficulty == "classic":
+        return rx.ensure_world(tmod, seed)
+    d = rt.RUNS / f"_world_{seed}_{difficulty}"
+    wld = d / "Worlds" / "campaign.wld"
+    if wld.exists():
+        return wld
+    rt.stage_save_dir(d, tmod)
+    (d / "empty_job.json").write_text('{"scenarios": []}\n')
+    cfg = d / "serverconfig.txt"
+    cfg.write_text(f"difficulty={GAME_MODES[difficulty]}\n")
+    print(f"generating {difficulty} world (seed {seed}) ...", flush=True)
+    with open(d / "server.log", "w") as log:
+        subprocess.run(rt.server_cmd(d, ["-autocreate", "1", "-worldname", "campaign", "-seed", str(seed), "-world", str(wld),
+                                         "-config", str(cfg)]),
+                       cwd=rt.TML, env=rt.env(BOSSPILOT_JOB=d / "empty_job.json", BOSSPILOT_OUT=d / "out"),
+                       stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=900)
+    if not wld.exists():
+        sys.exit(f"world generation failed, see {d / 'server.log'}")
+    return wld
 
 
 def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0):
@@ -78,7 +106,7 @@ def report(d):
             continue
         print(f"{t['index']:>3} {t['segment'][:26]:26} {str(t['result'])[:28]:28} {t.get('start_s', ''):>8} {t.get('seconds', ''):>7} "
               f"{t.get('deaths', ''):>6} {t.get('life', '')}")
-    print(f"\nresult: {c['result']}  eye defeated: {c['boss_defeated']}  game {c['game_seconds']} s  wall {c['wall_seconds']} s "
+    print(f"\nresult: {c['result']}  world: {c['world'].get('difficulty', 'classic')}  eye defeated: {c['boss_defeated']}  game {c['game_seconds']} s  wall {c['wall_seconds']} s "
           f"(x{c['speedup']})  deaths {c['deaths']}")
     skipped = sum(1 for t in c["timeline"] if str(t.get("result", "")).startswith("skipped"))
     cps = sum(1 for t in c["timeline"] if "checkpoint" in t)
@@ -102,6 +130,9 @@ def main():
     ap.add_argument("--route", default=str(ROUTE), help="campaign job JSON (segments, spawns...)")
     ap.add_argument("--run", default="campaign-" + time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--seed", type=int, default=20261028)
+    ap.add_argument("--difficulty", choices=list(GAME_MODES),
+                    help="world difficulty: a new world is generated in it and the runner checks it (default master; "
+                         "with --resume the checkpoint world's own)")
     ap.add_argument("--resume", help="checkpoint directory to continue from")
     ap.add_argument("--timeout", type=int, default=7200, help="wall seconds")
     ap.add_argument("--no-build", action="store_true")
@@ -115,11 +146,14 @@ def main():
     job = json.loads(Path(a.route).read_text(encoding="utf-8"))
     job = {k: v for k, v in job.items() if not k.startswith("_")}
     job["kind"] = "campaign"
+    difficulty = a.difficulty or ("master" if not a.resume else None)
+    if difficulty:
+        job["difficulty"] = difficulty
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod" if a.no_build else rt.build_mod()
-    wld = rx.ensure_world(tmod, a.seed)
+    wld = campaign_world(tmod, a.seed, difficulty or "classic")
     run_dir = rt.RUNS / a.run
     run_dir.mkdir(parents=True, exist_ok=True)
-    print(f"run {run_dir.name}: {len(job['segments'])} segments, seed {a.seed}, spawns {'on' if job.get('spawns', True) else 'off'}"
+    print(f"run {run_dir.name}: {len(job['segments'])} segments, seed {a.seed}, {difficulty or 'checkpoint world'}, spawns {'on' if job.get('spawns', True) else 'off'}"
           + (f", resume from {a.resume}" if a.resume else ""), flush=True)
     p, log, d = stage(run_dir, job, tmod, wld, a.resume)
     t0 = time.time()

@@ -110,6 +110,12 @@ public sealed class CampaignRunner
         Current = this;
         rows = new StreamWriter(Path.Combine(outDir, "segments.jsonl"), append: true) { AutoFlush = true };
         Player p = Main.LocalPlayer;
+        if (job.Difficulty != null && Main.GameMode != CampaignJob.GameModeOf(job.Difficulty))
+        {
+            wallStart = DateTime.UtcNow;
+            Finish($"error: world is {CampaignJob.NameOf(Main.GameMode)}, the job is for {job.Difficulty}");
+            return;
+        }
         if (resumed != null)
         {
             segIndex = resumed.Segment;
@@ -128,7 +134,7 @@ public sealed class CampaignRunner
         else
         {
             startingItems = Character.SetupNew(p);
-            Console.WriteLine($"[BossPilot] campaign: fresh character {JsonSerializer.Serialize(startingItems)}, world time {(Main.dayTime ? "day" : "night")} {Main.time:F0}");
+            Console.WriteLine($"[BossPilot] campaign: fresh character {JsonSerializer.Serialize(startingItems)}, {CampaignJob.NameOf(Main.GameMode)} world, time {(Main.dayTime ? "day" : "night")} {Main.time:F0}");
         }
         JumpTemplates.Live = true;
         // From here on every harness shortcut is counted.
@@ -529,7 +535,11 @@ public sealed class CampaignRunner
                 hotbar = p.inventory.Take(11).Select(i => i.IsAir ? "" : $"{Bag.Name(i.type)} x{i.stack}").ToArray(),
                 inventory = Bag.Counts(p).OrderBy(kv => kv.Key).ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value),
             },
-            world = new { day = Main.dayTime, time = (int)Main.time, Main.hardMode, downed_eye = NPC.downedBoss1, seed = Main.ActiveWorldFileData?.SeedText },
+            world = new
+            {
+                difficulty = CampaignJob.NameOf(Main.GameMode), day = Main.dayTime, time = (int)Main.time, Main.hardMode,
+                downed_eye = NPC.downedBoss1, seed = Main.ActiveWorldFileData?.SeedText, size = $"{Main.maxTilesX}x{Main.maxTilesY}",
+            },
             resumed_from_segment = resumed?.Segment,
             cheat_audit = CheatAudit.Report(),
         };
