@@ -144,6 +144,7 @@ public sealed class WallOfFlesh : PilotPlan
             maxX = Math.Max(r.Start.X - r.Dir * 6, end) * 16f;
             track = 0;
             advancing = false;
+            livePath = false;
             holdAt = 0;
             offTicks = 0;
             lastReplan = -1000;
@@ -237,7 +238,7 @@ public sealed class WallOfFlesh : PilotPlan
     private const int WallBehind = 80;
     private HellPath path;
     private int track, holdAt, offTicks, lastReplan;
-    private bool advancing;
+    private bool advancing, livePath;
 
     private static bool LineOfFire(Vector2 from)
     {
@@ -268,6 +269,22 @@ public sealed class WallOfFlesh : PilotPlan
     /// </summary>
     private void FollowRoute(Player p, NPC wof, float hpFrac, int tick, ref Goal goal)
     {
+        if (!livePath)
+        {
+            // The route was picked with nominal movement stats before the kit and scenario buffs were
+            // on (Well Fed alone is +20% run speed); plan it again from where the pilot stands now,
+            // with its own stats, so the replayed inputs climb what the planned ones did.
+            livePath = true;
+            HellPath live = Sites.PlanPath(PlayerSim.From(p), path.Dir);
+            Trace.Line($"live route from {p.Center / 16f}: reach {live.Reach} tiles in {live.Center.Length} ticks (run {PilotPhysics.MaxRun:F2}/{PilotPhysics.AccRun:F2}, jump {PilotPhysics.JumpSpeed:F2}x{PilotPhysics.JumpHeight})");
+            if (live.Reach >= path.Reach * 0.8f)
+            {
+                path = live;
+                float end = live.Center[^1].X + live.Dir * 320f, back = p.Center.X - live.Dir * 96f;
+                minX = Math.Min(back, end);
+                maxX = Math.Max(back, end);
+            }
+        }
         HellPath hp = path;
         int n = hp.Center.Length;
         // Nearest route point around the last match (the route can pass one x at several heights).
