@@ -1,0 +1,905 @@
+# NPC 商店
+
+来源：`shops.jsonl`（tML 的 `NPCShopDatabase`，含出售条件）。
+
+## Merchant（Shop）
+
+- Mining Helmet — 4金
+- Piggy Bank — 1金
+- Iron Anvil — 50银
+- Bug Net — 25银
+- Copper Pickaxe — 5银
+- Copper Axe — 4银
+- Torch — 50铜
+- Lesser Healing Potion — 3银
+- Healing Potion — 10银（In hardmode）
+- Lesser Mana Potion — 1银
+- Mana Potion — 2银50铜（In hardmode）
+- Wooden Arrow — 5铜
+- Shuriken — 15铜
+- Rope — 10铜
+- Marshmallow — 1银（In a Snow biome）
+- Furnace — 3银（In a Jungle biome）
+- Pin Wheel — 20银（During daytime；During a happy windy day）
+- Throwing Knife — 50铜（During a Blood Moon）
+- Glowstick — 10铜（At night）
+- Safe — 20金（After defeating Skeletron）
+- Disco Ball — 1金（In hardmode）
+- Flare — 7铜（When the player has a Flare Gun in their inventory）
+- Blue Flare — 7铜（When the player has a Flare Gun in their inventory）
+- Sickle — 60银
+- Gold Dust — 17银（In hardmode）
+- Sharpening Station — 10金（In hardmode）
+- Drum Set — 10金（After defeating Eater of Worlds, Brain of Cthulhu, Skeletron, or Wall of Flesh）
+- Drumstick — 50银（After defeating Eater of Worlds, Brain of Cthulhu, Skeletron, or Wall of Flesh）
+- Nail — 1银（When the player has a Nail Gun in their inventory）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Arms Dealer（Shop）
+
+- Musket Ball — 7铜
+- Silver Bullet — 15铜（During a Blood Moon, or anytime in Hardmode；In a world with Silver Ore）
+- Tungsten Bullet — 18铜（During a Blood Moon, or anytime in Hardmode；In a world with Tungsten Ore）
+- Unholy Arrow — 40铜（During the night after defeating the Eater of Worlds or Brain of Cthulhu, or anytime in Hardmode）
+- Flintlock Pistol — 5金
+- Minishark — 35金
+- Quad-Barrel Shotgun — 35金（In a Graveyard biome；After defeating Skeletron）
+- Illegal Gun Parts — 20金（At night）
+- Shotgun — 25金（In hardmode）
+- Empty Bullet — 5铜（In hardmode）
+- Ammo Box — 10金（In hardmode）
+- Stynger Bolt — 75铜（When the player has a Stynger in their inventory）
+- Stake — 15铜（When the player has a Stake Launcher in their inventory）
+- Nail — 1银（When the player has a Nail Gun in their inventory）
+- Candy Corn — 5铜（When the player has a Candy Corn Rifle in their inventory）
+- Explosive Jack 'O Lantern — 15铜（When the player has a Jack 'O Lantern Launcher in their inventory）
+- Nurse Hat — 3金（During Halloween）
+- Nurse Shirt — 3金（During Halloween）
+- Nurse Pants — 3金（During Halloween）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Dryad（Shop）
+
+- Vicious Powder — 1银（During a Blood Moon；In a world with The Crimson；Not in a Remix world）
+- Crimson Seeds — 5银（During a Blood Moon；In a world with The Crimson）
+- Crimson Grass Wall — 2银50铜（During a Blood Moon；In a world with The Crimson）
+- Vile Powder — 1银（During a Blood Moon；In a world with The Corruption；Not in a Remix world）
+- Corrupt Seeds — 5银（During a Blood Moon；In a world with The Corruption）
+- Corrupt Grass Wall — 2银50铜（During a Blood Moon；In a world with The Corruption）
+- Purification Powder — 75铜（Not during a Blood Moon；Not in a Remix world）
+- Grass Seeds — 20铜（Not during a Blood Moon）
+- Sunflower — 50银（Not during a Blood Moon）
+- Grass Wall — 10铜（Not during a Blood Moon）
+- Crimson Seeds — 5银（In hardmode；In a Graveyard biome；In a world with The Corruption）
+- Corrupt Seeds — 5银（In hardmode；In a Graveyard biome；In a world with The Crimson）
+- Acorn — 10铜
+- Guide to Environmental Preservation — 5金
+- Dirt Rod — 5金
+- Pumpkin Seed — 2银50铜
+- Flower Wall — 10铜
+- Jungle Wall — 10铜（In hardmode）
+- Hallowed Seeds — 20银（In hardmode）
+- Hallowed Grass Wall — 2银50铜（In hardmode）
+- Ash Grass Seeds — 1银50铜（In the Underworld）
+- Mushroom Grass Seeds — 1银50铜（Not in the Underworld；In a Mushroom biome）
+- Dryad Coverings — 3金（During Halloween）
+- Dryad Loincloth — 3金（During Halloween）
+- Daybloom Planter Box — 1银（After defeating King Slime）
+- Moonglow Planter Box — 1银（After defeating Queen Bee）
+- Blinkroot Planter Box — 1银（After defeating the Eye of Cthulhu）
+- Deathweed Planter Box — 1银（After defeating Eater of Worlds）
+- Deathweed Planter Box — 1银（After defeating Brain of Cthulhu）
+- Waterleaf Planter Box — 1银（After defeating Skeletron）
+- Shiverthorn Planter Box — 1银（After defeating Skeletron）
+- Fireblossom Planter Box — 1银（In hardmode）
+- White Flower Seeds — 5银
+- Yellow Flower Seeds — 5银
+- Red Flower Seeds — 5银
+- Pink Flower Seeds — 5银
+- Magenta Flower Seeds — 5银
+- Violet Flower Seeds — 5银
+- Blue Flower Seeds — 5银
+- Wild Flower Seeds — 5银
+- Tall Grass Seeds — 5银
+- Potted Forest Cedar — 3金（In hardmode；During a full or waning gibbous moon）
+- Potted Jungle Cedar — 3金（In hardmode；During a full or waning gibbous moon）
+- Potted Hallow Cedar — 3金（In hardmode；During a full or waning gibbous moon）
+- Potted Forest Tree — 3金（In hardmode；During a third quarter or waning crescent moon）
+- Potted Jungle Tree — 3金（In hardmode；During a third quarter or waning crescent moon）
+- Potted Hallow Tree — 3金（In hardmode；During a third quarter or waning crescent moon）
+- Potted Forest Palm — 3金（In hardmode；During a new or waxing crescent moon）
+- Potted Jungle Palm — 3金（In hardmode；During a new or waxing crescent moon）
+- Potted Hallow Palm — 3金（In hardmode；During a new or waxing crescent moon）
+- Potted Forest Bamboo — 3金（In hardmode；During a first quarter or waxing gibbous moon）
+- Potted Jungle Bamboo — 3金（In hardmode；During a first quarter or waxing gibbous moon）
+- Potted Hallow Bamboo — 3金（In hardmode；During a first quarter or waxing gibbous moon）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Demolitionist（Shop）
+
+- Grenade — 75铜
+- Bomb — 3银
+- Dynamite — 20银
+- Hellfire Arrow — 1银（In hardmode）
+- Land Mine — 5金（In hardmode；After defeating Plantera；After defeating the Pirates）
+- Explosive Powder — 12银（In hardmode）
+- Dry Bomb — 25银（When the player has a Dry Bomb in their inventory）
+- Wet Bomb — 25银（When the player has a Wet Bomb in their inventory）
+- Lava Bomb — 25银（When the player has a Lava Bomb in their inventory）
+- Honey Bomb — 25银（When the player has a Honey Bomb in their inventory）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Clothier（Shop）
+
+- Black Thread — 1金
+- Pink Thread — 1金
+- Summer Hat — 1金（During daytime）
+- Plumber's Shirt — 25金（During a full moon）
+- Plumber's Pants — 25金（During a full moon）
+- White Tuxedo Shirt — 25金（During a full moon；At night）
+- White Tuxedo Pants — 25金（During a full moon；At night）
+- The Doctor's Shirt — 20金（During a waning gibbous moon）
+- The Doctor's Pants — 20金（During a waning gibbous moon）
+- Familiar Shirt — 1金
+- Familiar Pants — 1金
+- Familiar Wig — 1金
+- Clown Hat — 2金（After defeating a Clown）
+- Clown Shirt — 1金（After defeating a Clown）
+- Clown Pants — 1金（After defeating a Clown）
+- Mime Mask — 2金（During a Blood Moon）
+- Fallen Tuxedo Shirt — 25金（During a Blood Moon）
+- Fallen Tuxedo Pants — 25金（During a Blood Moon）
+- Solar Cultist Hood — 10金（During daytime；After defeating the Lunatic Cultist）
+- Solar Cultist Robe — 10金（During daytime；After defeating the Lunatic Cultist）
+- Lunar Cultist Hood — 10金（At night；After defeating the Lunatic Cultist）
+- Lunar Cultist Robe — 10金（At night；After defeating the Lunatic Cultist）
+- Tax Collector's Hat — 3金（When the Tax Collector is present）
+- Tax Collector's Suit — 3金（When the Tax Collector is present）
+- Tax Collector's Pants — 3金（When the Tax Collector is present）
+- Gravedigger Hat — 10金（In a Graveyard biome）
+- Gravedigger Coat — 10金（In a Graveyard biome）
+- Funeral Hat — 10金（In a Graveyard biome）
+- Funeral Coat — 10金（In a Graveyard biome）
+- Funeral Pants — 10金（In a Graveyard biome）
+- Tragic Umbrella — 10金（In a Graveyard biome）
+- Victorian Goth Hat — 10金（In a Graveyard biome）
+- Victorian Goth Dress — 10金（In a Graveyard biome）
+- Beanie — 1金（In a Snow biome）
+- Guy Fawkes Mask — 3金（During Halloween）
+- Tam O' Shanter — 2金50银（In hardmode；During a third quarter moon）
+- Blue Graduation Cap — 10金（In hardmode；During a waning crescent moon）
+- Blue Graduation Gown — 10金（In hardmode；During a waning crescent moon）
+- Tiara — 25金（In hardmode；During a new moon）
+- Princess Dress — 10金（In hardmode；During a new moon）
+- Maroon Graduation Cap — 10金（In hardmode；During a waxing crescent moon）
+- Maroon Graduation Gown — 10金（In hardmode；During a waxing crescent moon）
+- Cowboy Hat — 5金（In hardmode；During a first quarter moon）
+- Cowboy Jacket — 5金（In hardmode；During a first quarter moon）
+- Cowboy Pants — 5金（In hardmode；During a first quarter moon）
+- Black Graduation Cap — 10金（In hardmode；During a waxing gibbous moon）
+- Black Graduation Gown — 10金（In hardmode；During a waxing gibbous moon）
+- Balla Hat — 1金（After defeating the Frost Legion；During daytime）
+- Gangsta Hat — 1金（After defeating the Frost Legion；At night）
+- Clothier's Jacket — 3金（During Halloween）
+- Clothier's Pants — 3金（During Halloween）
+- Bundled Party Balloons — 2金（During an NPC birthday party）
+- Balloon Animal — 2金（During an NPC birthday party）
+- Silly Sunflower Petals — 3金（During an NPC birthday party）
+- Silly Sunflower Tops — 3金（During an NPC birthday party）
+- Silly Sunflower Bottoms — 3金（During an NPC birthday party）
+- Hunter Cloak — 15金（When the player has a golf score of 2000 or more）
+- r/Terraria — 1金
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Goblin Tinkerer（Shop）
+
+- Rocket Boots — 5金
+- Ruler — 10银
+- Tinkerer's Workshop — 10金
+- Grappling Hook — 2金
+- Toolbelt — 10金
+- Spiky Ball — 80铜
+- Rubblemaker (Small) — 25金（In hardmode）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Wizard（Shop）
+
+- Crystal Ball — 10金
+- Ice Rod — 50金
+- Greater Mana Potion — 5银
+- Bell — 1金
+- Harp — 1金
+- Spell Tome — 5金
+- Book — 15银
+- Music Box — 10金
+- Empty Dropper — 1银
+- Wizard's Hat — 3金（During Halloween）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Mechanic（Shop）
+
+- Red Wrench — 2金
+- Blue Wrench — 2金
+- Green Wrench — 2金
+- Yellow Wrench — 2金
+- Wire Cutter — 2金
+- Wire — 5银
+- Lever — 30银
+- Switch — 20银
+- Red Pressure Plate — 50银
+- Green Pressure Plate — 50银
+- Gray Pressure Plate — 50银
+- Brown Pressure Plate — 50银
+- Blue Pressure Plate — 50银
+- Yellow Pressure Plate — 50银
+- Orange Pressure Plate — 50银
+- Teal Pressure Pad — 2金
+- Booster Track — 50银
+- Actuator — 10银
+- Teleporter — 2金50银
+- Junction Box — 2银
+- Pixel Box — 2银
+- Mechanical Ruler — 1金
+- Mechanical Lens — 1金
+- Engineering Helmet — 1金
+- Wire Bulb — 5金
+- 5 Second Timer — 1金
+- 3 Second Timer — 1金
+- 1 Second Timer — 1金
+- 1/2 Second Timer — 2金
+- 1/4 Second Timer — 2金
+- Mechanic's Rod — 20金（When the Angler is present；During a gibbous or crescent moon）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Santa Claus（Shop）
+
+- Santa Hat — 15金
+- Santa Shirt — 15金
+- Santa Pants — 15金
+- Red Light — 5银
+- Green Light — 5银
+- Blue Light — 5银
+- Christmas Tree — 25银
+- Star Topper 1 — 5银
+- Star Topper 2 — 5银
+- Star Topper 3 — 5银
+- Bow Topper — 5银
+- White Garland — 5银
+- White and Red Garland — 5银
+- Red Garland — 5银
+- Red and Green Garland — 5银
+- Green Garland — 5银
+- Green and White Garland — 5银
+- Multicolored Bulb — 5银
+- Red Bulb — 5银
+- Yellow Bulb — 5银
+- Green Bulb — 5银
+- Red and Green Bulb — 5银
+- Yellow and Green Bulb — 5银
+- Red and Yellow Bulb — 5银
+- White Bulb — 5银
+- White and Red Bulb — 5银
+- White and Yellow Bulb — 5银
+- White and Green Bulb — 5银
+- Multicolored Lights — 5银
+- Red Lights — 5银
+- Green Lights — 5银
+- Blue Lights — 5银
+- Yellow Lights — 5银
+- Red and Yellow Lights — 5银
+- Red and Green Lights — 5银
+- Yellow and Green Lights — 5银
+- Blue and Green Lights — 5银
+- Red and Blue Lights — 5银
+- Blue and Yellow Lights — 5银
+
+## Truffle（Shop）
+
+- Mushroom Spear — 70金（After defeating any mechanical boss）
+- Hammush — 40金（After defeating any mechanical boss）
+- Mushroom Cap — 2金
+- Autohammer — 100金（After defeating Plantera）
+- Strange Glowing Mushroom — 45金
+- My Son — 1金
+- Dark Blue Solution — 15银（Not in a Remix world）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Steampunker（Shop）
+
+- Clentaminator — 200金（Not in a Remix world）
+- Steampunk Hat — 1金50银（Anytime before hardmode, or during a full, waning gibbous, third quarter or waning crescent moon）
+- Steampunk Shirt — 1金50银（Anytime before hardmode, or during a full, waning gibbous, third quarter or waning crescent moon）
+- Steampunk Pants — 1金50银（Anytime before hardmode, or during a full, waning gibbous, third quarter or waning crescent moon）
+- Jetpack — 40金（In hardmode；During a new, waxing crescent, first quarter or waxing gibbous moon）
+- Steampunk Wings — 300金（After defeating Golem）
+- Static Hook — 50金（In hardmode）
+- Logic Gate (AND) — 2金
+- Logic Gate (OR) — 2金
+- Logic Gate (XOR) — 2金
+- Logic Gate (NAND) — 2金
+- Logic Gate (NOR) — 2金
+- Logic Gate (XNOR) — 2金
+- Logic Gate Lamp (On) — 10银
+- Logic Gate Lamp (Off) — 10银
+- Logic Gate Lamp (Faulty) — 2金
+- Conveyor Belt (Clockwise) — 5银
+- Conveyor Belt (Counter Clockwise) — 5银
+- Blend-O-Matic — 10金（In Hardmode when in a For the Worthy world, otherwise anytime）
+- Steampunk Boiler — 10金（After defeating the Eye of Cthulhu；After defeating Eater of Worlds or Brain of Cthulhu；After defeating Skeletron）
+- Flesh Cloning Vat — 10金（In a world with The Crimson）
+- Decay Chamber — 10金（In a world with The Corruption）
+- Bone Welder — 10金（In a Graveyard biome）
+- Honey Dispenser — 10金（In a Jungle biome）
+- Ice Machine — 10金（In a Snow biome）
+- Sky Mill — 10金（In the Sky）
+- Living Loom — 10金（When the player has a Living Wood Wand in their inventory）
+- Red Solution — 15银（Not in a Remix world；During a Blood Moon or Solar Eclipse；In a world with The Crimson）
+- Purple Solution — 15银（Not in a Remix world；During a Blood Moon or Solar Eclipse；In a world with The Corruption）
+- Blue Solution — 15银（Not in a Remix world；Not during a Blood Moon or Solar Eclipse；In a Hallow biome）
+- Green Solution — 15银（Not in a Remix world；Not during a Blood Moon or Solar Eclipse；Not in The Hallow biome）
+- Yellow Solution — 15银（Not in a Remix world；After defeating Moon Lord）
+- White Solution — 15银（Not in a Remix world；After defeating Moon Lord）
+- Brown Solution — 15银（Not in a Remix world；After defeating Moon Lord）
+- Cog — 7银（In hardmode）
+- Steampunk Minecart — 10金（In hardmode）
+- Steampunk Goggles — 3金（During Halloween）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Dye Trader（Shop）
+
+- Silver Dye — 1金
+- Brown Dye — 1金
+- Dye Vat — 5金
+- Team Dye — 1金（In multiplayer）
+- Dye Trader's Turban — 3金（During Halloween）
+- Dye Trader Robe — 3金（During Halloween）
+- Shadow Dye — 3金75银（During a full moon）
+- Negative Dye — 3金75银（During a full moon）
+- Bloodbath Dye — 7金50银（During a Blood Moon）
+- Fogbound Dye — 7金50银（In a Graveyard biome）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Party Girl（Shop）
+
+- Beach Ball — 20铜
+- Football — 20铜（When the player has a golf score of 500 or more）
+- Confetti Gun — 1银
+- Smoke Bomb — 20铜
+- Bubble Machine — 4金（During daytime）
+- Fog Machine — 4金（At night）
+- Confetti — 2银
+- Bubble Wand — 5金
+- Lava Lamp — 2金
+- Plasma Lamp — 2金
+- Fireworks Box — 5金
+- Firework Fountain — 3金
+- Party Wagon — 10金
+- Spectrum Kite — 2金
+- Release Doves — 1银（In a Graveyard biome）
+- Release Lantern — 1银（During a Lantern Night）
+- Happy Grenade — 2银50铜（When the player has a Happy Grenade in their inventory）
+- Confetti Cannon — 25金（When the Pirate is present）
+- Celebration — 80金（After defeating Golem）
+- Bubble — 2银（In hardmode）
+- Smoke Block — 1银（In hardmode）
+- Red Rocket — 15银（In hardmode）
+- Green Rocket — 15银（In hardmode）
+- Blue Rocket — 15银（In hardmode）
+- Yellow Rocket — 15银（In hardmode）
+- Pogo Stick — 25金
+- Party Center — 20金
+- Party Hat — 1金
+- Silly Balloon Machine — 5金
+- Party Present — 20银（During an NPC birthday party）
+- Pigronata — 1金（During an NPC birthday party）
+- Blue Streamer — 50铜（During an NPC birthday party）
+- Green Streamer — 50铜（During an NPC birthday party）
+- Pink Streamer — 50铜（During an NPC birthday party）
+- Silly Purple Balloon — 1银（During an NPC birthday party）
+- Silly Green Balloon — 1银（During an NPC birthday party）
+- Silly Pink Balloon — 1银（During an NPC birthday party）
+- Silly Tied Balloon (Green) — 10银（During an NPC birthday party）
+- Silly Tied Balloon (Purple) — 10银（During an NPC birthday party）
+- Silly Tied Balloon (Pink) — 10银（During an NPC birthday party）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Cyborg（Shop）
+
+- Rocket I — 50铜
+- Rocket II — 2银50铜（During a Blood Moon）
+- Rocket III — 1银（At night or during Solar Eclipse）
+- Rocket IV — 5银（During a Solar Eclipse）
+- Cluster Rocket I — 7银50铜（After defeating the Martians）
+- Cluster Rocket II — 15银（After defeating the Martians；During a Blood Moon or Solar Eclipse）
+- Dry Rocket — 50银（In hardmode）
+- Proximity Mine Launcher — 35金（In hardmode）
+- Nanites — 15银（In hardmode）
+- Kwad Racer Drone — 10金（In hardmode）
+- FPV Goggles — 10金（In hardmode）
+- Spectre Goggles — 10金（In a Graveyard biome）
+- Echo Block — 10银（In a Graveyard biome）
+- Cyborg Helmet — 3金（During Halloween）
+- Cyborg Shirt — 3金（During Halloween）
+- Cyborg Pants — 3金（During Halloween）
+- HiTek Sunglasses — 5金（After defeating the Martians）
+- Night Vision Helmet — 5金（After defeating the Martians）
+- Portal Gun Station — 10金（When the player has a Portal Gun or Portal Gun Station in the inventory）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Painter（Shop）
+
+- Paintbrush — 1金
+- Paint Roller — 1金
+- Paint Scraper — 1金
+- Red Paint — 25铜
+- Orange Paint — 25铜
+- Yellow Paint — 25铜
+- Lime Paint — 25铜
+- Green Paint — 25铜
+- Teal Paint — 25铜
+- Cyan Paint — 25铜
+- Sky Blue Paint — 25铜
+- Blue Paint — 25铜
+- Purple Paint — 25铜
+- Violet Paint — 25铜
+- Pink Paint — 25铜
+- Black Paint — 25铜
+- Gray Paint — 25铜
+- White Paint — 25铜
+- Brown Paint — 25铜
+- Shadow Paint — 50铜（In hardmode）
+- Negative Paint — 75铜（In hardmode）
+- Illuminant Coating — 2银（In a Graveyard biome）
+- Echo Coating — 2银（In a Graveyard biome；After defeating Plantera）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Painter（Decor）
+
+- Christmas Tree Wallpaper — 75铜（During Christmas）
+- Ornament Wallpaper — 75铜（During Christmas）
+- Candy Cane Wallpaper — 75铜（During Christmas）
+- Festive Wallpaper — 75铜（During Christmas）
+- Stars Wallpaper — 75铜（During Christmas）
+- Squiggles Wallpaper — 75铜（During Christmas）
+- Snowflake Wallpaper — 75铜（During Christmas）
+- Krampus Horn Wallpaper — 75铜（During Christmas）
+- Bluegreen Wallpaper — 75铜（During Christmas）
+- Grinch Finger Wallpaper — 75铜（During Christmas）
+- Bubble Wallpaper — 75铜
+- Copper Pipe Wallpaper — 75铜
+- Ducky Wallpaper — 75铜
+- Fancy Gray Wallpaper — 75铜
+- Ice Floe Wallpaper — 75铜
+- Music Wallpaper — 75铜
+- Purple Rain Wallpaper — 75铜
+- Rainbow Wallpaper — 75铜
+- Sparkle Stone Wallpaper — 75铜
+- Starlit Heaven Wallpaper — 75铜
+- Daylight — 1金（Not in a Graveyard biome）
+- First Encounter — 1金（Not in a Graveyard biome；During a full or waning gibbous moon）
+- Good Morning — 1金（Not in a Graveyard biome；During a third quarter or waning crescent moon）
+- Underground Reward — 1金（Not in a Graveyard biome；During a new or waxing crescent moon）
+- Through the Window — 1金（Not in a Graveyard biome；During a first quarter or waxing gibbous moon）
+- Purity — 1金（When above the surface and not in another major biome）
+- Deadland Comes Alive — 1金（In a Crimson biome）
+- Lightless Chasms — 1金（In a Corruption biome）
+- The Land of Deceiving Looks — 1金（In a Hallow biome）
+- Do Not Step on the Grass — 1金（In a Jungle biome）
+- Cold Waters in the White Land — 1金（In a Snow biome）
+- Secret of the Sands — 1金（In a Desert biome）
+- Evil Presence — 1金（During a Blood Moon）
+- Place Above the Clouds — 1金（Not in a Graveyard biome；In the Sky）
+- Sky Guardian — 1金（Not in a Graveyard biome；In hardmode；In the Sky）
+- Thunderbolt — 1金（During a thunderstorm）
+- Nevermore — 1金（In a Graveyard biome）
+- Reborn — 1金（In a Graveyard biome）
+- Graveyard — 1金（In a Graveyard biome）
+- Ghost Manifestation — 1金（In a Graveyard biome）
+- Wicked Undead — 1金（In a Graveyard biome）
+- Hail to the King — 1金（In a Graveyard biome）
+- Bloody Goblet — 1金（In a Graveyard biome）
+- Still Life — 1金（In a Graveyard biome）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Witch Doctor（Shop）
+
+- Imbuing Station — 7金
+- Blowgun — 5金
+- Bewitching Table — 10金（When the Wizard is present）
+- Pygmy Necklace — 20金（At night）
+- Tiki Mask — 50金（After defeating Plantera）
+- Tiki Shirt — 50金（After defeating Plantera）
+- Tiki Pants — 50金（After defeating Plantera）
+- Hercules Beetle — 40金（After defeating Plantera；In a Jungle biome）
+- Vial of Venom — 15银（After defeating Plantera）
+- Tiki Totem — 200金（In hardmode；In a Jungle biome）
+- Leaf Wings — 150金（In hardmode；In a Jungle biome；At night；After defeating Plantera）
+- Pure Water Fountain — 4金
+- Desert Water Fountain — 4金
+- Jungle Water Fountain — 4金
+- Icy Water Fountain — 4金
+- Corrupt Water Fountain — 4金
+- Crimson Water Fountain — 4金
+- Hallowed Water Fountain — 4金
+- Blood Water Fountain — 4金
+- Cavern Water Fountain — 4金
+- Oasis Water Fountain — 4金
+- Stake — 15铜（When the player has a Stake Launcher in their inventory）
+- Stynger Bolt — 75铜（When the player has a Stynger in their inventory）
+- Cauldron — 1金50银（During Halloween）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Pirate（Shop）
+
+- Cannon — 25金
+- Cannonball — 15银
+- Pirate Hat — 5金
+- Pirate Shirt — 5金
+- Pirate Pants — 5金
+- Sail — 50铜
+- Parrot Cracker — 375金（In a Ocean biome）
+- Bunny Cannon — 50金（When the Party Girl is present；In hardmode；After defeating any mechanical boss）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Stylist（Shop）
+
+- Hair Dye Remover — 2金
+- Depth Hair Dye — 5金
+- Life Hair Dye — 5金（When the player has at least 400 maximum life）
+- Mana Hair Dye — 5金（When the player has at least 200 maximum mana）
+- Money Hair Dye — 10金（When the player has at least 1 platinum coin in their inventory.）
+- Time Hair Dye — 5金（During the night and following day of moon phases Waning Gibbous, Waning Crescent, Waxing Crescent and Waxing Gibbous）
+- Team Hair Dye — 5金（When the player is on a team in multiplayer）
+- Biome Hair Dye — 5金（In hardmode）
+- Party Hair Dye — 7金50银（When the Party Girl is present）
+- Rainbow Hair Dye — 15金（In hardmode；After defeating The Twins；After defeating Skeletron Prime；After defeating The Destroyer）
+- Speed Hair Dye — 5金（In hardmode；After defeating any mechanical boss）
+- Martian Hair Dye — 30金（After defeating the Martians）
+- Twilight Hair Dye — 30金（After defeating the Martians）
+- Gentleman's Beard — 5金
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Skeleton Merchant（Shop）
+
+- Wooden Boomerang — 1金（During a full moon）
+- Umbrella — 1金（During a waning gibbous moon）
+- Wand of Sparking — 1金（During a third quarter moon；Not in a Remix world）
+- Magic Dagger — 25金（During a third quarter moon；In a Remix world）
+- Step Stool — 2金50银（During a waning crescent moon）
+- Aglet — 2金50银（During a new moon）
+- Climbing Claws — 2金50银（During a waxing crescent moon）
+- Guide to Plant Fiber Cordage — 2金50银（During a first quarter moon）
+- Radar — 2金50银（During a waxing gibbous moon）
+- Strange Brew — 5银（During a full, third quarter, new or first quarter moon）
+- Lesser Healing Potion — 3银（During a gibbous or crescent moon）
+- Healing Potion — 10银（In hardmode；During a gibbous or crescent moon）
+- Spelunker Glowstick — 1银50铜（At night, or all day during a full moon）
+- Spelunker Flare — 1银50铜（At night, or all day during a full moon；When the player has a Flare Gun in their inventory）
+- Glowstick — 10铜（During daytime, during any moon phase except full）
+- Bone Torch — 1银（Periodically）
+- Torch — 50铜（Periodically）
+- Bone Arrow — 15铜（During a full, waning gibbous, new or waxing crescent moon）
+- Wooden Arrow — 5铜（During a third quarter, waning crescent, first quarter or waxing gibbous moon）
+- Blue Counterweight — 5金（During a full or new moon）
+- Red Counterweight — 5金（During a waning gibbous or waxing crescent moon）
+- Purple Counterweight — 5金（During a third quarter or first quarter moon）
+- Green Counterweight — 5金（During a waning crescent or waxing gibbous moon）
+- Bomb — 3银
+- Rope — 10铜
+- Gradient — 20金（In hardmode；During a full, waning gibbous, third quarter or waning crescent moon）
+- Format:C — 20金（In hardmode；During a new, waxing crescent, first quarter or waxing gibbous moon）
+- Yoyo Glove — 50金（In hardmode）
+- Slap Hand — 25金（In hardmode；During a Blood Moon）
+- Magic Lantern — 10金（At night；During a full moon）
+- Artisan Loaf — 10金（When the player has not consumed an Artisan Loaf before；During a third quarter, waning crescent or new moon）
+
+## Tavernkeep（Shop）
+
+- Ale — 1银
+- Eternia Crystal — 25银
+- Eternia Crystal Stand — 1金
+- Defender's Forge — 50铜
+- Squire's Great Helm — 15铜（In hardmode；After defeating any mechanical boss）
+- Squire's Plating — 15铜（In hardmode；After defeating any mechanical boss）
+- Squire's Greaves — 15铜（In hardmode；After defeating any mechanical boss）
+- Valhalla Knight's Helm — 50铜（In hardmode；After defeating Golem）
+- Valhalla Knight's Breastplate — 50铜（In hardmode；After defeating Golem）
+- Valhalla Knight's Greaves — 50铜（In hardmode；After defeating Golem）
+- Flameburst Rod — 5铜
+- Ballista Rod — 5铜
+- Explosive Trap Rod — 5铜
+- Lightning Aura Rod — 5铜
+- Apprentice's Hat — 15铜（In hardmode；After defeating any mechanical boss）
+- Apprentice's Robe — 15铜（In hardmode；After defeating any mechanical boss）
+- Apprentice's Trousers — 15铜（In hardmode；After defeating any mechanical boss）
+- Dark Artist's Hat — 50铜（In hardmode；After defeating Golem）
+- Dark Artist's Robes — 50铜（In hardmode；After defeating Golem）
+- Dark Artist's Leggings — 50铜（In hardmode；After defeating Golem）
+- Flameburst Cane — 15铜（In hardmode；After defeating any mechanical boss）
+- Ballista Cane — 15铜（In hardmode；After defeating any mechanical boss）
+- Explosive Trap Cane — 15铜（In hardmode；After defeating any mechanical boss）
+- Lightning Aura Cane — 15铜（In hardmode；After defeating any mechanical boss）
+- Huntress's Wig — 15铜（In hardmode；After defeating any mechanical boss）
+- Huntress's Jerkin — 15铜（In hardmode；After defeating any mechanical boss）
+- Huntress's Pants — 15铜（In hardmode；After defeating any mechanical boss）
+- Red Riding Hood — 50铜（In hardmode；After defeating Golem）
+- Red Riding Dress — 50铜（In hardmode；After defeating Golem）
+- Red Riding Leggings — 50铜（In hardmode；After defeating Golem）
+- Flameburst Staff — 60铜（In hardmode；After defeating Golem）
+- Ballista Staff — 60铜（In hardmode；After defeating Golem）
+- Explosive Trap Staff — 60铜（In hardmode；After defeating Golem）
+- Lightning Aura Staff — 60铜（In hardmode；After defeating Golem）
+- Monk's Bushy Brow Bald Cap — 15铜（In hardmode；After defeating any mechanical boss）
+- Monk's Shirt — 15铜（In hardmode；After defeating any mechanical boss）
+- Monk's Pants — 15铜（In hardmode；After defeating any mechanical boss）
+- Shinobi Infiltrator's Helmet — 50铜（In hardmode；After defeating Golem）
+- Shinobi Infiltrator's Torso — 50铜（In hardmode；After defeating Golem）
+- Shinobi Infiltrator's Pants — 50铜（In hardmode；After defeating Golem）
+
+## Golfer（Shop）
+
+- Worn Golf Club (Iron) — 10银
+- Worn Golf Club (Driver) — 10银
+- Worn Golf Club (Wedge) — 10银
+- Worn Golf Club (Putter) — 10银
+- White Pin Flag — 20银
+- Red Pin Flag — 20银
+- Green Pin Flag — 20银
+- Blue Pin Flag — 20银
+- Yellow Pin Flag — 20银
+- Purple Pin Flag — 20银
+- Golf Club (Iron) — 1金（When the player has a golf score of 500 or more）
+- Golf Club (Driver) — 1金（When the player has a golf score of 500 or more）
+- Golf Club (Wedge) — 1金（When the player has a golf score of 500 or more）
+- Golf Club (Putter) — 1金（When the player has a golf score of 500 or more）
+- Golf Tee — 1金
+- Golf Ball — 1金
+- Golf Whistle — 10金
+- Golf Cup — 1金
+- Arrow Sign — 20银
+- Painted Arrow Sign — 20银
+- Fancy Golf Club (Iron) — 10金（When the player has a golf score of 1000 or more）
+- Fancy Golf Club (Driver) — 10金（When the player has a golf score of 1000 or more）
+- Fancy Golf Club (Wedge) — 10金（When the player has a golf score of 1000 or more）
+- Fancy Golf Club (Putter) — 10金（When the player has a golf score of 1000 or more）
+- Country Club Cap — 2金50银
+- Country Club Visor — 2金50银
+- Country Club Vest — 2金50银
+- Country Club Trousers — 2金50银
+- Lawn Mower — 1金
+- Golf Chest — 3金（When the player has a golf score of 500 or more）
+- Premium Golf Club (Iron) — 25金（When the player has a golf score of 2000 or more）
+- Premium Golf Club (Driver) — 25金（When the player has a golf score of 2000 or more）
+- Premium Golf Club (Wedge) — 25金（When the player has a golf score of 2000 or more）
+- Premium Golf Club (Putter) — 25金（When the player has a golf score of 2000 or more）
+- Golf Cart Keys — 50金（When the player has a golf score of 2000 or more；After defeating Skeletron）
+- Bronze Golf Trophy — 1金（When the player has a golf score of 500 or more）
+- Silver Golf Trophy — 1金（When the player has a golf score of 1000 or more）
+- Gold Golf Trophy — 1金（When the player has a golf score of 2000 or more）
+- The Rolling Greens — 1金（When the player has a golf score of 2000 or more；During a full or waning gibbous moon）
+- Study of a Ball at Rest — 1金（When the player has a golf score of 2000 or more；During a third quarter or waning crescent moon）
+- Fore! — 1金（When the player has a golf score of 2000 or more；During a new or waxing crescent moon）
+- The Duplicity of Reflections — 1金（When the player has a golf score of 2000 or more；During a first quarter or waxing gibbous moon）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Zoologist（Shop）
+
+- Fairy Glowstick — 75铜（When the Bestiary contains entries for all three fairies）
+- Guide to Critter Companionship — 5金
+- Squirrel Hook — 2金
+- The Werewolf — 1金（During a full moon；At night）
+- Leather Whip — 10金（When the Bestiary has been filled to at least 10%）
+- Cat License — 5金
+- Dog License — 5金（When the Bestiary has been filled to at least 25%）
+- Bunny License — 5金（When the Bestiary has been filled to at least 45%）
+- Sakura Sapling — 1金（When the Bestiary has been filled to at least 30%）
+- Yellow Willow Sapling — 1金（When the Bestiary has been filled to at least 30%）
+- Crawltipede Kite — 2金（After defeating the Solar Pillar）
+- Koi Kite — 2金（When the Bestiary has been filled to at least 10%）
+- Critter Shampoo — 10金（When the Bestiary has been filled to at least 30%）
+- Mollusk Whistle — 20金（When the Bestiary has been filled to at least 25%）
+- Dusty Rawhide Saddle — 25金（When the Bestiary has been filled to at least 30%）
+- Royal Gilded Saddle — 25金（When the Bestiary has been filled to at least 30%）
+- Black Studded Saddle — 25金（When the Bestiary has been filled to at least 30%）
+- Jousting Lance — 6金（When the Bestiary has been filled to at least 30%；In hardmode）
+- Digging Molecart — 50金（When the Bestiary has been filled to at least 35%）
+- Rabbit Perch — 15金（When the Bestiary has been filled to at least 40%）
+- Full Moon Squeaky Toy — 30金（In hardmode；During a Blood Moon）
+- Mud Bud — 50金（After defeating Plantera）
+- Tree Globe — 3金（When the Bestiary has been filled to at least 50%）
+- World Globe — 3金（When the Bestiary has been filled to at least 50%）
+- Moon Globe — 3金（When the Bestiary has been filled to at least 50%）
+- Lightning Carrot — 50金（When the Bestiary has been filled to at least 50%）
+- Ball O' Fuse Wire — 50金（When the Bestiary has been filled to at least 70%）
+- Universal Pylon — 100金（When the Bestiary has been filled completely）
+- Dog Ears — 3金（During a full or waning gibbous moon）
+- Dog Tail — 3金（During a full or waning gibbous moon）
+- Fox Ears — 3金（During a third quarter or waning crescent moon）
+- Fox Tail — 3金（During a third quarter or waning crescent moon）
+- Lizard Ears — 3金（During a new or waxing crescent moon）
+- Lizard Tail — 3金（During a new or waxing crescent moon）
+- Bunny Ears — 3金（During a first quarter or waxing gibbous moon）
+- Bunny Tail — 3金（During a first quarter or waxing gibbous moon）
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+
+## Princess（Shop）
+
+- Royal Tiara — 50金
+- Royal Blouse — 50金
+- Royal Dress — 50金
+- Royal Scepter — 100金
+- Glass Slipper — 100金
+- Prince Uniform — 50金
+- Prince Pants — 50金
+- Prince Cape — 50金
+- Potted Crystal Fern — 10金
+- Potted Crystal Spiral — 10金
+- Potted Crystal Teardrop — 10金
+- Potted Crystal Tree — 10金
+- Princess 64 — 10金
+- Painting of a Lass — 10金
+- Dark Side of the Hallow — 10金
+- Princess Style — 10金
+- Suspiciously Sparkly — 10金
+- Terra Blade Chronicles — 10金
+- Royal Romance — 10金（After defeating King Slime；After defeating Queen Slime）
+- Music Box (Journey's End) — 10金（In hardmode；After defeating Moon Lord）
+- Slime Staff — 10金（In a Celebration Mk 10 world）
+- Heart Lantern — 7金50银（In a Celebration Mk 10 world）
+- Flask of Party — 15银（In a Celebration Mk 10 world）
+- Sandstorm in a Bottle — 5金（In a Celebration Mk 10 world；In a Desert biome）
+- Terragrim — 25金（In a Celebration Mk 10 world；During a Blood Moon）
+- Pirate Staff — 5金（In a Celebration Mk 10 world；In hardmode；After defeating the Pirates；During a full or waning gibbous moon）
+- Discount Card — 5金（In a Celebration Mk 10 world；In hardmode；After defeating the Pirates；During a third quarter or waning crescent moon）
+- Lucky Coin — 5金（In a Celebration Mk 10 world；In hardmode；After defeating the Pirates；During a new or waxing crescent moon）
+- Coin Gun — 30金（In a Celebration Mk 10 world；In hardmode；After defeating the Pirates；During a first quarter or waxing gibbous moon）
+- Bernie's Button — 25金
+- Forest Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；On the surface and not in another pylon biome）
+- Snow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Snow biome）
+- Desert Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Desert biome）
+- Cavern Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；Below the surface and not in another pylon biome）
+- Ocean Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Ocean biome）
+- Jungle Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Jungle biome）
+- Hallow Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Hallow biome）
+- Mushroom Pylon — 10金（When the vendor is happy enough to sell pylons；When the vendor has another Town NPC nearby；Not in an evil biome；In a Mushroom biome）
+

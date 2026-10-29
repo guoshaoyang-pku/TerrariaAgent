@@ -14,7 +14,8 @@ namespace BossPilot.Common.Headless;
 /// `attempts` times; each attempt appends one row to results.jsonl in the out
 /// dir and one line to stdout. Between attempts the pilot is healed, buffs
 /// and hostile entities are cleared, and the arena is rebuilt.
-/// Jobs with "kind": "explore" are handed to Explore.ExploreRunner instead (natural world, no arena).
+/// Jobs with "kind": "explore" are handed to Explore.ExploreRunner instead (natural world, no arena);
+/// "kind": "dump" writes the kernel's game data (GameData) to the out dir and ends.
 /// </summary>
 public sealed class JobRunner
 {
@@ -43,12 +44,17 @@ public sealed class JobRunner
 
     private JobRunner(Explore.ExploreRunner explore) => this.explore = explore;
 
+    private readonly string dumpDir;
+
+    private JobRunner(string dumpDir) => this.dumpDir = dumpDir;
+
     public static JobRunner Load(string path, string outDir)
     {
         string json = File.ReadAllText(path);
         Job spec = JsonSerializer.Deserialize<Job>(json,
             new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         if (spec.Kind == "explore") return new JobRunner(Explore.ExploreRunner.Load(json, outDir));
+        if (spec.Kind == "dump") return new JobRunner(dumpDir: outDir);
         return new JobRunner(spec, outDir);
     }
 
@@ -68,6 +74,12 @@ public sealed class JobRunner
     {
         templateProgress = Array.ConvertAll(progressFlags, f => f.GetValue(null));
         Started = true;
+        if (dumpDir != null)
+        {
+            GameData.Dump(dumpDir);
+            Done = true;
+            return;
+        }
         if (explore != null)
         {
             explore.Begin();
@@ -81,6 +93,7 @@ public sealed class JobRunner
 
     public void AfterTick()
     {
+        if (dumpDir != null) return;
         if (explore != null)
         {
             explore.AfterTick();
