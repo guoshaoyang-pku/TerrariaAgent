@@ -221,6 +221,7 @@ def main():
     ap.add_argument("--explore", nargs="*", default=[], help="task names from scripts/explore_tasks.json")
     ap.add_argument("--spawns", action="store_true", help="explore tasks: natural hostile spawns")
     ap.add_argument("--attempts", type=int, default=1)
+    ap.add_argument("--tactic", help="wrap every scenario's plan in this tactic (as run_trials.py --tactic)")
     ap.add_argument("--stills", type=int, default=3, help="PNG frames to extract per video")
     ap.add_argument("--run", default="rec-" + time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--videos", type=Path, help="video directory (default .runs/<run>/videos)")
@@ -228,6 +229,8 @@ def main():
     a = ap.parse_args()
 
     scenarios = [s for s in rt.load_scenarios() if s["boss"] in a.boss or s["name"] in a.scenario]
+    if a.tactic:
+        scenarios = [{**s, "tactic": a.tactic, "name": f"{s['name']}.{a.tactic}"} for s in scenarios]
     if not scenarios and not a.explore:
         sys.exit("nothing selected (use --boss, --scenario or --explore)")
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod" if a.no_build else rt.build_mod()
