@@ -225,7 +225,16 @@ public sealed class MoonLord : EndgamePlan
         Vector2 goal = new(core.Center.X + side * 220f, mid.Y);
         if (goal.X < Planner.Box.Left + 200 || goal.X > Planner.Box.Right - 200) goal.X = core.Center.X - side * 220f;
         Planner.GoalWeight = 0.01f;
-        if (DeathrayEscape(p, Planner.Box) is Vector2 flee)
+        bool space = ctx.Scenario.Biome == "space";
+        if (space && HeadRayCharging(out int chargeLeft))
+        {
+            // A head ray always sweeps up the pilot's side (it starts 60 degrees below the pilot's
+            // bearing), so its only escape is up and outwards, and the world-top clamp leaves the space
+            // band little room above: spend the charge-up getting to the bottom of the band.
+            goal = new Vector2(goal.X, Planner.Box.Bottom - 60f);
+            Planner.GoalWeight = chargeLeft < 90 ? 0.06f : 0.03f;
+        }
+        if (DeathrayEscape(p, Planner.Box, alwaysUp: space) is Vector2 flee)
         {
             // Rays are only escapable from the right place, which the horizon cannot see in time.
             goal = flee;
@@ -234,13 +243,25 @@ public sealed class MoonLord : EndgamePlan
         Planner.Goal = Vector2.Clamp(goal, Planner.Box.TopLeft(), Planner.Box.BottomRight());
     }
 
+    /// <summary>The head (with its eye) is in its deathray sub-attack and has not cast yet.</summary>
+    private static bool HeadRayCharging(out int ticksLeft)
+    {
+        ticksLeft = 0;
+        NPC head = FindNpc(NPCID.MoonLordHead);
+        if (head == null || head.ai[0] == -2f) return false;
+        MoonClock.Slot s = MoonClock.Part(2, head.ai[1]);
+        if (s.Attack != 1 || s.Elapsed >= 180) return false;
+        ticksLeft = 180 - s.Elapsed;
+        return true;
+    }
+
     /// <summary>
     /// A Phantasmal Deathray turns at a fixed rate through a 120 degree sector, faster at the
     /// tip than the broom flies beyond ~770 px, and the planner horizon sees it only ~40
     /// degrees out. So flee early: aim the goal ahead of the pilot along the sweep, at a
     /// radius (250-450 px) where the pilot out-turns it. Covers coming casts too.
     /// </summary>
-    private static Vector2? DeathrayEscape(Player p, Rectangle box)
+    private static Vector2? DeathrayEscape(Player p, Rectangle box, bool alwaysUp = false)
     {
         Vector2? best = null;
         float soonest = float.MaxValue;
@@ -254,7 +275,7 @@ public sealed class MoonLord : EndgamePlan
             float remaining = Math.Max(0, 180f - pr.localAI[0]) * Math.Abs(spin);
             if (Math.Sign(delta) != Math.Sign(spin) || Math.Abs(delta) > remaining + 0.2f) continue;
             float eta = Math.Abs(delta) / Math.Max(Math.Abs(spin), 1e-4f);
-            if (eta < soonest) { soonest = eta; best = owner.type == NPCID.MoonLordHead ? Diagonal(p, spin, box) : Ahead(p, o, spin); }
+            if (eta < soonest) { soonest = eta; best = owner.type == NPCID.MoonLordHead ? Diagonal(p, spin, box, alwaysUp) : Ahead(p, o, spin); }
         }
         if (best.HasValue) return best;
 
@@ -264,7 +285,8 @@ public sealed class MoonLord : EndgamePlan
         {
             if (!n.active) continue;
             MoonClock.Slot s;
-            if (n.type == NPCID.MoonLordHead && n.ai[0] != -2f) { s = MoonClock.Part(2, n.ai[1]); if (s.Attack != 1) continue; }
+            // (In space the charge-up is spent getting low instead: the ray aims where the pilot is at the cast.)
+            if (n.type == NPCID.MoonLordHead && n.ai[0] != -2f) { if (alwaysUp) continue; s = MoonClock.Part(2, n.ai[1]); if (s.Attack != 1) continue; }
             else if (n.type == NPCID.MoonLordFreeEye) { s = MoonClock.Eye(n.ai[1]); if (s.Attack != 4) continue; }
             else continue;
             if (s.Elapsed >= 180 || (n.type == NPCID.MoonLordHead && s.Elapsed < 120)) continue;
@@ -273,7 +295,7 @@ public sealed class MoonLord : EndgamePlan
             soonest = eta;
             float side = p.Center.X - n.Center.X < 0f ? 1f : -1f;
             float spin = side * MathHelper.TwoPi / 540f;
-            best = n.type == NPCID.MoonLordHead ? Diagonal(p, spin, box) : Ahead(p, n.Center, spin);
+            best = n.type == NPCID.MoonLordHead ? Diagonal(p, spin, box, alwaysUp) : Ahead(p, n.Center, spin);
         }
         return best;
     }
@@ -282,10 +304,11 @@ public sealed class MoonLord : EndgamePlan
     /// The head rides on the core, which chases at Normalize(offset) * 8 px/tick, while the broom
     /// does 9 and 8 px/tick per axis (~12 on a diagonal): only a diagonal run gains on it. With
     /// the head above, the sweep is outrun by going outwards (away from its side) and up, or
-    /// down when the keep-in box leaves no room above.
+    /// down when the keep-in box leaves no room above (in space always up: the pilot is brought
+    /// low before the cast, see ChooseGoal).
     /// </summary>
-    private static Vector2 Diagonal(Player p, float spin, Rectangle box) =>
-        p.Center + new Vector2(-Math.Sign(spin) * 900f, p.Center.Y - box.Top > 360f ? -900f : 900f);
+    private static Vector2 Diagonal(Player p, float spin, Rectangle box, bool alwaysUp = false) =>
+        p.Center + new Vector2(-Math.Sign(spin) * 900f, alwaysUp || p.Center.Y - box.Top > 360f ? -900f : 900f);
 
     private static Vector2 Ahead(Player p, Vector2 origin, float spin)
     {

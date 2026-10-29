@@ -18,12 +18,14 @@ namespace BossPilot.Bosses;
 /// ticks it dashes 10x at 13. Below 40% life each transforms: Retinazer alternates 300
 /// ticks above (death laser every ~180) with 180 ticks at the side (laser every ~60);
 /// Spazmatism chases at 4 px/tick to 180 px beside the pilot with a flamethrower
-/// (~360 px reach, 66 px box) and dashes 6x at 14 for 400 ticks. Both flee at day.
+/// (~360 px reach, ~480 px with its own velocity added, 66 px box) for 400 ticks, then
+/// dashes 6x at 14 (80 ticks each). Both flee at day.
 ///
 /// Control: MPC planner over all of that - every laser, cursed flame, flamethrower burst and
 /// dash is scheduled from the AI timers and aimed at each plan's own future position - with
-/// a patrol goal so aimed shots trail behind. While Spazmatism transforms or flames, the goal
-/// runs for the arena end with the most room (it chases at only 4 px/tick). Retinazer dies
+/// a patrol goal so aimed shots trail behind. While Spazmatism transforms the goal crosses to
+/// the arena end farther from it; from its last dash and while it flames, it runs away from it
+/// (it chases at only 4 px/tick) with a ~560 px keep-away. Retinazer dies
 /// first (measured 1-2 vs 2-4 hits): its first-form laser is the only noisy shot, its second
 /// form's lasers are exact, and Spazmatism's second form then never overlaps a live Retinazer.
 /// </summary>
@@ -58,34 +60,48 @@ public sealed class Twins : MechPlan
             ShotSchedule.TwinDashes(spaz, planner.Threats);
             ShotSchedule.SpazFlames(spaz, planner.Threats);
         }
-        // Spazmatism transforming (ai[0] 1, 2) or flaming (ai[0] 3, ai[1] 0): run for the end of the
-        // arena with the most room on our side of it; it only chases at 4 px/tick.
-        bool flee = spaz != null && spaz.ai[0] >= 1f && (spaz.ai[0] < 3f || spaz.ai[1] == 0f);
+        // Spazmatism's second form flames for 400 ticks while chasing at only 4 px/tick (aiming 180 px
+        // beside the pilot); its flames reach ~480 px and are near-certain hits once it is that close,
+        // and staying out of reach for the whole run takes ~2000 px of strip. So: while it transforms
+        // (ai[0] 1, 2: it spins in place) cross to the arena end farther from it, past it if need be;
+        // from its last dash (ai[3] 5) and while it flames, run away from it, never back past it.
+        bool transform = spaz != null && spaz.ai[0] is 1f or 2f;
+        bool flames = spaz != null && spaz.ai[0] == 3f && (spaz.ai[1] == 0f || spaz.ai[3] >= 5f);
+        bool flee = transform || flames;
         if (flee)
         {
             (float left, float right) = MechKit.ArenaSpan(ctx);
-            float near = p.Center.X < spaz.Center.X ? left + 120f : right - 120f;
-            float far = p.Center.X < spaz.Center.X ? right - 120f : left + 120f;
-            patrol = Math.Abs(near - spaz.Center.X) > 700f ? near : far;
+            bool goRight = transform ? right - spaz.Center.X > spaz.Center.X - left : p.Center.X > spaz.Center.X;
+            patrol = goRight ? right - 120f : left + 120f;
         }
-        planner.Goal = (s, t) => Goal(s, t, patrol, spaz, flee);
+        planner.Goal = (s, t) => Goal(s, t, patrol, spaz, flee, transform);
         planner.Drive(p);
+        if (TraceOn && (ctx.Tick % 6 == 0 || ctx.Tick == 1))
+            System.IO.File.AppendAllText(System.IO.Path.Combine(Common.Headless.HeadlessSim.OutDir, $"twins_{ctx.Scenario.Name}.log"),
+                $"t {ctx.Tick} p {p.Center.X / 16f:F1},{p.Center.Y / 16f:F1} v {p.velocity.X:F1},{p.velocity.Y:F1} wing {p.wingTime:F0} hp {p.statLife}" +
+                (spaz == null ? "" : $" spaz {spaz.Center.X / 16f:F1},{spaz.Center.Y / 16f:F1} d {Vector2.Distance(spaz.Center, p.Center):F0} ai {spaz.ai[0]},{spaz.ai[1]},{spaz.ai[2]},{spaz.ai[3]} life {spaz.life}") +
+                (ret == null ? "" : $" ret {ret.Center.X / 16f:F1},{ret.Center.Y / 16f:F1} ai {ret.ai[0]},{ret.ai[1]} life {ret.life}") +
+                $" flee {flee} patrol {patrol / 16f:F0} hit {planner.BestFirstHit} cost {planner.BestCost:F0}\n");
         Shoot(p, Intruder(p) ?? PickTarget(p, ret, spaz));
         Finish(p);
         return true;
     }
 
-    private float Goal(PState s, int t, float patrol, NPC spaz, bool flee)
+    private static readonly bool TraceOn = Environment.GetEnvironmentVariable("MECHS_TRACE") == "1";
+
+    private float Goal(PState s, int t, float patrol, NPC spaz, bool flee, bool transform)
     {
         // Space has a quarter of the gravity: anything above the floor takes ages to come down.
         bool space = ctx.Scenario.Biome == "space";
         float cost = ArenaCost(s, 48f, 0f, space ? 5f : 12f) * (space ? 2f : 1f);
-        cost += Math.Abs(s.X - patrol) / (flee ? 24f : 64f);
+        cost += Math.Abs(s.X - patrol) / (flee ? 8f : 64f);
         if (spaz != null)
         {
             float d = Vector2.Distance(spaz.Center + (spaz.position - spaz.oldPosition) * t, new Vector2(s.X, s.Y));
-            float keep = flee ? 560f : 260f;
-            if (d < keep) cost += (keep - d) / (flee ? 8f : 20f);
+            // Transforming it only hurts on contact; flaming, every tick inside its reach is a hit to come
+            // (a flame flies 60 updates at 6 px plus half Spazmatism's velocity: ~480 px, +33 px box).
+            float keep = transform ? 150f : flee ? 560f : 260f;
+            if (d < keep) cost += (keep - d) / (transform ? 4f : flee ? 2f : 20f);
         }
         return cost;
     }
