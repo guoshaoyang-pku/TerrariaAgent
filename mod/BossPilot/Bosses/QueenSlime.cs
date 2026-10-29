@@ -29,8 +29,11 @@ public sealed class QueenSlime : PilotPlan
 
     /// <summary>
     /// Kits (Classic, first hardmode boss, right after the Wall of Flesh):
-    /// stage_default - Titanium Repeater + Jester's Arrows (Merchant; infinite pierce goes through
-    ///   her minions), titanium ranged armor, Angel Wings (souls of flight from Wyverns),
+    /// stage_default - Daedalus Stormbow (Hallowed Mimic, Key of Light) + Holy Arrows (pixie dust
+    ///   and unicorn horns from the Hallow she is fought in): arrows rain on her from 600-750 px
+    ///   up and drop stars. Master 115-131 s against 150-159 for the Titanium Repeater + Jester's
+    ///   Arrows (the Stormbow with Jester's 183-192, the Repeater with Holy 176-188); Classic
+    ///   50-63 against 66-72. Titanium ranged armor, Angel Wings (souls of flight from Wyverns),
     ///   Lightning Boots, Ranger Emblem (WoF), Cloud in a Balloon, Magic Quiver (hardmode Skeleton
     ///   Archers);
     ///   Archery/Wrath/Rage/Ironskin/Swiftness/Regeneration/Endurance; 400 life, healing potions.
@@ -57,7 +60,7 @@ public sealed class QueenSlime : PilotPlan
                 LoadoutGiver.SetMaxStats(p, 500, 100);
                 break;
             default:
-                Kit.Hotbar(p, (ItemID.TitaniumRepeater, 1), (ItemID.JestersArrow, 999), (ItemID.HealingPotion, 10));
+                Kit.Hotbar(p, (ItemID.DaedalusStormbow, 1), (ItemID.HolyArrow, 999), (ItemID.HealingPotion, 10));
                 Kit.Armor(p, ItemID.TitaniumHelmet, ItemID.TitaniumBreastplate, ItemID.TitaniumLeggings);
                 Kit.Accessories(p, ItemID.AngelWings, ItemID.LightningBoots, ItemID.RangerEmblem, ItemID.CloudinaBalloon, ItemID.MagicQuiver);
                 Kit.Potions(p, s.MaxDurationSeconds, BuffID.Archery, BuffID.Wrath, BuffID.Rage, BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration, BuffID.Endurance);

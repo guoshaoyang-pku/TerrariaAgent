@@ -49,6 +49,7 @@ public static class Ballistics
     {
         (float speed, float grav, float delay) = Of(p);
         if (speed <= 0.1f) return target;
+        if (p.HeldItem.type == ItemID.DaedalusStormbow) return StormbowLead(p, target, targetVel, speed);
         Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
         Vector2 aim = target;
         for (int i = 0; i < 3; i++)
@@ -57,6 +58,21 @@ public static class Ballistics
             aim = target + targetVel * Math.Min(t, maxTicks);
             float ft = Math.Max(0f, t - delay);
             aim.Y -= 0.5f * grav * ft * ft;
+        }
+        return aim;
+    }
+
+    /// <summary>
+    /// Daedalus Stormbow (Player.ItemCheck_Shoot): its 3-4 arrows spawn about the cursor's x,
+    /// 600-750 px above the pilot, and fly at the cursor, so the lead is the flight from there.
+    /// </summary>
+    private static Vector2 StormbowLead(Player p, Vector2 target, Vector2 targetVel, float speed)
+    {
+        Vector2 aim = target;
+        for (int i = 0; i < 3; i++)
+        {
+            Vector2 spawn = new(aim.X, p.Center.Y - 675f);
+            aim = target + targetVel * Math.Min(Vector2.Distance(aim, spawn) / speed, 90f);
         }
         return aim;
     }
