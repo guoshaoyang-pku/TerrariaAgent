@@ -144,7 +144,7 @@ public sealed class Destroyer : MechPlan
             else
             {
                 FightContext.Aim(Aiming.DirectLead(p, target.Center, target.position - target.oldPosition, 27.7f));
-                p.controlUseItem = true;
+                Common.Combat.Ballistics.Trigger(p);
             }
         }
         else

@@ -134,7 +134,7 @@ public abstract class MechPlan : BossPlan
     private readonly Vector2[] aimDisp = new Vector2[Main.maxNPCs];
     private readonly uint[] aimSeen = new uint[Main.maxNPCs];
 
-    /// <summary>Holds use and leads the Daedalus volley onto the target (velocity + one-tick acceleration).</summary>
+    /// <summary>Leads the Daedalus volley onto the target (velocity + one-tick acceleration), any other weapon by its own ballistics; holds or taps use.</summary>
     protected void Shoot(Player p, NPC target)
     {
         if (target == null) { p.controlUseItem = false; return; }
@@ -146,8 +146,8 @@ public abstract class MechPlan : BossPlan
         if (p.HeldItem.type == ItemID.DaedalusStormbow)
             FightContext.Aim(Aiming.DaedalusLead(p, target.Center, v, a, Aiming.ArrowSpeed(p)));
         else
-            FightContext.Aim(Aiming.DirectLead(p, target.Center, v, 26f)); // Marrow (min_preboss)
-        p.controlUseItem = true;
+            FightContext.Aim(Common.Combat.Ballistics.Lead(p, target.Center, v)); // any other weapon, from its own shot speed and drop
+        Common.Combat.Ballistics.Trigger(p);
     }
 
     /// <summary>A wyvern or harpy closing in on the pilot, shot before it reaches the arena.</summary>

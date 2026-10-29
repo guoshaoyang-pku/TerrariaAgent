@@ -51,7 +51,7 @@ public abstract class EndgamePlan : BossPlan
         if (aim.HasValue)
         {
             FightContext.Aim(aim.Value);
-            p.controlUseItem = true;
+            Common.Combat.Ballistics.Trigger(p);
         }
 
         if (p.statLife < p.statLifeMax2 * 0.55f && p.potionDelay <= 0) p.QuickHeal();

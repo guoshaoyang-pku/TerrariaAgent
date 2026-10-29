@@ -97,6 +97,7 @@ public sealed class TrialRunner : ModSystem
             p.velocity = Vector2.Zero;
             p.fallStart = site.Y;
             Plan.GrantLoadout(p, Scenario);
+            RandomLoadout.Apply(p, Scenario, entry);
         }
         else
             site = PrepareWithoutPlan(entry, p);

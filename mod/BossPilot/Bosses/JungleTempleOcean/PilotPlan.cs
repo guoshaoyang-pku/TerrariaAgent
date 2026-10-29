@@ -86,8 +86,8 @@ public abstract class PilotPlan : BossPlan
         Vector2? aim = AimTarget(p, out Vector2 tv);
         if (aim is Vector2 a)
         {
-            FightContext.Aim(Gunnery.Lead(p.Center, a, tv, Gunnery.ShotSpeed(p)));
-            p.controlUseItem = true;
+            FightContext.Aim(Common.Combat.Ballistics.Lead(p, a, tv));
+            Common.Combat.Ballistics.Trigger(p);
         }
         else p.controlUseItem = false;
         return true;

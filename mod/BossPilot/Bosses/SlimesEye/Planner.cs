@@ -273,57 +273,11 @@ public sealed class Planner
 public static class Gunner
 {
     /// <summary>Projectile speed (px/tick, extra updates included) and per-tick gravity after the delay.</summary>
-    public static (float speed, float grav, float delay) Ballistics(Player p)
-    {
-        Item w = p.HeldItem;
-        float speed = w.shootSpeed;
-        int proj = w.shoot;
-        if (w.useAmmo > 0)
-        {
-            Item ammo = p.ChooseAmmo(w);
-            if (ammo != null)
-            {
-                speed += ammo.shootSpeed;
-                if (ammo.shoot > 0) proj = ammo.shoot;
-            }
-            if (w.useAmmo == AmmoID.Arrow && p.archery) speed *= 1.2f;
-        }
-        int updates = 1;
-        float grav = 0f, delay = 0f;
-        if (proj > 0 && ContentSamples.ProjectilesByType.TryGetValue(proj, out Projectile sample))
-        {
-            updates = 1 + sample.extraUpdates;
-            if (sample.aiStyle == ProjAIStyleID.Arrow && sample.arrow && proj != ProjectileID.JestersArrow)
-            {
-                grav = proj == ProjectileID.HolyArrow ? 0.07f : 0.1f;
-                delay = proj == ProjectileID.HolyArrow ? 20f : 15f;
-            }
-        }
-        return (speed * updates, grav * updates, delay / updates);
-    }
+    public static (float speed, float grav, float delay) Ballistics(Player p) => Common.Combat.Ballistics.Of(p);
 
     /// <summary>World point to put the cursor on so a shot from the player meets the target.</summary>
-    public static Vector2 Lead(Player p, Vector2 target, Vector2 targetVel)
-    {
-        (float speed, float grav, float delay) = Ballistics(p);
-        if (speed <= 0.1f) return target;
-        Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
-        Vector2 aim = target;
-        for (int i = 0; i < 3; i++)
-        {
-            float t = Vector2.Distance(from, aim) / speed;
-            aim = target + targetVel * Math.Min(t, 60f);
-            float ft = Math.Max(0f, t - delay);
-            aim.Y -= 0.5f * grav * ft * ft;
-        }
-        return aim;
-    }
+    public static Vector2 Lead(Player p, Vector2 target, Vector2 targetVel) => Common.Combat.Ballistics.Lead(p, target, targetVel);
 
     /// <summary>Aims at world and holds/taps use (non-auto weapons are tapped whenever the swing ends).</summary>
-    public static void Fire(Player p, Vector2 world, bool fire = true)
-    {
-        Common.FightContext.Aim(world);
-        bool auto = p.HeldItem.autoReuse || p.autoReuseAllWeapons;
-        p.controlUseItem = fire && (auto || (p.itemAnimation == 0 && p.releaseUseItem));
-    }
+    public static void Fire(Player p, Vector2 world, bool fire = true) => Common.Combat.Ballistics.Fire(p, world, fire);
 }

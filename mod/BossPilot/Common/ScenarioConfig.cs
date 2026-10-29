@@ -30,7 +30,7 @@ public sealed class ScenarioConfig
     public static readonly string[] Biomes = ["forest", "corruption", "crimson", "jungle", "underground_jungle", "ocean", "underworld", "dungeon", "hallow", "desert", "snow", "space"];
     public static readonly string[] Times = ["day", "night"];
     public static readonly string[] Weathers = ["clear", "rain", "sandstorm", "blizzard", "wind"];
-    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus"];
+    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", RandomLoadout.Name];
     public static readonly string[] BuffsOptions = ["none", "standard"];
     public static readonly string[] Difficulties = ["classic", "expert", "master"];
 

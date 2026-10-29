@@ -31,7 +31,7 @@ def rows_of(run):
             r = json.loads(line)
             by.setdefault(r["scenario"], []).append(r)
     for scenario, rs in sorted(by.items()):
-        base, _, tactic = scenario.partition(".")
+        base, _, tactic = scenario.split("@")[0].partition(".")
         wins = [r for r in rs if r["result"] == "victory"]
         secs = [r["seconds"] for r in wins]
         yield {

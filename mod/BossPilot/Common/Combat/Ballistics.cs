@@ -1,0 +1,77 @@
+using System;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+
+namespace BossPilot.Common.Combat;
+
+/// <summary>
+/// The held ranged weapon as the kernel fires it (Player.ItemCheck_Shoot, Projectile AI 1): shot
+/// speed is the weapon's shootSpeed plus its ammo's, x1.2 for arrows under Archery, times the
+/// projectile's updates per tick; arrows (not Jester's) fall 0.1 px/update^2 after 15 updates
+/// (Holy Arrows 0.07 after 20). A weapon without autoReuse fires once per press, so the trigger
+/// must be released between uses. Shared by every plan that aims the player's own weapon.
+/// </summary>
+public static class Ballistics
+{
+    /// <summary>Projectile speed (px/tick, extra updates included) and per-tick gravity after the delay (ticks).</summary>
+    public static (float speed, float grav, float delay) Of(Player p)
+    {
+        Item w = p.HeldItem;
+        float speed = w.shootSpeed;
+        int proj = w.shoot;
+        if (w.useAmmo > 0)
+        {
+            Item ammo = p.ChooseAmmo(w);
+            if (ammo != null)
+            {
+                speed += ammo.shootSpeed;
+                if (ammo.shoot > 0) proj = ammo.shoot;
+            }
+            if (w.useAmmo == AmmoID.Arrow && p.archery) speed *= 1.2f;
+        }
+        int updates = 1;
+        float grav = 0f, delay = 0f;
+        if (proj > 0 && ContentSamples.ProjectilesByType.TryGetValue(proj, out Projectile sample))
+        {
+            updates = 1 + sample.extraUpdates;
+            if (sample.aiStyle == ProjAIStyleID.Arrow && sample.arrow && proj != ProjectileID.JestersArrow)
+            {
+                grav = proj == ProjectileID.HolyArrow ? 0.07f : 0.1f;
+                delay = proj == ProjectileID.HolyArrow ? 20f : 15f;
+            }
+        }
+        return (speed * updates, grav * updates, delay / updates);
+    }
+
+    /// <summary>World point to put the cursor on so a shot from the player meets the target (drop included).</summary>
+    public static Vector2 Lead(Player p, Vector2 target, Vector2 targetVel, float maxTicks = 60f)
+    {
+        (float speed, float grav, float delay) = Of(p);
+        if (speed <= 0.1f) return target;
+        Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
+        Vector2 aim = target;
+        for (int i = 0; i < 3; i++)
+        {
+            float t = Vector2.Distance(from, aim) / speed;
+            aim = target + targetVel * Math.Min(t, maxTicks);
+            float ft = Math.Max(0f, t - delay);
+            aim.Y -= 0.5f * grav * ft * ft;
+        }
+        return aim;
+    }
+
+    /// <summary>Holds use for autoReuse weapons; otherwise presses it whenever the last use has ended.</summary>
+    public static void Trigger(Player p, bool fire = true)
+    {
+        bool auto = p.HeldItem.autoReuse || p.autoReuseAllWeapons;
+        p.controlUseItem = fire && (auto || (p.itemAnimation == 0 && p.releaseUseItem));
+    }
+
+    /// <summary>Aims at world and pulls the trigger (see <see cref="Trigger"/>).</summary>
+    public static void Fire(Player p, Vector2 world, bool fire = true)
+    {
+        FightContext.Aim(world);
+        Trigger(p, fire);
+    }
+}

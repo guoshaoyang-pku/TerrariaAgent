@@ -530,41 +530,6 @@ public sealed class Planner
     }
 }
 
-/// <summary>Aiming helpers.</summary>
-public static class Gunnery
-{
-    /// <summary>Effective muzzle speed (px/tick) of the held gun and its ammo, counting extra updates.</summary>
-    public static float ShotSpeed(Player p)
-    {
-        Item gun = p.HeldItem;
-        float speed = gun.shootSpeed;
-        int proj = gun.shoot;
-        foreach (Item ammo in p.inventory)
-        {
-            if (!ammo.IsAir && gun.useAmmo > 0 && ammo.ammo == gun.useAmmo)
-            {
-                speed += ammo.shootSpeed;
-                if (ammo.shoot > 0) proj = ammo.shoot;
-                break;
-            }
-        }
-        int extra = proj > 0 && proj < Terraria.ID.ProjectileID.Count ? Terraria.ID.ContentSamples.ProjectilesByType[proj].extraUpdates : 0;
-        return Math.Max(4f, speed * (1 + extra));
-    }
-
-    /// <summary>Aim point that intercepts a target moving at constant velocity.</summary>
-    public static Vector2 Lead(Vector2 from, Vector2 target, Vector2 targetVel, float speed, float maxTicks = 60f)
-    {
-        Vector2 aim = target;
-        for (int i = 0; i < 3; i++)
-        {
-            float t = Math.Min(Vector2.Distance(from, aim) / speed, maxTicks);
-            aim = target + targetVel * t;
-        }
-        return aim;
-    }
-}
-
 /// <summary>Per-attempt debug notes (hit causes, planner timing) in the headless out dir.</summary>
 public static class PilotLog
 {
