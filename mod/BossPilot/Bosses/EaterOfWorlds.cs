@@ -78,6 +78,7 @@ public sealed class EaterOfWorlds : BossPlan
                 LoadoutGiver.SetMaxStats(p, 300);
                 break;
         }
+        Kit.Potions(p);
         // TrialRunner has just placed the pilot on the arena floor: start on the bridge instead.
         p.position.Y -= BridgeRise * 16;
         p.velocity = Vector2.Zero;
@@ -118,6 +119,7 @@ public sealed class EaterOfWorlds : BossPlan
     {
         if (ctx != ctxSeen) Begin(p, ctx);
         if (ctx.Tick % 30 == 0) p.ForceUpdateBiomes();
+        Kit.Heal(p);
 
         HazardField f = planner.Field;
         f.Clear();
@@ -147,7 +149,7 @@ public sealed class EaterOfWorlds : BossPlan
             float want = homeX + MathHelper.Clamp((sum / exposed.Count - homeX) * 0.7f, -34 * 16, 34 * 16);
             attendX = MathHelper.Lerp(attendX, want, 0.02f);
         }
-        planner.Plan(p, Objective);
+        planner.Plan(p, Errand.With(Objective, Detour));
         Shoot(p);
         if (ctx.Tick % 120 == 0) TraceState(p, ctx);
         return true;
@@ -204,9 +206,16 @@ public sealed class EaterOfWorlds : BossPlan
     {
         float dx = s.Pos.X + 10f - attendX;
         float c = 0.0015f * dx * dx;
-        // Off the bridge: a lost position, or a lethal fall for a pilot without fall protection
-        // (worse than any predicted hit: Planner.HitCost tops out near 6e7).
-        if (s.Pos.Y + 42f > bridgeFeet + 8f) c += lethalDrop ? 1e9f : 3000f;
+        // Off the bridge (under it, or past either end) the fight is as good as lost: there is no
+        // way up from the floor 40 rows down, and a pilot that wanders off it leaves the
+        // corruption, which sends the Eater away. Dropping through to dodge and jumping back looks
+        // cheap to the model but came back 4 times in 12 (Master default kit), so it is worth only
+        // a hit about to land; for a pilot without fall protection the fall is lethal (worse than
+        // any predicted hit: Planner.HitCost tops out near 6e7).
+        float below = s.Pos.Y + 42f - bridgeFeet;
+        bool pastEnd = Math.Abs(s.Pos.X + 10f - homeX) > (BridgeHalf - 1) * 16f;
+        if (below > 8f) c += lethalDrop ? 1e9f : 1e5f;
+        else if (pastEnd) c += 3000f;
         return c;
     }
 
@@ -220,7 +229,9 @@ public sealed class EaterOfWorlds : BossPlan
     {
         Vector2 c = p.Center;
         bool ready = p.itemAnimation == 0 && p.itemTime == 0;
-        if (ready && grenadeSlot >= 0 && TryGrenade(p, out Vector2 throwAt))
+        // Expert and up, explosives do 1/5 to the Eater (Projectile.Damage): a throw (45 ticks with
+        // the gun silent) is worth ~30 damage there, the Minishark's 5-6 shots in that time 60-120.
+        if (ready && grenadeSlot >= 0 && !Main.expertMode && TryGrenade(p, out Vector2 throwAt))
         {
             p.selectedItem = grenadeSlot;
             gunner.Fire(p, throwAt, true);

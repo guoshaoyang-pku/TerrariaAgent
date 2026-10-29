@@ -22,6 +22,9 @@ public abstract class PilotPlan : BossPlan
 
     protected virtual void Begin(Player p, FightContext ctx) { }
 
+    /// <summary>False for a fight that never stands still (the Wall of Flesh): an errand back to a fixed spot runs into the boss.</summary>
+    protected virtual bool TakesErrands => true;
+
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         if (!ReferenceEquals(ctx, seen))
@@ -30,9 +33,18 @@ public abstract class PilotPlan : BossPlan
             Planner = new Planner();
             Begin(p, ctx);
         }
-        PlayerSim.HasCloud = HasCloud(p);
+        PlayerSim.Bottles = Common.Movement.Bottles.Of(p);
         Planner.BeginTick(ctx.Tick);
         Goal g = Think(p, boss, ctx, out Vector2 aim, out bool shoot);
+        // A tactic's errand (BossPlan.Detour, e.g. the nurse) replaces where the plan wants to stand.
+        if (TakesErrands && Detour is Vector2 d)
+        {
+            g.X = MathHelper.Clamp(d.X, g.MinX, g.MaxX);
+            g.Tol = 32f;
+            g.WX = Math.Max(g.WX, 0.5f);
+            g.PreferY = d.Y;
+            g.WY = 0.3f;
+        }
         Planner.Drive(p, g, ctx.Tick);
         Gun.Fire(p, aim, shoot);
         if (p.statLife < p.statLifeMax2 * 0.45f && p.potionDelay == 0) p.controlQuickHeal = true;
@@ -42,16 +54,6 @@ public abstract class PilotPlan : BossPlan
             Trace.Line($"t {ctx.Tick} p {p.Center.X / 16f:F1},{p.Center.Y / 16f:F1} v {p.velocity.X:F2},{p.velocity.Y:F2} hz {Planner.Hazards.Count} {Trace.LastPlan} " +
                        $"goal {g.X / 16f:F1} aim {aim.X / 16f:F1},{aim.Y / 16f:F1} boss {(boss == null ? "-" : $"{boss.Center.X / 16f:F1},{boss.Center.Y / 16f:F1} ai {boss.ai[0]:F0},{boss.ai[1]:F0},{boss.ai[2]:F0} hp {boss.life}")}");
         return true;
-    }
-
-    private static bool HasCloud(Player p)
-    {
-        for (int i = 3; i < 10; i++)
-        {
-            int t = p.armor[i].type;
-            if (t is ItemID.CloudinaBottle or ItemID.CloudinaBalloon) return true;
-        }
-        return false;
     }
 
     /// <summary>

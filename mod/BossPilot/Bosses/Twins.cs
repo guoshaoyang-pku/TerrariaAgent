@@ -75,8 +75,7 @@ public sealed class Twins : MechPlan
             float far = p.Center.X < spaz.Center.X ? right - 120f : left + 120f;
             patrol = Math.Abs(near - spaz.Center.X) > 700f ? near : far;
         }
-        planner.Goal = (s, t) => Goal(s, t, patrol, spaz, flee);
-        planner.Drive(p);
+        Drive(p, (s, t) => Goal(s, t, patrol, spaz, flee));
         Shoot(p, Intruder(p) ?? PickTarget(p, ret, spaz));
         Finish(p);
         return true;

@@ -28,20 +28,22 @@ public sealed class Golem : PilotPlan
     protected override ISet<int> ModelledNpcs => Npcs;
 
     // Loadouts. Golem follows Plantera: the post-Plantera ranger kit is Venus Magnum (Plantera
-    // drop) with Chlorophyte bullets, Shroomite armor (Truffle's autohammer), Sniper Scope from
-    // the dungeon and Leaf Wings from the Witch Doctor. stage_plus uses post-Golem gear (Chain
-    // Gun, Beetle Wings, Destroyer Emblem); min_preboss is the pre-Plantera Megashark kit.
+    // drop), Shroomite armor (Truffle's autohammer), Sniper Scope from the dungeon and Leaf Wings
+    // from the Witch Doctor. stage_plus uses post-Golem gear (Chain Gun, Beetle Wings, Destroyer
+    // Emblem); min_preboss is the pre-Plantera Megashark kit. Ammo: the world's evil bullet, not
+    // homing Chlorophyte, which went into the fists punching at the pilot (Kits.EvilBullet).
+
     private static Kit KitFor(string tier) => tier switch
     {
-        "min_preboss" => new Kit(ItemID.Megashark, ItemID.ChlorophyteBullet,
+        "min_preboss" => new Kit(ItemID.Megashark, Kits.EvilBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
             [ItemID.FrostsparkBoots, ItemID.FlameWings, ItemID.RangerEmblem],
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 500),
-        "stage_plus" => new Kit(ItemID.ChainGun, ItemID.ChlorophyteBullet,
+        "stage_plus" => new Kit(ItemID.ChainGun, Kits.EvilBullet,
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
             Kits.StandardBuffs, 600),
-        _ => new Kit(ItemID.VenusMagnum, ItemID.ChlorophyteBullet,
+        _ => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             [ItemID.FrostsparkBoots, ItemID.LeafWings, ItemID.SniperScope, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 540),

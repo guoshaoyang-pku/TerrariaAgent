@@ -182,6 +182,7 @@ public sealed class JobRunner
             loadout = s.Loadout,
             difficulty = s.Difficulty,
             gear = t.Gear,
+            dealt = t.Dealt,
             speedup = wall > 0 ? Math.Round(t.FightTicks / 60.0 / wall, 1) : 0,
             state = StateExport.Instance.RunPath,
         };

@@ -78,7 +78,7 @@ public struct Body
     public Vector2 Pos;      // top-left, like Entity.position
     public Vector2 Vel;
     public int Jump;         // Player.jump: sustained-jump ticks left
-    public bool Extra;       // cloud jump still available
+    public byte Used;        // bottle jumps used since the last grounded jump (Common.Movement.Bottles)
     public bool Released;    // Player.releaseJump
     public float WingTime;
     public bool Grounded;    // velocity.Y == 0 after collision
@@ -98,7 +98,9 @@ public sealed class PlayerModel
     public int W = 20, H = 42;
     public float MaxRun, AccRun, RunAcc, Slow, JumpSpeed, Gravity, MaxFall, Wind;
     public int JumpHeight;
-    public bool Cloud, Wings;
+    public bool Wings;
+    /// <summary>Duration multipliers of the bottle jumps, in the order the kernel takes them.</summary>
+    public float[] Bottles = [];
     public float WingTimeMax;
 
     // Player.Update resets run/jump stats to base values before SetControls and only finalizes them
@@ -122,7 +124,7 @@ public sealed class PlayerModel
         MaxRun = cMaxRun; AccRun = cAccRun; RunAcc = cRunAcc; Slow = cSlow;
         JumpSpeed = cJumpSpeed; JumpHeight = cJumpHeight;
         Gravity = cGravity; MaxFall = cMaxFall;
-        Cloud = p.GetJumpState(ExtraJump.CloudInABottle).Enabled;
+        Bottles = Common.Movement.Bottles.Of(p);
         Wings = p.wingsLogic > 0 && p.wingTimeMax > 0;
         WingTimeMax = p.wingTimeMax;
         Wind = 0f;
@@ -136,7 +138,7 @@ public sealed class PlayerModel
     public Body Snapshot(Player p) => new()
     {
         Pos = p.position, Vel = p.velocity, Jump = p.jump,
-        Extra = p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        Used = Common.Movement.Bottles.Used(p),
         Released = p.releaseJump, WingTime = p.wingTime, Grounded = p.velocity.Y == 0f,
         Dash = Common.Movement.Dash.From(p),
     };
@@ -208,19 +210,19 @@ public sealed class PlayerModel
                 if (b.Vel.Y == 0f) b.Jump = 0;
                 else { b.Vel.Y = -JumpSpeed; b.Jump--; }
             }
-            else if ((b.Grounded || b.Extra) && b.Released)
+            else if ((b.Grounded || b.Used < Bottles.Length) && b.Released)
             {
                 if (b.Grounded)
                 {
-                    b.Extra = Cloud;
+                    b.Used = 0;
                     b.Vel.Y = -JumpSpeed;
                     b.Jump = JumpHeight;
                 }
                 else
                 {
-                    b.Extra = false;
                     b.Vel.Y = -JumpSpeed;
-                    b.Jump = (int)(JumpHeight * 0.75f);
+                    b.Jump = (int)(JumpHeight * Bottles[b.Used]);
+                    b.Used++;
                 }
             }
             b.Released = false;

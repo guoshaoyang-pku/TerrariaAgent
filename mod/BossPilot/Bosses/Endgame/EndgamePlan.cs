@@ -39,6 +39,12 @@ public abstract class EndgamePlan : BossPlan
         Hazards.Clear();
         CollectHazards(p, ctx);
         ChooseGoal(p, ctx);
+        if (Detour is Vector2 detour)
+        {
+            // A tactic's errand (the nurse) overrides the plan's own goal; the hazards still rule.
+            Planner.Goal = detour;
+            Planner.GoalWeight = 0.05f;
+        }
         (int ux, int uy) = Planner.Plan(p.Center, p.velocity, Hazards);
 
         p.controlLeft = ux < 0;

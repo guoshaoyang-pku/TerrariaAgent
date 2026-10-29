@@ -134,8 +134,7 @@ public sealed class Destroyer : MechPlan
         // cannot arc that far up and sideways, and fewer segments have line of sight there.
         if (ctx.Scenario.Arena == "enclosed" && worm.Head >= 0)
             patrol = Main.npc[worm.Head].Center.X > (spanL + spanR) / 2f ? spanL + 96f : spanR - 96f;
-        planner.Goal = (s, t) => Goal(s, t, patrol);
-        planner.Drive(p);
+        Drive(p, (s, t) => Goal(s, t, patrol));
         NPC target = Intruder(p) ?? PickTarget(p);
         if (ctx.Scenario.Arena == "enclosed" && p.inventory[1].type == ItemID.AdamantiteRepeater)
         {
