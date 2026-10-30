@@ -34,6 +34,7 @@ public sealed class SkeletronPrime : MechPlan
     {
         this.ctx = ctx;
         RefreshBiomes(p, ctx);
+        planner.AllowDrop = !SkyBridge;
         planner.Threats.Clear();
         CollectThreats(p, accCap: 0.5f);
         float patrol = PatrolTarget(p, 240f);

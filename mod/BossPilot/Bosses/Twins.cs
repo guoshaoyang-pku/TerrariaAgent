@@ -47,6 +47,7 @@ public sealed class Twins : MechPlan
     {
         this.ctx = ctx;
         RefreshBiomes(p, ctx);
+        planner.AllowDrop = !SkyBridge;
         planner.Threats.Clear();
         CollectThreats(p, accCap: 0.45f);
         float patrol = PatrolTarget(p, 240f);

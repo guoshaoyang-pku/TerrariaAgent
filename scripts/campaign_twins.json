@@ -43,6 +43,44 @@
    "on_fail": "t_iron"
   },
   {
+   "name": "t_bloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 3,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
+   "name": "t_water",
+   "type": "water",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
+   "name": "t_bwater",
+   "type": "craft",
+   "item": "BottledWater",
+   "count": 3,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   },
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
    "name": "t_shop",
    "type": "shop",
    "target": "Merchant",
@@ -96,6 +134,15 @@
    "type": "craft",
    "item": "HolyArrow",
    "count": 1600,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "t_archery",
+   "type": "craft",
+   "item": "ArcheryPotion",
+   "count": 2,
    "partial": true,
    "optional": true,
    "attempts": 1

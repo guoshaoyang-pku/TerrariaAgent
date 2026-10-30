@@ -97,6 +97,9 @@ public abstract class MechPlan : BossPlan
     }
 
     /// <summary>Soft walls: cost for leaving [left+inset, right-inset] and for altitude outside [lo, hi] tiles.</summary>
+    /// <summary>The campaign's fight row is a platform bridge over open air (the harness floor is ground).</summary>
+    protected bool SkyBridge => ctx != null && ctx.Scenario.Name.StartsWith("campaign_");
+
     protected float ArenaCost(in PState s, float inset, float lo, float hi)
     {
         (float left, float right) = MechKit.ArenaSpan(ctx);
@@ -104,7 +107,9 @@ public abstract class MechPlan : BossPlan
         if (s.X < left + inset) cost += (left + inset - s.X) / 3f;
         if (s.X > right - inset) cost += (s.X - right + inset) / 3f;
         float alt = (MechKit.FloorY(ctx) - s.Y) / 16f;
-        if (alt < lo) cost += (lo - alt) * 2f;
+        // Under a campaign sky bridge is the long way down to the body of the fight's mobs (tw1: five deaths
+        // fighting the Twins 10-90 rows under the deck): steep.
+        if (alt < lo) cost += (lo - alt) * (SkyBridge ? 15f : 2f);
         if (alt > hi) cost += (alt - hi) * 2f;
         if (!s.Ground && s.Wing < 30f) cost += (30f - s.Wing) * 0.04f * Math.Max(0f, alt - 3f);
         // The world's top edge (~41 tiles) pins the pilot: no room to dodge upward there.
