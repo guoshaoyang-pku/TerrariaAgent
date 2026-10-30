@@ -27,12 +27,61 @@ public sealed class TrialRunner : ModSystem
     public BossPlan Plan { get; private set; }
     public FightContext Context { get; private set; }
     public string Result { get; private set; }
+    /// <summary>The pilot's gear when the fight started (null before the first fight).</summary>
+    public Loadout Gear { get; private set; }
 
     // Per-attempt metrics; Hits/DamageTaken/Kills are fed by TrialMetrics hooks.
     public int Hits { get; internal set; }
     public int DamageTaken { get; internal set; }
     public int Kills { get; private set; }
     public float BossHpFraction { get; private set; } = 1f;
+    /// <summary>Damage the pilot dealt this attempt, per NPC internal name: shows damage spent on parts and minions that do not end the fight.</summary>
+    public Dictionary<string, int> Dealt { get; } = [];
+    /// <summary>Hits the pilot landed this attempt, per NPC internal name (a piercing shot counts once per NPC it hits).</summary>
+    public Dictionary<string, int> Struck { get; } = [];
+    /// <summary>Projectiles the pilot's weapon fired this attempt (each Daedalus Stormbow arrow counts).</summary>
+    public int Fired { get; internal set; }
+    /// <summary>
+    /// Per main-boss AI state at fire time ("Name:ai0" or "Name:ai0/ai1"): [shots, shots that hit a boss part]. Shows in
+    /// which of the boss's states the pilot's shots miss.
+    /// </summary>
+    public Dictionary<string, int[]> ShotsByState { get; } = [];
+    private readonly Dictionary<int, (string state, bool hit)> inFlight = [];
+
+    internal void NoteShot(Projectile pr)
+    {
+        NPC boss = MainBoss();
+        if (boss == null) return;
+        if (inFlight.TryGetValue(pr.identity, out var old)) CloseShot(old);
+        // ai[1] too when it reads like a state (Skeletron Prime, the Twins), not a timer.
+        float a1 = boss.ai[1];
+        string state = a1 == (int)a1 && a1 >= 0f && a1 <= 9f ? $"{(int)boss.ai[0]}/{(int)a1}" : $"{(int)boss.ai[0]}";
+        inFlight[pr.identity] = ($"{Terraria.ID.NPCID.Search.GetName(boss.type)}:{state}", false);
+    }
+
+    internal void NoteShotHit(Projectile pr, NPC npc)
+    {
+        if (trackedTypes.Contains(npc.type) && inFlight.TryGetValue(pr.identity, out var v)) inFlight[pr.identity] = v with { hit = true };
+    }
+
+    internal void NoteShotGone(Projectile pr)
+    {
+        if (inFlight.Remove(pr.identity, out var v)) CloseShot(v);
+    }
+
+    private void CloseShot((string state, bool hit) v)
+    {
+        if (!ShotsByState.TryGetValue(v.state, out int[] c)) ShotsByState[v.state] = c = new int[2];
+        c[0]++;
+        if (v.hit) c[1]++;
+    }
+
+    /// <summary>Counts the shots still flying when the attempt ends.</summary>
+    internal void CloseShots()
+    {
+        foreach (var v in inFlight.Values) CloseShot(v);
+        inFlight.Clear();
+    }
     public int FightTicks => Context?.Tick ?? 0;
 
     private HashSet<int> trackedTypes = [];
@@ -48,9 +97,14 @@ public sealed class TrialRunner : ModSystem
             return $"unknown boss: {scenario.Boss}";
 
         Scenario = scenario;
-        Plan = BossPlan.For(scenario.Boss);
+        Plan = Tactics.TacticCatalog.Wrap(scenario.Tactic, BossPlan.For(scenario.Boss));
         Result = null;
         Hits = DamageTaken = Kills = 0;
+        Dealt.Clear();
+        Struck.Clear();
+        Fired = 0;
+        ShotsByState.Clear();
+        inFlight.Clear();
         BossHpFraction = 1f;
         bossSeen = bossDefeated = false;
         trackedTypes = [entry.NpcId, .. entry.ExtraPartIds];
@@ -58,6 +112,8 @@ public sealed class TrialRunner : ModSystem
         // World stage follows the boss; one server runs many scenarios, so never inherit the last one's.
         // Plans may still override it in ArenaSite/GrantLoadout.
         Main.hardMode = entry.Hardmode;
+        // Same for the game mode: set before the arena, loadout and boss so everything spawns scaled to it.
+        Main.GameMode = Scenario.GameModeId;
 
         prepTicks = settleTicks = 0;
         prepared = false;
@@ -123,6 +179,7 @@ public sealed class TrialRunner : ModSystem
             p.velocity = Vector2.Zero;
             p.fallStart = site.Y;
             Plan.GrantLoadout(p, Scenario);
+            RandomLoadout.Apply(p, Scenario, entry);
         }
         else
             site = PrepareWithoutPlan(entry, p);
@@ -411,6 +468,7 @@ public sealed class TrialRunner : ModSystem
         // none taken (e.g. a Dungeon Guardian roll beside Skeletron). Credit the boss's slots now.
         foreach (NPC n in Main.npc)
             if (n.active && trackedTypes.Contains(n.type)) p.nearbyActiveNPCs += n.npcSlots;
+        Gear = Loadout.Snapshot(p);
         StateExport.Instance.Begin(Scenario.Name);
         Current = Phase.Fighting;
         Mod.Logger.Info($"[BossPilot] fight start: {Scenario.Name}, boss npc id {entry.NpcId}");
@@ -617,4 +675,38 @@ public sealed class TrialMetricsPlayer : ModPlayer
 public sealed class TrialMetricsNPC : GlobalNPC
 {
     public override void OnKill(NPC npc) => TrialRunner.Instance.NoteKill(npc);
+
+    public override void OnHitByProjectile(NPC npc, Projectile projectile, NPC.HitInfo hit, int damageDone)
+    {
+        if (projectile.owner == Main.myPlayer && !projectile.npcProj) { Note(npc, damageDone); TrialRunner.Instance.NoteShotHit(projectile, npc); }
+    }
+
+    public override void OnHitByItem(NPC npc, Player player, Item item, NPC.HitInfo hit, int damageDone)
+    {
+        if (player.whoAmI == Main.myPlayer) Note(npc, damageDone);
+    }
+
+    private static void Note(NPC npc, int damage)
+    {
+        TrialRunner t = TrialRunner.Instance;
+        if (t.Current != TrialRunner.Phase.Fighting) return;
+        string name = Terraria.ID.NPCID.Search.GetName(npc.type);
+        t.Dealt[name] = (t.Dealt.TryGetValue(name, out int d) ? d : 0) + damage;
+        t.Struck[name] = (t.Struck.TryGetValue(name, out int k) ? k : 0) + 1;
+    }
+}
+
+public sealed class TrialMetricsProjectile : GlobalProjectile
+{
+    public override void OnSpawn(Projectile projectile, Terraria.DataStructures.IEntitySource source)
+    {
+        TrialRunner t = TrialRunner.Instance;
+        if (t.Current == TrialRunner.Phase.Fighting && projectile.owner == Main.myPlayer && source is Terraria.DataStructures.EntitySource_ItemUse)
+        {
+            t.Fired++;
+            t.NoteShot(projectile);
+        }
+    }
+
+    public override void OnKill(Projectile projectile, int timeLeft) => TrialRunner.Instance.NoteShotGone(projectile);
 }

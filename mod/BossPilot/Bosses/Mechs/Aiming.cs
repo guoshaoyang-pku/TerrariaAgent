@@ -28,48 +28,45 @@ public static class Aiming
     }
 
     /// <summary>
-    /// Effective px/tick of the first arrow stack: (12.5 + ammo speed) * 1.1 (Magic Quiver)
-    /// * 1.2 (Archery, capped at 20), times 1 + extraUpdates (Jester's Arrow has one).
+    /// DaedalusLead along a predicted path (path[t] = target center at tick t, e.g. TwinPredictor):
+    /// the cursor goes where the target will be when arrows from above the cursor arrive.
     /// </summary>
-    public static float ArrowSpeed(Player p)
+    public static Vector2 DaedalusLead(Player p, Vector2[] path, float speed)
     {
-        for (int i = 54; i < 58; i++)
+        Vector2 aim = path[0];
+        for (int i = 0; i < 4; i++)
         {
-            int type = p.inventory[i].type;
-            if (type == Terraria.ID.ItemID.JestersArrow) return 34f;
-            if (type > 0) return 20f;
+            Vector2 spawn = new(aim.X, p.Center.Y - 675f);
+            int t = (int)Math.Min(Vector2.Distance(aim, spawn) / speed + 0.5f, path.Length - 1);
+            aim = path[t];
         }
-        return 20f;
+        return aim;
     }
 
     /// <summary>
-    /// Px/tick of the held weapon's next shot, as Player.PickAmmo builds it: weapon + ammo shootSpeed,
-    /// Magic Quiver 1.1, Archery 1.2 (arrows, capped at 20), times 1 + extraUpdates of the projectile
-    /// actually fired (a Hellwing Bow turns wooden arrows into Hellwings: 6 + 3 = 9).
+    /// Px/tick of the Daedalus Stormbow's arrows (held or in slot 0): (12.5 + ammo speed) * 1.1
+    /// (Magic Quiver) * 1.2 (Archery, capped at 20 px/update), times 1 + extraUpdates (Jester's
+    /// 34, Ichor 40, Holy and Cursed 20). It used to say 20 for every arrow but Jester's, which
+    /// doubled the lead with Ichor Arrows.
     /// </summary>
+    public static float ArrowSpeed(Player p)
+    {
+        Item bow = p.HeldItem.type == Terraria.ID.ItemID.DaedalusStormbow ? p.HeldItem : p.inventory[0];
+        return Common.Combat.Ballistics.ShotSpeed(p, bow, out _, out _);
+    }
+
+    /// <summary>Px/tick of the held weapon's next shot (Ballistics.ShotSpeed); the Stormbow's arrows, or a weapon with no ammo, ArrowSpeed.</summary>
     public static float ShotSpeed(Player p)
     {
         Item w = p.HeldItem;
-        if (w.type == ItemID.DaedalusStormbow || w.useAmmo <= 0) return ArrowSpeed(p);
-        Item ammo = p.ChooseAmmo(w);
-        if (ammo == null || ammo.IsAir) return ArrowSpeed(p);
-        float s = w.shootSpeed + ammo.shootSpeed;
-        bool arrow = w.useAmmo == AmmoID.Arrow || w.useAmmo == AmmoID.Stake;
-        if (arrow && p.magicQuiver) s *= 1.1f;
-        if (arrow && p.archery && s < 20f) s = Math.Min(s * 1.2f, 20f);
-        int proj = ShotProjectile(p);
-        if (proj > 0 && proj < ContentSamples.ProjectilesByType.Count) s *= 1 + ContentSamples.ProjectilesByType[proj].extraUpdates;
-        return s;
+        if (w.type == ItemID.DaedalusStormbow || w.useAmmo <= 0 || p.ChooseAmmo(w) is not { IsAir: false }) return ArrowSpeed(p);
+        return Common.Combat.Ballistics.ShotSpeed(p, w, out _, out _);
     }
 
-    /// <summary>The projectile the held bow fires (Player.PickAmmo / ItemCheck_Shoot conversions it uses).</summary>
+    /// <summary>The projectile the held weapon fires (Ballistics.ShotSpeed's conversions).</summary>
     public static int ShotProjectile(Player p)
     {
-        Item w = p.HeldItem, ammo = p.ChooseAmmo(w);
-        if (ammo == null || ammo.IsAir) return w.shoot;
-        int proj = ammo.shoot;
-        if (w.type == ItemID.HellwingBow && proj == ProjectileID.WoodenArrowFriendly) proj = ProjectileID.Hellwing;
-        if (w.type == ItemID.Marrow) proj = ProjectileID.BoneArrow;
+        Common.Combat.Ballistics.ShotSpeed(p, p.HeldItem, out int proj, out _);
         return proj;
     }
 

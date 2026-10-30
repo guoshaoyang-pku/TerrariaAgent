@@ -17,6 +17,18 @@ public abstract class MechPlan : BossPlan
     protected FightContext ctx;
     protected int patrolDir = 1;
 
+    /// <summary>
+    /// One planner step toward the plan's goal; a tactic's errand (BossPlan.Detour, e.g. the
+    /// nurse) adds its distance on top, weaker than the plans' keep-away terms (the Twins keep
+    /// Spazmatism off at 1/20 a pixel): at 1/8 the pilot flew into the boss to reach her.
+    /// </summary>
+    protected void Drive(Player p, Func<PState, int, float> goal)
+    {
+        if (Detour is Vector2 d) planner.Goal = (s, t) => goal(s, t) + Vector2.Distance(new Vector2(s.X, s.Y), d) / 32f;
+        else planner.Goal = goal;
+        planner.Drive(p);
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         MechKit.Grant(p, s);
@@ -60,6 +72,25 @@ public abstract class MechPlan : BossPlan
         if (s.Weather != "sandstorm" && Terraria.GameContent.Events.Sandstorm.Happening)
             Terraria.GameContent.Events.Sandstorm.StopSandstorm();
         MechKit.PeaceCandles(site.X, site.Y);
+    }
+
+    /// <summary>
+    /// Master skybridge (MechKit.HasRunway): the floor row extended to RunwayHalf tiles each side
+    /// with 40 tiles of open air above it, as Master players build for the mechs. Gaps in the row
+    /// get stone, not platforms: a platform lets a dropping pilot fall into the valley below.
+    /// </summary>
+    protected static void BuildRunway(Point site)
+    {
+        int half = MechKit.RunwayHalf;
+        for (int x = site.X - half; x < site.X + half; x++)
+        {
+            if (!WorldGen.InWorld(x, site.Y, 2)) continue;
+            for (int y = site.Y - 40; y < site.Y; y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType != TileID.PeaceCandle)
+                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+            if (!Main.tile[x, site.Y].HasTile)
+                WorldGen.PlaceTile(x, site.Y, TileID.Stone, mute: true, forced: true);
+        }
     }
 
     /// <summary>
@@ -120,7 +151,10 @@ public abstract class MechPlan : BossPlan
     private readonly Vector2[] aimDisp = new Vector2[Main.maxNPCs];
     private readonly uint[] aimSeen = new uint[Main.maxNPCs];
 
-    /// <summary>Holds use and leads the Daedalus volley onto the target (velocity + one-tick acceleration).</summary>
+    /// <summary>Leads the Daedalus volley onto the target (velocity + one-tick acceleration), any other weapon by its own ballistics; holds or taps use.</summary>
+    // Predicted path of a twin or Prime's head (TwinPredictor, PrimePredictor).
+    private readonly Vector2[] twinPath = new Vector2[TwinPredictor.T + 1];
+
     protected void Shoot(Player p, NPC target)
     {
         if (target == null) { p.controlUseItem = false; return; }
@@ -129,11 +163,17 @@ public abstract class MechPlan : BossPlan
         Vector2 a = aimSeen[i] + 1 == Main.GameUpdateCount ? v - aimDisp[i] : Vector2.Zero;
         aimDisp[i] = v; aimSeen[i] = Main.GameUpdateCount;
         if (a.LengthSquared() > 0.25f) a = Vector2.Normalize(a) * 0.5f;
-        if (p.HeldItem.type == ItemID.DaedalusStormbow)
+        if (p.HeldItem.type == ItemID.DaedalusStormbow && (target.type == NPCID.Retinazer || target.type == NPCID.Spazmatism)
+            && TwinPredictor.Path(target, p, twinPath, planner.BestTrajectory))
+            FightContext.Aim(Aiming.DaedalusLead(p, twinPath, Aiming.ArrowSpeed(p)));
+        else if (p.HeldItem.type == ItemID.DaedalusStormbow && target.type == NPCID.SkeletronPrime
+            && PrimePredictor.Path(target, p, twinPath, planner.BestTrajectory))
+            FightContext.Aim(Aiming.DaedalusLead(p, twinPath, Aiming.ArrowSpeed(p)));
+        else if (p.HeldItem.type == ItemID.DaedalusStormbow)
             FightContext.Aim(Aiming.DaedalusLead(p, target.Center, v, a, Aiming.ArrowSpeed(p)));
         else
-            FightContext.Aim(Aiming.DirectLead(p, target.Center, v, p.HeldItem.useAmmo == AmmoID.Arrow ? Aiming.ShotSpeed(p) : 26f)); // a bow, or Marrow (min_preboss)
-        p.controlUseItem = true;
+            FightContext.Aim(Common.Combat.Ballistics.Lead(p, target.Center, v)); // any other weapon, from its own shot speed and drop
+        Common.Combat.Ballistics.Trigger(p);
     }
 
     /// <summary>A wyvern or harpy closing in on the pilot, shot before it reaches the arena.</summary>

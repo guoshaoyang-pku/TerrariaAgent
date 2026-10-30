@@ -1,3 +1,4 @@
+using System.Linq;
 using Terraria;
 using Terraria.ID;
 using BossPilot.Common;
@@ -15,6 +16,21 @@ public static class Kit
         int Weapon, int Ammo, int AmmoStack,
         int Head, int Body, int Legs,
         int[] Accessories, int[] Buffs, int Life, int Mana = 20, int Potion = ItemID.LesserHealingPotion);
+
+    /// <summary>
+    /// Master variant of a pre-hardmode tier: the Master-only accessory slot takes the evil boss's
+    /// Expert item (beaten before Queen Bee / Skeletron / the Wall of Flesh), life is at the 400
+    /// crystal cap and Endurance joins the potions. The Eye of Cthulhu's Shield of Cthulhu (a tap dash
+    /// the planner models) replaces the Aglet.
+    /// </summary>
+    public static Tier Master(Tier t) => t with
+    {
+        Accessories = [.. t.Accessories.Select(a => a == ItemID.Aglet ? ItemID.EoCShield : a),
+            .. t.Accessories.Contains(ItemID.Aglet) ? (int[])[] : [ItemID.EoCShield],
+            WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf],
+        Buffs = [.. t.Buffs, BuffID.Endurance],
+        Life = 400,
+    };
 
     public static void Apply(Player p, Tier t, double seconds)
     {
@@ -38,8 +54,12 @@ public static class Kit
         p.armor[0].SetDefaults(t.Head);
         p.armor[1].SetDefaults(t.Body);
         p.armor[2].SetDefaults(t.Legs);
-        // Classic difficulty: five accessory slots (armor[3..7]).
-        for (int i = 0; i < t.Accessories.Length && i < 5; i++) p.armor[3 + i].SetDefaults(t.Accessories[i]);
+        // Accessory slots armor[3..9]: 3..7 always, 8 with the Demon Heart in Expert/Master, 9 in Master.
+        // These bosses come before the Wall of Flesh: no Demon Heart yet (a hardmode kit may have set it).
+        p.extraAccessory = false;
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < t.Accessories.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(t.Accessories[next++]);
 
         int duration = (int)(seconds * 60) + 3600;
         foreach (int b in t.Buffs) p.AddBuff(b, duration);

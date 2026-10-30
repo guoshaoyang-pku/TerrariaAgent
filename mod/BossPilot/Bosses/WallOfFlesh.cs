@@ -54,11 +54,65 @@ public sealed class WallOfFlesh : PilotPlan
 
     private const int BridgeHalf = 420;
 
+    // Expert/Master walls move at (1.5 + life steps + Expert steps) x1.35 + 0.35: 2.4 px/tick at full
+    // life, ~8 below 2.5%. A Master fight lasts ~100 s and the wall covers ~1100 tiles, so Master
+    // bridges run this far ahead (toward the world center), keeping 420 tiles behind the start.
+    private const int MasterAhead = 1500;
+
+    /// <summary>The run goes toward the world center.</summary>
+    private static int FleeDir(Point site) => site.X >= Main.maxTilesX / 2 ? -1 : 1;
+
+    /// <summary>Bridge span in tiles: (left end, right end).</summary>
+    private static (int x0, int x1) BridgeSpan(Point site)
+    {
+        int ahead = Main.masterMode ? MasterAhead : BridgeHalf;
+        int dir = FleeDir(site);
+        int x0 = site.X - (dir > 0 ? BridgeHalf : ahead), x1 = site.X + (dir > 0 ? ahead : BridgeHalf);
+        return (Math.Max(x0, 60), Math.Min(x1, Main.maxTilesX - 60));
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         // A kill flips the world to hardmode; every attempt is a first Wall of Flesh.
         Main.hardMode = false;
-        Kit.Apply(p, s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault }, s.MaxDurationSeconds);
+        Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
+        Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
+        // Master natural underworld: a minecart (15 iron bars + 10 wood) for the track laid across it.
+        if (Rides(s)) p.miscEquips[2].SetDefaults(ItemID.Minecart);
+    }
+
+    /// <summary>
+    /// Fights in the natural underworld ride a minecart on a track laid straight across it: the
+    /// walkable natural route runs out (~240 tiles) long before the wall dies, and a track needs no
+    /// support, so it is the quickest bridge (Classic walking won 0-100% of 2-4 attempts per run;
+    /// riding 6/6 on both seeds; Master 0/6 walking, 12/12 riding). On a built hellbridge walking does better
+    /// (10/10 no-hit vs 10/10 with 1-4 hits riding): the pilot runs past lasers, a cart cannot.
+    /// </summary>
+    private static bool Rides(ScenarioConfig s) => s.Arena == "natural";
+
+    // A cart is 52 px tall and its jump peaks ~110 px up: anything lower and a dodge jump catches
+    // the cut's ceiling at a terrain step, which stops the cart dead.
+    private const int TrackHeadroom = 12;
+
+    private static (int x0, int x1, int y, int dir) track;
+    private static bool trackFound;
+
+    /// <summary>
+    /// Natural track (tiles): from 30 behind the route start across the world toward its center (the
+    /// walking route's own direction may face a near edge) to the far edge, on the underworld row
+    /// that needs the least digging. Hungry in the firing line make these fights ~135 s, about 1700
+    /// tiles of wall travel, more than MasterAhead. Computed once, before the arena is touched.
+    /// </summary>
+    private static (int x0, int x1, int y, int dir) TrackSpan()
+    {
+        if (trackFound) return track;
+        Point start = Route().start;
+        int dir = FleeDir(start);
+        int x0 = dir > 0 ? start.X - 30 : 60, x1 = dir > 0 ? Main.maxTilesX - 60 : start.X + 30;
+        int y = Common.Movement.Cart.LeastDigRow(x0, x1, Main.UnderworldLayer + 20, Main.maxTilesY - 40, TrackHeadroom);
+        track = (x0, x1, y, dir);
+        trackFound = true;
+        return track;
     }
 
     private static (Point start, int dir, int reach) route;
@@ -83,6 +137,7 @@ public sealed class WallOfFlesh : PilotPlan
     /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
+        if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y + 1); }
         if (s.Arena == "natural") return Route().start;
         return new Point(Main.spawnTileX, Main.maxTilesY - 100);
     }
@@ -96,8 +151,14 @@ public sealed class WallOfFlesh : PilotPlan
     /// </summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
+        if (Rides(s))
+        {
+            (int tx0, int tx1, int ty, _) = TrackSpan();
+            Common.Movement.Cart.LayRoute(tx0, tx1, ty, TrackHeadroom);
+            Trace.Line($"track {tx0}..{tx1} row {ty}");
+        }
         if (s.Arena != "bridge") return;
-        int x0 = site.X - BridgeHalf, x1 = site.X + BridgeHalf;
+        (int x0, int x1) = BridgeSpan(site);
         for (int x = x0; x <= x1; x++)
         {
             bool cap = x <= x0 + 1 || x >= x1 - 1;
@@ -142,14 +203,21 @@ public sealed class WallOfFlesh : PilotPlan
             int end = r.start.X + r.dir * r.reach;
             minX = Math.Min(r.start.X - r.dir * 20, end) * 16f;
             maxX = Math.Max(r.start.X - r.dir * 20, end) * 16f;
+            if (Rides(s))
+            {
+                (int tx0, int tx1, _, fleeDir) = TrackSpan();
+                minX = (tx0 + 3) * 16f;
+                maxX = (tx1 - 3) * 16f;
+            }
         }
         else
         {
             // Spawn at the bridge end farther from the world center so the run uses the whole bridge.
-            fleeDir = site.X >= Main.maxTilesX / 2 ? -1 : 1;
+            fleeDir = FleeDir(site);
             behind = BridgeHalf - 20;
-            minX = (site.X - BridgeHalf + 3) * 16f;
-            maxX = (site.X + BridgeHalf - 3) * 16f;
+            (int x0, int x1) = BridgeSpan(site);
+            minX = (x0 + 3) * 16f;
+            maxX = (x1 - 3) * 16f;
         }
         Vector2 pos = new((site.X - fleeDir * behind) * 16f, (site.Y - 8) * 16f);
         NPC.SpawnWOF(pos);
@@ -178,6 +246,8 @@ public sealed class WallOfFlesh : PilotPlan
         Trace.Line($"wof adopted: flee {fleeDir}, runway {x0}..{x1} at row {y}, drops {(noDrop ? "off" : "allowed")}");
     }
 
+    protected override bool TakesErrands => false;
+
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
         Planner.AllowDown = !noDrop;
@@ -201,12 +271,34 @@ public sealed class WallOfFlesh : PilotPlan
             if (n.active && n.type == NPCID.WallofFleshEye && Collision.CanHit(n.position, n.width, n.height, p.position, p.width, p.height))
                 Planner.AddEye(n, wof, 5f);
 
-        // Stay beyond the Hungry's reach (x1.3 surge) with a margin.
-        float reach = hpFrac < 0.5f ? 700f : hpFrac < 0.75f ? 500f : 300f;
+        // Stay beyond the Hungry's reach (x1.3 surge) with a margin. Expert/Master keep the base 300 px
+        // at any life, scaled per Hungry by up to 1.75 x 1.5 x 0.75.
+        float reach = Main.expertMode ? 591f : hpFrac < 0.5f ? 700f : hpFrac < 0.75f ? 500f : 300f;
         float keep = reach * 1.3f + 260f;
+        float gap = (p.Center.X - wof.Center.X) * wof.direction;
+        bool riding = Common.Movement.Cart.Riding(p);
+        // The track runs in mid-air, so get on at once (a latching track hook zeroes velocity: mount
+        // before the wall is near). On the cart the lead stays at `keep`; the wall never catches up.
+        if (Rides(ctx.Scenario) && !riding) Common.Movement.Cart.TryMount(p);
+        // Expert/Master: below 5% the wall outruns the 6 px/tick pilot (up to ~8), so bank a big lead
+        // while it is still slower (Meteor Shot has no gravity and ~9600 px of range).
+        if (Main.expertMode && hpFrac < 0.25f && !riding) keep = 2400f;
         goal.X = wof.Center.X + wof.direction * keep;
         goal.Tol = 48f;
         goal.WX = 1.5f;
+        if (riding)
+        {
+            // A cart gains 0.04 px/tick^2 (brakes at 0.08) and coasts without friction, so the planner's
+            // 40-tick horizon cannot see a position goal through: a goal at `keep` sends it coasting off
+            // to the track end and back into the wall. Track a speed instead: the wall's, plus the
+            // closing speed that still stops the gap error at 0.03 px/tick^2, never toward the wall.
+            float gapErr = gap - keep;
+            float wall = Math.Max(0f, wof.velocity.X * wof.direction);
+            float u = wall - Math.Sign(gapErr) * MathF.Sqrt(0.06f * Math.Abs(gapErr));
+            u = MathHelper.Clamp(u, 0f, PilotPhysics.MaxRun);
+            goal.X = p.Center.X + wof.direction * u * Planner.Horizon;
+            goal.Tol = 4f;
+        }
         if (ctx.Scenario.Arena == "bridge")
         {
             // Stay on the runway: the eyes' height above the pilot is what makes running dodge lasers.
@@ -231,7 +323,9 @@ public sealed class WallOfFlesh : PilotPlan
             float d = Math.Abs(n.Center.Y - p.Center.Y);
             if (d < bestD) { bestD = d; target = n; }
         }
-        aim = LeadAt(p, target);
+        // The eyes' X is snapped to the mouth every tick with velocity.X left at 0, so lead them with
+        // the wall's: unled, a ~7 px/tick wall (below 3.5%) meets the shot 4-5 tiles under the eye.
+        aim = Gun.Lead(p, target.Center, new Vector2(wof.velocity.X, target.velocity.Y));
         shoot = Collision.CanHit(p.Center, 1, 1, target.position, target.width, target.height);
         return goal;
     }

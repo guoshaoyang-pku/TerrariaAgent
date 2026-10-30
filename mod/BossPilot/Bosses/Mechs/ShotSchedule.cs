@@ -23,24 +23,34 @@ public static class ShotSchedule
         return Math.Max(k, 1);
     }
 
-    /// <summary>Retinazer (aiStyle 30): eye laser in phase 1, death laser in phase 2.</summary>
+    /// <summary>
+    /// Retinazer (aiStyle 30): eye laser in phase 1, death laser in phase 2. Expert/Master: the
+    /// phase-1 clock gains 0.3 per tick below 90/80/70/60% life and the laser flies 10.5 (not 9);
+    /// the phase-2 laser from above flies 10 (not 8.5) and the side clock gains 1.5 more.
+    /// </summary>
     public static void Retinazer(NPC n, Player p, Threats th)
     {
         th.NextTag = 1000 + n.type;
         float life = n.life / (float)n.lifeMax;
+        bool expert = Main.expertMode;
         if (n.ai[0] == 0f && n.ai[1] == 0f)
         {
             // ai[3] += 1 per tick while above the pilot and near its hover point; fires at 60.
-            int k = Ticks(n.ai[3], 60f, 1f, strictlyAbove: false);
-            if (n.ai[2] + k < 600f) th.AddShot(k, n.Center + Vel(n) * k, 27f, 135f, 9.6f, 8f);
+            float inc = 1f;
+            if (expert)
+                foreach (float f in new[] { 0.9f, 0.8f, 0.7f, 0.6f })
+                    if (life < f) inc += 0.3f;
+            float speed = expert ? 10.5f : 9f;
+            int k = Ticks(n.ai[3], 60f, inc, strictlyAbove: false);
+            if (n.ai[2] + k < 600f) th.AddShot(k, n.Center + Vel(n) * k, speed * 3f, speed * 15f, 9.6f, 8f);
         }
         else if (n.ai[0] == 3f)
         {
             bool above = n.ai[1] == 0f;
             float inc = above
                 ? 1f + (life < 0.75f ? 1f : 0f) + (life < 0.5f ? 1f : 0f) + (life < 0.25f ? 1f : 0f) + (life < 0.1f ? 2f : 0f)
-                : 1f + (life < 0.75f ? 0.5f : 0f) + (life < 0.5f ? 0.75f : 0f) + (life < 0.25f ? 1f : 0f) + (life < 0.1f ? 1.5f : 0f);
-            float speed = above ? 8.5f : 9f;
+                : 1f + (life < 0.75f ? 0.5f : 0f) + (life < 0.5f ? 0.75f : 0f) + (life < 0.25f ? 1f : 0f) + (life < 0.1f ? 1.5f : 0f) + (expert ? 1.5f : 0f);
+            float speed = above ? (expert ? 10f : 8.5f) : 9f;
             int k = Ticks(n.localAI[1], above ? 180f : 60f, inc, strictlyAbove: true);
             th.AddShot(k, n.Center + Vel(n) * k, speed * 3f, speed * 15f, 0f, 8f);
             // The side volley repeats inside the horizon.
@@ -54,25 +64,14 @@ public static class ShotSchedule
     /// second form) or the previous dash (ai[2] reaching 70 / 42 / 80) runs out, ai[1] = 1 and
     /// on the next tick velocity is set straight at the pilot: Retinazer 12 px/tick held 25
     /// ticks then x0.96, Spazmatism 13 held 8 then x0.9, its second form 14 held 50 then x0.93;
-    /// 4 / 10 / 6 dashes per volley.
+    /// 4 / 10 / 6 dashes per volley. Expert/Master: Retinazer dashes at 15; Spazmatism at 13 plus
+    /// 0.5/0.5/0.55/0.6/0.65 below 90/80/70/60/50% life; its second form at 16.5 with the dash
+    /// clock running 1.5 per tick.
     /// </summary>
     public static void TwinDashes(NPC n, Threats th)
     {
         th.NextTag = 1000 + n.type;
-        bool ret = n.type == NPCID.Retinazer;
-        float speed, decay, hover, period;
-        int hold, count;
-        if (n.ai[0] == 0f)
-        {
-            speed = ret ? 12f : 13f; hold = ret ? 25 : 8; decay = ret ? 0.96f : 0.9f;
-            period = ret ? 70f : 42f; hover = 600f; count = ret ? 4 : 10;
-        }
-        else if (n.ai[0] == 3f && !ret)
-        {
-            speed = 14f; hold = 50; decay = 0.93f; period = 80f; hover = 400f; count = 6;
-        }
-        else return;
-
+        if (!DashParams(n, out float speed, out int hold, out float decay, out float hover, out float period, out float inc, out int count)) return;
         Vector2 c = n.Center, v = Vel(n);
         int k;
         if (n.ai[1] == 0f) k = (int)Math.Ceiling(hover - n.ai[2]) + 1;
@@ -80,7 +79,7 @@ public static class ShotSchedule
         else
         {
             if (n.ai[3] + 1 >= count) return; // last dash of the volley
-            k = (int)Math.Ceiling(period - n.ai[2]) + 1;
+            k = (int)Math.Ceiling((period - n.ai[2]) / inc) + 1;
         }
         if (k > Threats.H) return;
         // Muzzle at the aim tick: hover drifts on; a dash in progress decays after its hold.
@@ -88,18 +87,52 @@ public static class ShotSchedule
         for (int t = 0; t < k; t++)
         {
             c += v;
-            if (n.ai[1] == 2f && ++a >= hold) v *= decay;
+            if (n.ai[1] == 2f && (a += inc) >= hold) v *= decay;
         }
-        th.AddDash(k, c, speed, 0f, 0f, n.width, n.height, life: Threats.H, constTicks: hold, decay: decay);
+        th.AddDash(k, c, speed, 0f, 0f, n.width, n.height, life: Threats.H, constTicks: (int)Math.Ceiling(hold / inc), decay: decay);
     }
 
-    /// <summary>Spazmatism (aiStyle 31) phase 1: cursed flame every 60 ticks of ai[3].</summary>
+    /// <summary>The dash rules of the twin's current form (see TwinDashes); false for a form without dashes.</summary>
+    public static bool DashParams(NPC n, out float speed, out int hold, out float decay, out float hover, out float period, out float inc, out int count)
+    {
+        bool ret = n.type == NPCID.Retinazer, expert = Main.expertMode;
+        float life = n.life / (float)n.lifeMax;
+        inc = 1f;
+        if (n.ai[0] == 0f)
+        {
+            speed = ret ? (expert ? 15f : 12f) : 13f; hold = ret ? 25 : 8; decay = ret ? 0.96f : 0.9f;
+            period = ret ? 70f : 42f; hover = 600f; count = ret ? 4 : 10;
+            if (!ret && expert)
+            {
+                (float f, float add)[] steps = [(0.9f, 0.5f), (0.8f, 0.5f), (0.7f, 0.55f), (0.6f, 0.6f), (0.5f, 0.65f)];
+                foreach ((float f, float add) in steps)
+                    if (life < f) speed += add;
+            }
+            return true;
+        }
+        if (n.ai[0] == 3f && !ret)
+        {
+            speed = expert ? 16.5f : 14f; hold = 50; decay = 0.93f; period = 80f; hover = 400f; count = 6;
+            if (expert) inc = 1.5f;
+            return true;
+        }
+        speed = decay = hover = period = 0f; hold = count = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Spazmatism (aiStyle 31) phase 1: cursed flame every 60 ticks of ai[3]. Expert/Master: the
+    /// clock gains 0.6 per tick below 80% life and the flame flies 14 (not 12).
+    /// </summary>
     public static void Spazmatism(NPC n, Player p, Threats th)
     {
         th.NextTag = 1000 + n.type;
         if (n.ai[0] != 0f || n.ai[1] != 0f) return;
-        int k = Ticks(n.ai[3], 60f, 1f, strictlyAbove: false);
-        if (n.ai[2] + k < 600f) th.AddShot(k, n.Center + Vel(n) * k, 12f, 48f, 2f, 16f, life: Threats.H);
+        bool expert = Main.expertMode;
+        float inc = expert && n.life < n.lifeMax * 0.8f ? 1.6f : 1f;
+        float speed = expert ? 14f : 12f;
+        int k = Ticks(n.ai[3], 60f, inc, strictlyAbove: false);
+        if (n.ai[2] + k < 600f) th.AddShot(k, n.Center + Vel(n) * k, speed, speed * 4f, 2f, 16f, life: Threats.H);
     }
 
     /// <summary>Prime Laser (aiStyle 36): death laser on localAI[0], faster while the head spins.</summary>

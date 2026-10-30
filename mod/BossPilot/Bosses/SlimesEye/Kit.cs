@@ -1,5 +1,6 @@
 using Terraria;
 using Terraria.ID;
+using BossPilot.Common;
 
 namespace BossPilot.Bosses.SlimesEye;
 
@@ -8,7 +9,8 @@ public static class Kit
 {
     public static void Clear(Player p)
     {
-        for (int i = 0; i < 50; i++) p.inventory[i].TurnToAir();
+        // All 58 slots: ammo left in 54-57 by another plan's kit is fired before ammo in the hotbar.
+        for (int i = 0; i < 58; i++) p.inventory[i].TurnToAir();
         for (int i = 0; i < p.armor.Length; i++) p.armor[i] = new Item();
         for (int i = 0; i < p.miscEquips.Length; i++) p.miscEquips[i] = new Item();
         p.selectedItem = 0;
@@ -32,10 +34,20 @@ public static class Kit
         Set(p, 2, legs);
     }
 
-    /// <summary>Classic worlds have five accessory slots (armor[3..7]).</summary>
+    /// <summary>
+    /// Accessories into every unlocked slot (armor[3..7], the Demon Heart's 8 and Master's 9).
+    /// Queen Slime comes after the Wall of Flesh: in Expert/Master she gets the Demon Heart slot, the
+    /// evil boss's Expert item and the Shield of Cthulhu (tap dash). King Slime and the Eye of Cthulhu
+    /// come before the shield exists.
+    /// </summary>
     public static void Accessories(Player p, params int[] items)
     {
-        for (int i = 0; i < items.Length && i < 5; i++) Set(p, 3 + i, items[i]);
+        bool qs = TrialRunner.Instance.Scenario?.Boss == "queen_slime";
+        p.extraAccessory = Main.expertMode && qs;
+        if (Main.expertMode && qs) items = [.. items, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.EoCShield];
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < items.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) Set(p, slot, items[next++]);
     }
 
     /// <summary>Potions drunk right before the fight; they last the whole attempt.</summary>

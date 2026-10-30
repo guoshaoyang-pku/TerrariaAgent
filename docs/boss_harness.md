@@ -17,9 +17,14 @@
 python3 scripts/run_trials.py --boss king_slime --attempts 5 --parallel 2
 python3 scripts/run_trials.py --scenario ks_flat_day eoc_flat_night
 python3 scripts/run_trials.py --all --parallel 12
+python3 scripts/run_trials.py --all --difficulty master   # 覆盖所有场景的世界难度
 ```
 
+场景字段 `difficulty`（classic / expert / master，默认 classic）在每次试炼开始时写入 `Main.GameMode`，
+之后生成的 NPC 按该模式缩放；大师模式的路线与基线见 `docs/master_mode.md`。
+
 首次运行会构建 Mod 到 `.runs/_build/`、生成小世界模板到 `.runs/_world/`（约 3 分钟，之后复用）。
+`--seed N` 换一张世界：默认种子 20261028 用 `.runs/_world/`，其他种子各自生成到 `.runs/_world_<N>/`。
 某个 worker 中途退出（端口被抢、被外部进程杀掉）时，会在新的世界副本上带着它还欠的尝试重启，最多 3 次；
 旧日志改名为 `server.<n>.log`。
 结果：`.runs/<run>/w<k>/out/results.jsonl`（每次尝试一行）、`.runs/<run>/summary.json`；
@@ -60,6 +65,8 @@ GUI 自动运行（`scripts/run_trial.sh`）在进入世界约 1 秒后才准备
 
 每次尝试开始前，整张世界的图格/墙/液体/箱子恢复成模板世界（`Explore.WorldSnapshot`），`NPC.downed*` 进度标记、
 雨/沙尘暴/风也恢复；上一场搭的场地、天桥、刷过色的群落地板、挖开的大厅都不会留到下一场。
+城镇 NPC 也按模板世界放回原来的 NPC 槽位（打死骷髅王会带走地牢老人）。Boss 一律从 1 号槽位起生成
+（`NewNPC(..., Start: 1)`，和原版 `NPC.SpawnBoss` 一样）：毁灭者的头若在 0 号槽位，身体节第一 tick 就全部自毁。
 `Main.hardMode` 每次试炼开始按 `BossCatalog` 的 `Hardmode` 设定，方案可在 `ArenaSite`/`GrantLoadout` 里覆盖。
 `ArenaSites.SurfaceAt` 从太空层以下开始找、跳过平台（否则下一次尝试会建在上一场的顶层平台或太空场地上）；
 太空场地放在太空层下沿（`0.35 × worldSurface`），玩家在第 41 格以上会被钳住。

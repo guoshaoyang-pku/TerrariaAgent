@@ -113,10 +113,10 @@ public static class Sites
     public static (Point start, int dir, int reach) HellRouteBySim()
     {
         var saved = (PilotPhysics.MaxRun, PilotPhysics.AccRun, PilotPhysics.RunAcc, PilotPhysics.RunSlow, PilotPhysics.JumpSpeed,
-                     PilotPhysics.JumpHeight, PilotPhysics.Gravity, PilotPhysics.MaxFall, PilotPhysics.WaterWalk, PlayerSim.HasCloud);
+                     PilotPhysics.JumpHeight, PilotPhysics.Gravity, PilotPhysics.MaxFall, PilotPhysics.WaterWalk, PlayerSim.Bottles);
         PilotPhysics.MaxRun = 4.2f; PilotPhysics.AccRun = 6f; PilotPhysics.RunAcc = 0.112f; PilotPhysics.RunSlow = 0.2f;
         PilotPhysics.JumpSpeed = 6.51f; PilotPhysics.JumpHeight = 20; PilotPhysics.Gravity = 0.4f; PilotPhysics.MaxFall = 10f;
-        PilotPhysics.WaterWalk = true; PlayerSim.HasCloud = true;
+        PilotPhysics.WaterWalk = true; PlayerSim.Bottles = [0.75f];
         Point best = new(Main.spawnTileX, Main.maxTilesY - 100);
         int bestDir = -1, bestReach = -1;
         var tried = new System.Collections.Generic.List<(int reach, int x, int dir)>();
@@ -124,7 +124,7 @@ public static class Sites
         {
             for (int x = 200; x < Main.maxTilesX - 200; x += 40)
             {
-                var s = new SimState { Pos = new Vector2(x * 16 - 10, (Main.UnderworldLayer + 22) * 16), ReleaseJump = true, Cloud = true };
+                var s = new SimState { Pos = new Vector2(x * 16 - 10, (Main.UnderworldLayer + 22) * 16), ReleaseJump = true };
                 if (Overlaps(s, solid: true)) continue;
                 for (int t = 0; t < 300; t++)
                 {
@@ -150,7 +150,7 @@ public static class Sites
             tried.Sort((a, b) => b.reach.CompareTo(a.reach));
             Trace.Line("route candidates (reach, x, dir): " + string.Join(" ", tried.GetRange(0, Math.Min(8, tried.Count))));
             (PilotPhysics.MaxRun, PilotPhysics.AccRun, PilotPhysics.RunAcc, PilotPhysics.RunSlow, PilotPhysics.JumpSpeed,
-             PilotPhysics.JumpHeight, PilotPhysics.Gravity, PilotPhysics.MaxFall, PilotPhysics.WaterWalk, PlayerSim.HasCloud) = saved;
+             PilotPhysics.JumpHeight, PilotPhysics.Gravity, PilotPhysics.MaxFall, PilotPhysics.WaterWalk, PlayerSim.Bottles) = saved;
         }
         return (best, bestDir, bestReach);
     }
@@ -169,7 +169,7 @@ public static class Sites
                 if (Solid(ax, y)) blocked = true;
             bool ground = s.Vel.Y == 0f;
             // Hold jump while blocked; release once falling so the cloud jump can fire.
-            bool jump = blocked && (ground || s.Jump > 0 || (!pressed && s.Cloud && s.Vel.Y > 0f));
+            bool jump = blocked && (ground || s.Jump > 0 || (!pressed && s.Used < PlayerSim.Bottles.Length && s.Vel.Y > 0f));
             pressed = jump;
             PlayerSim.Step(ref s, dir, jump, false);
             if (Overlaps(s, solid: false) || s.Pos.Y > (Main.maxTilesY - 40) * 16) break;

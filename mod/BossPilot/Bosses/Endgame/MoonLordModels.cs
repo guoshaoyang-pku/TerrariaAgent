@@ -174,40 +174,50 @@ public sealed class PhantasmalEye : Hazard
 }
 
 /// <summary>
-/// PhantasmalDeathray (455, aiStyle 84): a 2400 px line from its emitter that
-/// turns by ai[0] rad/tick for 180 ticks, 36 * scale wide (scale 1 on the head,
-/// 0.4 on a True Eye). Head rays ride on the predicted core; eye rays are
-/// extrapolated with the eye's velocity.
+/// PhantasmalDeathray (455, aiStyle 84): a 2400 px line that turns by ai[0] rad/tick for 180
+/// ticks, 36 * scale wide (scale 1 on the head, 0.4 on a True Eye). It starts each tick on its
+/// emitter's pupil: emitter centre + Utils.Vector2FromElipse(eye angle, (27, 59) x openness) on
+/// the head, (30, 30) x openness on a True Eye; while it fires, the head's eye angle is the ray's
+/// own angle (localAI[0], via ai[2]) and the openness (localAI[1]) grows 0.05 a tick to 1.
+/// Head rays ride on the predicted core; eye rays are extrapolated with the eye's velocity.
 /// </summary>
 public sealed class Deathray : Hazard
 {
-    private readonly Vector2 o0, ov;
-    private readonly float rot0, spin, la0, halfWidth, len0;
+    private readonly Vector2 c0, ov, ellipse;
+    private readonly float rot0, spin, la0, halfWidth, len0, open0;
     private readonly MoonFrame frame;
-    private Vector2 o;
-    private float rot, la, len;
+    private Vector2 c, o;
+    private float rot, la, len, open;
 
     /// <summary>A live ray; head rays ride on <paramref name="frame"/> (the head is re-centred on the core each tick).</summary>
     public Deathray(Projectile pr, MoonFrame frame)
     {
         NPC owner = Main.npc[(int)pr.ai[1]];
         this.frame = owner.type == NPCID.MoonLordHead ? frame : null;
-        o0 = pr.Center; ov = owner.active && this.frame == null ? owner.velocity : Vector2.Zero;
+        bool eye = owner.type == NPCID.MoonLordFreeEye;
+        c0 = owner.active ? owner.Center : pr.Center;
+        ov = owner.active && this.frame == null ? owner.velocity : Vector2.Zero;
+        ellipse = eye ? new Vector2(30f, 30f) : new Vector2(27f, 59f);
+        open0 = owner.active ? owner.localAI[1] : 0f;
         rot0 = pr.velocity.ToRotation(); spin = pr.ai[0]; la0 = pr.localAI[0]; len0 = pr.localAI[1];
-        halfWidth = 18f * (owner.type == NPCID.MoonLordFreeEye ? 0.4f : 1f);
+        halfWidth = 18f * (eye ? 0.4f : 1f);
         Rewind();
     }
 
     public override bool Reactive => frame != null;
 
-    public override void Rewind() { o = o0; rot = rot0; la = la0; len = len0; Dead = false; }
+    public override void Rewind() { c = c0; rot = rot0; la = la0; len = len0; open = open0; o = Pupil(); Dead = false; }
+
+    private Vector2 Pupil() => c + Utils.Vector2FromElipse(rot.ToRotationVector2(), ellipse * open);
 
     public override void Step(Vector2 pilot)
     {
         la++;
         if (la <= 0) return;
-        o = frame != null ? o0 + frame.Shift : o + ov;
+        c = frame != null ? c0 + frame.Shift : c + ov;
         rot += spin;
+        open = Math.Min(1f, open + 0.05f);
+        o = Pupil();
         len = MathHelper.Lerp(len, 2400f, 0.5f);
         if (la >= 180) Dead = true;
     }
@@ -222,7 +232,8 @@ public sealed class Deathray : Hazard
 /// A deathray about to be cast (head sub-attack 1 or True Eye sub-attack 4, at
 /// elapsed 180): aimed at the pilot then, rotated 60 degrees away on the side
 /// the pilot is on, and swept back through it at 2*pi/540 rad/tick. The head
-/// rides on the core frame; a True Eye has braked to a stop by then.
+/// rides on the core frame; a True Eye has braked to a stop by then. The ray
+/// starts on the pupil, which opens from shut (0.05 a tick, see Deathray).
 /// Reactive on the pilot's position at the cast.
 /// </summary>
 public sealed class CastDeathray : Hazard
@@ -265,7 +276,10 @@ public sealed class CastDeathray : Hazard
 
     public override void Emit(List<Shape> sink)
     {
-        if (cast) sink.Add(Shape.Segment(Head + aim * 40f, Head + aim * 2400f, halfWidth));
+        if (!cast) return;
+        Vector2 ellipse = halfWidth < 10f ? new Vector2(30f, 30f) : new Vector2(27f, 59f);
+        Vector2 pupil = Head + Utils.Vector2FromElipse(aim, ellipse * Math.Min(1f, 0.05f * (t - castIn)));
+        sink.Add(Shape.Segment(pupil, pupil + aim * 2400f, halfWidth));
     }
 }
 

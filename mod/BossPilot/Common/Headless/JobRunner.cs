@@ -71,6 +71,11 @@ public sealed class JobRunner
     // floors and dug halls from one scenario would otherwise shape every later one on this worker.
     private Explore.WorldSnapshot templateWorld;
     private float templateWind;
+    // Town NPCs of the template world, slot by slot. Kills take some with them (Skeletron's death
+    // removes the Old Man) and a freed slot 0 then goes to the next boss: the Destroyer's body
+    // segments die at once when their head is npc 0 (AI_037: ai[1] <= 0). Every attempt starts
+    // with the template's town NPCs back in their own slots.
+    private readonly List<(int Slot, int Type, Vector2 Bottom, int HomeX, int HomeY, bool Homeless)> templateTown = [];
 
     public void Begin()
     {
@@ -90,6 +95,9 @@ public sealed class JobRunner
         }
         templateWorld = Explore.WorldSnapshot.Take();
         templateWind = Main.windSpeedTarget;
+        foreach (NPC n in Main.npc)
+            if (n.active && n.townNPC)
+                templateTown.Add((n.whoAmI, n.type, n.Bottom, n.homeTileX, n.homeTileY, n.homeless));
         StartAttempt();
     }
 
@@ -159,6 +167,7 @@ public sealed class JobRunner
         TrialRunner t = TrialRunner.Instance;
         ScenarioConfig s = spec.Scenarios[scenarioIndex];
         double wall = attemptClock.Elapsed.TotalSeconds;
+        t.CloseShots();
         var row = new
         {
             scenario = s.Name,
@@ -169,8 +178,15 @@ public sealed class JobRunner
             hits = t.Hits,
             damage_taken = t.DamageTaken,
             boss_hp_frac = Math.Round(t.BossHpFraction, 4),
-            plan = t.Plan?.GetType().Name ?? $"none:{s.Controller}",
+            plan = t.Plan?.Name ?? $"none:{s.Controller}",
+            tactic = s.Tactic,
             loadout = s.Loadout,
+            difficulty = s.Difficulty,
+            gear = t.Gear,
+            dealt = t.Dealt,
+            struck = t.Struck,
+            fired = t.Fired,
+            shots_by_state = t.ShotsByState,
             speedup = wall > 0 ? Math.Round(t.FightTicks / 60.0 / wall, 1) : 0,
             state = StateExport.Instance.RunPath,
         };
@@ -188,8 +204,15 @@ public sealed class JobRunner
         Main.StopRain();
         if (Terraria.GameContent.Events.Sandstorm.Happening) Terraria.GameContent.Events.Sandstorm.StopSandstorm();
         Main.windSpeedTarget = Main.windSpeedCurrent = templateWind;
-        foreach (NPC n in Main.npc)
-            if (n.active && !n.townNPC) n.active = false;
+        foreach (NPC n in Main.npc) n.active = false;
+        foreach (var t in templateTown)
+        {
+            int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_SpawnNPC(), (int)t.Bottom.X, (int)t.Bottom.Y, t.Type, Start: t.Slot);
+            if (i >= Main.maxNPCs) continue;
+            Main.npc[i].homeTileX = t.HomeX;
+            Main.npc[i].homeTileY = t.HomeY;
+            Main.npc[i].homeless = t.Homeless;
+        }
         foreach (Projectile pr in Main.projectile) pr.active = false;
         foreach (Item it in Main.item) it.active = false;
 

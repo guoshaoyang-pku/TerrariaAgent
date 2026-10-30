@@ -31,6 +31,13 @@ public sealed class Twins : MechPlan
 {
     public override string Boss => "twins";
 
+    /// <summary>Master: the second forms chase faster the farther the pilot gets (Spazmatism 4 to 7.3 px/tick), so fleeing needs the runway.</summary>
+    public override void DecorateArena(Point site, ScenarioConfig s)
+    {
+        base.DecorateArena(site, s);
+        if (MechKit.HasRunway(s)) BuildRunway(site);
+    }
+
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         SpawnAt(p, NPCID.Retinazer, -30, -35);
@@ -39,7 +46,7 @@ public sealed class Twins : MechPlan
 
     private static void SpawnAt(Player p, int type, int dx, int dy)
     {
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + dx * 16, (int)p.Center.Y + dy * 16, type);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + dx * 16, (int)p.Center.Y + dy * 16, type, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
@@ -69,8 +76,7 @@ public sealed class Twins : MechPlan
             float far = p.Center.X < spaz.Center.X ? right - 120f : left + 120f;
             patrol = Math.Abs(near - spaz.Center.X) > 700f ? near : far;
         }
-        planner.Goal = (s, t) => Goal(s, t, patrol, spaz, flee);
-        planner.Drive(p);
+        Drive(p, (s, t) => Goal(s, t, patrol, spaz, flee));
         Shoot(p, Intruder(p) ?? PickTarget(p, ret, spaz));
         Finish(p);
         return true;
@@ -93,6 +99,7 @@ public sealed class Twins : MechPlan
 
     private static NPC PickTarget(Player p, NPC ret, NPC spaz)
     {
+        // Master too: Spazmatism first measured 0/12 against Retinazer first's 6/12.
         if (ret != null && ret.Center.Y > p.Center.Y - 560f) return ret;
         if (spaz != null && spaz.Center.Y > p.Center.Y - 560f) return spaz;
         return ret ?? spaz;

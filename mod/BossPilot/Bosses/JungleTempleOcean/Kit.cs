@@ -17,6 +17,14 @@ public static class Kits
         BuffID.Wrath, BuffID.Rage, BuffID.Lifeforce, BuffID.AmmoReservation, BuffID.WellFed,
     ];
 
+    /// <summary>
+    /// The world's evil bullet (Ichor, -15 defense, or Cursed) for bosses with parts that do not
+    /// end the fight: a Chlorophyte bullet locks onto the first damageable NPC within 300 px of it
+    /// and homes on that for good, so Golem's fists and Plantera's tentacles took a third or more
+    /// of the damage.
+    /// </summary>
+    public static int EvilBullet => WorldGen.crimson ? ItemID.IchorBullet : ItemID.CursedBullet;
+
     public static void Apply(Player p, Kit kit, ScenarioConfig s)
     {
         for (int i = 0; i < 58; i++) p.inventory[i].TurnToAir();
@@ -33,7 +41,16 @@ public static class Kits
         p.inventory[9].SetDefaults(ItemID.GreaterHealingPotion);
         p.inventory[9].stack = 10;
         for (int i = 0; i < kit.Armor.Length && i < 3; i++) p.armor[i].SetDefaults(kit.Armor[i]);
-        for (int i = 0; i < kit.Accessories.Length && i < 5; i++) p.armor[3 + i].SetDefaults(kit.Accessories[i]);
+        // Every unlocked accessory slot: 3..7, 8 (Demon Heart, eaten after the Wall of Flesh in
+        // Expert/Master) and 9 (Master), the extra ones with the evil boss's Expert item and the Shield
+        // of Cthulhu (a tap dash the planner models).
+        p.extraAccessory = Main.expertMode;
+        int[] accessories = Main.expertMode
+            ? [.. kit.Accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.EoCShield]
+            : kit.Accessories;
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < accessories.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(accessories[next++]);
         p.selectedItem = 0;
 
         LoadoutGiver.SetMaxStats(p, kit.Life, 20);

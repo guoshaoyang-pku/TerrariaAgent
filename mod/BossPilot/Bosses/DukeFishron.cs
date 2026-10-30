@@ -140,7 +140,7 @@ public sealed class DukeFishron : PilotPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         // Fished up from the water on the ocean side (left), 30 tiles out.
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X - 30 * 16, (int)p.Center.Y - 6 * 16, NPCID.DukeFishron);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X - 30 * 16, (int)p.Center.Y - 6 * 16, NPCID.DukeFishron, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
@@ -383,18 +383,57 @@ public sealed class DukeFishron : PilotPlan
             }
         }
 
+        /// <summary>
+        /// One AI_069 tick. Expert/Master: hover 40 ticks at 8.5 (accel 0.55), dashes 28 ticks at 17;
+        /// fresh phase-2 hover 40 at 10 (0.6) and dashes 27 at 21; below 15% life phase 3 (ai[0] 9:
+        /// 180-tick transition, 10: hover 30 at 12 (0.7) from 360 px to the side, then by ai[3] mod 9
+        /// either a 25-tick dash at 27 (11) or a 30-tick fade that teleports to 300 px on the pilot's
+        /// other side, 200 above, at tick 15 (12)).
+        /// </summary>
         private void Step(Vector2 player)
         {
-            bool half = n.life <= n.lifeMax * 0.5f;
-            bool p2 = ai0 > 4f, fresh = ai3 < 10f;
-            int hover = 60;
-            float accel = 0.45f, speed = 7.5f;
-            if (p2 && fresh) { accel = 0.5f; speed = 8f; hover = 20; }
+            bool expert = Main.expertMode;
+            bool half = n.life <= n.lifeMax * 0.5f, low = expert && n.life <= n.lifeMax * 0.15f;
+            bool p3 = ai0 > 9f, p2 = ai0 > 4f, fresh = ai3 < 10f;
+            int hover = expert ? 40 : 60;
+            float accel = expert ? 0.55f : 0.45f, speed = expert ? 8.5f : 7.5f;
+            if (p3) { accel = 0.7f; speed = 12f; hover = 30; }
+            else if (p2 && fresh) { accel = expert ? 0.6f : 0.5f; speed = expert ? 10f : 8f; hover = expert ? 40 : 20; }
             else if (fresh && !p2) hover = 30;
-            const int dashTicks = 30;
-            const float dashSpeed = 16f;
+            int dashTicks = expert ? 28 : 30;
+            float dashSpeed = expert ? 17f : 16f;
+            if (p3) { dashTicks = 25; dashSpeed = 27f; }
+            else if (fresh && p2) { dashTicks = expert ? 27 : 30; if (expert) dashSpeed = 21f; }
             switch (ai0)
             {
+                case 9f:
+                    v *= 0.98f;
+                    v.Y = MathHelper.Lerp(v.Y, 0f, 0.02f);
+                    if (++ai2 >= 180f) { ai0 = 10f; ai1 = 0f; ai2 = 0f; ai3 = 0f; }
+                    break;
+                case 10f:
+                    Hover(player, speed, accel, 360f);
+                    if (++ai2 >= hover)
+                    {
+                        ai1 = 0f; ai2 = 0f;
+                        dir = Math.Sign(player.X - c.X);
+                        if ((int)ai3 is 1 or 4 or 8) ai0 = 12f;
+                        else { ai0 = 11f; v = Vector2.Normalize(player - c) * dashSpeed; }
+                    }
+                    break;
+                case 11f:
+                    if (++ai2 >= dashTicks) { ai0 = 10f; ai1 = 0f; ai2 = 0f; ai3++; }
+                    break;
+                case 12f:
+                    v *= 0.98f;
+                    v.Y = MathHelper.Lerp(v.Y, 0f, 0.02f);
+                    if (ai2 == 15f)
+                    {
+                        if (ai1 == 0f) ai1 = 300f * Math.Sign(c.X - player.X);
+                        c = player + new Vector2(-ai1, -200f);
+                    }
+                    if (++ai2 >= 30f) { ai0 = 10f; ai1 = 0f; ai2 = 0f; if (++ai3 >= 9f) ai3 = 0f; }
+                    break;
                 case -1f:
                     v *= 0.98f;
                     if (ai2 > 20f) v.Y = -2f;
@@ -419,6 +458,7 @@ public sealed class DukeFishron : PilotPlan
                             pick = ai3 < 6f ? 1 : ai3 == 6f ? 2 : 3;
                             if (ai3 == 6f) ai3 = 1f;
                             else if (ai3 == 7f) ai3 = 0f;
+                            if (low) pick = 5; // Expert/Master phase 3 below 15%
                         }
                         bool phase2 = ai0 == 5f;
                         ai1 = 0f; ai2 = 0f;
@@ -435,6 +475,7 @@ public sealed class DukeFishron : PilotPlan
                                 break;
                             case 3: ai0 = phase2 ? 8f : 3f; break;
                             case 4: ai0 = 4f; break;
+                            case 5: ai0 = 9f; break;
                         }
                     }
                     break;
