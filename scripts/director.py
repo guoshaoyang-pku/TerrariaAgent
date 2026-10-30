@@ -119,6 +119,11 @@ def prefixed(segs, tag):
     return out
 
 
+# Segments of a slice that finished while the slice itself did not (cut by a budget or an interrupt): the next
+# call of that slice skips them.
+SLICE_DONE = {}
+
+
 class Executor:
     """One decision: turns its script into batches; next() gives a command or None when it hands back."""
 
@@ -151,6 +156,11 @@ class Executor:
         if self.batches > 0:
             self.account(report)
             reason = report["reason"]
+            if script == "slice":
+                done = SLICE_DONE.setdefault(self.d["name"], set())
+                done.update(b["segment"].split("_", 1)[1] for b in report.get("batch") or [] if b["result"] == "success")
+                if not (reason.startswith("interrupted") or reason.startswith("failed")):
+                    SLICE_DONE.pop(self.d["name"], None)
             if reason.startswith("interrupted") or reason.startswith("failed"):
                 self.outcome = reason
                 return None
@@ -162,7 +172,8 @@ class Executor:
                 self.outcome = "done"
                 return None
             if script == "slice":
-                segs = route_slice(self.d["name"])
+                skip = SLICE_DONE.get(self.d["name"], set())
+                segs = [x for x in route_slice(self.d["name"]) if x["name"] not in skip] or route_slice(self.d["name"])
             elif script == "fight":
                 segs = route_slice("fight")
             else:
@@ -258,7 +269,8 @@ def prompt(objective, report, history):
         '- {"script": "slice", "name": NAME}: run a stretch of the fixed route. Slices:',
     ]
     for k, v in CATALOG["slices"].items():
-        lines.append(f"    {k}: {v['desc']}")
+        lines.append(f"    {k}: {v['desc']} ({v.get('baseline', '')})")
+    lines.append("  A slice called again after it was cut short resumes after the segments it already finished.")
     lines += [
         '- {"script": "craft", "item": ITEM, "count": N}: gather what the craft plan lacks from the item sources, then craft (loops on its own).',
         '- {"script": "farm", "item": ITEM, "count": N}: gather one item from its source until N are held.',
@@ -404,7 +416,9 @@ def run(args):
                                         "prompt_chars": len(text), "decision": dec}, ensure_ascii=False) + "\n")
             decisions.flush()
             history.append({"decision": {k: v for k, v in dec.items() if k not in ("reason", "raw", "budget_seconds", "budget_deaths")}})
-            ex = Executor(dec, float(dec.get("budget_seconds") or args.budget), int(dec.get("budget_deaths") or 0))
+            # The rule decider runs each script to its end, like the fixed route (no budget).
+            budget = 0.0 if args.decider == "rule" else float(dec.get("budget_seconds") or args.budget)
+            ex = Executor(dec, budget, int(dec.get("budget_deaths") or 0))
             cmd = ex.next(r, f"x{n}")
         mb.send(n, cmd)
         n += 1

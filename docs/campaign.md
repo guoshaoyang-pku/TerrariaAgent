@@ -112,6 +112,26 @@ python3 scripts/run_campaign.py --report .runs/<run>                         # �
 （每段第一份）、各段中位数之和；`render --prefix <前缀> -o x.mp4` 把选中各份的录像（`.runs/<run>/rec/*.bprec`）
 逐个渲染再首尾相接。各段的选择写在 `scripts/branches/<段>.json`。
 
+## 导演模式（`scripts/director.py`，`Campaign/Director.cs`）
+
+固定 JSON 路线 + 盲目重试的替代：模型只在目标边界或中断时做"调哪个脚本、带什么参数"的决定，干活的还是现有的步骤。
+- **信箱**：任务里写 `"director": true`。路线自己的分段跑完后，运行器在 `out/mailbox/` 写 `report-NNNN.json`
+  （上一批每段的结果、本批死亡和死因、角色和装备、背包、世界事件、按需的合成计划），然后**阻塞游戏的更新**
+  等 `command-NNNN.json`——等待期间游戏时间不走，等待的墙钟时间单独记（`director_wait_seconds`）。文件先写临时名再改名，
+  别的主机经 ssh 读到的总是整份。服务器从存档点重启后编号接着走，第一份报告的理由是 `start`。
+- **命令**：下一批分段（路线里所有的分段类型都能用）、本批的游戏时间和死亡预算、中断条件（同一死因连续 3 次；
+  血月 / 日食 / 入侵开始）、要保留的物品、先存档、结束；或者只查询合成计划（`plan`：缺哪些材料、哪些没有配方、
+  缺哪个工作站，用运行器自己的 `CraftPlan`，立刻回一份报告，不跑游戏）。批失败或被中断时回到导演，不再结束整个运行。
+- **脚本**（`configs/director.json`）：`slice`（固定路线的一段：hm1、restock、worm、bridge、potions、armor、sky_farm、
+  night_souls、wings、fight）、`craft ITEM N`（问合成计划，按物品来源表收集缺的叶子材料，再合成；自己循环，不问模型）、
+  `farm ITEM N`、`fight`、`wait`。每个决定带预算；用完、连续同因死亡、事件、失败、缺材料无来源时交回给决策者。
+- **决策者**：`codex`（本地 `codex exec`，提示里有目标、脚本表、来源表、毁灭者的测试场和 campaign 记录、
+  之前的决定和结果、当前状态摘要）；`rule`（固定路线的顺序，作对照，也用来不调模型地测试管道）。
+  每个决定记在 `.runs/<run>/director/decisions.jsonl`（提示长度、延迟、回答、理由、结果），每批记在 `batches.jsonl`。
+- 本机检查（从 `wof_molten`）：报告 → hm1 → 被玄武蜥连续杀 3 次后中断 → 再 hm1；对那份报告问一次 Codex：32 s，
+  回答是先做熔岩护胫补上空着的腿甲位。
+- 远端：`--host pro5kvrdmaN` 让服务器跑在工作节点（`/data/terraria_agent/campaign/`），信箱经 ssh 读写，导演留在本机。
+
 ## 猩红世界的分段录像运行（`cr*`）
 
 `run_campaign.py --evil crimson|corruption|random`（默认 crimson，`run_trials.DEFAULT_EVIL`）：新世界用 Boss harness 的
