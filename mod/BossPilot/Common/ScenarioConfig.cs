@@ -26,6 +26,8 @@ public sealed class ScenarioConfig
     [JsonPropertyName("bridge_height")] public int BridgeHeight { get; init; } = 80;
     /// <summary>Platform rows of that bridge, 5 rows apart downward (a wingless pilot drops and jumps back up).</summary>
     [JsonPropertyName("bridge_rows")] public int BridgeRows { get; init; } = 1;
+    /// <summary>False: no Peace Candles at the stand (a campaign arena has none).</summary>
+    [JsonPropertyName("candles")] public bool Candles { get; init; } = true;
 
     public static readonly string[] Arenas = ["flat_platforms", "open_sky", "enclosed", "natural", "bridge"];
     public static readonly string[] Biomes = ["forest", "corruption", "crimson", "jungle", "underground_jungle", "ocean", "underworld", "dungeon", "hallow", "desert", "snow", "space"];

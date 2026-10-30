@@ -299,6 +299,25 @@
           "loadout": "campaign_marrow0",
           "buffs": "none",
           "bridge_height": 72
+        },
+        {
+          "name": "dst_campaign_marrow_h40_plain_night",
+          "loadout": "campaign_marrow",
+          "buffs": "none",
+          "bridge_height": 40
+        },
+        {
+          "name": "dst_campaign_marrow_h45_plain_night",
+          "loadout": "campaign_marrow",
+          "buffs": "none",
+          "bridge_height": 45
+        },
+        {
+          "name": "dst_campaign_marrow_h72_nc_night",
+          "loadout": "campaign_marrow",
+          "buffs": "none",
+          "bridge_height": 72,
+          "candles": false
         }
       ]
     },

@@ -77,7 +77,7 @@ public sealed class Destroyer : MechPlan
         }
         if (s.Arena == "enclosed") Platforms(site.X - 48, site.X + 48, site.Y - EncHigh);
         int stand = Bridge(s) ? site.Y - s.BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
-        MechKit.PeaceCandles(site.X, stand);
+        if (s.Candles) MechKit.PeaceCandles(site.X, stand);
     }
 
     private static void Platforms(int x0, int x1, int y)
