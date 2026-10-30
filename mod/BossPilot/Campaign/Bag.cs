@@ -112,19 +112,34 @@ internal static class Bag
         Place(p, Kit.WeaponSlot, it => MeleeScore(it));
         Place(p, Kit.BowSlot, it => BowScore(p, it));
         Place(p, AxeSlot, it => it.axe > 0 && it.pick == 0 ? it.axe * 100 - it.useTime : -1);
+        SortArrows(p);
+    }
+
+    /// <summary>
+    /// The arrows' order in the ammo slots, also mid-shot (ammo is taken when a shot fires): a boss fight
+    /// begins with the bow still drawn from the walk there, and Organize waits for it to rest (cu9: four
+    /// Cultist fights shot Wooden Arrows with 3545 Chlorophyte ones in the bag).
+    /// </summary>
+    public static void SortArrows(Player p)
+    {
+        if (Main.mouseItem.stack > 0) return;
         // Arrows into the ammo slots (ChooseAmmo reads those first): in a boss fight the best first (Chlorophyte
         // ahead of its damage: they home and bounce; harness Golem 3/4 against Holy's 1/4), else the cheapest
         // but homing ones last (the good ones are kept for the boss; cu3: Chlorophyte arrows shot at the
         // Cultist's devotees all turned off to Wraiths and Possessed Armor).
-        var arrows = Enumerable.Range(0, 54).Where(i => p.inventory[i].ammo == AmmoID.Arrow && !p.inventory[i].IsAir)
+        // All the stacks, the ones already in the ammo slots too (only the bag's used to be sorted, so the
+        // Wooden Arrows put first for the walk stayed first in the fight).
+        var arrows = Enumerable.Range(0, 58).Where(i => p.inventory[i].ammo == AmmoID.Arrow && !p.inventory[i].IsAir)
             .OrderByDescending(i => BossAmmo ? p.inventory[i].damage + (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100 : 0)
-                : -p.inventory[i].value - (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100000 : 0)).ToList();
+                : -p.inventory[i].value - (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100000 : 0))
+            .Select(i => p.inventory[i]).ToList();
         int slot = Kit.AmmoSlot;
-        foreach (int i in arrows)
+        foreach (Item it in arrows)
         {
-            while (slot < 58 && p.inventory[slot].ammo == AmmoID.Arrow && !p.inventory[slot].IsAir) slot++;
             if (slot >= 58) break;
-            Swap(p, i, slot++);
+            int i = Array.IndexOf(p.inventory, it);
+            if (i != slot) Swap(p, i, slot);
+            slot++;
         }
     }
 

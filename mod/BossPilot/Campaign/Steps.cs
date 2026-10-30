@@ -1437,6 +1437,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         // arrows first.
         Bag.BossAmmo = true;
         Bag.Organize(p);
+        Bag.SortArrows(p);
         // Skeletron's pilot (BeeSkelWof) models a wingless body: a held jump would turn into flight.
         wings = boss == "skeletron" ? null : Bag.WearWings(p);
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;

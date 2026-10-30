@@ -1035,6 +1035,18 @@
           "loadout": "campaign",
           "arena": "flat0",
           "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_hi",
+          "loadout": "campaign",
+          "arena": "flat_hi",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_lo",
+          "loadout": "campaign",
+          "arena": "flat_lo",
+          "time": "day"
         }
       ]
     },
