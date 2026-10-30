@@ -87,9 +87,10 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
 
     private BridgePlan Find(Player p)
     {
-        // "any": flat ground around the spawn, away from the evil biome (the mech bosses' bridge).
+        // "any": anywhere between the oceans, away from the evil biome (the mech bosses' bridge); the score
+        // prefers the spawn's side.
         bool any = biome == "any";
-        Landmarks.Span span = any ? new Landmarks.Span { Biome = "any", X0 = Math.Max(80, Main.spawnTileX - 1100), X1 = Math.Min(Main.maxTilesX - 80, Main.spawnTileX + 1100) }
+        Landmarks.Span span = any ? new Landmarks.Span { Biome = "any", X0 = 300, X1 = Main.maxTilesX - 300 }
             : Landmarks.Nearest(biome, Navigator.NodeOf(p).X);
         if (span == null) return null;
         int blocks = Bag.BuildBlocks(p), planks = Platforms(p);
