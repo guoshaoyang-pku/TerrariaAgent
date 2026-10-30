@@ -45,7 +45,7 @@ public static class ArenaBuilder
                 // Wall of Flesh style: one long horizontal runway. The wall
                 // does not stop and the fight can run for minutes at ~12
                 // tiles/s, so span nearly the whole world; dug like a hellbridge.
-                Terrain.Bridge(origin.X - (Main.maxTilesX - 300) / 2, origin.X + (Main.maxTilesX - 300) / 2 - 1, origin.Y - 6);
+                Terrain.Bridge(origin.X - (Main.maxTilesX - 300) / 2, origin.X + (Main.maxTilesX - 300) / 2 - 1, origin.Y - 6, headroom: 8);
                 break;
             default:
                 break; // "natural" and the plan-built arenas: terrain untouched

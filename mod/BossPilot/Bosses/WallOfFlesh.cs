@@ -78,7 +78,14 @@ public sealed class WallOfFlesh : PilotPlan
         Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
         // Master natural underworld: a minecart (15 iron bars + 10 wood) for the track laid across it.
-        if (Rides(s)) p.miscEquips[2].SetDefaults(ItemID.Minecart);
+        if (Rides(s))
+        {
+            p.miscEquips[2].SetDefaults(ItemID.Minecart);
+            // Start in the cart on the track: a track is not solid, and where the route crosses a
+            // cave the pilot would fall out of the hook's reach before it latched.
+            if (p.mount.Active) p.mount.Dismount(p);
+            p.mount.SetMount(MountID.Minecart, p);
+        }
     }
 
     /// <summary>
@@ -137,7 +144,9 @@ public sealed class WallOfFlesh : PilotPlan
     /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
-        if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y + 1); }
+        // One row above the track: a cart placed with its feet at the track cell's bottom is already
+        // under the rail and falls through it (the rail is not solid); from above it lands and snaps on.
+        if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y); }
         if (s.Arena == "natural") return Route().start;
         return BridgeSite();
     }
@@ -178,7 +187,9 @@ public sealed class WallOfFlesh : PilotPlan
         }
         if (s.Arena != "bridge") return;
         (int x0, int x1) = BridgeSpan(site);
-        Terrain.Bridge(x0, x1, site.Y - 6);
+        // 8 rows over the bridge: a full jump. Runners blast the ash pillars on the line with
+        // dynamite, which leaves more than the 3 rows a hand-dug tunnel would.
+        Terrain.Bridge(x0, x1, site.Y - 6, headroom: 8);
     }
 
     private int fleeDir;
@@ -217,6 +228,22 @@ public sealed class WallOfFlesh : PilotPlan
     }
 
     protected override bool TakesErrands => false;
+
+    /// <summary>
+    /// In the cart but not yet on the rails (the first ticks after mounting): no input at all. A
+    /// direction press then dismounts (Player.Update: velocity.Y == 0 and !Minecart.OnTrack), and in
+    /// Master the Shield of Cthulhu dash carried the pilot off the end of the track.
+    /// </summary>
+    public override bool Control(Player p, NPC boss, FightContext ctx)
+    {
+        if (Rides(ctx.Scenario) && Common.Movement.Cart.Riding(p) && !p.onTrack && ctx.Tick < 180)
+        {
+            p.controlLeft = p.controlRight = p.controlJump = p.controlDown = p.controlUp = false;
+            p.dashDelay = Math.Max(p.dashDelay, 2);
+            return true;
+        }
+        return base.Control(p, boss, ctx);
+    }
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
