@@ -220,10 +220,10 @@
         "build": "The plan's arena.",
         "runs": {
           "classic": [
-            "cc_reg_ball"
+            "tw_reg_c"
           ],
           "master": [
-            "mc_reg_void"
+            "tw_reg_m"
           ]
         }
       }

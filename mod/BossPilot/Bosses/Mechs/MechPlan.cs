@@ -147,6 +147,8 @@ public abstract class MechPlan : BossPlan
     private readonly uint[] aimSeen = new uint[Main.maxNPCs];
 
     /// <summary>Leads the Daedalus volley onto the target (velocity + one-tick acceleration), any other weapon by its own ballistics; holds or taps use.</summary>
+    private readonly Vector2[] twinPath = new Vector2[TwinPredictor.T + 1];
+
     protected void Shoot(Player p, NPC target)
     {
         if (target == null) { p.controlUseItem = false; return; }
@@ -155,7 +157,10 @@ public abstract class MechPlan : BossPlan
         Vector2 a = aimSeen[i] + 1 == Main.GameUpdateCount ? v - aimDisp[i] : Vector2.Zero;
         aimDisp[i] = v; aimSeen[i] = Main.GameUpdateCount;
         if (a.LengthSquared() > 0.25f) a = Vector2.Normalize(a) * 0.5f;
-        if (p.HeldItem.type == ItemID.DaedalusStormbow)
+        if (p.HeldItem.type == ItemID.DaedalusStormbow && (target.type == NPCID.Retinazer || target.type == NPCID.Spazmatism)
+            && TwinPredictor.Path(target, p, twinPath, planner.BestTrajectory))
+            FightContext.Aim(Aiming.DaedalusLead(p, twinPath, Aiming.ArrowSpeed(p)));
+        else if (p.HeldItem.type == ItemID.DaedalusStormbow)
             FightContext.Aim(Aiming.DaedalusLead(p, target.Center, v, a, Aiming.ArrowSpeed(p)));
         else
             FightContext.Aim(Common.Combat.Ballistics.Lead(p, target.Center, v)); // any other weapon, from its own shot speed and drop

@@ -225,7 +225,7 @@ public sealed class Destroyer : MechPlan
             {
                 bool fewer = ProjectileID.Sets.FiresFewerFromDaedalusStormbow[Ammo(p)];
                 Vector2? storm = volley.Best(p, Aiming.ArrowSpeed(p), fewer);
-                Vector2? ray = repeater ? volley.BestRay(p, RepeaterSpeed) : null;
+                Vector2? ray = repeater ? volley.BestRay(p, Common.Combat.Ballistics.ShotSpeed(p, p.inventory[1], out _, out _)) : null;
                 // Per tick: Stormbow 38 + 10 damage every 19 ticks, Repeater 42 + 10 every 18.
                 float eStorm = volley.Expected * StormTrust * 48f / 19f, eRay = volley.RayExpected * 52f / 18f;
                 wantSlot = ray != null && eRay > eStorm ? 1 : 0;
@@ -260,7 +260,8 @@ public sealed class Destroyer : MechPlan
     private const float StormTrust = 0.8f;
     // Probes are shot only this close: farther ones still take incidental hits from piercing arrows.
     private const float ProbeReach = 320f;
-    // Jester's Arrow from the Adamantite Repeater: (10 + 0.5) * 1.1 * 1.2 per update, two updates a tick.
+    // Jester's Arrow from the Adamantite Repeater, for its straight shots at Probes and in the box:
+    // (10 + 0.5) * 1.1 * 1.2 per update, two updates a tick (Ballistics.ShotSpeed gives the same).
     private const float RepeaterSpeed = 27.7f;
 
     /// <summary>Projectile of the first arrow stack (the one the Stormbow fires).</summary>
