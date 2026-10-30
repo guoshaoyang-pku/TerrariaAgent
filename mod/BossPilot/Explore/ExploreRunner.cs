@@ -77,7 +77,7 @@ public sealed class ExploreRunner
             cur.Trace.WriteLine(JsonSerializer.Serialize(new
             {
                 t = cur.Ticks, x = Math.Round(p.Center.X / 16f, 2), y = Math.Round(p.Center.Y / 16f, 2),
-                vx = Math.Round(p.velocity.X, 2), vy = Math.Round(p.velocity.Y, 2), hp = p.statLife, mode = cur.Exec.Nav.Mode,
+                vx = Math.Round(p.velocity.X, 2), vy = Math.Round(p.velocity.Y, 2), hp = p.statLife, mode = cur.Exec.Mode,
             }));
         string result = cur.Exec.Result;
         if (result == null && p.dead) result = "death";
@@ -296,6 +296,7 @@ public sealed class ExploreRunner
             blocks_placed = n.Placed,
             replans = n.Replans,
             plan_fails = n.PlanFails,
+            stalls = n.Stalls,
             plan_ms = Math.Round(n.PlanMs, 1),
             mpc_searches = n.Searches,
             mpc_deviations = n.Deviations,

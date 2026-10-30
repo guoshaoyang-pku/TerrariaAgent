@@ -63,6 +63,11 @@ internal sealed class Navigator
         stuckCount = 0;
         planFailStreak = 0;
         lastProgressTick = tick;
+        trail.Clear();
+        tried.Clear();
+        stallLevel = 0;
+        fallbackTicks = 0;
+        lastStall = new Point(-1000, -1000);
     }
 
     public void Replan(string why)
@@ -103,7 +108,7 @@ internal sealed class Navigator
     public static bool SupportTile(int x, int y)
     {
         Tile t = Main.tile[x, y];
-        return t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && (!Main.tileSolidTop[t.TileType] || t.TileFrameY == 0);
+        return SolidTile(x, y) || NavGrid.TopTile(t);
     }
 
     public void Control(Player p)
@@ -130,6 +135,7 @@ internal sealed class Navigator
         if (FallReflex(p, grounded)) return;
         if (SuffocationReflex(p)) return;
         if (DrownReflex(p)) return;
+        if (Watchdog(p, node, grounded) || Failure != null) return;
 
         if (act != Act.None)
         {
@@ -189,6 +195,8 @@ internal sealed class Navigator
             idx = Math.Max(0, bestIdx);
         }
         else offPathTicks = 0;
+        if (idx + 1 < path.Count)
+            tried[(NavGrid.Key(path[idx].X, path[idx].Y), NavGrid.Key(path[idx + 1].X, path[idx + 1].Y))] = tick;
 
         // No progress for a while: replan from here; repeated at one spot is a failure.
         if (tick - lastProgressTick > 360)
@@ -407,6 +415,158 @@ internal sealed class Navigator
         p.controlRight = p.direction > 0;
         Mode = "swim";
         return true;
+    }
+
+    // ---------------------------------------------------------------- stall watchdog
+
+    /// <summary>A stall: every body sample of the last StallTicks fits in a StallBox x StallBox tile box.</summary>
+    private const int StallTicks = 20 * 60, StallSample = 30, StallBox = 6, FallbackTicks = 15 * 60;
+    public int Stalls;
+    private readonly Queue<Vector2> trail = new();
+    private readonly Dictionary<(long, long), int> tried = [];
+    private int stallLevel, fallbackTicks;
+    private Point lastStall = new(-1000, -1000), fallbackFrom;
+
+    /// <summary>
+    /// Watchdog over the edge-level progress check: the body is sampled every half second, and 20 s
+    /// of samples inside a 6-tile box while navigating is a stall: the planner keeps choosing moves the
+    /// world does not allow (a fall through a floor it misread, a jump that never lands), each one
+    /// banned in turn and replaced by a near copy. Stalls at the same place escalate:
+    /// 1. ban every edge tried from inside the box at once, and replan;
+    /// 2. leave the planner: drop or dig straight toward the goal for up to 15 s;
+    /// 3. give the goal up, so the task moves on instead of spending its budget here.
+    /// </summary>
+    private bool Watchdog(Player p, Point node, bool grounded)
+    {
+        if (fallbackTicks > 0)
+        {
+            Fallback(p, node, grounded);
+            return true;
+        }
+        if (tick % StallSample != 0) return false;
+        trail.Enqueue(p.Center / 16f);
+        if (trail.Count <= StallTicks / StallSample) return false;
+        trail.Dequeue();
+        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        foreach (Vector2 v in trail)
+        {
+            x0 = Math.Min(x0, v.X);
+            y0 = Math.Min(y0, v.Y);
+            x1 = Math.Max(x1, v.X);
+            y1 = Math.Max(y1, v.Y);
+        }
+        if (x1 - x0 >= StallBox || y1 - y0 >= StallBox) return false;
+
+        trail.Clear();
+        Stalls++;
+        var at = new Point((int)((x0 + x1) / 2), (int)((y0 + y1) / 2));
+        stallLevel = Math.Abs(at.X - lastStall.X) + Math.Abs(at.Y - lastStall.Y) > 30 ? 1 : stallLevel + 1;
+        lastStall = at;
+        int banned = 0;
+        if (stallLevel == 1)
+        {
+            foreach (((long from, long to) e, int t) in tried)
+            {
+                int ex = (int)(e.from >> 32), ey = (int)(uint)e.from;
+                if (tick - t > StallTicks || ex < x0 - 2 || ex > x1 + 2 || ey < y0 - 2 || ey > y1 + 4) continue;
+                Planner.BannedEdges.Add(e);
+                banned++;
+            }
+            if (banned == 0) stallLevel = 2; // nothing planned here to ban (mining, re-planning): straight to the fallback
+        }
+        tried.Clear();
+        string response = stallLevel switch { 1 => $"banned {banned} edges", 2 => "drop/dig fallback", _ => "goal given up" };
+        Log?.Invoke($"STALL {stallLevel} at {at} box {x1 - x0:F1}x{y1 - y0:F1} for {StallTicks / 60} s, mode {Mode}: {response}\n{Dump(node.X, node.Y)}");
+        if (stallLevel >= 3)
+        {
+            Failure = $"stall at {at.X},{at.Y}";
+            return true;
+        }
+        Replan("stall");
+        if (stallLevel == 2)
+        {
+            fallbackTicks = FallbackTicks;
+            fallbackFrom = node;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Planner-free way out of a stall: toward the goal's nearest point, press down through platforms
+    /// and dig the floor when the goal is below, else dig the next column and walk. Ends after 12 tiles
+    /// of movement or 15 s and hands back to the planner; a cell it cannot dig (pick power, lava next
+    /// to it, a blacklisted tile, the goal above) gives the goal up.
+    /// </summary>
+    private void Fallback(Player p, Point node, bool grounded)
+    {
+        Mode = "fallback";
+        fallbackTicks--;
+        Point g = Goal.Nearest(node);
+        int dx = g.X - node.X, dy = g.Y - node.Y;
+        bool moved = Math.Abs(node.X - fallbackFrom.X) + Math.Abs(node.Y - fallbackFrom.Y) >= 12;
+        if (fallbackTicks == 0 || moved || Math.Abs(dx) + Math.Abs(dy) <= 2)
+        {
+            fallbackTicks = 0;
+            Log?.Invoke($"fallback {(moved ? "moved" : "ended")} at {node} from {fallbackFrom}");
+            Replan("fallback over");
+            return;
+        }
+        if (act == Act.Mine)
+        {
+            DoAct(p, node, grounded);
+            return;
+        }
+        if (!grounded) return;
+        bool down = dy > 1 && dy * 2 >= Math.Abs(dx);
+        int dir = Math.Sign(dx);
+        if (!down && dir == 0)
+        {
+            GiveUp(node, "goal straight above");
+            return;
+        }
+        List<Point> cells = down
+            ? [new(node.X, node.Y + 1), new(node.X + 1, node.Y + 1)]
+            : [new(dir > 0 ? node.X + 2 : node.X - 1, node.Y - 2), new(dir > 0 ? node.X + 2 : node.X - 1, node.Y - 1), new(dir > 0 ? node.X + 2 : node.X - 1, node.Y)];
+        cells.RemoveAll(c => !SolidTile(c.X, c.Y));
+        if (down && (!Centered(p, node.X) || Math.Abs(p.velocity.X) > 0.5f))
+        {
+            Align(p, node.X);
+            return;
+        }
+        if (cells.Count == 0)
+        {
+            if (down) p.controlDown = true; // platform or nothing under the feet: drop through
+            else Walk(p, node, node.X + dir, dir, 2f);
+            return;
+        }
+        var miner = new Miner(p, p.inventory[Kit.PickSlot]);
+        foreach (Point c in cells)
+            if (miner.Ticks(c.X, c.Y) < 0 || NavGrid.Blacklist.Contains(NavGrid.Key(c.X, c.Y)) || LavaNear(c))
+            {
+                GiveUp(node, $"cannot dig {c}");
+                return;
+            }
+        StartMine(cells);
+        DoAct(p, node, grounded);
+    }
+
+    private void GiveUp(Point node, string why)
+    {
+        fallbackTicks = 0;
+        act = Act.None;
+        Log?.Invoke($"fallback at {node}: {why}; goal given up");
+        Failure = $"stall at {lastStall.X},{lastStall.Y} ({why})";
+    }
+
+    private static bool LavaNear(Point c)
+    {
+        for (int i = -1; i <= 1; i++)
+        for (int j = -1; j <= 1; j++)
+        {
+            Tile t = Main.tile[c.X + i, c.Y + j];
+            if (t.LiquidAmount > 0 && t.LiquidType is LiquidID.Lava or LiquidID.Shimmer) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- planning
