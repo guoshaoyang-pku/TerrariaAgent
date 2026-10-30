@@ -74,9 +74,12 @@ public sealed class ExploreHooks : ModSystem
             Main.dedServ && Active && ContentSamples.ItemsByType.TryGetValue(type, out Item it)
                 ? new Microsoft.Xna.Framework.Rectangle(0, 0, it.width, it.height)
                 : orig(type, user);
+        // Not while the hardmode conversion runs on its worker thread (WorldGen.smCallBack): with dedServ false
+        // there its WorldGen.UpdateMapTile reads Main.Map, which a server never builds (cr3_wof: every Wall of
+        // Flesh kill crashed the server while the pilot swung at the underworld's enemies).
         On_Player.ItemCheck_ApplyUseStyle_Inner += (orig, self, mountOffset, sItem, frame) =>
         {
-            if (!Main.dedServ || !Active || sItem.useStyle != ItemUseStyleID.Swing)
+            if (!Main.dedServ || !Active || sItem.useStyle != ItemUseStyleID.Swing || WorldGen.IsGeneratingHardMode)
             {
                 orig(self, mountOffset, sItem, frame);
                 return;

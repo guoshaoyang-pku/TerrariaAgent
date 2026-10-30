@@ -152,7 +152,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                         if (Main.tile[x, y].HasTile || Main.tile[x, y].LiquidAmount > 0) floor = -1;
                 if (floor < 0) continue;
                 Column c = Shaft(x);
-                if (c.Lava <= floor || c.Hell <= floor) continue;
+                // cr3_wof: a shaft beside the dungeon stalled on its bricks at row 325.
+                if (c.Lava <= floor || c.Hell <= floor || c.Dungeon > 0) continue;
                 int air = c.Air[floor - c.Top];
                 float sc = air + 0.5f * c.Evil + 0.3f * c.Webs + 0.3f * c.Marble + 2f * c.Wet + 0.2f * c.Sand + 10f * c.Chests + 3f * Meteorite(x, c.Top)
                     + Math.Abs(x - ux) * 0.05f + (floor < r ? r - floor : (floor - r) * 2f);
@@ -200,11 +201,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     /// <summary>
     /// A shaft column's profile from the ground around it down (a chasm's open air counts as air): first
     /// lava/hellstone rows within two columns, air rows so far; evil-biome, cobweb, marble, water and desert
-    /// cells within two columns down to the underworld.
+    /// cells within two columns down to the underworld; dungeon bricks in the shaft's own two columns.
     /// </summary>
     private sealed class Column
     {
-        public int Top, Lava = int.MaxValue, Hell = int.MaxValue, Evil, Webs, Marble, Wet, Sand, Chests;
+        public int Top, Lava = int.MaxValue, Hell = int.MaxValue, Evil, Webs, Marble, Wet, Sand, Chests, Dungeon;
         public int[] Air;
     }
 
@@ -234,6 +235,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 if (t.HasTile && t.TileType is TileID.Ebonstone or TileID.Crimstone or TileID.CorruptGrass or TileID.CrimsonGrass or TileID.Ebonsand or TileID.Crimsand
                     || t.WallType is WallID.EbonstoneUnsafe or WallID.CrimstoneUnsafe or WallID.CorruptGrassUnsafe or WallID.CrimsonGrassUnsafe) c.Evil++;
                 if (t.HasTile && t.TileType == TileID.Cobweb || t.WallType == WallID.SpiderUnsafe) c.Webs++;
+                // Dungeon brick below the surface needs 100 pick power out here (Player.GetPickaxeDamage).
+                if (cx >= x && cx <= x + 1 && t.HasTile && Main.tileDungeon[t.TileType]) c.Dungeon++;
                 if (t.HasTile && t.TileType == TileID.Marble || t.WallType == WallID.MarbleUnsafe) c.Marble++;
                 if (t.HasTile && t.TileType is TileID.Sand or TileID.HardenedSand or TileID.Sandstone || t.WallType is WallID.Sandstone or WallID.HardenedSand) c.Sand++;
             }
