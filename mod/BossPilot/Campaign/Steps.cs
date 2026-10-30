@@ -654,6 +654,8 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         "day" => Main.dayTime,
         "dusk" => Main.dayTime && Main.time > 48600.0,
         "midnight" => !Main.dayTime && Main.time > 16200.0,
+        // A whole night ahead for a slow mech fight (yd1: the Destroyer left at dawn with 30% of its life).
+        "early_night" => !Main.dayTime && Main.time < 8000.0,
         // No solar eclipse or blood moon; a Plantera's Bulb has grown somewhere.
         "calm" => !Main.eclipse && !Main.bloodMoon,
         "bulb" => HallTask.AnyBulb(),

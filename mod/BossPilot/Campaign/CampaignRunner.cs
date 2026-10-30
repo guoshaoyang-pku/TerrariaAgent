@@ -509,6 +509,28 @@ public sealed class CampaignRunner
                     arenaSite = new Point(bridge.Center, bridge.Row);
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = bridge.Center, Y = bridge.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 }
+                // target "dungeon": an open cell with dungeon wall behind it and a floor, under the surface
+                // line (ZoneDungeon needs it: yd1/yd2 hunted 20 rows under the door, above the line, among
+                // zombies), the nearest to the entrance column.
+                if (s.Target == "dungeon")
+                {
+                    Point? cell = null;
+                    int top = Math.Max(Main.dungeonY + 15, (int)Main.worldSurface + 8);
+                    for (int dy = 0; dy <= 120 && cell == null; dy++)
+                    for (int dx = 0; dx <= 120 && cell == null; dx++)
+                        foreach (int sx in new[] { 1, -1 })
+                        {
+                            int x = Main.dungeonX + sx * dx, y = top + dy;
+                            Tile t = Main.tile[x, y];
+                            if (!Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && Main.wallDungeon[t.WallType] && Navigator.SolidTile(x, y + 2))
+                            {
+                                cell = new Point(x, y);
+                                break;
+                            }
+                        }
+                    Point c = cell ?? throw new InvalidOperationException("no dungeon room under the entrance");
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = c.X, Y = c.Y + 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 // target "old_man": beside the Old Man at the dungeon door.
                 if (s.Target == "old_man")
                 {
@@ -589,6 +611,8 @@ public sealed class CampaignRunner
                 return new DollTask(() => hellRow);
             case "loot":
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
+            case "take_tile":
+                return new TakeTileTask(TileID.Search.TryGetId(s.Target, out int tileId) ? tileId : throw new ArgumentException($"unknown tile {s.Target}"), Item());
             case "souls":
                 return new SoulTask(lastFightAt ?? p.Center, s.Radius > 0 ? s.Radius : 120);
             case "plants":

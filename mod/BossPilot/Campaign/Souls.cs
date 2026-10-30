@@ -116,3 +116,66 @@ internal sealed class SoulTask(Vector2 around, float radius) : Step
 
     public override object Detail => new { got, given = given.Count, wings };
 }
+
+/// <summary>
+/// A placed tile taken as its item: the nearest one of a type (a Hellforge in the underworld's ruined houses
+/// for the Adamantite Forge), mined with the pickaxe from within reach, its drop picked up. Success once the
+/// item is held.
+/// </summary>
+internal sealed class TakeTileTask(int tile, int item) : Step
+{
+    private Point cell = new(-1, -1);
+    private int swings;
+
+    public override void Start(Player p)
+    {
+        if (Bag.Count(p, item) > 0)
+        {
+            Result = "success";
+            return;
+        }
+        Point from = Navigator.NodeOf(p);
+        float best = float.MaxValue;
+        for (int x = 60; x < Main.maxTilesX - 60; x++)
+        for (int y = 60; y < Main.maxTilesY - 60; y++)
+        {
+            if (Main.tile[x, y] is not { HasTile: true } t || t.TileType != tile) continue;
+            float d = Resources.TravelEstimate(from, new Point(x, y));
+            if (d < best)
+            {
+                best = d;
+                cell = new Point(x, y);
+            }
+        }
+        if (cell.X < 0) Result = $"fail: no {TileID.Search.GetName(tile)} in the world";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (Bag.Count(p, item) > 0)
+        {
+            Result = "success";
+            return;
+        }
+        if (Main.tile[cell.X, cell.Y] is not { HasTile: true } t || t.TileType != tile)
+        {
+            // Mined: its item lies around the cell.
+            if (!Collect(p, [item], cell.ToWorldCoordinates(), 12f) && Tick > 600) Result = "fail: the item did not come";
+            return;
+        }
+        if (Navigator.InReach(p, cell, Navigator.PickBoost(p)) && Navigator.Grounded(p))
+        {
+            Brake(p);
+            UseAt(p, Kit.PickSlot, cell);
+            if (++swings > 600) Result = "fail: it does not break";
+            return;
+        }
+        if (Nav.Goal is not ReachGoal) Nav.SetGoal(new ReachGoal([cell], Navigator.PickBoost(p)));
+        Nav.Control(p);
+        if (Nav.Failure != null) Result = "fail: cannot reach it: " + Nav.Failure;
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { cell = new[] { cell.X, cell.Y }, swings };
+}

@@ -267,6 +267,7 @@ internal static class Bag
     /// </summary>
     private static readonly int[][] Sets =
     [
+        [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves],
         [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
         [ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings],
     ];

@@ -21,6 +21,7 @@ internal static class Resources
         ["hellstone"] = TileID.Hellstone, ["obsidian"] = TileID.Obsidian,
         ["cobalt"] = TileID.Cobalt, ["palladium"] = TileID.Palladium, ["mythril"] = TileID.Mythril,
         ["orichalcum"] = TileID.Orichalcum, ["adamantite"] = TileID.Adamantite, ["titanium"] = TileID.Titanium,
+        ["chlorophyte"] = TileID.Chlorophyte,
     };
 
     public static readonly Dictionary<int, int> TileDrop = new()
@@ -32,6 +33,7 @@ internal static class Resources
         [TileID.Heart] = ItemID.LifeCrystal,
         [TileID.Cobalt] = ItemID.CobaltOre, [TileID.Palladium] = ItemID.PalladiumOre, [TileID.Mythril] = ItemID.MythrilOre,
         [TileID.Orichalcum] = ItemID.OrichalcumOre, [TileID.Adamantite] = ItemID.AdamantiteOre, [TileID.Titanium] = ItemID.TitaniumOre,
+        [TileID.Chlorophyte] = ItemID.ChlorophyteOre,
     };
 
     public sealed class Vein

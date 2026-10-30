@@ -1,5 +1,5 @@
 {
- "_doc": "Gear for Golem, step 1: the Twins again for Souls of Sight (and Hallowed Bars), on the mech sky bridge, Marrow + Holy Arrows + Hallowed armor. Souls of Might, Sight and Fright make a 200-power pickaxe (Drax/Pickaxe Axe) for Chlorophyte.",
+ "_doc": "Gear for Golem, step 1: the Twins again for Souls of Sight (and Hallowed Bars), on the mech sky bridge, Marrow + Holy Arrows + Hallowed armor. Souls of Might, Sight and Fright make a 200-power pickaxe (Drax/Pickaxe Axe) for Chlorophyte. Step 2: the Destroyer for Souls of Might (souls of night hunted in the underground corruption, the Mechanical Worm at the anvil). Step 3: Skeletron Prime for Souls of Fright (bones hunted in the dungeon, opened by Skeletron).",
  "include": "campaign_skeletron.json",
  "goal": "twins",
  "segments": [
@@ -160,8 +160,8 @@
   {
    "name": "x_wait_night",
    "type": "wait",
-   "until": "night",
-   "max_seconds": 1500,
+   "until": "early_night",
+   "max_seconds": 2400,
    "optional": true,
    "attempts": 1
   },
@@ -220,7 +220,8 @@
   },
   {
    "name": "x_end",
-   "type": "end"
+   "type": "jump",
+   "target": "y_home"
   },
   {
    "name": "x_wait_day",
@@ -236,6 +237,364 @@
    "name": "x_again",
    "type": "jump",
    "target": "x_home"
+  },
+  {
+   "name": "y_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "y_souls_go",
+   "type": "biome",
+   "target": "evil",
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "y_home",
+   "on_fail": "y_home",
+   "skip_if": {
+    "SoulofNight": 9
+   }
+  },
+  {
+   "name": "y_night",
+   "type": "hunt",
+   "items": {
+    "SoulofNight": 9
+   },
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "y_home",
+   "on_fail": "y_souls_go",
+   "skip_if": {
+    "SoulofNight": 9
+   }
+  },
+  {
+   "name": "y_chunks",
+   "type": "hunt",
+   "items": {
+    "RottenChunk": 6
+   },
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "y_home",
+   "skip_if": {
+    "RottenChunk": 6
+   }
+  },
+  {
+   "name": "y_iron",
+   "type": "ore",
+   "ores": [
+    "iron",
+    "lead"
+   ],
+   "count": 30,
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "y_home",
+   "skip_if": {
+    "MechanicalWorm": 1
+   }
+  },
+  {
+   "name": "y_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "y_worm",
+   "type": "craft",
+   "item": "MechanicalWorm",
+   "count": 1,
+   "attempts": 2,
+   "on_fail": "y_souls_go"
+  },
+  {
+   "name": "y_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 30,
+    "WoodenArrow": 1500
+   },
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "y_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "y_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1800,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "y_up0",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 900,
+   "attempts": 3,
+   "on_death": "y_up0",
+   "on_fail": "y_wait_day"
+  },
+  {
+   "name": "y_wait_night",
+   "type": "wait",
+   "until": "early_night",
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "y_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "attempts": 2,
+   "on_death": "y_wait_day",
+   "on_fail": "y_wait_day"
+  },
+  {
+   "name": "y_buffs",
+   "type": "buffs",
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "y_summon",
+   "type": "summon",
+   "item": "MechanicalWorm",
+   "boss": "destroyer",
+   "max_seconds": 300,
+   "attempts": 2,
+   "on_fail": "y_wait_day"
+  },
+  {
+   "name": "y_fight",
+   "type": "fight",
+   "boss": "destroyer",
+   "arena": "flat_platforms",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "y_wait_day",
+   "on_death": "y_wait_day"
+  },
+  {
+   "name": "y_souls",
+   "type": "souls",
+   "radius": 150,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "y_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "y_end",
+   "type": "jump",
+   "target": "z_home"
+  },
+  {
+   "name": "y_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_fail": "y_home",
+   "on_death": "y_home"
+  },
+  {
+   "name": "y_again",
+   "type": "jump",
+   "target": "y_home"
+  },
+  {
+   "name": "z_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "z_go",
+   "type": "goto_arena",
+   "target": "dungeon",
+   "max_seconds": 3600,
+   "attempts": 3,
+   "on_death": "z_go",
+   "on_fail": "z_home",
+   "skip_if": {
+    "Bone": 30
+   }
+  },
+  {
+   "name": "z_bones",
+   "type": "hunt",
+   "items": {
+    "Bone": 30
+   },
+   "max_seconds": 2400,
+   "attempts": 1,
+   "on_death": "z_go",
+   "on_fail": "z_go",
+   "skip_if": {
+    "Bone": 30
+   }
+  },
+  {
+   "name": "z_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600
+  },
+  {
+   "name": "z_iron",
+   "type": "ore",
+   "ores": [
+    "iron",
+    "lead"
+   ],
+   "count": 15,
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "z_home2",
+   "skip_if": {
+    "MechanicalSkull": 1
+   }
+  },
+  {
+   "name": "z_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "z_skull",
+   "type": "craft",
+   "item": "MechanicalSkull",
+   "count": 1,
+   "attempts": 2,
+   "on_fail": "z_go"
+  },
+  {
+   "name": "z_up0",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 900,
+   "attempts": 3,
+   "on_death": "z_up0",
+   "on_fail": "z_wait_day"
+  },
+  {
+   "name": "z_wait_night",
+   "type": "wait",
+   "until": "early_night",
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "z_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "attempts": 2,
+   "on_death": "z_wait_day",
+   "on_fail": "z_wait_day"
+  },
+  {
+   "name": "z_buffs",
+   "type": "buffs",
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "z_summon",
+   "type": "summon",
+   "item": "MechanicalSkull",
+   "boss": "skeletron_prime",
+   "max_seconds": 300,
+   "attempts": 2,
+   "on_fail": "z_wait_day"
+  },
+  {
+   "name": "z_fight",
+   "type": "fight",
+   "boss": "skeletron_prime",
+   "arena": "flat_platforms",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "z_wait_day",
+   "on_death": "z_wait_day"
+  },
+  {
+   "name": "z_souls",
+   "type": "souls",
+   "radius": 150,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "z_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "z_end",
+   "type": "end"
+  },
+  {
+   "name": "z_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_fail": "z_home",
+   "on_death": "z_home"
+  },
+  {
+   "name": "z_again",
+   "type": "jump",
+   "target": "z_home"
   }
  ]
 }
