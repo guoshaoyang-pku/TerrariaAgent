@@ -10,7 +10,7 @@ cheat audit), segments.jsonl (one row per segment attempt), trace-*.jsonl, check
 saved by the game after segment k-1). A server that dies mid-run is resumed from its last checkpoint.
 
 Usage:
-    python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028, Classic world
+    python3 scripts/run_campaign.py                       # scripts/campaign_eoc.json, seed 20261028, Classic Crimson world
     python3 scripts/run_campaign.py --route scripts/campaign_evil.json   # ... -> Eye of Cthulhu -> Eater of Worlds
     python3 scripts/run_campaign.py --difficulty master   # a Master world of the same seed (later target)
     python3 scripts/run_campaign.py --route my_route.json --run my-run
@@ -19,6 +19,7 @@ Usage:
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -33,13 +34,15 @@ ROUTE = Path(__file__).resolve().parent / "campaign_eoc.json"
 GAME_MODES = {"classic": 0, "expert": 1, "master": 2}
 
 
-def campaign_world(tmod, seed, difficulty):
-    """Never-played template world for (seed, difficulty). Classic on the default seed is the boss harness's own
-    template; other worlds are generated once by a server whose config sets difficulty=N, which is how a
-    dedicated server picks the game mode of an -autocreate world (Main.LoadDedConfig, then WorldFile.CreateMetadata)."""
+def campaign_world(tmod, seed, difficulty, evil=rt.DEFAULT_EVIL):
+    """Never-played template world for (seed, difficulty, evil). Classic is the boss harness's own template for the
+    seed and evil; other worlds are generated once by a server whose config sets difficulty=N, which is how a
+    dedicated server picks the game mode of an -autocreate world (Main.LoadDedConfig, then WorldFile.CreateMetadata).
+    The evil is forced before worldgen picks one (BOSSPILOT_WORLD_EVIL, Common/Headless/HeadlessSim.cs)."""
     if difficulty == "classic":
-        return rx.ensure_world(tmod, seed)
-    d = rt.RUNS / f"_world_{seed}_{difficulty}"
+        return rx.ensure_world(tmod, seed, evil)
+    tag = {"random": "", "crimson": "c", "corruption": "e"}[evil]
+    d = rt.RUNS / f"_world_{tag}{seed}_{difficulty}"
     wld = d / "Worlds" / "campaign.wld"
     if wld.exists():
         return wld
@@ -47,11 +50,11 @@ def campaign_world(tmod, seed, difficulty):
     (d / "empty_job.json").write_text('{"scenarios": []}\n')
     cfg = d / "serverconfig.txt"
     cfg.write_text(f"difficulty={GAME_MODES[difficulty]}\n")
-    print(f"generating {difficulty} world (seed {seed}) ...", flush=True)
+    print(f"generating {difficulty} world (seed {seed}, evil {evil}) ...", flush=True)
     with open(d / "server.log", "w") as log:
         subprocess.run(rt.server_cmd(d, ["-autocreate", "1", "-worldname", "campaign", "-seed", str(seed), "-world", str(wld),
                                          "-config", str(cfg)]),
-                       cwd=rt.TML, env=rt.env(BOSSPILOT_JOB=d / "empty_job.json", BOSSPILOT_OUT=d / "out"),
+                       cwd=rt.TML, env=rt.env(BOSSPILOT_JOB=d / "empty_job.json", BOSSPILOT_OUT=d / "out", BOSSPILOT_WORLD_EVIL=evil),
                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=900)
     if not wld.exists():
         sys.exit(f"world generation failed, see {d / 'server.log'}")
@@ -157,6 +160,10 @@ def main():
     ap.add_argument("--difficulty", choices=list(GAME_MODES),
                     help="world difficulty: a new world is generated in it and the runner checks it (default classic; "
                          "with --resume the checkpoint world's own)")
+    ap.add_argument("--evil", choices=["crimson", "corruption", "random"], default=rt.DEFAULT_EVIL,
+                    help="world evil of a new world (default crimson, the route's; with --resume the checkpoint world's own)")
+    ap.add_argument("--record", help="state recording folder (BOSSPILOT_RECORD: one .bprec per server process, "
+                                     "scripts/render_recording.py); also taken from the environment")
     ap.add_argument("--resume", help="checkpoint directory to continue from")
     ap.add_argument("--at", help="with --resume: the segment to continue at (default: the checkpoint's next one)")
     ap.add_argument("--stop-after", help="stop, with a checkpoint, once this segment succeeds (one stage of a branched run)")
@@ -176,11 +183,17 @@ def main():
     difficulty = a.difficulty or ("classic" if not a.resume else None)
     if difficulty:
         job["difficulty"] = difficulty
+    if not a.resume and a.evil != "random":
+        job["evil"] = a.evil
+    if a.record:
+        # rt.env starts from this process's environment, so every server of the run records.
+        os.environ["BOSSPILOT_RECORD"] = str(Path(a.record).resolve())
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod" if a.no_build else rt.build_mod()
-    wld = campaign_world(tmod, a.seed, difficulty or "classic")
+    wld = campaign_world(tmod, a.seed, difficulty or "classic", a.evil)
     run_dir = rt.RUNS / a.run
     run_dir.mkdir(parents=True, exist_ok=True)
-    print(f"run {run_dir.name}: {len(job['segments'])} segments, seed {a.seed}, {difficulty or 'checkpoint world'}, spawns {'on' if job.get('spawns', True) else 'off'}"
+    print(f"run {run_dir.name}: {len(job['segments'])} segments, seed {a.seed}, {difficulty or 'checkpoint world'}"
+          + ("" if a.resume else f" {a.evil}") + f", spawns {'on' if job.get('spawns', True) else 'off'}"
           + (f", resume from {a.resume}" if a.resume else ""), flush=True)
     p, log, d = stage(run_dir, job, tmod, wld, a.resume, at=a.at)
     t0 = time.time()

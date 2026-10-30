@@ -39,7 +39,7 @@ internal sealed class LootTask(Vector2 around, float radius) : Step
 }
 
 /// <summary>
-/// Cuts plants that drop an item (Vile Mushrooms on corrupt grass, surface Mushrooms) with the pickaxe swing
+/// Cuts plants that drop an item (Vile / Vicious Mushrooms on corrupt / crimson grass, surface Mushrooms) with the pickaxe swing
 /// and picks the drop up, nearest reachable first, until `count` are held.
 /// </summary>
 internal sealed class PlantTask(int item, int count) : Step
@@ -48,6 +48,7 @@ internal sealed class PlantTask(int item, int count) : Step
     private static readonly Dictionary<int, (int tile, int frameX)[]> Sources = new()
     {
         [ItemID.VileMushroom] = [(TileID.CorruptPlants, 144)],
+        [ItemID.ViciousMushroom] = [(TileID.CrimsonPlants, 270)],
         [ItemID.Mushroom] = [(TileID.Plants, 144), (TileID.HallowedPlants, 144)],
         // Herbs: mature or blooming, the frame column is the herb (WorldGen.KillTile_GetItemDrops, 313 + style).
         [ItemID.Daybloom] = [(TileID.MatureHerbs, 0), (TileID.BloomingHerbs, 0)],

@@ -22,7 +22,8 @@ public sealed class BridgePlan
 }
 
 /// <summary>
-/// A sky bridge for the Eater of Worlds, built from the inventory the way a player does it: a dirt pillar
+/// A sky bridge for the Eater of Worlds (or the Brain of Cthulhu, which needs the crimson zone around the pilot
+/// the whole fight), built from the inventory the way a player does it: a dirt pillar
 /// jumped up block by block, with 2-wide platform rungs on its outer side every 4 rows as a ladder back up,
 /// then a row of wooden platforms `rise` tiles above the highest ground under it, laid out from the pillar
 /// top while walking along the row. A worm head steers only while it overlaps tiles and is ballistic in the
@@ -113,8 +114,9 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             for (int x = c - half - 12; x <= c + half + 12; x++) ground.Add(Landmarks.GroundY(x));
             ground.Sort();
             int highest = ground[0], median = ground[ground.Count / 2];
-            // The Destroyer ("any") flies through the ground: only the Eater of Worlds needs it flat.
-            if (!any && median - highest > 6)
+            // The Destroyer ("any") and the Brain of Cthulhu (a Crimson world) fly through the ground: only the
+            // Eater of Worlds needs it flat.
+            if (!any && !WorldGen.crimson && median - highest > 6)
             {
                 rejected[5]++;
                 continue;

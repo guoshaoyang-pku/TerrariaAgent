@@ -143,7 +143,22 @@
    "on_death": "d_wait_day",
    "skip_if": {
     "MechanicalWorm": 1
-   }
+   },
+   "only": "corruption"
+  },
+  {
+   "name": "d_vertebrae",
+   "type": "hunt",
+   "items": {
+    "Vertebrae": 6
+   },
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_death": "d_wait_day",
+   "skip_if": {
+    "MechanicalWorm": 1
+   },
+   "only": "crimson"
   },
   {
    "name": "d_iron",

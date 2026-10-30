@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Branched campaign stage: K runs of one stage from the same save, in parallel; the fastest wins.
 
-Every branch resumes from --resume (at --at), runs the route until --stop-after succeeds (the runner then
-saves a checkpoint and stops), and is timed in game seconds from the save. Branches differ by a variant
+Every branch resumes from --resume (at --at), or starts a new world and character without it (the first
+stage), runs the route until --stop-after succeeds (the runner then saves a checkpoint and stops), and is
+timed in game seconds from the save. Branches differ by a variant
 (--variants: route segment overrides and environment) or only by chance: Terraria's random numbers do not
 repeat across processes, so one branch time is one sample; repeat a variant to see its spread.
 
@@ -15,7 +16,8 @@ variants.json is a list; branch i gets variants[i % len]:
 Results: .runs/<run>/branches.json (every branch, the chosen one), the chosen branch's checkpoint copied to
 .runs/<run>/chosen (and .runs/_milestones/<save-as>), one row appended to .runs/_branches/ledger.jsonl
 with the stage's chosen time and its first branch's time (a plain one-try run) for the segmented total.
-With --record each branch gets BOSSPILOT_RECORD=.runs/<run>_b<i>/rec (the state recorder).
+With --record each branch gets BOSSPILOT_RECORD=.runs/<run>_b<i>/rec (the state recorder). Every branch's
+segments.jsonl rows get the stage, the branch and whether it was chosen ("chosen": true on the kept one).
 """
 import argparse
 import json
@@ -57,7 +59,8 @@ def stage_time(run_dir, start_s, start_deaths=0):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--route", required=True)
-    ap.add_argument("--resume", required=True, help="the save the stage starts from (a checkpoint directory)")
+    ap.add_argument("--resume", help="the save the stage starts from (a checkpoint directory; none: a new world)")
+    ap.add_argument("--evil", choices=["crimson", "corruption"], default=rt.DEFAULT_EVIL, help="world evil of a new world")
     ap.add_argument("--at", help="segment to start at (default: the save's next one)")
     ap.add_argument("--stop-after", required=True, help="the segment whose success ends the stage")
     ap.add_argument("--branches", type=int, default=6)
@@ -72,10 +75,10 @@ def main():
     variants = json.loads(Path(a.variants).read_text()) if a.variants else [{"name": "same"}]
     run_root = rt.RUNS / a.run
     run_root.mkdir(parents=True, exist_ok=True)
-    start = json.loads((Path(a.resume) / "resume_state.json").read_text())
+    start = json.loads((Path(a.resume) / "resume_state.json").read_text()) if a.resume else {"Ticks": 0, "SegmentName": f"new {a.evil} world"}
     start_s = start["Ticks"] / 60.0
     start_deaths = len(start.get("Deaths") or [])
-    print(f"stage {a.run}: {a.branches} branches from {a.resume} ({start.get('SegmentName')}) to {a.stop_after}, "
+    print(f"stage {a.run}: {a.branches} branches from {a.resume or 'the start'} ({start.get('SegmentName')}) to {a.stop_after}, "
           f"{len(variants)} variant(s), {a.parallel} at a time", flush=True)
 
     jobs = []
@@ -88,7 +91,8 @@ def main():
         if a.record:
             env["BOSSPILOT_RECORD"] = str(rt.RUNS / name / "rec")
         cmd = [sys.executable, str(ROOT / "scripts" / "run_campaign.py"), "--route", str(route), "--run", name,
-               "--resume", str(a.resume), "--stop-after", a.stop_after, "--timeout", str(a.timeout), "--no-build"]
+               "--stop-after", a.stop_after, "--timeout", str(a.timeout), "--no-build"]
+        cmd += ["--resume", str(a.resume)] if a.resume else ["--evil", a.evil]
         if a.at:
             cmd += ["--at", a.at]
         jobs.append({"i": i, "variant": v.get("name", str(i % len(variants))), "name": name, "cmd": cmd, "env": env})
@@ -130,6 +134,12 @@ def main():
                "variants": {k: {"n": len(v), "best": min(v), "median": statistics.median(v)} for k, v in by_variant.items()},
                "wall_seconds": round(time.time() - t0)}
     (run_root / "branches.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1))
+    for r in rows:
+        seg = rt.RUNS / r["run"] / "w0" / "out" / "segments.jsonl"
+        if seg.exists():
+            tag = {"stage": a.run, "branch": r["branch"], "chosen": chosen is not None and r["branch"] == chosen["branch"]}
+            lines = [json.dumps({**json.loads(l), **tag}) for l in seg.read_text().splitlines() if l.strip()]
+            seg.write_text("".join(l + "\n" for l in lines))
     print(f"\n{len(ok)}/{len(rows)} branches reached {a.stop_after} (audit 0)")
     for k, v in summary["variants"].items():
         print(f"  {k}: n {v['n']}  best {v['best']} s  median {v['median']} s")

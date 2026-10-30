@@ -128,6 +128,12 @@ public sealed class CampaignRunner
             Finish($"error: world is {CampaignJob.NameOf(Main.GameMode)}, the job is for {job.Difficulty}");
             return;
         }
+        if (job.Evil != null && job.Evil != EvilName)
+        {
+            wallStart = DateTime.UtcNow;
+            Finish($"error: world is {EvilName}, the job is for {job.Evil}");
+            return;
+        }
         if (resumed != null)
         {
             segIndex = resumed.Segment;
@@ -246,7 +252,7 @@ public sealed class CampaignRunner
             if (saved) SaveCheckpoint(segIndex + 1);
             segIndex++;
             attempt = 0;
-            if (job.StopAfter != null && job.StopAfter == cur.Spec.Label)
+            if (job.StopAfter != null && job.StopAfter.Split('|').Contains(cur.Spec.Label))
             {
                 // One stage of a branched run (scripts/run_branches.py): its save is where the next stage starts.
                 if (!saved) SaveCheckpoint(segIndex);
@@ -449,6 +455,7 @@ public sealed class CampaignRunner
                 continue;
             }
             if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime || s.Only == "eclipse" && !Main.eclipse
+                || s.Only is "crimson" or "corruption" && s.Only != EvilName
                 || s.Only?.Contains(':') == true && !PillarArena.Holds(s.Only))
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (not {s.Only})" });
@@ -489,6 +496,7 @@ public sealed class CampaignRunner
             HallTask.Protect();
             Planner.BannedEdges.Clear();
             run.Exec.Start(p);
+            Common.Recording.StateRecorder.Mark($"segment {s.Label} attempt {attempt}");
             Console.WriteLine($"[BossPilot] campaign: segment {segIndex} {s.Label} attempt {attempt} at {Navigator.NodeOf(p)} ({(Main.dayTime ? "day" : "night")} {Main.time:F0})");
             return;
         }
@@ -515,6 +523,8 @@ public sealed class CampaignRunner
         global::BossPilot.Bosses.JungleTempleOcean.PilotLog.Line($"{boss} floor at {site}: {why}");
         return arenaSite = site;
     }
+
+    private static string EvilName => WorldGen.crimson ? "crimson" : "corruption";
 
     private TaskExec Create(CampaignSegment s, Player p)
     {
@@ -840,6 +850,7 @@ public sealed class CampaignRunner
         };
         string line = JsonSerializer.Serialize(row);
         rows.WriteLine(line);
+        Common.Recording.StateRecorder.Mark($"segment {r.Spec.Label} attempt {attempt} {result}");
         Console.WriteLine("[BossPilot] " + line);
         timeline.Add(new { index = segIndex, segment = r.Spec.Label, type = r.Spec.Type, attempt, result, start_s = row.start_s, seconds = row.seconds, deaths = r.Deaths, life = row.life });
         r.Trace?.Flush();
@@ -887,7 +898,7 @@ public sealed class CampaignRunner
             },
             world = new
             {
-                difficulty = CampaignJob.NameOf(Main.GameMode), day = Main.dayTime, time = (int)Main.time, Main.hardMode,
+                difficulty = CampaignJob.NameOf(Main.GameMode), evil = EvilName, day = Main.dayTime, time = (int)Main.time, Main.hardMode,
                 downed_eye = NPC.downedBoss1, seed = Main.ActiveWorldFileData?.SeedText, size = $"{Main.maxTilesX}x{Main.maxTilesY}",
                 downed = DownedFlags(),
             },

@@ -51,6 +51,17 @@ public sealed class BrainOfCthulhu : BossPlan
                 Kit.Accessories(p, ItemID.HermesBoots, ItemID.LuckyHorseshoe);
                 LoadoutGiver.SetMaxStats(p, 200);
                 break;
+            // What the campaign carries at the evil boss (the Corruption run's Eater: 100 life, defense 3, Platinum
+            // Bow, 17 Lesser Healing Potions); its Fallen Stars make Jester's Arrows (50 per star).
+            case "campaign" or "campaign_jester" or "campaign_crystals":
+                Kit.Hotbar(p, 0, ItemID.PlatinumBow);
+                Kit.Ammo(p, s.Loadout == "campaign_jester" ? ItemID.JestersArrow : ItemID.FlamingArrow, s.Loadout == "campaign_jester" ? 250 : 999);
+                if (s.Loadout == "campaign_jester") Kit.Ammo(p, ItemID.FlamingArrow);
+                Kit.Accessories(p, ItemID.ShoeSpikes);
+                LoadoutGiver.SetMaxStats(p, s.Loadout == "campaign_crystals" ? 200 : 100);
+                Kit.Potions(p, 17);
+                p.ForceUpdateBiomes();
+                return;
             case "stage_plus":
                 Kit.Hotbar(p, 0, ItemID.MoltenFury);
                 Kit.Ammo(p, ItemID.JestersArrow);

@@ -82,10 +82,11 @@
    "optional": true,
    "attempts": 1,
    "max_visits": 30,
-   "skip_if": {
-    "CursedBullet": 3000
-   },
-   "_why": "after the Stardust pillar: the town is in its zone (pc4: seven deaths on the way)"
+   "_why": "after the Stardust pillar: the town is in its zone (pc4: seven deaths on the way)",
+   "skip_any": {
+    "CursedBullet": 3000,
+    "IchorBullet": 3000
+   }
   },
   {
    "name": "lu_home3",
@@ -105,7 +106,22 @@
    "skip_if": {
     "CursedBullet": 3000
    },
-   "checkpoint": true
+   "checkpoint": true,
+   "only": "corruption"
+  },
+  {
+   "name": "lu_ichor",
+   "type": "craft",
+   "item": "IchorBullet",
+   "count": 6000,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "IchorBullet": 3000
+   },
+   "checkpoint": true,
+   "only": "crimson"
   },
   {
    "name": "lu_bottles",

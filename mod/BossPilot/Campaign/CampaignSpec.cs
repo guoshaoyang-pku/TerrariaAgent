@@ -22,7 +22,10 @@ public sealed class CampaignJob
     /// <summary>Whole-campaign limits: game hours and deaths.</summary>
     [JsonPropertyName("max_game_hours")] public double MaxGameHours { get; init; } = 8;
     [JsonPropertyName("max_deaths")] public int MaxDeaths { get; init; } = 12;
-    /// <summary>Stop (with a checkpoint) once the segment with this label succeeds: one stage of a branched run.</summary>
+    /// <summary>
+    /// Stop (with a checkpoint) once the segment with this label succeeds: one stage of a branched run. "a|b": any of
+    /// them (the first fight's loot, or the retry's).
+    /// </summary>
     [JsonPropertyName("stop_after")] public string StopAfter { get; init; }
     /// <summary>Arrows the pilot's own fights (not boss fights) leave alone, for the boss.</summary>
     [JsonPropertyName("arrow_reserve")] public int ArrowReserve { get; init; }
@@ -33,6 +36,8 @@ public sealed class CampaignJob
     /// and never changes Main.GameMode. Null: no check.
     /// </summary>
     [JsonPropertyName("difficulty")] public string Difficulty { get; init; }
+    /// <summary>World evil the world was generated with ("crimson", "corruption"); the runner only checks it. Null: no check.</summary>
+    [JsonPropertyName("evil")] public string Evil { get; init; }
     /// <summary>The boss whose defeat makes the run a success (BossCatalog key; summary boss_defeated).</summary>
     [JsonPropertyName("goal")] public string Goal { get; init; } = "eye_of_cthulhu";
 
@@ -120,7 +125,11 @@ public sealed class CampaignSegment
     /// <summary>On failure, continue from this segment (by name) instead, e.g. a fight goes back to farming.</summary>
     [JsonPropertyName("on_fail")] public string OnFail { get; init; }
     [JsonPropertyName("checkpoint")] public bool Checkpoint { get; init; }
-    /// <summary>"day" or "night": the segment is skipped at other times (daytime chores between night hunts).</summary>
+    /// <summary>
+    /// "day" or "night": the segment is skipped at other times (daytime chores between night hunts); "eclipse";
+    /// "crimson" or "corruption": skipped in a world of the other evil (one route for both); pillar conditions
+    /// ("shield:pillar_solar", PillarArena.Holds).
+    /// </summary>
     [JsonPropertyName("only")] public string Only { get; init; }
     /// <summary>"surface": skipped while the pilot is under the surface (in the underworld after a hellbridge).</summary>
     [JsonPropertyName("where")] public string Where { get; init; }

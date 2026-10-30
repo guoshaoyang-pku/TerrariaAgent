@@ -106,6 +106,29 @@ python3 scripts/run_campaign.py --report .runs/<run>                         # �
 测试（日耀柱这一段，从 `nebula` 存档点，4 份）：第一次 1719 / 2106 / 4317 s，另一份卡在护盾 1（附近 8 个怪都够不着，
 占满了刷怪上限）；加了"45 s 没有可打可追的怪就换一个范围边缘的位置"以后，第二次 4 份都到了，728-1384 s，每份死 0-1 次。
 
+没有 `--resume` 时从新世界、新角色开始（第一段）。`--stop-after a|b` 任一段成功都算这一段结束（第一次 Boss 战的拾取，
+或者重打那一条路上的拾取）。每份的 `segments.jsonl` 每行加上 `stage`、`branch`、`chosen`（选中的那份为 true）。
+`scripts/segmented_run.py summary --prefix <前缀>` 把台账里这一轮的各段加起来：分段时间（选中的）、一次跑完的时间
+（每段第一份）、各段中位数之和；`render --prefix <前缀> -o x.mp4` 把选中各份的录像（`.runs/<run>/rec/*.bprec`）
+逐个渲染再首尾相接。各段的选择写在 `scripts/branches/<段>.json`。
+
+## 猩红世界的分段录像运行（`cr*`）
+
+`run_campaign.py --evil crimson|corruption|random`（默认 crimson，`run_trials.DEFAULT_EVIL`）：新世界用 Boss harness 的
+同种子同邪恶模板（`.runs/_world_c20261028`，生成时服务器带 `BOSSPILOT_WORLD_EVIL`）；任务里写 `evil`，运行器只检查载入的
+世界（`WorldGen.crimson`），`campaign.json` 的 `world.evil` 记录实际的。`--record <目录>`（或环境变量 `BOSSPILOT_RECORD`）
+让每个服务器进程写一份录像；每段开始和结束都打标记（`segment <段名> attempt <n>` / `... <结果>`）。
+旧的腐化运行用的是 `.runs/_world`（种子自己选的腐化），存档点不受影响。
+
+路线一份通用：只属于一种邪恶的段写 `"only": "crimson"` 或 `"corruption"`，另一种世界里跳过：
+- 邪恶 Boss（`campaign_evil.json`）：猩红是毒蘑菇（猩红草上的植物，帧 270）→ 30 毒粉、15 椎骨 → 猩红祭坛做血腥脊椎，
+  桥照样搭在猩红上空（大脑要求玩家一直在猩红范围里：桥两端和中间的猩红方块都要够数；它穿墙飞，不要求地面平）。
+  测试场（白金弓 + 火焰箭、100 生命、鞋钉，即 campaign 在这时的样子）：4/4，约 104 s；小丑箭 3/4，约 49 s。
+- 血肉墙之前：猩红锭 55（尽量多做）、死亡使者镐、猩红头盔；机械蠕虫用 6 个椎骨；四柱用的子弹是灵液弹（Ichor）。
+
+这个世界（种子 20261028、猩红）：出生点 (2102, 234)，猩红在左边 541–949（离出生点 1150 格以上，腐化世界是 1469–1877），
+雪地 1099–1408，丛林 3002–3829，地牢 472，38 个祭坛，猩红之心 13 个都在地下 200–350 格。
+
 ## 作弊审计（`CheatAudit.cs`）
 
 campaign 任务在模组加载时（任何内容运行之前）给 BossPilot 自己的代码打 IL 钩子：

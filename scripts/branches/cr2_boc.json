@@ -1,0 +1,4 @@
+[
+ {"name": "flaming"},
+ {"name": "jester", "set": {"e_restock": {"item": "JestersArrow", "count": 250, "partial": true, "skip_if": {"JestersArrow": 250}}}}
+]

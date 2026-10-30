@@ -75,6 +75,24 @@
           "name": "boc_surface_flat",
           "biome": "crimson",
           "time": "day"
+        },
+        {
+          "name": "boc_flat_campaign",
+          "biome": "crimson",
+          "time": "night",
+          "loadout": "campaign"
+        },
+        {
+          "name": "boc_flat_campaign_jester",
+          "biome": "crimson",
+          "time": "night",
+          "loadout": "campaign_jester"
+        },
+        {
+          "name": "boc_flat_campaign_crystals",
+          "biome": "crimson",
+          "time": "night",
+          "loadout": "campaign_crystals"
         }
       ]
     },

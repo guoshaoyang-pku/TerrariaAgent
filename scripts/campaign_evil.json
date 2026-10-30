@@ -1,10 +1,10 @@
 {
- "_doc": "Campaign milestones 0-1: fresh character -> Eye of Cthulhu -> Eater of Worlds (Worm Food from Vile Powder + Rotten Chunks at a demon altar, fought from a sky bridge 40 tiles above the corruption). Nothing granted; scripts/run_campaign.py, segment fields in mod/BossPilot/Campaign/CampaignSpec.cs.",
+ "_doc": "Campaign milestones 0-1: fresh character -> Eye of Cthulhu -> the evil boss. Corruption: Worm Food from Vile Powder + Rotten Chunks at a demon altar, the Eater of Worlds fought from a sky bridge 36 tiles above the corruption. Crimson: Bloody Spine from Vicious Powder + Vertebrae at a crimson altar, the Brain of Cthulhu fought on the same kind of bridge over the crimson (it needs the crimson zone around the pilot). Segments marked only crimson / corruption run in that world. Nothing granted; scripts/run_campaign.py, segment fields in mod/BossPilot/Campaign/CampaignSpec.cs.",
  "include": "campaign_eoc.json",
  "spawns": true,
  "max_game_hours": 30,
  "max_deaths": 90,
- "goal": "eater_of_worlds",
+ "goal": "evil_boss",
  "segments": [
   {
    "name": "loot_eye",
@@ -53,14 +53,33 @@
    "item": "VileMushroom",
    "count": 6,
    "max_seconds": 1200,
-   "checkpoint": true
+   "checkpoint": true,
+   "only": "corruption"
+  },
+  {
+   "name": "c_vicious",
+   "type": "plants",
+   "item": "ViciousMushroom",
+   "count": 6,
+   "max_seconds": 1200,
+   "checkpoint": true,
+   "only": "crimson"
   },
   {
    "name": "powder",
    "type": "craft",
    "item": "VilePowder",
    "count": 30,
-   "attempts": 2
+   "attempts": 2,
+   "only": "corruption"
+  },
+  {
+   "name": "c_powder",
+   "type": "craft",
+   "item": "ViciousPowder",
+   "count": 30,
+   "attempts": 2,
+   "only": "crimson"
   },
   {
    "name": "chunks",
@@ -70,13 +89,33 @@
    },
    "max_seconds": 2400,
    "attempts": 3,
-   "checkpoint": true
+   "checkpoint": true,
+   "only": "corruption"
+  },
+  {
+   "name": "c_vertebrae",
+   "type": "hunt",
+   "items": {
+    "Vertebrae": 15
+   },
+   "max_seconds": 2400,
+   "attempts": 3,
+   "checkpoint": true,
+   "only": "crimson"
   },
   {
    "name": "e_altar",
    "type": "altar",
    "max_seconds": 1500,
-   "attempts": 4
+   "attempts": 4,
+   "only": "corruption"
+  },
+  {
+   "name": "c_altar",
+   "type": "altar",
+   "max_seconds": 1500,
+   "attempts": 4,
+   "only": "crimson"
   },
   {
    "name": "wormfood",
@@ -84,7 +123,17 @@
    "item": "WormFood",
    "carry": false,
    "attempts": 1,
-   "on_fail": "e_altar"
+   "on_fail": "e_altar",
+   "only": "corruption"
+  },
+  {
+   "name": "c_spine",
+   "type": "craft",
+   "item": "BloodySpine",
+   "carry": false,
+   "attempts": 1,
+   "on_fail": "c_altar",
+   "only": "crimson"
   },
   {
    "name": "e_restock",
@@ -121,7 +170,17 @@
    "item": "WormFood",
    "boss": "eater_of_worlds",
    "max_seconds": 300,
-   "attempts": 2
+   "attempts": 2,
+   "only": "corruption"
+  },
+  {
+   "name": "c_summon",
+   "type": "summon",
+   "item": "BloodySpine",
+   "boss": "brain_of_cthulhu",
+   "max_seconds": 300,
+   "attempts": 2,
+   "only": "crimson"
   },
   {
    "name": "e_fight",
@@ -130,7 +189,17 @@
    "site_dy": 40,
    "max_seconds": 1500,
    "attempts": 1,
-   "on_fail": "e_down"
+   "on_fail": "e_down",
+   "only": "corruption"
+  },
+  {
+   "name": "c_fight",
+   "type": "fight",
+   "boss": "brain_of_cthulhu",
+   "max_seconds": 1500,
+   "attempts": 1,
+   "on_fail": "e_down",
+   "only": "crimson"
   },
   {
    "name": "loot_eow",
@@ -167,7 +236,19 @@
    "max_seconds": 1200,
    "skip_if": {
     "WormFood": 1
-   }
+   },
+   "only": "corruption"
+  },
+  {
+   "name": "c_vicious_again",
+   "type": "plants",
+   "item": "ViciousMushroom",
+   "count": 6,
+   "max_seconds": 1200,
+   "skip_if": {
+    "BloodySpine": 1
+   },
+   "only": "crimson"
   },
   {
    "name": "e_powder_again",
@@ -177,7 +258,19 @@
    "attempts": 2,
    "skip_if": {
     "WormFood": 1
-   }
+   },
+   "only": "corruption"
+  },
+  {
+   "name": "c_powder_again",
+   "type": "craft",
+   "item": "ViciousPowder",
+   "count": 30,
+   "attempts": 2,
+   "skip_if": {
+    "BloodySpine": 1
+   },
+   "only": "crimson"
   },
   {
    "name": "e_chunks_again",
@@ -189,7 +282,21 @@
    "attempts": 3,
    "skip_if": {
     "WormFood": 1
-   }
+   },
+   "only": "corruption"
+  },
+  {
+   "name": "c_vertebrae_again",
+   "type": "hunt",
+   "items": {
+    "Vertebrae": 15
+   },
+   "max_seconds": 2400,
+   "attempts": 3,
+   "skip_if": {
+    "BloodySpine": 1
+   },
+   "only": "crimson"
   },
   {
    "name": "e_altar_again",
@@ -198,7 +305,18 @@
    "attempts": 4,
    "skip_if": {
     "WormFood": 1
-   }
+   },
+   "only": "corruption"
+  },
+  {
+   "name": "c_altar_again",
+   "type": "altar",
+   "max_seconds": 1500,
+   "attempts": 4,
+   "skip_if": {
+    "BloodySpine": 1
+   },
+   "only": "crimson"
   },
   {
    "name": "e_wormfood_again",
@@ -206,7 +324,17 @@
    "item": "WormFood",
    "carry": false,
    "attempts": 1,
-   "on_fail": "e_altar_again"
+   "on_fail": "e_altar_again",
+   "only": "corruption"
+  },
+  {
+   "name": "c_spine_again",
+   "type": "craft",
+   "item": "BloodySpine",
+   "carry": false,
+   "attempts": 1,
+   "on_fail": "c_altar_again",
+   "only": "crimson"
   },
   {
    "name": "e_rearm",
@@ -242,7 +370,17 @@
    "item": "WormFood",
    "boss": "eater_of_worlds",
    "max_seconds": 300,
-   "attempts": 2
+   "attempts": 2,
+   "only": "corruption"
+  },
+  {
+   "name": "c_summon2",
+   "type": "summon",
+   "item": "BloodySpine",
+   "boss": "brain_of_cthulhu",
+   "max_seconds": 300,
+   "attempts": 2,
+   "only": "crimson"
   },
   {
    "name": "e_fight2",
@@ -251,7 +389,17 @@
    "site_dy": 40,
    "max_seconds": 1500,
    "attempts": 1,
-   "on_fail": "e_down"
+   "on_fail": "e_down",
+   "only": "corruption"
+  },
+  {
+   "name": "c_fight2",
+   "type": "fight",
+   "boss": "brain_of_cthulhu",
+   "max_seconds": 1500,
+   "attempts": 1,
+   "on_fail": "e_down",
+   "only": "crimson"
   },
   {
    "name": "loot_eow2",

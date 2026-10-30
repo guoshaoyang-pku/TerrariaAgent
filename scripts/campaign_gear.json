@@ -301,7 +301,26 @@
    },
    "skip_any": {
     "MechanicalWorm": 1
-   }
+   },
+   "only": "corruption"
+  },
+  {
+   "name": "y_vertebrae",
+   "type": "hunt",
+   "items": {
+    "Vertebrae": 6
+   },
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "y_home",
+   "skip_if": {
+    "Vertebrae": 6
+   },
+   "skip_any": {
+    "MechanicalWorm": 1
+   },
+   "only": "crimson"
   },
   {
    "name": "y_iron",

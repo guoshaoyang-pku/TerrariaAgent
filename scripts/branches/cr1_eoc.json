@@ -1,0 +1,4 @@
+[
+ {"name": "full"},
+ {"name": "no_pumpkin", "set": {"pumpkin_helmet": {"skip_if": {"DirtBlock": 0}}, "pumpkin_body": {"skip_if": {"DirtBlock": 0}}, "pumpkin_legs": {"skip_if": {"DirtBlock": 0}}}}
+]

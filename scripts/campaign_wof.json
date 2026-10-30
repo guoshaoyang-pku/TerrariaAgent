@@ -36,21 +36,50 @@
    "item": "DemoniteBar",
    "count": 55,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "only": "corruption"
+  },
+  {
+   "name": "c_w_bars",
+   "type": "craft",
+   "item": "CrimtaneBar",
+   "count": 55,
+   "optional": true,
+   "attempts": 1,
+   "partial": true,
+   "only": "crimson"
   },
   {
    "name": "w_pick",
    "type": "craft",
    "item": "NightmarePickaxe",
    "attempts": 2,
-   "optional": true
+   "optional": true,
+   "only": "corruption"
+  },
+  {
+   "name": "c_w_pick",
+   "type": "craft",
+   "item": "DeathbringerPickaxe",
+   "attempts": 2,
+   "optional": true,
+   "only": "crimson"
   },
   {
    "name": "w_helmet",
    "type": "craft",
    "item": "ShadowHelmet",
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "only": "corruption"
+  },
+  {
+   "name": "c_w_helmet",
+   "type": "craft",
+   "item": "CrimsonHelmet",
+   "optional": true,
+   "attempts": 1,
+   "only": "crimson"
   },
   {
    "name": "w_equip",
