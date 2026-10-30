@@ -581,8 +581,8 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         rowY = (int)((p.position.Y + p.height + 2f) / 16f);
         Tile under = Main.tile[x, rowY];
         bool platform = under.HasTile && TileID.Sets.Platforms[under.TileType];
-        // A platform row over the underworld, or a sky bridge (nothing to land on for 30 rows): never off it.
-        sky = platform && rowY < Main.worldSurface && Enumerable.Range(rowY + 1, 30).All(y => !Navigator.SolidTile(x, y));
+        // A platform row over the underworld, or a sky bridge (nothing to land on for 20 rows): never off it.
+        sky = platform && rowY < Main.worldSurface && Enumerable.Range(rowY + 1, 20).All(y => !Navigator.SolidTile(x, y));
         onRow = platform && (p.position.Y / 16f > Main.UnderworldLayer || sky);
         rowL = rowR = x;
         while (rowL > 45 && IsRow(rowL - 1)) rowL--;

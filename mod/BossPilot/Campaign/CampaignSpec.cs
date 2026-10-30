@@ -133,6 +133,10 @@ public sealed class CampaignSegment
     [JsonPropertyName("on_death")] public string OnDeath { get; init; }
     /// <summary>skybridge: a new bridge, not the one built before (another boss's arena).</summary>
     [JsonPropertyName("fresh")] public bool Fresh { get; init; }
+    /// <summary>skybridge / goto_arena "farm": a short platform row at `row` on top of the sky bridge's tower,
+    /// reaching back over the bridge (constant sky spawns up there; drops fall onto the bridge).</summary>
+    [JsonPropertyName("farm")] public bool Farm { get; init; }
+    [JsonPropertyName("row")] public int Row { get; init; }
     /// <summary>craft: make as many as the materials allow when short of `count` (one at least).</summary>
     [JsonPropertyName("partial")] public bool Partial { get; init; }
     /// <summary>loot: pick-up radius in tiles around the last fight.</summary>

@@ -37,7 +37,6 @@ public sealed class Destroyer : MechPlan
 {
     public override string Boss => "destroyer";
 
-    private const int BridgeHeight = 80;
     // The enclosed box's stand row: 6 tiles under its ceiling (best of rows at 24/34/44 and
     // three rows at 12/24/36; standing on the floor was worst - the head homes underground).
     private const int EncHigh = 44;
@@ -66,7 +65,8 @@ public sealed class Destroyer : MechPlan
     {
         base.DecorateArena(site, s);
         if (Bridge(s))
-            Platforms(site.X - 75, site.X + 75, site.Y - BridgeHeight);
+            for (int r = 0; r < s.BridgeRows; r++)
+                Platforms(site.X - 75, site.X + 75, site.Y - s.BridgeHeight + RowGap * r);
         else if (s.Arena == "open_sky")
         {
             for (int x = site.X - 80; x < site.X + 80; x++)
@@ -76,7 +76,7 @@ public sealed class Destroyer : MechPlan
             Platforms(site.X - 80, site.X + 80, site.Y);
         }
         if (s.Arena == "enclosed") Platforms(site.X - 48, site.X + 48, site.Y - EncHigh);
-        int stand = Bridge(s) ? site.Y - BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
+        int stand = Bridge(s) ? site.Y - s.BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
         MechKit.PeaceCandles(site.X, stand);
     }
 
@@ -96,10 +96,12 @@ public sealed class Destroyer : MechPlan
         int half = s.Arena == "enclosed" ? 48 : 75;
         spanL = (site.X - half) * 16f; spanR = (site.X + half) * 16f;
         standY = site.Y * 16f;
+        floorY = standY;
         if (Bridge(s))
         {
             // Walk up before using the Mechanical Worm: stand on the bridge.
-            standY = (site.Y - BridgeHeight) * 16f;
+            standY = (site.Y - s.BridgeHeight) * 16f;
+            floorY = standY + (s.BridgeRows - 1) * RowGap * 16f;
             p.position = new Vector2(site.X * 16f - p.width / 2f, standY - p.height);
             p.velocity = Vector2.Zero;
             p.fallStart = (int)(p.position.Y / 16f);
@@ -112,6 +114,9 @@ public sealed class Destroyer : MechPlan
     /// <summary>The weapon slot to fire from: the kit's slot 0, or the one the campaign selected.</summary>
     private int weaponSlot;
     private bool wingless;
+    private const int RowGap = 5;
+    /// <summary>World Y of the lowest platform row (the stand row itself on a one-row bridge).</summary>
+    private float floorY;
 
     /// <summary>
     /// A Destroyer the pilot summoned itself (a campaign): the stand is the platform row the site is on, as far
@@ -128,6 +133,15 @@ public sealed class Destroyer : MechPlan
         spanL = x0 * 16f;
         spanR = (x1 + 1) * 16f;
         standY = y * 16f;
+        // Lower rows under the stand (at most RowGap + 1 apart): the floor a drop still lands on.
+        int floor = y;
+        for (int k = 1; k <= RowGap + 1 && floor + k < Main.maxTilesY; k++)
+            if (Main.tile[ctx.Site.X, floor + k].HasTile && TileID.Sets.Platforms[Main.tile[ctx.Site.X, floor + k].TileType])
+            {
+                floor += k;
+                k = 0;
+            }
+        floorY = floor * 16f;
         weaponSlot = p.selectedItem;
         global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer adopted: stand row {y}, span {x0}..{x1}, weapon {p.HeldItem.Name}");
     }
@@ -138,7 +152,7 @@ public sealed class Destroyer : MechPlan
         RefreshBiomes(p, ctx);
         // Without wings a pilot off the row falls the whole way down: no drops, hard ends.
         wingless = p.wingTimeMax <= 0;
-        planner.AllowDrop = !wingless;
+        planner.AllowDrop = !wingless || p.position.Y + p.height < floorY - 8f;
         Threats th = planner.Threats;
         th.Clear();
         nearCount = 0;
@@ -249,7 +263,7 @@ public sealed class Destroyer : MechPlan
         if (s.X < spanL + 64f) cost += (spanL + 64f - s.X) / 6f;
         if (s.X > spanR - 64f) cost += (s.X - spanR + 64f) / 6f;
         // Off the row without wings is the end of the fight (a predicted hit costs 1000).
-        if (wingless && (s.X < spanL + 24f || s.X > spanR - 24f || s.Y > standY + 24f)) cost += 1e5f;
+        if (wingless && (s.X < spanL + 24f || s.X > spanR - 24f || s.Y > floorY + 24f)) cost += 1e5f;
         float alt = (standY - s.Y - PilotModel.HalfH) / 16f;
         bool box = ctx.Scenario.Arena == "enclosed";
         float lo = box ? EncHigh - 0.5f : -0.5f, hi = box ? EncHigh + 4f : 8f;

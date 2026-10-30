@@ -22,12 +22,16 @@ public sealed class ScenarioConfig
     [JsonPropertyName("rescue_budget_ms")] public int RescueBudgetMs { get; init; } = 16;
     [JsonPropertyName("controller")] public string Controller { get; init; } = "auto";
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
+    /// <summary>Rows from the floor to a surface sky bridge (the Destroyer's platform row).</summary>
+    [JsonPropertyName("bridge_height")] public int BridgeHeight { get; init; } = 80;
+    /// <summary>Platform rows of that bridge, 5 rows apart downward (a wingless pilot drops and jumps back up).</summary>
+    [JsonPropertyName("bridge_rows")] public int BridgeRows { get; init; } = 1;
 
     public static readonly string[] Arenas = ["flat_platforms", "open_sky", "enclosed", "natural", "bridge"];
     public static readonly string[] Biomes = ["forest", "corruption", "crimson", "jungle", "underground_jungle", "ocean", "underworld", "dungeon", "hallow", "desert", "snow", "space"];
     public static readonly string[] Times = ["day", "night"];
     public static readonly string[] Weathers = ["clear", "rain", "sandstorm", "blizzard", "wind"];
-    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", "campaign", "campaign_wings"];
+    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", "campaign", "campaign_wings", "campaign_pal", "campaign_pal0"];
     public static readonly string[] BuffsOptions = ["none", "standard", "archery"];
 
     public static ScenarioConfig Parse(string json) =>

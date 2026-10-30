@@ -36,12 +36,15 @@ public static class MechKit
         {
             case "campaign":
             case "campaign_wings":
+            case "campaign_pal":
+            case "campaign_pal0":
                 // What the campaign pilot carries into its first mech fight (milestone 4), with or without wings.
                 Put(p, 0, ItemID.HellwingBow);
                 Put(p, 54, ItemID.WoodenArrow, 999);
                 Put(p, 55, ItemID.WoodenArrow, 999);
-                Armor(p, ItemID.MoltenHelmet, ItemID.MoltenBreastplate, ItemID.AncientShadowGreaves);
-                Accessories(p, s.Loadout == "campaign_wings" ? ItemID.DemonWings : ItemID.DepthMeter, ItemID.HermesBoots,
+                if (s.Loadout.StartsWith("campaign_pal")) Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
+                else Armor(p, ItemID.MoltenHelmet, ItemID.MoltenBreastplate, ItemID.AncientShadowGreaves);
+                Accessories(p, s.Loadout is "campaign" or "campaign_pal0" ? ItemID.DepthMeter : ItemID.DemonWings, ItemID.HermesBoots,
                     ItemID.SharkToothNecklace, ItemID.MagmaStone, ItemID.CordageGuide);
                 Put(p, 10, ItemID.LesserHealingPotion, 20);
                 LoadoutGiver.SetMaxStats(p, 400);

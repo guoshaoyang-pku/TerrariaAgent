@@ -190,6 +190,19 @@
    }
   },
   {
+   "name": "p_bloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 6,
+   "max_seconds": 1200,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
    "name": "p_wood",
    "type": "chop",
    "count": 60,
@@ -198,7 +211,7 @@
    "attempts": 1,
    "where": "surface",
    "skip_if": {
-    "WoodenArrow": 600
+    "WoodenArrow": 800
    }
   },
   {
@@ -230,19 +243,160 @@
    "attempts": 1
   },
   {
-   "name": "p_buffs",
-   "type": "buffs",
-   "max_seconds": 30,
+   "name": "p_bottles",
+   "type": "craft",
+   "item": "Bottle",
+   "count": 6,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "ArcheryPotion": 2,
+    "IronskinPotion": 2
+   }
+  },
+  {
+   "name": "p_water",
+   "type": "water",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "ArcheryPotion": 2,
+    "IronskinPotion": 2
+   }
+  },
+  {
+   "name": "p_bwater",
+   "type": "craft",
+   "item": "BottledWater",
+   "count": 6,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   },
+   "skip_if": {
+    "ArcheryPotion": 2,
+    "IronskinPotion": 2
+   }
+  },
+  {
+   "name": "p_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "p_archery",
+   "type": "craft",
+   "item": "ArcheryPotion",
+   "count": 3,
+   "partial": true,
    "optional": true,
    "attempts": 1
   },
   {
-   "name": "g_up",
-   "type": "goto_arena",
-   "target": "bridge",
-   "max_seconds": 900,
+   "name": "p_ironskin",
+   "type": "craft",
+   "item": "IronskinPotion",
+   "count": 2,
+   "partial": true,
    "optional": true,
    "attempts": 1
+  },
+  {
+   "name": "a_ore",
+   "type": "ore",
+   "ores": [
+    "palladium"
+   ],
+   "count": 100,
+   "max_seconds": 3600,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_home0",
+   "skip_if": {
+    "PalladiumHelmet": 1,
+    "PalladiumBreastplate": 1,
+    "PalladiumLeggings": 1
+   }
+  },
+  {
+   "name": "a_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500,
+   "skip_if": {
+    "PalladiumHelmet": 1,
+    "PalladiumBreastplate": 1,
+    "PalladiumLeggings": 1
+   }
+  },
+  {
+   "name": "a_body",
+   "type": "craft",
+   "item": "PalladiumBreastplate",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "PalladiumBreastplate": 1
+   }
+  },
+  {
+   "name": "a_legs",
+   "type": "craft",
+   "item": "PalladiumLeggings",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "PalladiumLeggings": 1
+   }
+  },
+  {
+   "name": "a_head",
+   "type": "craft",
+   "item": "PalladiumHelmet",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "PalladiumHelmet": 1
+   }
+  },
+  {
+   "name": "f_build",
+   "type": "skybridge",
+   "farm": true,
+   "row": 131,
+   "half": 12,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "on_death": "g_home0",
+   "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   }
+  },
+  {
+   "name": "g_up",
+   "type": "goto_arena",
+   "target": "farm",
+   "row": 131,
+   "half": 12,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   }
   },
   {
    "name": "d_sky",
@@ -253,9 +407,41 @@
    },
    "until": "night",
    "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "g_home0",
+   "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   }
+  },
+  {
+   "name": "f_down",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   }
+  },
+  {
+   "name": "f_collect",
+   "type": "hunt",
+   "items": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "max_seconds": 150,
    "attempts": 1,
    "on_fail": "g_home0",
-   "on_death": "g_home0"
+   "on_death": "g_home0",
+   "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   }
   },
   {
    "name": "g_night_go",
@@ -297,13 +483,6 @@
    "count": 1,
    "attempts": 1,
    "on_fail": "g_home0"
-  },
-  {
-   "name": "g_home3",
-   "type": "home",
-   "optional": true,
-   "attempts": 1,
-   "max_seconds": 1500
   },
   {
    "name": "g_heal2",

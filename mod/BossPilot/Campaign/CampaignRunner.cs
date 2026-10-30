@@ -497,6 +497,11 @@ public sealed class CampaignRunner
                 if (arenaSite.X < 0 && !(s.Target is "runway" or "runway_far" && hellRow != null)) throw new InvalidOperationException("no arena built yet");
                 // target "ground": the ground under the arena (below a sky bridge); "runway": the middle of the
                 // hellbridge (away from both ends over the lava).
+                if (s.Target == "farm" && bridge != null)
+                {
+                    BridgePlan f = SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = f.Center, Y = f.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 if (s.Target == "runway" && hellRow != null)
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = (hellRow.X0 + hellRow.X1) / 2, Y = hellRow.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 // "runway_far": 30 tiles in from the doll's end (a Voodoo Demon killed there drops the doll into
@@ -559,6 +564,11 @@ public sealed class CampaignRunner
             case "npcs":
                 return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":
+                if (s.Farm)
+                {
+                    if (bridge == null) throw new InvalidOperationException("no sky bridge to build a farm on");
+                    return new SkyBridgeTask("any", 0, s.Half, 0, SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half));
+                }
                 if (s.Fresh && (s.Attempts <= 1 || attempt == 0) && bridge != null && freshFor != s.Label)
                 {
                     // A new bridge for this boss: forget the last one (once, so retries continue this one).
@@ -581,7 +591,7 @@ public sealed class CampaignRunner
         Player p = Main.LocalPlayer;
         Main.playerInventory = false;
         if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
-        if (r.Exec is SkyBridgeTask sky)
+        if (r.Exec is SkyBridgeTask sky && !r.Spec.Farm)
         {
             bridge = sky.Plan;
             if (result == "success") arenaSite = sky.Site;

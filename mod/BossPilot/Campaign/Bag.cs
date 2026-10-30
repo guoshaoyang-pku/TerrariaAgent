@@ -179,7 +179,17 @@ internal static class Bag
     public static List<string> Equip(Player p)
     {
         var done = new List<string>();
-        for (int part = 0; part < 3; part++)
+        // A full set whose bonus a ranged fight wants beats the best defense per slot.
+        int[] set = Sets.FirstOrDefault(s => s.All(t => Owned(p, t) > 0));
+        for (int part = 0; set != null && part < 3; part++)
+        {
+            if (p.armor[part].type == set[part]) continue;
+            int i = Array.FindIndex(p.inventory, 0, 50, it => it.type == set[part]);
+            if (i < 0) continue;
+            done.Add(Name(set[part]));
+            (p.armor[part], p.inventory[i]) = (p.inventory[i], p.armor[part]);
+        }
+        for (int part = 0; set == null && part < 3; part++)
         {
             int best = -1, bestDef = p.armor[part].IsAir ? -1 : p.armor[part].defense;
             for (int i = 0; i < 50; i++)
@@ -246,6 +256,12 @@ internal static class Bag
         return Name(p.armor[slot].type);
     }
 
+    /// <summary>Armor sets (head, body, legs) worn whole: Palladium's set bonus heals after every hit landed.</summary>
+    private static readonly int[][] Sets =
+    [
+        [ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings],
+    ];
+
     /// <summary>Information gadgets and melee-only effects are worth nothing in a ranged fight.</summary>
     private static int AccessoryValue(Item it) => it.type is ItemID.DepthMeter or ItemID.Compass or ItemID.CordageGuide
         or ItemID.CopperWatch or ItemID.TinWatch or ItemID.SilverWatch or ItemID.TungstenWatch or ItemID.GoldWatch
@@ -288,13 +304,12 @@ internal static class Bag
     private static bool Keep(Player p, Item it)
     {
         if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
-        // Hardmode: pre-hardmode materials, woods other than plain Wood, situational potions (Battle Potions
-        // raise the spawn rate) and junk accessories only when the route names them.
-        if (Main.hardMode && (it.type is ItemID.DemoniteOre or ItemID.DemoniteBar or ItemID.CrimtaneOre or ItemID.CrimtaneBar
+        // Hardmode: pre-hardmode materials, situational potions (Battle Potions raise the spawn rate) and junk
+        // accessories only when the route names them. (Every wood stays: arrows take the wood group.)
+        if (Main.hardMode && it.type is ItemID.DemoniteOre or ItemID.DemoniteBar or ItemID.CrimtaneOre or ItemID.CrimtaneBar
                 or ItemID.ShadowScale or ItemID.TissueSample or ItemID.Shackle or ItemID.SummonerEmblem or ItemID.MeatGrinder
                 or ItemID.BattlePotion or ItemID.WaterWalkingPotion or ItemID.SpelunkerPotion or ItemID.HunterPotion
-                or ItemID.MiningPotion or ItemID.BuilderPotion or ItemID.PearlsandBlock
-            || it.type != ItemID.Wood && RecipeGroup.recipeGroups.TryGetValue(RecipeGroupID.Wood, out RecipeGroup woods) && woods.ContainsItem(it.type)))
+                or ItemID.MiningPotion or ItemID.BuilderPotion or ItemID.PearlsandBlock)
             return false;
         // Crystals past the life cap, food (a minor buff), gear the pilot never puts on: room for the route.
         if (it.type == ItemID.LifeCrystal) return p.statLifeMax < 400;
@@ -317,6 +332,7 @@ internal static class Bag
         if (it.accessory && !it.vanity) return Owned(p, it.type) <= 1;
         if ((it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity)
         {
+            if (Sets.Any(set => set.Contains(it.type))) return Owned(p, it.type) <= 1;
             int slot = it.headSlot >= 0 ? 0 : it.bodySlot >= 0 ? 1 : 2;
             return Owned(p, it.type) <= 1 && it.defense > p.armor[slot].defense;
         }

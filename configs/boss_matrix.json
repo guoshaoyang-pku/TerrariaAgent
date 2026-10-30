@@ -229,6 +229,42 @@
           "name": "dst_campaign_wings_archery_night",
           "loadout": "campaign_wings",
           "buffs": "archery"
+        },
+        {
+          "name": "dst_campaign_pal_archery_night",
+          "loadout": "campaign_pal",
+          "buffs": "archery"
+        },
+        {
+          "name": "dst_campaign_pal_low_night",
+          "loadout": "campaign_pal",
+          "buffs": "archery",
+          "bridge_height": 40
+        },
+        {
+          "name": "dst_campaign_pal_h60_night",
+          "loadout": "campaign_pal",
+          "buffs": "archery",
+          "bridge_height": 60
+        },
+        {
+          "name": "dst_campaign_pal_h50_night",
+          "loadout": "campaign_pal",
+          "buffs": "archery",
+          "bridge_height": 50
+        },
+        {
+          "name": "dst_campaign_rows_night",
+          "loadout": "campaign_pal0",
+          "buffs": "archery",
+          "bridge_rows": 3
+        },
+        {
+          "name": "dst_campaign_rows50_night",
+          "loadout": "campaign_pal0",
+          "buffs": "archery",
+          "bridge_rows": 3,
+          "bridge_height": 50
         }
       ]
     },

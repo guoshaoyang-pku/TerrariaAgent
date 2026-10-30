@@ -37,6 +37,12 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
     /// <summary>Center of the fight span on the bridge row (where goto_arena brings the pilot).</summary>
     public Point Site => new(Plan.Center, Plan.Row);
 
+    /// <summary>The farm row over a built bridge: its tower goes on up to `row`, then `width` tiles back over the bridge.</summary>
+    public static BridgePlan FarmOver(BridgePlan b, int row, int width) => new()
+    {
+        TowerX = b.TowerX, Ground = b.Row, Side = b.Side, Row = row, Half = width / 2, Center = b.TowerX - b.Side * (width / 2),
+    };
+
     private enum Phase { Find, Go, Night, Pillar, Extend, Board, Done }
     private Phase phase;
     private int phaseTicks, top, jumpPhase, tries, placedDirt, placedPlatforms, nextX, falls, rungTicks, airTicks, placeTicks;
