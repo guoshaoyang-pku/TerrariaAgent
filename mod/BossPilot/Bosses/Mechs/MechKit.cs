@@ -115,7 +115,7 @@ public static class MechKit
     {
         // The H key's own code (the control flag set from a plan never reached it: mfc died at 20 life with
         // 15 potions in the bag).
-        if (p.statLife < p.statLifeMax2 * fraction && p.potionDelay <= 0 && p.itemAnimation == 0) p.QuickHeal();
+        if (p.statLife < p.statLifeMax2 * fraction && p.potionDelay <= 0) p.QuickHeal();
         // A fight outlasts one Archery Potion (4 min): the B key again once it runs out.
         if (!p.HasBuff(BuffID.Archery) && p.itemAnimation == 0 && p.HasItem(ItemID.ArcheryPotion)) p.QuickBuff();
     }

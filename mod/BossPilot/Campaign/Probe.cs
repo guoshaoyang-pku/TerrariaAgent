@@ -44,7 +44,8 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
         var info = new
         {
             spawn = new[] { Main.spawnTileX, Main.spawnTileY },
-            world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText },
+            world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText,
+                invasion = new { type = Main.invasionType, size = Main.invasionSize, start = Main.invasionSizeStart, x = (int)Main.invasionX, NPC.downedPirates, NPC.downedGoblins } },
             time = new { Main.dayTime, Main.time },
             altars,
             altar_list = altarList.OrderBy(a => System.Math.Abs(a[0] - Main.spawnTileX)).ToArray(),
