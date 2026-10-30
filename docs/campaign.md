@@ -103,6 +103,8 @@ python3 scripts/run_campaign.py --report .runs/<run>                         # �
 复制到 `.runs/<run>/chosen`（`--save-as` 再复制到 `.runs/_milestones/<名字>`），每段在 `.runs/_branches/ledger.jsonl` 记一行：
 选中的时间和第一份的时间（相当于只跑一次），加起来就是分段时间和一次跑完的时间。`--record` 给每份设 `BOSSPILOT_RECORD`
 （`work/master-mode` 的状态记录器，合并之后生效）。
+测试（日耀柱这一段，从 `nebula` 存档点，4 份）：第一次 1719 / 2106 / 4317 s，另一份卡在护盾 1（附近 8 个怪都够不着，
+占满了刷怪上限）；加了"45 s 没有可打可追的怪就换一个范围边缘的位置"以后，第二次 4 份都到了，728-1384 s，每份死 0-1 次。
 
 ## 作弊审计（`CheatAudit.cs`）
 
