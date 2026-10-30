@@ -507,8 +507,8 @@ public sealed class CampaignRunner
                 // goes on from there); "altar": beside the altar.
                 if (s.Target is "temple" or "altar")
                 {
-                    Point d = (s.Target == "temple" ? Temple.Door(lockedOnly: false) : Temple.Altar()) ?? throw new InvalidOperationException("no Lihzahrd Temple " + s.Target);
-                    Point g = s.Target == "temple" ? Temple.OutsideOf(d).exit : new Point(d.X - 4, d.Y + 1);
+                    Point d = (s.Target == "temple" ? Temple.Entrance() : Temple.Altar()) ?? throw new InvalidOperationException("no Lihzahrd Temple " + s.Target);
+                    Point g = s.Target == "temple" ? d : new Point(d.X - 4, d.Y + 1);
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = g.X, Y = g.Y, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 }
                 // target "underground": 30 rows under the cavern line below the spawn (out of a solar eclipse's reach).
@@ -609,6 +609,8 @@ public sealed class CampaignRunner
                 return new HallTask();
             case "temple_room":
                 return new HallTask(temple: true);
+            case "temple_walk":
+                return new TempleWalkTask();
             case "temple_door":
                 return new TempleDoorTask();
             case "power_cell":

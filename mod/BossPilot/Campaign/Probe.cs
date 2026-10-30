@@ -159,8 +159,8 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
                 bx0 = System.Math.Min(bx0, x); bx1 = System.Math.Max(bx1, x);
                 by0 = System.Math.Min(by0, y); by1 = System.Math.Max(by1, y);
             }
-            if (t.TileType == TileID.ClosedDoor && t.TileFrameY >= 594 && t.TileFrameY < 648 && (t.TileFrameY - 594) % 54 == 0)
-                doors.Add([x, y, t.TileFrameX, t.TileFrameY]);
+            if (t.TileType is TileID.ClosedDoor or TileID.OpenDoor && t.TileFrameY >= 594 && t.TileFrameY < 648)
+                doors.Add([x, y, t.TileType, t.TileFrameX, t.TileFrameY]);
             if (t.TileType == TileID.LihzahrdAltar && t.TileFrameX == 0 && t.TileFrameY == 0) altar = [x, y];
         }
         var cells = new List<int[]>();
@@ -194,6 +194,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
                     Tile t = Main.tile[x, y];
                     char c = t.HasTile && t.TileType == TileID.ClosedDoor ? 'D' : t.HasTile && t.TileType == TileID.LihzahrdAltar ? 'A'
                         : t.HasTile && t.TileType == TileID.WoodenSpikes ? '^' : t.HasTile && TileID.Sets.Platforms[t.TileType] ? '-'
+                        : t.HasTile && t.TileType == TileID.PressurePlates ? 'P' : t.HasTile && t.TileType == TileID.Traps ? 'T'
                         : t.HasTile && t.TileType == TileID.LihzahrdBrick ? '#' : t.HasTile && Main.tileSolid[t.TileType] ? '='
                         : t.LiquidAmount > 0 ? '~' : t.WallType == WallID.LihzahrdBrickUnsafe ? 'L' : '.';
                     sb.Append(c);

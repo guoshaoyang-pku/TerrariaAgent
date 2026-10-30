@@ -239,13 +239,28 @@ internal sealed class Combat
     /// <summary>Quick heal below 45% life, or below 60% with hostiles around (a 60 s potion sickness follows).</summary>
     private void Heal(Player p)
     {
+        // In the Lihzahrd Temple no sips at 60% that block the next potion for a minute (gw10: one at 285, then
+        // the spike pit left 58 and nothing could follow): below 45% only, still a Lesser one while any is held
+        // (the Greater ones are for Golem; a death in the temple costs a walk, the hazards it cleared stay cleared).
+        if (p.ZoneLihzhardTemple)
+        {
+            if (p.statLife >= p.statLifeMax2 * 0.45f || p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0) return;
+            if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) > 0) DrinkLesser = true;
+            else
+            {
+                p.QuickHeal();
+                Heals++;
+            }
+            return;
+        }
         float frac = Threats.All.Count > 0 ? 0.6f : 0.45f;
         if (p.statLife >= p.statLifeMax2 * frac || p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0) return;
         if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0) return;
         // Greater Healing Potions are kept for boss fights: QuickHeal drinks one whenever 50 life is missing
         // (pl5c: all seven gone digging the Plantera hall, then a Lesser one's sickness in the fight). The
         // caller drinks the small one by hand (DrinkLesser) on a tick the item channel is free.
-        if (Kit.Count(p, ItemID.GreaterHealingPotion) > 0)
+        // Below 30% a Greater one is worth it (gw5..gw8: the temple's spike pits and Lihzahrds outran 50-life sips).
+        if (Kit.Count(p, ItemID.GreaterHealingPotion) > 0 && p.statLife >= p.statLifeMax2 * 0.3f)
         {
             DrinkLesser = true;
             return;

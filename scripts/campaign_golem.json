@@ -40,7 +40,7 @@
    "type": "shop",
    "target": "Merchant",
    "items": {
-    "LesserHealingPotion": 30,
+    "LesserHealingPotion": 60,
     "WoodenArrow": 1500
    },
    "sell": [
@@ -124,21 +124,20 @@
    "on_fail": "g_go"
   },
   {
+   "name": "g_altar",
+   "type": "temple_walk",
+   "max_seconds": 1800,
+   "attempts": 1,
+   "on_death": "g_go",
+   "on_fail": "g_go"
+  },
+  {
    "name": "g_cell",
    "type": "power_cell",
    "max_seconds": 2400,
    "attempts": 2,
    "on_death": "g_go",
-   "on_fail": "g_home"
-  },
-  {
-   "name": "g_altar",
-   "type": "goto_arena",
-   "target": "altar",
-   "max_seconds": 1800,
-   "attempts": 2,
-   "on_death": "g_go",
-   "on_fail": "g_home"
+   "on_fail": "g_go"
   },
   {
    "name": "g_room",

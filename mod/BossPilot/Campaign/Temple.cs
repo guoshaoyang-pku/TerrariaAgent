@@ -74,6 +74,102 @@ internal static class Temple
     }
 
     /// <summary>
+    /// Cheapest route over the tiles from one cell to another inside the temple and 40 tiles around it:
+    /// Lihzahrd brick and the altar impassable, open cells 1, liquid 3, other solids 6 (dug), spikes 40.
+    /// Null when there is none.
+    /// </summary>
+    public static List<Point> Route(Point from, Point to)
+    {
+        int x0 = Math.Min(from.X, to.X) - 120, x1 = Math.Max(from.X, to.X) + 120;
+        int y0 = Math.Min(from.Y, to.Y) - 80, y1 = Math.Max(from.Y, to.Y) + 80;
+        x0 = Math.Max(x0, 20); y0 = Math.Max(y0, 20); x1 = Math.Min(x1, Main.maxTilesX - 20); y1 = Math.Min(y1, Main.maxTilesY - 20);
+        int w = x1 - x0 + 1, h = y1 - y0 + 1;
+        var cost = new int[w * h];
+        var prev = new int[w * h];
+        Array.Fill(cost, int.MaxValue);
+        var open = new PriorityQueue<int, int>();
+        int Idx(Point q) => (q.Y - y0) * w + (q.X - x0);
+        cost[Idx(from)] = 0;
+        prev[Idx(from)] = -1;
+        open.Enqueue(Idx(from), 0);
+        int goal = Idx(to);
+        while (open.TryDequeue(out int i, out int ci))
+        {
+            if (ci > cost[i]) continue;
+            if (i == goal) break;
+            int cx = i % w + x0, cy = i / w + y0;
+            foreach ((int dx, int dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            {
+                int nx = cx + dx, ny = cy + dy;
+                if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
+                Tile t = Main.tile[nx, ny];
+                int step;
+                if (t.HasTile && t.TileType is TileID.LihzahrdBrick or TileID.LihzahrdAltar) continue;
+                if (t.HasTile && t.TileType == TileID.WoodenSpikes) step = 40;
+                else if (t.HasTile && t.TileType == TileID.PressurePlates) step = 60;
+                else if (Navigator.SolidTile(nx, ny) && !(t.TileType is TileID.ClosedDoor)) step = 6;
+                else
+                {
+                    // Open: dearer far above any floor (the walk falls where the route floats: gw7/gw8 into a spike pit).
+                    step = t.LiquidAmount > 0 ? 3 : 1;
+                    bool floor = false;
+                    for (int d = 1; d <= 4 && !floor; d++) floor = Navigator.SolidTile(nx, ny + d) || Main.tile[nx, ny + d] is { HasTile: true } u && TileID.Sets.Platforms[u.TileType];
+                    if (!floor) step += 2;
+                    // Away from spike walls and floors (the body is 2x3 and the route hugged them).
+                    bool spiky = false;
+                    for (int ddx = -2; ddx <= 2 && !spiky; ddx++)
+                    for (int ddy = -2; ddy <= 3 && !spiky; ddy++)
+                        spiky = Main.tile[nx + ddx, ny + ddy] is { HasTile: true, TileType: TileID.WoodenSpikes };
+                    if (spiky) step += 25;
+                }
+                int n = (ny - y0) * w + (nx - x0), nc = ci + step;
+                if (nc >= cost[n]) continue;
+                cost[n] = nc;
+                prev[n] = i;
+                open.Enqueue(n, nc);
+            }
+        }
+        if (cost[goal] == int.MaxValue) return null;
+        var path = new List<Point>();
+        for (int i = goal; i >= 0; i = prev[i]) path.Add(new Point(i % w + x0, i / w + y0));
+        path.Reverse();
+        return path;
+    }
+
+    private static Point? entrance;
+
+    /// <summary>
+    /// Where the way into the temple leaves the jungle: a flood from the altar through everything but
+    /// Lihzahrd brick (doors, mud and the like are passable or diggable) to the first open cell with no
+    /// Lihzahrd wall behind it. Found with or without the door (gd1: the opened Lihzahrd door broke away
+    /// and left the way open). Cached; the bricks never change.
+    /// </summary>
+    public static Point? Entrance()
+    {
+        if (entrance != null) return entrance;
+        if (Altar() is not Point a) return null;
+        var start = new Point(a.X + 1, a.Y - 2);
+        var seen = new HashSet<Point> { start };
+        var queue = new Queue<Point>();
+        queue.Enqueue(start);
+        while (queue.Count > 0 && seen.Count < 200000)
+        {
+            Point c = queue.Dequeue();
+            Tile t = Main.tile[c.X, c.Y];
+            if (!Navigator.SolidTile(c.X, c.Y) && t.WallType != WallID.LihzahrdBrickUnsafe && !(t.HasTile && t.TileType is TileID.ClosedDoor or TileID.OpenDoor))
+                return entrance = c;
+            foreach (Point n in new[] { new Point(c.X + 1, c.Y), new Point(c.X - 1, c.Y), new Point(c.X, c.Y + 1), new Point(c.X, c.Y - 1) })
+            {
+                if (!WorldGen.InWorld(n.X, n.Y, 10)) continue;
+                Tile nt = Main.tile[n.X, n.Y];
+                if (nt.HasTile && nt.TileType is TileID.LihzahrdBrick or TileID.LihzahrdAltar) continue;
+                if (seen.Add(n)) queue.Enqueue(n);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Which side of the temple door is outside, and where the way in leaves the temple: from each side, a
     /// flood through everything but Lihzahrd brick (mud and the like can be dug) until an open cell with no
     /// Lihzahrd wall behind it (the jungle). Both sides of this world's door have Lihzahrd wall; the way out
@@ -298,4 +394,127 @@ internal sealed class GolemAltarTask : Step
     }
 
     public override object Detail => new { altar = new[] { altar.X, altar.Y }, clicks };
+}
+
+/// <summary>
+/// Through the temple's corridors to the altar room (655 cells of switchbacks from the door here: the
+/// navigator's own plan ran out of budget, gc5/gc6). A cheapest route over the tiles (Lihzahrd brick
+/// impassable, spikes dear, mud diggable), walked by giving the navigator the route cell some 12 ahead of
+/// the pilot's place on it, again and again. Pressure plates and spikes on the way ahead are mined first
+/// (gw2: the traps the plates fire, spiky balls and a spear, killed the pilot from full life; Lihzahrd
+/// traps need 210 pickaxe power, their plates any). Success beside the altar.
+/// </summary>
+internal sealed class TempleWalkTask : Step
+{
+    private List<Point> route;
+    private Point target, goalCell = new(-1, -1), clearing = new(-1, -1);
+    private int at, bestAt, lastProgress, fails, cleared, clearTicks;
+    private readonly HashSet<Point> given = [];
+
+    public override void Start(Player p)
+    {
+        if (Temple.Altar() is not Point a)
+        {
+            Result = "fail: no Lihzahrd Altar";
+            return;
+        }
+        // The open cell over the altar (the room's floor around it is lumpy brick).
+        target = new Point(a.X + 1, a.Y - 1);
+        while (target.Y > a.Y - 10 && Navigator.SolidTile(target.X, target.Y)) target.Y--;
+        route = Temple.Route(new Point((int)(p.Center.X / 16f), (int)(p.Center.Y / 16f)), target);
+        if (route == null) Result = "fail: no route through the temple";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        var c = new Point((int)(p.Center.X / 16f), (int)(p.Center.Y / 16f));
+        if (Math.Abs(c.X - target.X) <= 4 && Math.Abs(c.Y - target.Y) <= 3 && Navigator.Grounded(p))
+        {
+            Result = "success";
+            return;
+        }
+        // The pilot's place on the route: the nearest route cell around the last one.
+        int best = at, bestD = int.MaxValue;
+        for (int i = Math.Max(0, at - 30); i < Math.Min(route.Count, at + 60); i++)
+        {
+            int d = Math.Abs(route[i].X - c.X) + Math.Abs(route[i].Y - c.Y);
+            if (d < bestD)
+            {
+                bestD = d;
+                best = i;
+            }
+        }
+        at = best;
+        if (at > bestAt)
+        {
+            bestAt = at;
+            lastProgress = Tick;
+        }
+        if (ClearAhead(p)) return;
+        int ahead = Math.Min(route.Count - 1, bestAt + 12 + 12 * Math.Min(fails, 3));
+        Point g = route[ahead];
+        if (g != goalCell || Nav.Arrived || Nav.Failure != null)
+        {
+            if (Nav.Failure != null && g == goalCell) fails++;
+            else if (g != goalCell) fails = 0;
+            goalCell = g;
+            // Node (x, y): center column x + 1, floor row y + 1; any stand around the route cell.
+            Nav.SetGoal(new BoxGoal(g.X - 2, g.Y - 1, g.X + 1, g.Y + 2));
+        }
+        Nav.Control(p);
+        if (Tick - lastProgress > 7200 || Tick > 54000) Result = $"fail: stuck in the temple at route {bestAt}/{route.Count}";
+    }
+
+    /// <summary>A pressure plate or spike on (or just under) the next 20 route cells, mined from where the pilot stands.</summary>
+    private bool ClearAhead(Player p)
+    {
+        if (clearing.X >= 0)
+        {
+            Tile t = Main.tile[clearing.X, clearing.Y];
+            bool gone = !t.HasTile || t.TileType is not (TileID.PressurePlates or TileID.WoodenSpikes);
+            if (gone) cleared++;
+            if (gone || ++clearTicks > 180 || !Navigator.InReach(p, clearing, Navigator.PickBoost(p)))
+            {
+                given.Add(clearing);
+                clearing = new Point(-1, -1);
+                return false;
+            }
+            Brake(p);
+            UseAt(p, Kit.PickSlot, clearing);
+            return true;
+        }
+        if (!Navigator.Grounded(p)) return false;
+        var cands = new List<Point>();
+        // Every plate within six tiles (gw3/gw4: the ones beside the door fired the ceiling traps), and the
+        // spikes on or just under the route ahead.
+        int px = (int)(p.Center.X / 16f), py = (int)(p.Center.Y / 16f);
+        for (int x = px - 6; x <= px + 6; x++)
+        for (int y = py - 6; y <= py + 6; y++)
+            if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.PressurePlates) cands.Add(new Point(x, y));
+        // Spikes within three tiles of the next 25 route cells (shafts here are lined with them; gw5/gw6 took
+        // 250 life from spikes per walk).
+        var near = new HashSet<Point>();
+        for (int i = bestAt; i < Math.Min(route.Count, bestAt + 25); i++)
+            for (int dx = -3; dx <= 3; dx++)
+            for (int dy = -3; dy <= 3; dy++)
+            {
+                var c = new Point(route[i].X + dx, route[i].Y + dy);
+                if (Main.tile[c.X, c.Y] is { HasTile: true, TileType: TileID.WoodenSpikes } && near.Add(c)) cands.Add(c);
+            }
+        cands.Sort((a, b) => (Math.Abs(a.X - px) + Math.Abs(a.Y - py)).CompareTo(Math.Abs(b.X - px) + Math.Abs(b.Y - py)));
+        foreach (Point c in cands)
+        {
+            if (given.Contains(c) || !Navigator.InReach(p, c, Navigator.PickBoost(p))) continue;
+            clearing = c;
+            clearTicks = 0;
+            Brake(p);
+            UseAt(p, Kit.PickSlot, c);
+            return true;
+        }
+        return false;
+    }
+
+    public override bool UsesItem => clearing.X >= 0;
+    public override object Detail => new { route = route?.Count ?? 0, at = bestAt, fails, cleared };
 }
