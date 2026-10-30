@@ -39,13 +39,14 @@ public static class MechKit
             case "campaign_pal":
             case "campaign_pal0":
             case "campaign_marrow":
+            case "campaign_marrow0":
                 // What the campaign pilot carries into its first mech fight (milestone 4), with or without wings.
-                Put(p, 0, s.Loadout == "campaign_marrow" ? ItemID.Marrow : ItemID.HellwingBow);
+                Put(p, 0, s.Loadout.StartsWith("campaign_marrow") ? ItemID.Marrow : ItemID.HellwingBow);
                 Put(p, 54, ItemID.WoodenArrow, 999);
                 Put(p, 55, ItemID.WoodenArrow, 999);
-                if (s.Loadout.StartsWith("campaign_pal") || s.Loadout == "campaign_marrow") Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
+                if (s.Loadout.StartsWith("campaign_pal") || s.Loadout.StartsWith("campaign_marrow")) Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
                 else Armor(p, ItemID.MoltenHelmet, ItemID.MoltenBreastplate, ItemID.AncientShadowGreaves);
-                Accessories(p, s.Loadout is "campaign" or "campaign_pal0" ? ItemID.DepthMeter : ItemID.DemonWings, ItemID.HermesBoots,
+                Accessories(p, s.Loadout is "campaign" or "campaign_pal0" or "campaign_marrow0" ? ItemID.DepthMeter : ItemID.DemonWings, ItemID.HermesBoots,
                     ItemID.SharkToothNecklace, ItemID.MagmaStone, ItemID.CordageGuide);
                 Put(p, 10, ItemID.LesserHealingPotion, 20);
                 LoadoutGiver.SetMaxStats(p, 400);

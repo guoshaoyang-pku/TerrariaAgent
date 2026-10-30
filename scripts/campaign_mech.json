@@ -68,7 +68,8 @@
    "type": "shop",
    "target": "Merchant",
    "items": {
-    "LesserHealingPotion": 15
+    "LesserHealingPotion": 15,
+    "WoodenArrow": 1500
    },
    "optional": true,
    "attempts": 1,
@@ -549,39 +550,36 @@
    "type": "shop",
    "target": "Merchant",
    "items": {
-    "LesserHealingPotion": 20
+    "LesserHealingPotion": 20,
+    "WoodenArrow": 1500
    },
    "sell": [
+    "BladedGlove",
+    "Blindfold",
     "ClockworkAssaultRifle",
-    "SilverBullet",
     "Cutlass",
-    "GoldRing",
+    "DemoniteBar",
     "FastClock",
-    "TrifoldMap",
+    "GoldRing",
     "GoldenBookcase",
     "GoldenTable",
     "GoldenWorkbench",
-    "DemoniteBar",
+    "GoodieBag",
+    "Hellstone",
+    "MeatGrinder",
     "Meteorite",
     "ObsidianRose",
-    "Shackle",
-    "MeatGrinder",
-    "BladedGlove",
-    "SummonerEmblem",
     "PlatinumBar",
-    "PumpkinWorkBench"
+    "PlatinumOre",
+    "PumpkinWorkBench",
+    "Shackle",
+    "SilverBullet",
+    "SummonerEmblem",
+    "TrifoldMap"
    ],
    "optional": true,
    "attempts": 1,
    "where": "surface"
-  },
-  {
-   "name": "d_wait_night",
-   "type": "wait",
-   "until": "night",
-   "max_seconds": 1500,
-   "optional": true,
-   "attempts": 1
   },
   {
    "name": "f_clear",
@@ -592,12 +590,30 @@
    "attempts": 2
   },
   {
+   "name": "d_up0",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "attempts": 3,
+   "on_death": "d_up0",
+   "on_fail": "d_wait_day"
+  },
+  {
+   "name": "d_wait_night",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "d_up",
    "type": "goto_arena",
    "target": "bridge",
    "max_seconds": 600,
-   "optional": true,
-   "attempts": 1
+   "attempts": 2,
+   "on_death": "d_wait_day",
+   "on_fail": "d_wait_day"
   },
   {
    "name": "d_buffs",

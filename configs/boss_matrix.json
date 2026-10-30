@@ -287,6 +287,18 @@
           "loadout": "campaign_marrow",
           "buffs": "none",
           "bridge_height": 72
+        },
+        {
+          "name": "dst_campaign_marrow0_h72_night",
+          "loadout": "campaign_marrow0",
+          "buffs": "archery",
+          "bridge_height": 72
+        },
+        {
+          "name": "dst_campaign_marrow0_h72_plain_night",
+          "loadout": "campaign_marrow0",
+          "buffs": "none",
+          "bridge_height": 72
         }
       ]
     },
