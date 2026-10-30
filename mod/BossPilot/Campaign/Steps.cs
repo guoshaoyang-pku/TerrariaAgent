@@ -272,7 +272,9 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
         if (partial)
         {
             int held = Bag.Count(p, item), n = count;
-            while (n > held + 1 && !CraftPlan.Make(Available(p), Nearby(p), item, n).Ok) n--;
+            // Counted with the stations a short walk away too (the anvil on the house's other floor).
+            var stations = new HashSet<int>(Nearby(p).Concat(FarStations(p).Keys));
+            while (n > held + 1 && !CraftPlan.Make(Available(p), stations, item, n).Ok) n--;
             count = n;
         }
         if (WalkToStation(p)) return;
@@ -287,16 +289,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
     {
         if (walked || CraftPlan.Make(Available(p), Nearby(p), item, count).Ok) return false;
         var near = Nearby(p);
-        Point n = Navigator.NodeOf(p);
-        var far = new Dictionary<int, Point>();
-        for (int x = n.X - 40; x <= n.X + 40; x++)
-        for (int y = n.Y - 25; y <= n.Y + 25; y++)
-        {
-            if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile) continue;
-            int t = Main.tile[x, y].TileType;
-            if (near.Contains(t) || !CraftPlan.IsStation(t)) continue;
-            if (!far.TryGetValue(t, out Point at) || Math.Abs(x - n.X) + Math.Abs(y - n.Y) < Math.Abs(at.X - n.X) + Math.Abs(at.Y - n.Y)) far[t] = new Point(x, y);
-        }
+        var far = FarStations(p);
         var with = new HashSet<int>(near.Concat(far.Keys));
         CraftPlan wide = CraftPlan.Make(Available(p), with, item, count);
         if (!wide.Ok) return false;
@@ -311,6 +304,23 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
     }
 
     private bool walked;
+
+    /// <summary>The nearest of each station within 40 tiles that is not already in the crafting box.</summary>
+    private Dictionary<int, Point> FarStations(Player p)
+    {
+        var near = Nearby(p);
+        Point n = Navigator.NodeOf(p);
+        var far = new Dictionary<int, Point>();
+        for (int x = n.X - 40; x <= n.X + 40; x++)
+        for (int y = n.Y - 25; y <= n.Y + 25; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile) continue;
+            int t = Main.tile[x, y].TileType;
+            if (near.Contains(t) || !CraftPlan.IsStation(t)) continue;
+            if (!far.TryGetValue(t, out Point at) || Math.Abs(x - n.X) + Math.Abs(y - n.Y) < Math.Abs(at.X - n.X) + Math.Abs(at.Y - n.Y)) far[t] = new Point(x, y);
+        }
+        return far;
+    }
 
     private HashSet<int> Nearby(Player p)
     {

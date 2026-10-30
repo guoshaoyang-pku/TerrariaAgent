@@ -40,8 +40,8 @@
    "type": "shop",
    "target": "Merchant",
    "items": {
-    "LesserHealingPotion": 60,
-    "WoodenArrow": 1500
+    "WoodenArrow": 1700,
+    "LesserHealingPotion": 60
    },
    "sell": [
     "Granite",
@@ -53,11 +53,18 @@
     "MythrilOre",
     "PalladiumHelmet",
     "PalladiumBreastplate",
-    "PalladiumLeggings"
+    "PalladiumLeggings",
+    "HallowedHelmet",
+    "HallowedPlateMail",
+    "HallowedGreaves",
+    "AdamantiteOre",
+    "PalladiumOre",
+    "PlatinumOre"
    ],
    "optional": true,
    "attempts": 1,
-   "where": "surface"
+   "where": "surface",
+   "_why": "Chlorophyte armor replaces the Hallowed set (sold to pay for the arrows)"
   },
   {
    "name": "g_home2",
@@ -65,6 +72,16 @@
    "optional": true,
    "attempts": 1,
    "max_seconds": 1500
+  },
+  {
+   "name": "g_chloro",
+   "type": "craft",
+   "item": "ChlorophyteArrow",
+   "count": 1800,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "harness gl_campaign_chloro 3/4 with Chlorophyte arrows vs 1/4 with Holy arrows; one bar and 150 wooden arrows make 150"
   },
   {
    "name": "g_holy",
@@ -246,13 +263,23 @@
    "radius": 80,
    "max_seconds": 240,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "g_out",
+   "type": "temple_walk",
+   "target": "out",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "_why": "gk1/gk2: home straight from the altar room ran the planner out of budget"
   },
   {
    "name": "g_home4",
    "type": "home",
    "optional": true,
-   "attempts": 1,
+   "attempts": 2,
    "max_seconds": 1500,
    "checkpoint": true
   },

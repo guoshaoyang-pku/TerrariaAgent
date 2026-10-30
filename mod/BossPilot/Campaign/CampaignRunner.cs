@@ -681,7 +681,7 @@ public sealed class CampaignRunner
             case "old_man":
                 return new OldManTask();
             case "temple_walk":
-                return new TempleWalkTask();
+                return new TempleWalkTask(s.Target == "out");
             case "temple_door":
                 return new TempleDoorTask();
             case "power_cell":

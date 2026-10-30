@@ -430,9 +430,10 @@ internal sealed class GolemAltarTask : Step
 /// impassable, spikes dear, mud diggable), walked by giving the navigator the route cell some 12 ahead of
 /// the pilot's place on it, again and again. Pressure plates and spikes on the way ahead are mined first
 /// (gw2: the traps the plates fire, spiky balls and a spear, killed the pilot from full life; Lihzahrd
-/// traps need 210 pickaxe power, their plates any). Success beside the altar.
+/// traps need 210 pickaxe power, their plates any). Success beside the altar; `outward`, the same walk back
+/// to where the way in leaves the jungle (gk1: home from the altar room ran the planner out of budget).
 /// </summary>
-internal sealed class TempleWalkTask : Step
+internal sealed class TempleWalkTask(bool outward = false) : Step
 {
     private List<Point> route;
     private Point target, goalCell = new(-1, -1), clearing = new(-1, -1);
@@ -446,9 +447,21 @@ internal sealed class TempleWalkTask : Step
             Result = "fail: no Lihzahrd Altar";
             return;
         }
-        // The open cell over the altar (the room's floor around it is lumpy brick).
-        target = new Point(a.X + 1, a.Y - 1);
-        while (target.Y > a.Y - 10 && Navigator.SolidTile(target.X, target.Y)) target.Y--;
+        if (outward)
+        {
+            if (Temple.Entrance() is not Point e)
+            {
+                Result = "fail: no way out of the temple";
+                return;
+            }
+            target = e;
+        }
+        else
+        {
+            // The open cell over the altar (the room's floor around it is lumpy brick).
+            target = new Point(a.X + 1, a.Y - 1);
+            while (target.Y > a.Y - 10 && Navigator.SolidTile(target.X, target.Y)) target.Y--;
+        }
         route = Temple.Route(new Point((int)(p.Center.X / 16f), (int)(p.Center.Y / 16f)), target);
         if (route == null) Result = "fail: no route through the temple";
     }
@@ -457,7 +470,7 @@ internal sealed class TempleWalkTask : Step
     {
         Tick++;
         var c = new Point((int)(p.Center.X / 16f), (int)(p.Center.Y / 16f));
-        if (Math.Abs(c.X - target.X) <= 4 && Math.Abs(c.Y - target.Y) <= 3 && Navigator.Grounded(p))
+        if (Math.Abs(c.X - target.X) <= 4 && Math.Abs(c.Y - target.Y) <= 3 && (outward || Navigator.Grounded(p)))
         {
             Result = "success";
             return;
