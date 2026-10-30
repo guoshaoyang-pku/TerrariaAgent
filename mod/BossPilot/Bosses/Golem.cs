@@ -81,6 +81,7 @@ public sealed class Golem : PilotPlan
             while (right < a.X + 120 && !Arenas.Solid(right + 1, probe)) right++;
             while (top > floor - 120 && !Arenas.Solid(a.X + 1, top - 1)) top--;
             Arena = ArenaInfo.FromTiles(left, right, top, floor);
+            PrepareRoom(left, right, top, floor);
             // Two rows of platforms in the real altar room (what players place there), so the
             // pilot can rest above the body's jump height and refuel its wings.
             var natRows = new List<int> { floor - 12, floor - 23 };
@@ -113,6 +114,39 @@ public sealed class Golem : PilotPlan
         int ax = site.X + 40;
         WorldGen.PlaceTile(ax, site.Y - 1, TileID.LihzahrdAltar, mute: true, forced: true);
         golemSpawn = new Point(ax * 16 + 8, site.Y * 16);
+    }
+
+    /// <summary>
+    /// The altar room as runners (and the campaign, by hand) prepare it: the spikes, dart and
+    /// spear traps and their pressure plates inside it taken out, and every gap in the room's
+    /// outline (the corridor necks) bricked up, so temple monsters stop walking in and nothing
+    /// fires from the walls. The room's own shape stays.
+    /// </summary>
+    private static void PrepareRoom(int left, int right, int top, int floor)
+    {
+        int removed = 0, sealedCells = 0;
+        for (int x = left - 1; x <= right + 1; x++)
+        for (int y = top - 1; y <= floor + 2; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 5)) continue;
+            Tile t = Main.tile[x, y];
+            if (t.HasTile && t.TileType is TileID.WoodenSpikes or TileID.Spikes or TileID.Traps or TileID.PressurePlates)
+            {
+                t.ClearTile();
+                removed++;
+            }
+        }
+        void Seal(int x, int y)
+        {
+            if (!WorldGen.InWorld(x, y, 5) || Arenas.Solid(x, y)) return;
+            Main.tile[x, y].LiquidAmount = 0;
+            Main.tile[x, y].ResetToType(TileID.LihzahrdBrick);
+            sealedCells++;
+        }
+        for (int y = top - 1; y <= floor; y++) { Seal(left - 1, y); Seal(right + 1, y); }
+        for (int x = left - 1; x <= right + 1; x++) Seal(x, top - 1);
+        Arenas.Reframe(left - 3, top - 3, right + 3, floor + 3);
+        PilotLog.Line($"temple room prepared: {removed} traps and spikes out, {sealedCells} cells sealed");
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
