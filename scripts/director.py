@@ -272,13 +272,18 @@ class Executor:
                     return None
                 self.batches += 1
                 return self.cmd(prefixed(segs, tag), checkpoint=self.batches == 1)
-            # craft: ask the runner for the plan first (answered at once, no game time)
-            if inv.get(item, 0) >= count:
-                self.outcome = f"done: {inv.get(item)} {item} held"
+            # craft: ask the runner for the plan first (answered at once, no game time). "A|B": either item, the one
+            # whose plan lacks least (dA1 asked for a Mythril Anvil in a world with orichalcum).
+            alts = item.split("|")
+            held = next((a for a in alts if inv.get(a, 0) >= count), None)
+            if held:
+                self.outcome = f"done: {inv.get(held)} {held} held"
                 return None
-            plan = (report.get("plans") or {}).get(item) if report["reason"] == "plan" else None
-            if plan is None:
-                return {"plan": {item: count}}
+            plans = (report.get("plans") or {}) if report["reason"] == "plan" else {}
+            if not all(a in plans for a in alts):
+                return {"plan": {a: count for a in alts}}
+            item = min(alts, key=lambda a: (not plans[a].get("ok"), sum((plans[a].get("leaves") or {}).values()) or 10 ** 6))
+            plan = plans[item]
             if plan.get("ok"):
                 self.batches += 1
                 return self.cmd(prefixed([{"type": "craft", "item": item, "count": count, "attempts": 2}], tag), checkpoint=self.batches == 1)
@@ -352,6 +357,7 @@ def prompt(objective, report, history):
     lines.append("  A slice called again after it was cut short resumes after the segments it already finished.")
     lines += [
         '- {"script": "craft", "item": ITEM, "count": N}: gather what the craft plan lacks from the item sources, then craft (loops on its own).',
+        '  ITEM can be "A|B" (e.g. "MythrilAnvil|OrichalcumAnvil": a world has one ore of each hardmode pair): the one that lacks least.',
         '- {"script": "farm", "item": ITEM, "count": N}: gather one item from its source until N are held.',
         "  Item sources: " + "; ".join(f"{k}: {v['desc']}" for k, v in CATALOG["sources"].items()),
         '- {"script": "fight"}: the boss fight slice once (needs a Mechanical Worm and the bridge).',
