@@ -13,7 +13,18 @@ namespace BossPilot.Common.Tactics;
 /// <summary>Scenario "tactic" axis: wraps a boss plan in a boss-agnostic way of fighting.</summary>
 public static class TacticCatalog
 {
-    public static BossPlan Wrap(string tactic, BossPlan plan) => tactic switch
+    /// <summary>Wraps the plan in a tactic; "a+b" stacks them, b outermost (cart_gun+nurse: a nurse for the cart gunner).</summary>
+    public static BossPlan Wrap(string tactic, BossPlan plan)
+    {
+        if (tactic != null && tactic.Contains('+'))
+        {
+            foreach (string t in tactic.Split('+')) plan = Wrap(t, plan);
+            return plan;
+        }
+        return One(tactic, plan);
+    }
+
+    private static BossPlan One(string tactic, BossPlan plan) => tactic switch
     {
         "" or null => plan,
         "joust" when plan != null => new CartJoust(plan, 16, "CartJoust"),

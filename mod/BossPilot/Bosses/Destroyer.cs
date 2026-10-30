@@ -242,6 +242,19 @@ public sealed class Destroyer : MechPlan
         Common.Combat.Ballistics.Trigger(p);
     }
 
+    /// <summary>The Stormbow volley cursor for tactics that drive the pilot themselves (cart_gun).</summary>
+    public override Vector2? ShotAim(Player p)
+    {
+        if (p.HeldItem.type != ItemID.DaedalusStormbow) return null;
+        if (p.itemAnimation <= 2 || volleyAim == Vector2.Zero)
+        {
+            volleyAim = Vector2.Zero;
+            if (worm.Build(p) && volley.Load(p, worm))
+                volleyAim = volley.Best(p, Aiming.ArrowSpeed(p), ProjectileID.Sets.FiresFewerFromDaedalusStormbow[Ammo(p)]) ?? Vector2.Zero;
+        }
+        return volleyAim == Vector2.Zero ? null : volleyAim;
+    }
+
     // Measured: volleys land about 0.8 of the segment hits VolleyAim expects (dst_body2_m; Repeater
     // shots land what BestRay expects).
     private const float StormTrust = 0.8f;

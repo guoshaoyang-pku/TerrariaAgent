@@ -10,8 +10,8 @@ namespace BossPilot.Common.Tactics;
 /// Minecart gunner: on the first tick of the fight, a shuttle track (Cart.LayShuttle) is laid on
 /// the floor or platform under the pilot, wherever the wrapped plan put it (the Destroyer's sky
 /// bridge, an arena floor). The cart runs at top speed between the bumpers and the pilot fires the
-/// plan's own weapon from it (Common.Combat.Ballistics) at the plan's focus part, else the nearest
-/// damageable boss part. A shot aimed at where the pilot is (the Destroyer's and the Twins' lasers,
+/// plan's own weapon from it (Common.Combat.Ballistics) where the plan says (BossPlan.ShotAim), else at
+/// the plan's focus part, else the nearest damageable boss part. A shot aimed at where the pilot is (the Destroyer's and the Twins' lasers,
 /// homing Probes slower than the cart) lands behind a cart that never stops; nothing else dodges,
 /// so it is for places the boss's body cannot reach, and for a pilot without wings.
 /// </summary>
@@ -36,6 +36,7 @@ public sealed class CartGun : BossPlan
     public override void DecorateArena(Point site, ScenarioConfig s) { Inner.DecorateArena(site, s); laid = false; }
     public override void SpawnBoss(Player p, ScenarioConfig s) => Inner.SpawnBoss(p, s);
     public override NPC Focus(Player p) => Inner.Focus(p);
+    public override Vector2? ShotAim(Player p) => Inner.ShotAim(p);
 
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
@@ -67,7 +68,8 @@ public sealed class CartGun : BossPlan
         }
         Cart.Ride(p, centerX);
         NPC target = Inner.Focus(p) ?? CartJoust.Target(p);
-        if (target != null) Ballistics.Fire(p, Ballistics.Lead(p, target.Center, target.velocity));
+        if (Inner.ShotAim(p) is Vector2 aim) Ballistics.Fire(p, aim);
+        else if (target != null) Ballistics.Fire(p, Ballistics.Lead(p, target.Center, target.velocity));
         else p.controlUseItem = false;
         if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
         return true;

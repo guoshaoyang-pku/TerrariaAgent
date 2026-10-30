@@ -153,13 +153,13 @@
             "Daedalus Stormbow"
           ]
         },
-        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there. Classic only: in Master the pilot dies within 8-9 hits (m_cartgun1 0/6).",
+        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there. Classic only: in Master the pilot dies in 15-45 s, with or without a nurse under the track (0/6 each).",
         "runs": {
           "classic": [
-            "dst_cartgun1"
+            "dst_cartgun2"
           ],
           "master": [
-            "m_cartgun1"
+            "dst_cartgun_m2"
           ]
         }
       },
@@ -179,7 +179,7 @@
         "build": "A Nurse within talk range of where the plan stands (sealed in a stone cell under the floor; in a run, her house by the arena: she needs the Merchant, a free house and over 100 max life), and coins. Here under the sky bridge the plan stands on.",
         "runs": {
           "master": [
-            "mn_def1"
+            "dst_reg_m"
           ]
         }
       },
@@ -193,12 +193,10 @@
         "build": "The plan's arena.",
         "runs": {
           "classic": [
-            "cc_reg6",
-            "cc_reg_ball"
+            "dst_reg_c"
           ],
           "master": [
-            "mc_reg6",
-            "mc_reg_void"
+            "dst_reg_m_plain"
           ]
         },
         "needs_by_difficulty": {

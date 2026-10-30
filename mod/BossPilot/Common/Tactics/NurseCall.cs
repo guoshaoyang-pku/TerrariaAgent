@@ -24,6 +24,7 @@ public sealed class NurseCall : BossPlan
     public override Point ArenaSite(ScenarioConfig s) => Inner.ArenaSite(s);
     public override void SpawnBoss(Player p, ScenarioConfig s) => Inner.SpawnBoss(p, s);
     public override NPC Focus(Player p) => Inner.Focus(p);
+    public override Vector2? ShotAim(Player p) => Inner.ShotAim(p);
 
     /// <summary>Platinum coins carried: a full Master heal after Golem costs ~500 x 400 copper = 20 gold.</summary>
     private const int Platinum = 5;
