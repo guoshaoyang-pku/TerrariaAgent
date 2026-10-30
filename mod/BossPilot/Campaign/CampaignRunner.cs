@@ -988,6 +988,8 @@ public sealed class CampaignRunner
             {
                 hardmode = Main.hardMode, day = Main.dayTime, time = (int)Main.time, blood_moon = Main.bloodMoon, eclipse = Main.eclipse,
                 invasion = Main.invasionType, invasion_size = Main.invasionSize, downed = DownedFlags(),
+                // A mech boss can come on its own at night before the first is beaten (a free summon).
+                bosses = Main.npc.Where(n => n.active && n.boss).Select(n => NPCID.Search.TryGetName(n.type, out string nn) ? nn : n.type.ToString()).Distinct().ToArray(),
                 bridge = bridge == null ? null : new { center = bridge.Center, row = bridge.Row, half = bridge.Half },
             },
             plans,

@@ -234,6 +234,10 @@ class Executor:
                 loops = {x.get(k) for x in full for k in ("on_fail", "on_death")}
                 skip = SLICE_DONE.get(self.d["name"], set()) - loops
                 segs = [x for x in full if x["name"] not in skip] or full
+            elif script == "fight" and self.d.get("here"):
+                # A boss already in the world (a mech boss that came on its own): fought where the pilot is.
+                segs = [{"type": "fight", "boss": CATALOG.get("bosses", {}).get(self.d.get("boss"), "destroyer"), "arena": "here",
+                         "max_seconds": 1500, "attempts": 1}, {"type": "loot", "radius": 90, "max_seconds": 600, "optional": True, "attempts": 1}]
             elif script == "fight":
                 segs = route_slice("fight")
             elif script == "buy":
@@ -338,6 +342,8 @@ def prompt(objective, report, history):
         '- {"script": "farm", "item": ITEM, "count": N}: gather one item from its source until N are held.',
         "  Item sources: " + "; ".join(f"{k}: {v['desc']}" for k, v in CATALOG["sources"].items()),
         '- {"script": "fight"}: the boss fight slice once (needs a Mechanical Worm and the bridge).',
+        '- {"script": "fight", "here": true}: fight the objective boss where the pilot stands, when it is already in the world',
+        '  (world.bosses in the state; a mech boss can come on its own at night before the first is beaten; no worm used).',
         '- {"script": "wait", "until": "day"|"night"}',
         '- {"script": "buy", "npc": "Merchant"|"ArmsDealer"|..., "items": {ITEM: N}}: walk to the town NPC and buy (coins in the state).',
         "Every call also takes \"budget_seconds\" (game seconds, at least 1800: smaller budgets are raised) and \"budget_deaths\";",
