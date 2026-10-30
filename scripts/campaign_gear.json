@@ -23,6 +23,9 @@
    "optional": true,
    "skip_if": {
     "MechanicalEye": 1
+   },
+   "skip_any": {
+    "MechanicalEye": 1
    }
   },
   {
@@ -41,7 +44,10 @@
    "item": "MechanicalEye",
    "count": 1,
    "attempts": 2,
-   "on_fail": "x_iron"
+   "on_fail": "x_iron",
+   "skip_any": {
+    "MechanicalEye": 1
+   }
   },
   {
    "name": "x_bloom",
@@ -256,6 +262,9 @@
    "on_fail": "y_home",
    "skip_if": {
     "SoulofNight": 9
+   },
+   "skip_any": {
+    "MechanicalWorm": 1
    }
   },
   {
@@ -271,6 +280,9 @@
    "on_fail": "y_souls_go",
    "skip_if": {
     "SoulofNight": 9
+   },
+   "skip_any": {
+    "MechanicalWorm": 1
    }
   },
   {
@@ -285,6 +297,9 @@
    "on_death": "y_home",
    "skip_if": {
     "RottenChunk": 6
+   },
+   "skip_any": {
+    "MechanicalWorm": 1
    }
   },
   {
@@ -301,6 +316,9 @@
    "on_death": "y_home",
    "skip_if": {
     "MechanicalWorm": 1
+   },
+   "skip_any": {
+    "MechanicalWorm": 1
    }
   },
   {
@@ -316,7 +334,10 @@
    "item": "MechanicalWorm",
    "count": 1,
    "attempts": 2,
-   "on_fail": "y_souls_go"
+   "on_fail": "y_souls_go",
+   "skip_any": {
+    "MechanicalWorm": 1
+   }
   },
   {
    "name": "y_shop",
@@ -454,7 +475,10 @@
    "skip_if": {
     "Bone": 30
    },
-   "row": 80
+   "row": 80,
+   "skip_any": {
+    "MechanicalSkull": 1
+   }
   },
   {
    "name": "z_bones",
@@ -468,6 +492,9 @@
    "on_fail": "z_go",
    "skip_if": {
     "Bone": 30
+   },
+   "skip_any": {
+    "MechanicalSkull": 1
    }
   },
   {
@@ -491,6 +518,9 @@
    "on_death": "z_home2",
    "skip_if": {
     "MechanicalSkull": 1
+   },
+   "skip_any": {
+    "MechanicalSkull": 1
    }
   },
   {
@@ -506,7 +536,11 @@
    "item": "MechanicalSkull",
    "count": 1,
    "attempts": 2,
-   "on_fail": "z_go"
+   "on_fail": "z_go",
+   "skip_any": {
+    "MechanicalSkull": 1
+   },
+   "checkpoint": true
   },
   {
    "name": "z_up0",

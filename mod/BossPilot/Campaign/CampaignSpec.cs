@@ -91,6 +91,8 @@ public sealed class CampaignSegment
     /// <summary>shop: items sold to the NPC (whole stacks, as a shift-click with the shop open) before buying.</summary>
     [JsonPropertyName("sell")] public List<string> Sell { get; init; } = [];
     [JsonPropertyName("skip_if")] public Dictionary<string, int> SkipIf { get; init; } = [];
+    /// <summary>Skipped when any one of these is held (a summon already made: no more of its materials).</summary>
+    [JsonPropertyName("skip_any")] public Dictionary<string, int> SkipAny { get; init; } = [];
     /// <summary>craft: item name -> count the craft must leave in the bag (kept for a later step).</summary>
     [JsonPropertyName("reserve")] public Dictionary<string, int> Reserve { get; init; } = [];
     [JsonPropertyName("until")] public string Until { get; init; }

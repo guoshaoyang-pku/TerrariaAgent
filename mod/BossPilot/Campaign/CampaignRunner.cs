@@ -166,7 +166,7 @@ public sealed class CampaignRunner
     private void NoteRoute(int from)
     {
         Bag.RouteItems.Clear();
-        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys)));
+        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys).Concat(s.SkipAny.Keys)));
     }
 
     public void AfterTick()
@@ -419,7 +419,8 @@ public sealed class CampaignRunner
                 return;
             }
             visits[s.Label] = visits.GetValueOrDefault(s.Label) + 1;
-            if (s.SkipIf.Count > 0 && s.SkipIf.All(kv => Bag.Owned(p, Bag.Id(kv.Key)) >= kv.Value))
+            if (s.SkipIf.Count > 0 && s.SkipIf.All(kv => Bag.Owned(p, Bag.Id(kv.Key)) >= kv.Value)
+                || s.SkipAny.Any(kv => Bag.Owned(p, Bag.Id(kv.Key)) >= kv.Value))
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (held)" });
                 segIndex++;
