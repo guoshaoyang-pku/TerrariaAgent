@@ -57,7 +57,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_mow",
+   "name": "bc_mow",
    "type": "mow",
    "item": "ViciousMushroom",
    "count": 150,
@@ -86,7 +86,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_go",
+   "name": "bc_go",
    "type": "biome",
    "target": "evil_surface",
    "max_seconds": 900,
@@ -96,7 +96,7 @@
    "max_visits": 6
   },
   {
-   "name": "c_vertebrae",
+   "name": "bc_vertebrae",
    "type": "hunt",
    "items": {
     "Vertebrae": 15
@@ -105,26 +105,26 @@
    "attempts": 1,
    "checkpoint": true,
    "only": "crimson",
-   "on_fail": "c_go"
+   "on_fail": "bc_go"
   },
   {
-   "name": "c_vicious",
+   "name": "bc_vicious",
    "type": "plants",
    "item": "ViciousMushroom",
    "count": 6,
    "max_seconds": 1200,
    "only": "crimson",
    "attempts": 1,
-   "on_fail": "c_regrow"
+   "on_fail": "bc_regrow"
   },
   {
-   "name": "c_powder",
+   "name": "bc_powder",
    "type": "craft",
    "item": "ViciousPowder",
    "count": 30,
    "attempts": 2,
    "only": "crimson",
-   "on_fail": "c_powder_home"
+   "on_fail": "bc_powder_home"
   },
   {
    "name": "e_altar",
@@ -134,7 +134,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_altar",
+   "name": "bc_altar",
    "type": "altar",
    "max_seconds": 1500,
    "attempts": 4,
@@ -150,12 +150,12 @@
    "only": "corruption"
   },
   {
-   "name": "c_spine",
+   "name": "bc_spine",
    "type": "craft",
    "item": "BloodySpine",
    "carry": false,
    "attempts": 1,
-   "on_fail": "c_altar",
+   "on_fail": "bc_altar",
    "only": "crimson"
   },
   {
@@ -198,7 +198,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_summon",
+   "name": "bc_summon",
    "type": "summon",
    "item": "BloodySpine",
    "boss": "brain_of_cthulhu",
@@ -219,7 +219,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_fight",
+   "name": "bc_fight",
    "type": "fight",
    "boss": "brain_of_cthulhu",
    "max_seconds": 1500,
@@ -247,7 +247,7 @@
    "type": "end"
   },
   {
-   "name": "c_regrow",
+   "name": "bc_regrow",
    "type": "mow",
    "item": "ViciousMushroom",
    "count": 100,
@@ -258,7 +258,7 @@
    "only": "crimson"
   },
   {
-   "name": "c_go2",
+   "name": "bc_go2",
    "type": "biome",
    "target": "evil_surface",
    "max_seconds": 900,
@@ -267,7 +267,7 @@
    "only": "crimson"
   },
   {
-   "name": "c_regrow_wait",
+   "name": "bc_regrow_wait",
    "type": "hunt",
    "items": {
     "Vertebrae": 999
@@ -279,13 +279,13 @@
    "_why": "a fixed 600 s in the crimson (timeout, optional) while the mown grass grows new plants"
   },
   {
-   "name": "c_regrow_back",
+   "name": "bc_regrow_back",
    "type": "jump",
-   "target": "c_vicious",
+   "target": "bc_vicious",
    "only": "crimson"
   },
   {
-   "name": "c_powder_home",
+   "name": "bc_powder_home",
    "type": "home",
    "max_seconds": 900,
    "max_visits": 3,
@@ -293,9 +293,9 @@
    "_why": "the powder's bottle would not stand where the mushrooms were (cr2_boc b3): craft at home"
   },
   {
-   "name": "c_powder_back",
+   "name": "bc_powder_back",
    "type": "jump",
-   "target": "c_powder",
+   "target": "bc_powder",
    "only": "crimson"
   },
   {
@@ -318,7 +318,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_mow_again",
+   "name": "bc_mow_again",
    "type": "mow",
    "item": "ViciousMushroom",
    "count": 150,
@@ -331,7 +331,7 @@
    "only": "crimson"
   },
   {
-   "name": "c_vicious_again",
+   "name": "bc_vicious_again",
    "type": "plants",
    "item": "ViciousMushroom",
    "count": 6,
@@ -341,7 +341,7 @@
    },
    "only": "crimson",
    "attempts": 1,
-   "on_fail": "c_regrow"
+   "on_fail": "bc_regrow"
   },
   {
    "name": "e_powder_again",
@@ -355,7 +355,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_powder_again",
+   "name": "bc_powder_again",
    "type": "craft",
    "item": "ViciousPowder",
    "count": 30,
@@ -379,7 +379,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_go_again",
+   "name": "bc_go_again",
    "type": "biome",
    "target": "evil_surface",
    "max_seconds": 900,
@@ -389,7 +389,7 @@
    "max_visits": 6
   },
   {
-   "name": "c_vertebrae_again",
+   "name": "bc_vertebrae_again",
    "type": "hunt",
    "items": {
     "Vertebrae": 15
@@ -400,7 +400,7 @@
     "BloodySpine": 1
    },
    "only": "crimson",
-   "on_fail": "c_go_again"
+   "on_fail": "bc_go_again"
   },
   {
    "name": "e_altar_again",
@@ -413,7 +413,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_altar_again",
+   "name": "bc_altar_again",
    "type": "altar",
    "max_seconds": 1500,
    "attempts": 4,
@@ -432,12 +432,12 @@
    "only": "corruption"
   },
   {
-   "name": "c_spine_again",
+   "name": "bc_spine_again",
    "type": "craft",
    "item": "BloodySpine",
    "carry": false,
    "attempts": 1,
-   "on_fail": "c_altar_again",
+   "on_fail": "bc_altar_again",
    "only": "crimson"
   },
   {
@@ -479,7 +479,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_summon2",
+   "name": "bc_summon2",
    "type": "summon",
    "item": "BloodySpine",
    "boss": "brain_of_cthulhu",
@@ -499,7 +499,7 @@
    "only": "corruption"
   },
   {
-   "name": "c_fight2",
+   "name": "bc_fight2",
    "type": "fight",
    "boss": "brain_of_cthulhu",
    "max_seconds": 1500,
