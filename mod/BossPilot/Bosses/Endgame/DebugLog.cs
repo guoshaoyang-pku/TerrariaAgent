@@ -88,9 +88,9 @@ public static class DebugLog
             // Calibration: compare last tick's model prediction with the velocity the kernel produced.
             if (havePrediction && t > 1)
                 pilot.WriteLine(JsonSerializer.Serialize(new { s = ctx.Scenario.Name, t, cal = true, pred = new[] { predictedVel.X, predictedVel.Y }, act = new[] { p.velocity.X, p.velocity.Y }, mounted = p.mount.Active }));
-            Vector2 pos = p.Center, vel = p.velocity;
-            BroomModel.Step(ref pos, ref vel, ux, uy);
-            predictedVel = vel;
+            planner.Capture(p, out Mechs.PState st);
+            planner.Step(ref st, ux, uy);
+            predictedVel = new Vector2(st.VX, st.VY);
             havePrediction = true;
         }
         else havePrediction = false;

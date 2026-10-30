@@ -27,22 +27,22 @@ public sealed class Golem : PilotPlan
     private static readonly HashSet<int> Npcs = [NPCID.Golem, NPCID.GolemHead, NPCID.GolemFistLeft, NPCID.GolemFistRight];
     protected override ISet<int> ModelledNpcs => Npcs;
 
-    // Loadouts. Golem follows Plantera: the post-Plantera ranger kit is Venus Magnum (Plantera
-    // drop), Shroomite armor (Truffle's autohammer), Sniper Scope from the dungeon and Leaf Wings
-    // from the Witch Doctor. stage_plus uses post-Golem gear (Chain Gun, Beetle Wings, Destroyer
-    // Emblem); min_preboss is the pre-Plantera Megashark kit. Ammo: the world's evil bullet, not
-    // homing Chlorophyte, which went into the fists punching at the pilot (Kits.EvilBullet).
+    // Loadouts. Golem follows Plantera. A route kit is the Megashark it already has (Plantera's
+    // drops are a lottery) with Hallowed armor, on boots and bottles (RouteGear: wings come from
+    // Golem's own Beetle Husks). stage_plus is the luckier post-Plantera kit (Venus Magnum,
+    // Chlorophyte armor); min_preboss drops the Avenger Emblem and the life fruit. Ammo: the
+    // world's evil bullet, not homing Chlorophyte, which went into the fists punching at the pilot.
 
     private static Kit KitFor(string tier) => tier switch
     {
         "min_preboss" => new Kit(ItemID.Megashark, Kits.EvilBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
-            [ItemID.FrostsparkBoots, ItemID.FlameWings, ItemID.RangerEmblem],
+            [.. RouteGear.Foot, ItemID.RangerEmblem],
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 500),
-        "stage_plus" => new Kit(ItemID.ChainGun, Kits.EvilBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
-            Kits.StandardBuffs, 600),
+        "stage_plus" => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
+            [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves],
+            [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
+            Kits.StandardBuffs, 540),
         // What the campaign carries out of milestone 6: Marrow + Holy Arrows, Hallowed armor, Demon Wings.
         "campaign" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
         // Candidate upgrades within the campaign's reach: brewed potions; the Daedalus Stormbow (Hallowed
@@ -66,10 +66,12 @@ public sealed class Golem : PilotPlan
             [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves], CampaignAccessories, [BuffID.Archery], 400),
         "campaign_chloro" => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow,
             [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves], CampaignAccessories, [BuffID.Archery], 400),
-        _ => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.LeafWings, ItemID.SniperScope, ItemID.AvengerEmblem, ItemID.RangerEmblem],
-            Kits.StandardBuffs, 540),
+        // Calming: temple monsters spawn inside the sealed altar room (it has Lihzahrd walls), and
+        // in Master its crawlers did the most damage of anything there.
+        _ => new Kit(ItemID.Megashark, Kits.EvilBullet,
+            [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
+            [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
+            [.. Kits.StandardBuffs, BuffID.Calm], 540),
     };
 
     private static readonly int[] HallowedRanger = [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves];
@@ -141,6 +143,8 @@ public sealed class Golem : PilotPlan
             if (s.TempleSeal)
                 foreach (Point o in Campaign.Temple.Openings((left, right, top, floor)))
                     WorldGen.PlaceTile(o.X, o.Y, TileID.Stone, mute: true, forced: true);
+            if (!s.TempleClear && !s.TempleSeal && !s.TempleRegen)
+                PrepareRoom(left, right, top, floor);
             // Two rows of platforms in the real altar room (what players place there), so the
             // pilot can rest above the body's jump height and refuel its wings.
             var natRows = new List<int>();
@@ -198,6 +202,39 @@ public sealed class Golem : PilotPlan
         }
         Arena.ScanGround();
         PilotLog.Line($"campaign temple room x {left}..{right} top {top} floor {floor} altar {a} platforms {Arena.Platforms.Count}");
+    }
+
+    /// <summary>
+    /// The altar room as runners (and the campaign, by hand) prepare it: the spikes, dart and
+    /// spear traps and their pressure plates inside it taken out, and every gap in the room's
+    /// outline (the corridor necks) bricked up, so temple monsters stop walking in and nothing
+    /// fires from the walls. The room's own shape stays.
+    /// </summary>
+    private static void PrepareRoom(int left, int right, int top, int floor)
+    {
+        int removed = 0, sealedCells = 0;
+        for (int x = left - 1; x <= right + 1; x++)
+        for (int y = top - 1; y <= floor + 2; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 5)) continue;
+            Tile t = Main.tile[x, y];
+            if (t.HasTile && t.TileType is TileID.WoodenSpikes or TileID.Spikes or TileID.Traps or TileID.PressurePlates)
+            {
+                t.ClearTile();
+                removed++;
+            }
+        }
+        void Seal(int x, int y)
+        {
+            if (!WorldGen.InWorld(x, y, 5) || Arenas.Solid(x, y)) return;
+            Main.tile[x, y].LiquidAmount = 0;
+            Main.tile[x, y].ResetToType(TileID.LihzahrdBrick);
+            sealedCells++;
+        }
+        for (int y = top - 1; y <= floor; y++) { Seal(left - 1, y); Seal(right + 1, y); }
+        for (int x = left - 1; x <= right + 1; x++) Seal(x, top - 1);
+        Arenas.Reframe(left - 3, top - 3, right + 3, floor + 3);
+        PilotLog.Line($"temple room prepared: {removed} traps and spikes out, {sealedCells} cells sealed");
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)

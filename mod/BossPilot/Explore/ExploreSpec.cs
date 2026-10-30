@@ -38,7 +38,9 @@ public sealed class ExploreJob
 /// landmark (target: ocean_left, ocean_right, dungeon, jungle, snow, desert, evil, corruption, crimson,
 /// underground, cavern, underworld, spawn), goto (x, y in tiles), ore (ores: copper, tin, iron, lead,
 /// silver, tungsten, gold, platinum, demonite, crimtane, meteorite, hellstone, obsidian; count: ore items),
-/// chests (count: chests looted), life_crystal (count), recall (magic mirror home).
+/// chests (count: chests looted; biome: only chests in that biome, e.g. jungle), life_crystal (count),
+/// recall (magic mirror home), rail (lay minecart track by hand toward target or x and ride along it as it
+/// grows; kit needs tracks and minecart), rail_ride (ride existing track toward target or x).
 /// </summary>
 public sealed class ExploreTask
 {
@@ -48,6 +50,8 @@ public sealed class ExploreTask
     [JsonPropertyName("ores")] public List<string> Ores { get; init; } = [];
     [JsonPropertyName("count")] public int Count { get; init; } = 1;
     [JsonPropertyName("x")] public int? X { get; init; }
+    /// <summary>chests: only chests in this biome (jungle, snow, desert, ...).</summary>
+    [JsonPropertyName("biome")] public string Biome { get; init; }
     [JsonPropertyName("y")] public int? Y { get; init; }
     [JsonPropertyName("max_seconds")] public double MaxSeconds { get; init; } = 600;
     /// <summary>"spawn" (restore world, respawn, fresh kit) or "continue" (keep position, inventory and world).</summary>
@@ -86,4 +90,8 @@ public sealed class KitSpec
     [JsonPropertyName("bow")] public string Bow { get; init; } = "GoldBow";
     [JsonPropertyName("arrows")] public string Arrows { get; init; } = "FlamingArrow";
     [JsonPropertyName("arrow_count")] public int ArrowCount { get; init; } = 300;
+    /// <summary>Minecart Track items for the rail tasks (Iron Bar + Wood at an anvil: 50).</summary>
+    [JsonPropertyName("tracks")] public int Tracks { get; init; }
+    [JsonPropertyName("minecart")] public bool Minecart { get; init; }
+    [JsonPropertyName("axe")] public string Axe { get; init; } = "GoldAxe";
 }

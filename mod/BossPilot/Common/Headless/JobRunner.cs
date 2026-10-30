@@ -95,6 +95,7 @@ public sealed class JobRunner
         }
         templateWorld = Explore.WorldSnapshot.Take();
         templateWind = Main.windSpeedTarget;
+        Console.WriteLine($"[BossPilot] world {Main.worldName} seed {WorldGen.currentWorldSeed} crimson={WorldGen.crimson} {Main.maxTilesX}x{Main.maxTilesY}");
         foreach (NPC n in Main.npc)
             if (n.active && n.townNPC)
                 templateTown.Add((n.whoAmI, n.type, n.Bottom, n.homeTileX, n.homeTileY, n.homeless));
@@ -133,6 +134,7 @@ public sealed class JobRunner
             ResetWorld();
             string msg = TrialRunner.Instance.Start(spec.Scenarios[scenarioIndex]);
             attemptClock.Restart();
+            Recording.StateRecorder.Mark($"attempt {spec.Scenarios[scenarioIndex].Name} {attempt}");
             if (msg.StartsWith("prepared")) return;
             Record("error: " + msg);
             scenarioIndex++;
@@ -166,6 +168,7 @@ public sealed class JobRunner
     {
         TrialRunner t = TrialRunner.Instance;
         ScenarioConfig s = spec.Scenarios[scenarioIndex];
+        Recording.StateRecorder.Mark($"result {s.Name} {result}");
         double wall = attemptClock.Elapsed.TotalSeconds;
         t.CloseShots();
         var row = new

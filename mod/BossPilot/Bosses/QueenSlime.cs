@@ -33,12 +33,12 @@ public sealed class QueenSlime : PilotPlan
     ///   and unicorn horns from the Hallow she is fought in): arrows rain on her from 600-750 px
     ///   up and drop stars. Master 115-131 s against 150-159 for the Titanium Repeater + Jester's
     ///   Arrows (the Stormbow with Jester's 183-192, the Repeater with Holy 176-188); Classic
-    ///   50-63 against 66-72. Titanium ranged armor, Angel Wings (souls of flight from Wyverns),
-    ///   Lightning Boots, Ranger Emblem (WoF), Cloud in a Balloon, Magic Quiver (hardmode Skeleton
-    ///   Archers);
+    ///   50-63 against 66-72. Titanium ranged armor, no wings (RouteGear: the route flies only after
+    ///   Golem) but Hermes Boots and the Sandstorm and Cloud bottles, Ranger Emblem (WoF), Magic
+    ///   Quiver (hardmode Skeleton Archers);
     ///   Archery/Wrath/Rage/Ironskin/Swiftness/Regeneration/Endurance; 400 life, healing potions.
     /// min_preboss - Cobalt Repeater + Jester's Arrows, cobalt armor, Hermes Boots + Cloud; 400 life.
-    /// stage_plus - post-mech: Megashark + Crystal Bullets, hallowed armor, same accessories; 500 life.
+    /// stage_plus - post-mech: Megashark + Crystal Bullets, hallowed armor, same mobility; 500 life.
     /// </summary>
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
@@ -55,14 +55,14 @@ public sealed class QueenSlime : PilotPlan
             case "stage_plus":
                 Kit.Hotbar(p, (ItemID.Megashark, 1), (ItemID.CrystalBullet, 999), (ItemID.GreaterHealingPotion, 10));
                 Kit.Armor(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves);
-                Kit.Accessories(p, ItemID.AngelWings, ItemID.LightningBoots, ItemID.RangerEmblem, ItemID.CloudinaBalloon, ItemID.CrossNecklace);
+                Kit.Accessories(p, [.. RouteGear.Foot, ItemID.RangerEmblem, ItemID.CrossNecklace]);
                 Kit.Potions(p, s.MaxDurationSeconds, BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration, BuffID.Endurance, BuffID.Wrath);
                 LoadoutGiver.SetMaxStats(p, 500, 100);
                 break;
             default:
                 Kit.Hotbar(p, (ItemID.DaedalusStormbow, 1), (ItemID.HolyArrow, 999), (ItemID.HealingPotion, 10));
                 Kit.Armor(p, ItemID.TitaniumHelmet, ItemID.TitaniumBreastplate, ItemID.TitaniumLeggings);
-                Kit.Accessories(p, ItemID.AngelWings, ItemID.LightningBoots, ItemID.RangerEmblem, ItemID.CloudinaBalloon, ItemID.MagicQuiver);
+                Kit.Accessories(p, [.. RouteGear.Foot, ItemID.RangerEmblem, ItemID.MagicQuiver]);
                 Kit.Potions(p, s.MaxDurationSeconds, BuffID.Archery, BuffID.Wrath, BuffID.Rage, BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration, BuffID.Endurance);
                 LoadoutGiver.SetMaxStats(p, 400, 100);
                 break;

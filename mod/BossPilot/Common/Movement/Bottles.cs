@@ -33,4 +33,13 @@ public static class Bottles
             if (Counts(j) && p.GetJumpState(j).Enabled && !p.GetJumpState(j).Available) n++;
         return n;
     }
+
+    /// <summary>
+    /// The jump key for a pilot that wants to climb: held through a jump, then released for one
+    /// tick in the air whenever a bottle is left, so the next press takes it (JumpMovement only
+    /// starts a jump on a fresh press). Wings take over once the bottles are spent. Planners and
+    /// the controller both call this, so the model sees the same key as the game.
+    /// </summary>
+    public static bool Climb(bool ground, int jump, bool released, int used, int count) =>
+        ground || jump > 0 || used >= count || released;
 }

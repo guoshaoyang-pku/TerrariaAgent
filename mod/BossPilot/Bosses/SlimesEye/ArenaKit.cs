@@ -21,43 +21,20 @@ public static class ArenaKit
     public static Point Site(int x) => new(x, Surface(x));
 
     /// <summary>
-    /// Standard flat arena around site: clears [x-half, x+half) for `clear` tiles above the floor,
-    /// lays a `floorTile` floor 6 rows deep, platform rows at the given heights above the floor and
-    /// stone walls just outside both ends so nothing walks off the arena.
+    /// Standard arena around site on the terrain that is there (Common.Terrain): the ground under
+    /// [x-half, x+half) painted `floorTile` when that is a biome block (stone leaves it alone), and
+    /// platform rows at the given heights above the site's floor row, into open air only. The
+    /// `clear` and `wallHeight` the old builder used (a cleared box with stone end walls) are gone:
+    /// hills, trees and drops at the ends stay.
     /// </summary>
     public static void Flat(Point site, int half, int clear, int[] rows, int wallHeight, ushort floorTile = TileID.Stone, int floorDepth = 6)
     {
-        int x0 = site.X - half, x1 = site.X + half;
-        for (int x = x0 - 2; x < x1 + 2; x++)
+        int x0 = site.X - half, x1 = site.X + half - 1;
+        if (floorTile != TileID.Stone)
         {
-            for (int y = site.Y - clear; y < site.Y + floorDepth; y++)
-            {
-                if (!WorldGen.InWorld(x, y, 5)) continue;
-                Tile t = Main.tile[x, y];
-                t.LiquidAmount = 0;
-                bool wall = x < x0 || x >= x1;
-                if (wall)
-                {
-                    if (y >= site.Y - wallHeight) t.ResetToType(TileID.Stone);
-                    else if (t.HasTile) WorldGen.KillTile(x, y, noItem: true);
-                }
-                else if (y < site.Y)
-                {
-                    if (t.HasTile) WorldGen.KillTile(x, y, noItem: true);
-                    t.WallType = 0;
-                }
-                else t.ResetToType(floorTile);
-            }
+            (int tile, int threshold) = Common.Terrain.BiomeBlock(floorTile == TileID.Pearlstone ? "hallow" : "");
+            Common.Terrain.Paint(x0, x1, site.Y, floorTile, tile < 0 ? (x1 - x0 + 1) * floorDepth : threshold);
         }
-        foreach (int r in rows)
-        {
-            int y = site.Y - r;
-            for (int x = x0; x < x1; x++)
-                if (WorldGen.InWorld(x, y, 5) && !Main.tile[x, y].HasTile)
-                    WorldGen.PlaceTile(x, y, TileID.Platforms, mute: true, forced: true, style: 0);
-        }
-        for (int x = x0 - 3; x <= x1 + 2; x++)
-        for (int y = site.Y - clear - 1; y <= site.Y + floorDepth; y++)
-            if (WorldGen.InWorld(x, y, 5)) WorldGen.SquareTileFrame(x, y, resetFrame: false);
+        foreach (int r in rows) Common.Terrain.Platforms(x0, x1, site.Y - r);
     }
 }

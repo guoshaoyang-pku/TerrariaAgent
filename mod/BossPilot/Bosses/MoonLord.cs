@@ -25,12 +25,13 @@ public sealed class MoonLord : EndgamePlan
     private const int ArenaWidth = 280, ArenaHeight = 130;
     private MoonFrame frame;
 
-    // Loadout (post-Cultist and lunar pillars, Classic):
-    // - stage_default: Vortex Beater + Chlorophyte Bullets (Luminite bullets need Moon Lord),
-    //   Vortex armor, Ankh Shield, Sniper Scope, Destroyer + Avenger Emblem, Celestial Shell,
-    //   Super Healing potions (fragment-crafted), Witch's Broom.
-    // - stage_plus = post-Moon Lord: S.D.M.G. + Luminite Bullets, same armor and accessories.
-    // - min_preboss = post-Golem: Chain Gun + Chlorophyte Bullets, Shroomite armor.
+    // Loadout (post-Cultist and lunar pillars, Classic Moon Lord route on a Crimson world, on foot:
+    // RouteGear):
+    // - stage_default: Vortex Beater (18 Vortex Fragments) + Ichor Bullets (Luminite bullets need
+    //   Moon Lord), Hallowed armor (Vortex armor needs Luminite too), Beetle Wings + Hermes Boots +
+    //   Sandstorm in a Bottle, Avenger and Ranger Emblems, Super Healing potions (fragment-crafted).
+    // - stage_plus = post-Moon Lord: S.D.M.G. + Luminite Bullets, Vortex armor.
+    // - min_preboss = post-Golem, no fragments: Megashark + Ichor Bullets.
     // The campaign's fight (and the harness's "campaign" loadouts) is on foot: see MoonLordGround.
     private readonly JungleTempleOcean.MoonLordGround ground = new();
     private static bool OnFoot(ScenarioConfig s) => s.Loadout.StartsWith("campaign") || s.Name.StartsWith("campaign_");
@@ -58,24 +59,34 @@ public sealed class MoonLord : EndgamePlan
                 Kit.Hotbar(p, 0, ItemID.SDMG);
                 Kit.Hotbar(p, 54, ItemID.MoonlordBullet, 9999);
                 Kit.Wear(p, ItemID.VortexHelmet, ItemID.VortexBreastplate, ItemID.VortexLeggings,
-                    ItemID.AnkhShield, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.CelestialShell, ItemID.AvengerEmblem);
+                    [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem]);
                 break;
             case "min_preboss":
-                Kit.Hotbar(p, 0, ItemID.ChainGun);
-                Kit.Hotbar(p, 54, ItemID.ChlorophyteBullet, 9999);
-                Kit.Wear(p, ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings,
-                    ItemID.AnkhShield, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.CelestialStone, ItemID.RangerEmblem);
+                Kit.Hotbar(p, 0, ItemID.Megashark);
+                Kit.Hotbar(p, 54, RouteGear.EvilBullet, 9999);
+                Kit.Wear(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+                    [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem]);
+                break;
+            case "summoner":
+                // limityou250's Master route: the UFO and the Stardust Dragon (18 Stardust Fragments).
+                // The dragon chases on its own, so the pilot only dodges. Hallowed Hood (12 bars), the
+                // Wall's Summoner Emblem, the Witch Doctor's Pygmy Necklace (at night), and the
+                // Summoning potion and a dungeon Bewitching Table for two more minion slots.
+                Kit.Hotbar(p, 0, ItemID.StardustDragonStaff);
+                Kit.Wear(p, ItemID.HallowedHood, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+                    [.. RouteGear.Winged, ItemID.SummonerEmblem, ItemID.PygmyNecklace]);
+                Kit.Buffs(p, s, BuffID.Summoning, BuffID.Bewitched);
                 break;
             default:
                 // Vortex Beater measured ~30% faster and with fewer hits than Phantasm + Holy Arrows.
                 Kit.Hotbar(p, 0, ItemID.VortexBeater);
-                Kit.Hotbar(p, 54, ItemID.ChlorophyteBullet, 9999);
-                Kit.Wear(p, ItemID.VortexHelmet, ItemID.VortexBreastplate, ItemID.VortexLeggings,
-                    ItemID.AnkhShield, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.CelestialShell, ItemID.AvengerEmblem);
+                Kit.Hotbar(p, 54, RouteGear.EvilBullet, 9999);
+                Kit.Wear(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+                    [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem]);
                 break;
         }
         GiveHealing(p, super: true);
-        Kit.Broom(p);
+        Kit.Ufo(p, Entry);
         Kit.Buffs(p, s, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance, BuffID.Lifeforce,
             BuffID.Wrath, BuffID.Rage, BuffID.AmmoReservation);
         LoadoutGiver.SetMaxStats(p, life: 500, mana: 200);
@@ -91,12 +102,10 @@ public sealed class MoonLord : EndgamePlan
             ground.DecorateArena(site, s);
             return;
         }
-        // Open-sky scenarios keep just the floor; the forest one gets the standard platform field.
+        // Open-sky scenarios get just the floor line (ArenaBuilder's rows stand above it); the
+        // forest one gets the standard platform field. The pilot is on foot, so the floor stays.
         if (s.Arena == "open_sky") Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 0, gap: 0);
         else Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 2, gap: 9);
-        // In space the sky layer is only ~20 tiles under the world-top clamp: drop the floor
-        // (keep a launch pad) so the fight can use the open air just below it.
-        if (s.Biome == "space") Arenas.ClearFloor(site, ArenaWidth, keep: 8);
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
@@ -237,8 +246,8 @@ public sealed class MoonLord : EndgamePlan
         Point site = ctx.Site;
         // Space leaves only the band between the world-top clamp and a little below the sky-layer edge.
         Planner.Box = ctx.Scenario.Biome == "space"
-            ? Arenas.FlightBox(site, ArenaWidth, 14, -24, 120)
-            : Arenas.FlightBox(site, ArenaWidth, 14, 18, 90);
+            ? Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 3 : 0, 120)
+            : Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 18 : 0, 90);
         NPC core = FindNpc(NPCID.MoonLordCore);
         Vector2 mid = Planner.Box.Center.ToVector2();
         // The space band is thin: sit in its lower part so a diagonal climb away from a ray has room.

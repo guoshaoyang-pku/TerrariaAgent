@@ -36,10 +36,22 @@ internal abstract class TaskExec
         "goto" => new GotoTask(t.X ?? Main.spawnTileX, t.Y ?? Main.spawnTileY),
         "ore" => new GatherTask(t.Ores.Select(o => Resources.OreTiles.TryGetValue(o, out int id) ? id : -1).Where(id => id >= 0).ToHashSet(), t.Count),
         "life_crystal" => new GatherTask([TileID.Heart], t.Count),
-        "chests" => new ChestTask(t.Count),
+        "chests" => new ChestTask(t.Count, t.Biome),
+        "rail" => new RailTask(RailTarget(t), ride: false),
+        "rail_ride" => new RailTask(RailTarget(t), ride: true),
         "recall" => new RecallTask(),
         _ => throw new ArgumentException($"unknown task type {t.Type}"),
     };
+
+    /// <summary>A rail task's target column: x, or the near edge of a landmark's biome span plus 30 tiles inside it.</summary>
+    private static int RailTarget(ExploreTask t)
+    {
+        if (t.X is int x) return x;
+        if (t.Target == "spawn") return Main.spawnTileX;
+        var span = Landmarks.Nearest(t.Target, Main.spawnTileX)
+                   ?? throw new ArgumentException($"rail target {t.Target}: no such biome in this world");
+        return span.X0 > Main.spawnTileX ? span.X0 + 30 : span.X1 - 30;
+    }
 
     protected void FollowNav(Player p)
     {
@@ -388,12 +400,53 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
 }
 
 /// <summary>Loot the nearest unlocked, non-empty chests: walk into reach, right-click, Loot All.</summary>
-internal sealed class ChestTask(int count) : TaskExec
+internal sealed class ChestTask(int count, string biome = null) : TaskExec
 {
+    private readonly List<string> accessories = [];
+
+    private static readonly Dictionary<string, int[]> BiomeTiles = new()
+    {
+        ["jungle"] = [TileID.JungleGrass, TileID.Mud, TileID.Hive, TileID.RichMahogany],
+        ["snow"] = [TileID.SnowBlock, TileID.IceBlock, TileID.SnowBrick],
+        ["desert"] = [TileID.Sand, TileID.HardenedSand, TileID.Sandstone],
+        ["crimson"] = [TileID.Crimstone, TileID.CrimsonGrass, TileID.Crimsand, TileID.CrimsonHardenedSand, TileID.CrimsonSandstone],
+    };
+
+    /// <summary>
+    /// A chest is in a biome when a fifth of the blocks within 15 tiles are that biome's. Jungle
+    /// means the underground jungle's own chests, Ivy (Containers style 10) and Rich Mahogany (8),
+    /// which hold its accessories (Anklet of the Wind, Feral Claws, Flower Boots); a living tree's
+    /// chest at the jungle edge does not count.
+    /// </summary>
+    private static bool InBiome(int x, int y, string biome)
+    {
+        if (biome == null) return true;
+        if (biome == "jungle")
+        {
+            Tile c = Main.tile[x, y];
+            int style = c.TileType == TileID.Containers ? c.TileFrameX / 36 : -1;
+            if (style is not (8 or 10)) return false;
+        }
+        if (!BiomeTiles.TryGetValue(biome, out int[] types)) return true;
+        int hit = 0, solid = 0;
+        for (int i = x - 15; i <= x + 15; i++)
+        for (int j = y - 15; j <= y + 15; j++)
+        {
+            if (!WorldGen.InWorld(i, j, 2)) continue;
+            Tile t = Main.tile[i, j];
+            if (!t.HasTile) continue;
+            solid++;
+            if (Array.IndexOf(types, (int)t.TileType) >= 0) hit++;
+        }
+        return solid > 0 && hit * 5 >= solid;
+    }
+
     private readonly HashSet<int> done = [];
     private readonly HashSet<int> skipped = [];
     private readonly List<object> log = [];
-    private int chest = -1, openTicks, looted, fallbacks;
+    private int chest = -1, openTicks, looted, fallbacks, chestTicks;
+    /// <summary>Ticks the navigator gets to reach one chest before it is skipped.</summary>
+    private const int ChestBudget = 240 * 60;
 
     public override void Start(Player p) => Next(p);
 
@@ -409,6 +462,7 @@ internal sealed class ChestTask(int count) : TaskExec
             Tile t = Main.tile[c.x, c.y];
             if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Chest.IsLocked(c.x, c.y)) continue;
             if (!c.item.Any(it => it != null && !it.IsAir)) continue;
+            if (!InBiome(c.x, c.y, biome)) continue;
             float d = Resources.TravelEstimate(at, new Point(c.x, c.y));
             if (d < best)
             {
@@ -424,6 +478,7 @@ internal sealed class ChestTask(int count) : TaskExec
         Chest ch = Main.chest[chest];
         Nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
         openTicks = 0;
+        chestTicks = 0;
     }
 
     public override void Control(Player p)
@@ -438,10 +493,10 @@ internal sealed class ChestTask(int count) : TaskExec
         if (!Nav.Arrived)
         {
             Nav.Control(p);
-            if (Nav.Failure != null)
+            if (Nav.Failure != null || ++chestTicks > ChestBudget)
             {
                 skipped.Add(chest);
-                log.Add(new { chest, at = new[] { c.x, c.y }, result = "unreachable: " + Nav.Failure });
+                log.Add(new { chest, at = new[] { c.x, c.y }, result = Nav.Failure != null ? "unreachable: " + Nav.Failure : $"not reached in {ChestBudget / 60} s" });
                 Next(p);
             }
             return;
@@ -463,6 +518,8 @@ internal sealed class ChestTask(int count) : TaskExec
             return;
         }
         int before = c.item.Count(it => it != null && !it.IsAir);
+        foreach (Item it in c.item)
+            if (it != null && !it.IsAir && it.accessory) accessories.Add(it.Name);
         ChestUI.LootAll();
         int after = c.item.Count(it => it != null && !it.IsAir);
         p.chest = -1;
@@ -473,7 +530,7 @@ internal sealed class ChestTask(int count) : TaskExec
         if (looted < count) Next(p);
     }
 
-    public override object Detail => new { looted, open_fallbacks = fallbacks, chests = log };
+    public override object Detail => new { looted, biome, accessories, open_fallbacks = fallbacks, chests = log };
 
     public override bool UsesItem => chest >= 0 && Nav.Arrived;
 }

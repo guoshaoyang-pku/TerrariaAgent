@@ -29,9 +29,10 @@ public sealed class Plantera : PilotPlan
     protected override ISet<int> ModelledProjectiles => Projs;
 
     // Loadouts. Plantera needs all three mechs: Hallowed gear and a Megashark are the realistic
-    // speedrun kit; stage_plus borrows the post-Plantera ranger kit (Venus Magnum, Shroomite),
-    // min_preboss is the bare minimum. Ammo: the world's evil bullet; homing Chlorophyte put
-    // 36-44% of the damage into the phase-2 tentacles (Kits.EvilBullet).
+    // speedrun kit, on boots and bottles (RouteGear: no wings before Golem); stage_plus borrows the
+    // post-Plantera ranger kit (Venus Magnum, Chlorophyte armor), min_preboss is the bare minimum.
+    // Ammo: the world's evil bullet (homing Chlorophyte is off the route anyway, and it put 36-44%
+    // of the damage into the phase-2 tentacles).
     private static Kit KitFor(string tier) => tier switch
     {
         // What the campaign carries out of milestone 5: Marrow + Holy Arrows, Hallowed armor from the mech bars.
@@ -41,15 +42,15 @@ public sealed class Plantera : PilotPlan
             [BuffID.Archery], 400),
         "min_preboss" => new Kit(ItemID.Megashark, ItemID.MusketBall,
             [ItemID.AdamantiteMask, ItemID.AdamantiteBreastplate, ItemID.AdamantiteLeggings],
-            [ItemID.HermesBoots, ItemID.AngelWings, ItemID.RangerEmblem],
+            [.. RouteGear.Foot, ItemID.RangerEmblem],
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 400),
         "stage_plus" => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.BoneWings, ItemID.SniperScope, ItemID.AvengerEmblem, ItemID.RangerEmblem],
+            [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves],
+            [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 540),
         _ => new Kit(ItemID.Megashark, Kits.EvilBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
-            [ItemID.FrostsparkBoots, ItemID.FlameWings, ItemID.AvengerEmblem, ItemID.RangerEmblem, ItemID.CharmofMyths],
+            [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 500),
     };
 
@@ -78,10 +79,11 @@ public sealed class Plantera : PilotPlan
         int HalfWidth = s.HallHalf, Height = s.HallHeight;
         int[] PlatformRows = s.HallRows;
         int x0 = site.X - HalfWidth, x1 = site.X + HalfWidth;
-        // Widen ArenaBuilder's room (enclosed) or dig the hall into the mud (natural).
-        Arenas.Carve(site, 2 * HalfWidth + 1, Height, TileID.Mud, TileID.JungleGrass, 4);
+        // Enclosed: a hall dug into the mud, as the campaign digs one by hand. Natural: the
+        // jungle cave as it is, with platform rows where there is open air.
         if (s.Arena != "natural")
         {
+            Arenas.Carve(site, 2 * HalfWidth + 1, Height, TileID.Mud, TileID.JungleGrass, 4);
             // Enclosed: a full stone shell around the hall, like ArenaBuilder.Box.
             for (int x = x0 - 1; x <= x1 + 1; x++)
             for (int y = site.Y - Height - 1; y <= site.Y + 10; y++)

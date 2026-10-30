@@ -10,6 +10,8 @@ public struct PState
 {
     public float X, Y, VX, VY, Wing;
     public int Jump;
+    /// <summary>Bottle jumps taken since the pilot last landed (Common.Movement.Bottles).</summary>
+    public byte Used;
     public bool Ground, Released;
     public DashState Dash;
 }
@@ -34,8 +36,8 @@ public sealed class PilotStatsPlayer : ModPlayer
 /// <summary>
 /// Simplified copy of Player.HorizontalMovement / JumpMovement / WingMovement and the
 /// gravity branch of Player.Update (Terraria 1.4.4.9), plus tile landing and the tap dashes
-/// (Common.Movement.Dash). It ignores extra jumps and slopes; the planner re-plans every tick,
-/// so small drift is fine.
+/// (Common.Movement.Dash) and the bottle jumps (Common.Movement.Bottles). It ignores slopes; the
+/// planner re-plans every tick, so small drift is fine.
 /// </summary>
 public sealed class PilotModel
 {
@@ -44,6 +46,8 @@ public sealed class PilotModel
     public float Acc, Slow, MaxRun, AccRun, Grav, MaxFall, JumpSpeed, WingMax;
     public int JumpHeight;
     public bool Wings;
+    /// <summary>Height multipliers of the pilot's bottle jumps, in the order they are taken.</summary>
+    public float[] Bottles = [];
 
     public void Capture(Player p, out PState s)
     {
@@ -52,16 +56,20 @@ public sealed class PilotModel
         Grav = p.gravity; MaxFall = p.maxFallSpeed;
         JumpSpeed = Player.jumpSpeed; JumpHeight = Player.jumpHeight;
         Wings = p.wingsLogic > 0;
+        Bottles = Common.Movement.Bottles.Of(p);
         WingMax = p.wingTimeMax + (p.rocketBoots != 0 ? p.rocketTimeMax * 6 : 0);
         s = new PState
         {
             X = p.Center.X, Y = p.Center.Y, VX = p.velocity.X, VY = p.velocity.Y,
             Wing = p.wingTime + (p.rocketBoots != 0 && p.wingsLogic > 0 ? p.rocketTime * 6 : 0),
-            Jump = p.jump, Released = p.releaseJump,
+            Jump = p.jump, Released = p.releaseJump, Used = Common.Movement.Bottles.Used(p),
             Ground = p.velocity.Y == 0f && Supported(p.Center.X, p.Center.Y, platforms: true),
             Dash = Common.Movement.Dash.From(p),
         };
     }
+
+    /// <summary>The jump key when the pilot wants to climb (Bottles.Climb).</summary>
+    public bool Climb(in PState s) => Common.Movement.Bottles.Climb(s.Ground, s.Jump, s.Released, s.Used, Bottles.Length);
 
     /// <summary>Advances one tick under the given controls.</summary>
     public void Step(ref PState s, int h, bool jumpHeld, bool down)
@@ -87,11 +95,12 @@ public sealed class PilotModel
         if (jumpHeld)
         {
             if (s.Jump > 0) { s.VY = -JumpSpeed; s.Jump--; }
-            else if (s.Ground && s.Released) { s.VY = -JumpSpeed; s.Jump = JumpHeight; s.Ground = false; }
+            else if (s.Ground && s.Released) { s.VY = -JumpSpeed; s.Jump = JumpHeight; s.Ground = false; s.Used = 0; }
+            else if (!s.Ground && s.Released && s.Used < Bottles.Length) { s.VY = -JumpSpeed; s.Jump = (int)(JumpHeight * Bottles[s.Used]); s.Used++; }
             s.Released = false;
         }
         else { s.Jump = 0; s.Released = true; }
-        if (s.Ground && s.Released) s.Wing = WingMax;
+        if (s.Ground && s.Released) { s.Wing = WingMax; s.Used = 0; }
 
         // Dash (Player.DashMovement runs after JumpMovement).
         Common.Movement.Dash.Step(ref s.Dash, ref s.VX, h, MaxRun, AccRun,

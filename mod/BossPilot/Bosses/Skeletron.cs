@@ -62,15 +62,21 @@ public sealed class Skeletron : PilotPlan
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
     }
 
-    /// <summary>Real dungeon column, floor deep enough for ZoneDungeon on every platform but above the 1.7x maxSpawns band.</summary>
+    /// <summary>
+    /// The dungeon scenarios fight where runners do: on the surface in front of the dungeon
+    /// entrance, on the side toward the world center (the Old Man's door; inside, Dungeon
+    /// Guardians one-shot). The old site was a room carved 63 rows down inside the dungeon.
+    /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
         if (s.Biome != "dungeon") return ArenaSites.Default(s.Biome);
-        int floor = (int)Main.worldSurface + 63;
-        return new Point(Main.dungeonX, floor);
+        int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
+        // Expert/Master need the long runway (WideHalf): a skybridge over the ground there.
+        if (Main.expertMode) return new Point(x, Terrain.SkyRow(x - WideHalf, x + WideHalf, 8));
+        return new Point(x, ArenaSites.SurfaceAt(x));
     }
 
-    /// <summary>Dungeon walls behind the whole arena and a dungeon-brick floor (ZoneDungeon), first-kill world state.</summary>
+    /// <summary>The terrain in front of the dungeon as it is (wider platform rows in Expert), first-kill world state.</summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         // Attempts must not inherit a previous kill: every attempt is a first Skeletron.
@@ -80,15 +86,9 @@ public sealed class Skeletron : PilotPlan
         int height = s.Arena == "open_sky" ? 80 : 40;
         if (Main.expertMode)
         {
+            Terrain.SkyBridge(site.X - WideHalf, site.X + WideHalf - 1, site.Y);
             Widen(site, s, half, height);
             half = WideHalf;
-        }
-        for (int x = site.X - half - 2; x <= site.X + half + 2; x++)
-        {
-            for (int y = site.Y - height - 2; y < site.Y; y++)
-                if (WorldGen.InWorld(x, y, 2)) Main.tile[x, y].WallType = WallID.BlueDungeonUnsafe;
-            for (int y = site.Y; y < site.Y + 3; y++)
-                if (WorldGen.InWorld(x, y, 2) && x >= site.X - half && x < site.X + half) Main.tile[x, y].ResetToType(TileID.BlueDungeonBrick);
         }
         BreakWaterCandles(site.X - half - 85, site.X + half + 85, site.Y - height - 62, site.Y + 62);
     }
@@ -111,23 +111,14 @@ public sealed class Skeletron : PilotPlan
     // pilot against a wall every spin; Expert players fight Skeletron on a long runway instead.
     private const int WideHalf = 125;
 
-    /// <summary>Extends the arena box, its floor and its platform rows to WideHalf tiles each side.</summary>
+    /// <summary>Extends the platform rows to WideHalf tiles each side, over the terrain that is there.</summary>
     private static void Widen(Point site, ScenarioConfig s, int half, int height)
     {
         int gap = s.Arena == "open_sky" ? 14 : 12;
-        for (int x = site.X - WideHalf; x < site.X + WideHalf; x++)
+        for (int r = 1; r <= 3; r++)
         {
-            if (!WorldGen.InWorld(x, site.Y, 2) || x >= site.X - half && x < site.X + half) continue;
-            for (int y = site.Y - height; y < site.Y; y++)
-            {
-                Main.tile[x, y].LiquidAmount = 0;
-                if (Main.tile[x, y].HasTile) WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            }
-            for (int y = site.Y; y < site.Y + 3; y++)
-                if (Main.tile[x, y].HasTile) Main.tile[x, y].ResetToType(TileID.BlueDungeonBrick);
-                else WorldGen.PlaceTile(x, y, TileID.BlueDungeonBrick, mute: true, forced: true);
-            for (int r = 1; r <= 3; r++)
-                WorldGen.PlaceTile(x, site.Y - gap * r, TileID.Platforms, mute: true, forced: true, style: 0);
+            Terrain.Platforms(site.X - WideHalf, site.X - half - 1, site.Y - gap * r);
+            Terrain.Platforms(site.X + half, site.X + WideHalf - 1, site.Y - gap * r);
         }
     }
 

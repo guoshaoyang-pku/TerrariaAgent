@@ -72,31 +72,26 @@ public sealed class Destroyer : MechPlan
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         base.DecorateArena(site, s);
+        // A skybridge as runners build it (dug where it meets a tree or hill); in space a platform
+        // floor over the open sky; in the box a raised row.
         if (Bridge(s))
-            for (int r = 0; r < s.BridgeRows; r++)
-                Platforms(site.X - 75, site.X + 75, site.Y - s.BridgeHeight + RowGap * r);
+            // One row: a walkable bridge with headroom (Terrain.Bridge); more: platform rows RowGap apart under it.
+            Terrain.Bridge(site.X - 75, site.X + 74, site.Y - s.BridgeHeight);
+            for (int r = 1; r < s.BridgeRows; r++)
+                Terrain.Platforms(site.X - 75, site.X + 74, site.Y - s.BridgeHeight + RowGap * r);
         else if (s.Arena == "open_sky")
         {
-            for (int x = site.X - 80; x < site.X + 80; x++)
-            for (int y = site.Y; y <= site.Y + 10; y++)
-                if (WorldGen.InWorld(x, y, 2) && Main.tile[x, y].HasTile)
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            Platforms(site.X - 80, site.X + 80, site.Y);
+            // The middle of the sky floor as platforms: Stormbow arrows rain through them onto the
+            // segments circling below (a stone floor stopped nine in ten volleys).
+            for (int x = site.X - 80; x <= site.X + 79; x++)
+                if (Main.tile[x, site.Y].HasTile && Main.tile[x, site.Y].TileType == TileID.Stone) Main.tile[x, site.Y].ClearTile();
+            Terrain.Platforms(site.X - 80, site.X + 79, site.Y);
         }
-        if (s.Arena == "enclosed") Platforms(site.X - 48, site.X + 48, site.Y - EncHigh);
+        if (s.Arena == "enclosed") Terrain.Platforms(site.X - 48, site.X + 47, site.Y - EncHigh);
         int stand = Bridge(s) ? site.Y - s.BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
         if (s.Candles) MechKit.PeaceCandles(site.X, stand);
     }
 
-    private static void Platforms(int x0, int x1, int y)
-    {
-        for (int x = x0; x < x1; x++)
-        {
-            if (!WorldGen.InWorld(x, y, 2)) continue;
-            WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            WorldGen.PlaceTile(x, y, TileID.Platforms, mute: true, forced: true, style: 0);
-        }
-    }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
@@ -276,6 +271,8 @@ public sealed class Destroyer : MechPlan
         float lo = box ? EncHigh - 0.5f : -0.5f, hi = box ? EncHigh + 4f : 8f;
         // Below the stand (bridge or the box's high row) is where the body and its lasers are.
         if (alt < lo) cost += (lo - alt) * (box ? 0.8f : StayUp ? 15f : 3f);
+        // Under a floor built in the sky there is only the long fall (no wings before Golem).
+        if (Terrain.InSky(ctx.Site.Y) && alt < -2f) cost += 400f - alt * 4f;
         if (alt > hi) cost += (alt - hi) * 0.8f;
         if (!s.Ground && s.Wing < 30f) cost += (30f - s.Wing) * 0.05f * Math.Max(0f, alt - lo);
         // Keep running along the bridge so aimed lasers trail behind.

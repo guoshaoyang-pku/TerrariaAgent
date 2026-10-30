@@ -127,6 +127,12 @@ internal sealed class Navigator
         NavGrid.LavaImmune = p.lavaImmune || p.HasBuff(BuffID.ObsidianSkin);
         tick++;
         if (Goal == null || Failure != null) return;
+        // Walking starts out of the cart (a rail task leaves the pilot in it when stopped on a bridge).
+        if (Common.Movement.Cart.Riding(p))
+        {
+            p.mount.Dismount(p);
+            return;
+        }
         Point node = NodeOf(p);
         bool grounded = Grounded(p);
         if (grounded && Goal.Contains(node.X, node.Y))
@@ -140,6 +146,7 @@ internal sealed class Navigator
 
         if (FallReflex(p, grounded)) return;
         if (SuffocationReflex(p)) return;
+        if (DrownReflex(p)) return;
 
         if (act != Act.None)
         {
@@ -396,6 +403,29 @@ internal sealed class Navigator
                 return true;
             }
         return false;
+    }
+
+    private int drownTicks;
+
+    /// <summary>
+    /// Under water with half the breath gone (a pond the path dug down from, a flooded pit): swim
+    /// for the surface. Each fresh jump press in water is a swim stroke, so the key is pulsed, and
+    /// the pilot keeps moving the way it faces, out of the hole it sank into. The plan is dropped:
+    /// it led here.
+    /// </summary>
+    private bool DrownReflex(Player p)
+    {
+        if (!p.wet || p.lavaWet || p.breath > p.breathMax / 2) { drownTicks = 0; return false; }
+        if (drownTicks++ == 0)
+        {
+            Log?.Invoke($"drown reflex at {NodeOf(p)} breath {p.breath}/{p.breathMax}");
+            if (path != null) Replan("drowning");
+        }
+        p.controlJump = drownTicks % 4 < 2;
+        p.controlLeft = p.direction < 0;
+        p.controlRight = p.direction > 0;
+        Mode = "swim";
+        return true;
     }
 
     // ---------------------------------------------------------------- planning

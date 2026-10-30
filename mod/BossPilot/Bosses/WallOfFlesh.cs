@@ -78,7 +78,14 @@ public sealed class WallOfFlesh : PilotPlan
         Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
         // Master natural underworld: a minecart (15 iron bars + 10 wood) for the track laid across it.
-        if (Rides(s)) p.miscEquips[2].SetDefaults(ItemID.Minecart);
+        if (Rides(s))
+        {
+            p.miscEquips[2].SetDefaults(ItemID.Minecart);
+            // Start in the cart on the track: a track is not solid, and where the route crosses a
+            // cave the pilot would fall out of the hook's reach before it latched.
+            if (p.mount.Active) p.mount.Dismount(p);
+            p.mount.SetMount(MountID.Minecart, p);
+        }
     }
 
     /// <summary>
@@ -137,17 +144,38 @@ public sealed class WallOfFlesh : PilotPlan
     /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
-        if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y + 1); }
+        // One row above the track: a cart placed with its feet at the track cell's bottom is already
+        // under the rail and falls through it (the rail is not solid); from above it lands and snaps on.
+        if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y); }
         if (s.Arena == "natural") return Route().start;
-        return new Point(Main.spawnTileX, Main.maxTilesY - 100);
+        return BridgeSite();
     }
 
-    private const int Corridor = 60;
+    private static Point? bridgeSite;
+    private static int bridgeWorld = -1;
 
     /// <summary>
-    /// Extends the 400-tile runway to an 840-tile hellbridge, raises the ceiling to 60 tiles,
-    /// drains every column above it up to the underworld roof and walls off both ends
-    /// (otherwise lava pools cut loose by the clearing pour onto the runway).
+    /// The hellbridge row a runner would pick: the one between 160 and 95 rows above the world's
+    /// bottom (below the wall's Y clamp, UnderworldLayer+80) whose span needs the least digging
+    /// for the bridge and 10 rows over it (Cart.LeastDigRow), so it runs through the open
+    /// cavern. The site is 6 rows below the bridge, as before.
+    /// </summary>
+    private static Point BridgeSite()
+    {
+        if (bridgeSite is Point cached && bridgeWorld == Main.worldID) return cached;
+        var probe = new Point(Main.spawnTileX, Main.maxTilesY - 100);
+        (int x0, int x1) = BridgeSpan(probe);
+        int row = Common.Movement.Cart.LeastDigRow(x0, x1, Main.maxTilesY - 160, Main.maxTilesY - 101, 10);
+        bridgeWorld = Main.worldID;
+        bridgeSite = new Point(Main.spawnTileX, row + 6);
+        Trace.Line($"hellbridge row {row} over {x0}..{x1}");
+        return bridgeSite.Value;
+    }
+
+    /// <summary>
+    /// An 840-tile hellbridge dug through the underworld the way a runner builds one
+    /// (Common.Terrain.Bridge: the platform row and 3 rows of headroom, nothing else), or the
+    /// cart route's track. The ash, hellstone and lava around it stay.
     /// </summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
@@ -159,32 +187,9 @@ public sealed class WallOfFlesh : PilotPlan
         }
         if (s.Arena != "bridge") return;
         (int x0, int x1) = BridgeSpan(site);
-        for (int x = x0; x <= x1; x++)
-        {
-            bool cap = x <= x0 + 1 || x >= x1 - 1;
-            for (int y = Main.UnderworldLayer; y < site.Y + 4; y++)
-            {
-                if (!WorldGen.InWorld(x, y, 2)) continue;
-                Tile t = Main.tile[x, y];
-                if (cap || y >= site.Y)
-                {
-                    if (!t.HasTile || !Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]) t.ResetToType(TileID.Stone);
-                }
-                else if (y >= site.Y - Corridor)
-                {
-                    // ClearTile, not KillTile: killing Hellstone below UnderworldLayer releases lava (WorldGen.KillTile).
-                    if (y == site.Y - 6) t.ResetToType(TileID.Platforms);
-                    else if (t.HasTile) t.ClearTile();
-                }
-            }
-        }
-        // The harness Flatten already killed Hellstone in the core, so drain everything last.
-        for (int x = x0; x <= x1; x++)
-        for (int y = Main.UnderworldLayer; y < site.Y + 4; y++)
-            if (WorldGen.InWorld(x, y, 2)) Main.tile[x, y].LiquidAmount = 0;
-        for (int x = x0 - 1; x <= x1 + 1; x++)
-        for (int y = site.Y - Corridor - 2; y < site.Y + 5; y++)
-            if (WorldGen.InWorld(x, y, 2)) WorldGen.SquareTileFrame(x, y, resetFrame: true);
+        // 8 rows over the bridge: a full jump. Runners blast the ash pillars on the line with
+        // dynamite, which leaves more than the 3 rows a hand-dug tunnel would.
+        Terrain.Bridge(x0, x1, site.Y - 6, headroom: 8);
     }
 
     private int fleeDir;
@@ -247,6 +252,22 @@ public sealed class WallOfFlesh : PilotPlan
     }
 
     protected override bool TakesErrands => false;
+
+    /// <summary>
+    /// In the cart but not yet on the rails (the first ticks after mounting): no input at all. A
+    /// direction press then dismounts (Player.Update: velocity.Y == 0 and !Minecart.OnTrack), and in
+    /// Master the Shield of Cthulhu dash carried the pilot off the end of the track.
+    /// </summary>
+    public override bool Control(Player p, NPC boss, FightContext ctx)
+    {
+        if (Rides(ctx.Scenario) && Common.Movement.Cart.Riding(p) && !p.onTrack && ctx.Tick < 180)
+        {
+            p.controlLeft = p.controlRight = p.controlJump = p.controlDown = p.controlUp = false;
+            p.dashDelay = Math.Max(p.dashDelay, 2);
+            return true;
+        }
+        return base.Control(p, boss, ctx);
+    }
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {

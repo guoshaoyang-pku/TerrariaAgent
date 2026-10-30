@@ -14,14 +14,13 @@ namespace BossPilot.Bosses.Mechs;
 /// sight - with the world evil's arrows (Ichor: -15 defense, or Cursed: Cursed Inferno;
 /// both beat Holy Arrows on 24-48 defense mech parts) and Holy Arrows as spares; the
 /// Destroyer plan puts piercing Jester's Arrows first. Adamantite ranged armor
-/// from the first altars, Fairy Wings (130 flight ticks, 6.75 px/tick), Frostspark
-/// Boots (6.75 run, rocket time adds flight), Lucky Horseshoe (no fall-damage hits),
-/// Magic Quiver + Ranger Emblem, 400 HP (15 crystals; life fruit needs a mech kill),
+/// from the first altars; no wings (RouteGear: the route flies only after Golem), so Hermes
+/// Boots and the Sandstorm and Cloud bottles (three jumps in the air); Magic Quiver + Ranger
+/// Emblem, 400 HP (15 crystals; life fruit needs a mech kill),
 /// the usual pre-fight potions (Calming against wyverns/harpies over sky arenas) and
 /// Greater Healing Potions.
-/// min_preboss drops to Marrow + Jester's Arrows, Mythril armor, Angel Wings, Hermes Boots.
-/// stage_plus is one mech later: Hallowed armor, Avenger Emblem, Leaf Wings, 500 HP.
-/// No bottles/balloons: extra jumps make the pilot's flight model ambiguous.
+/// min_preboss drops to Marrow + Jester's Arrows, Mythril armor, the same boots and bottles.
+/// stage_plus is one mech later: Hallowed armor, Avenger Emblem, 500 HP.
 /// </summary>
 public static class MechKit
 {
@@ -67,21 +66,18 @@ public static class MechKit
                 Put(p, 0, ItemID.Marrow);
                 Put(p, 54, ItemID.JestersArrow, 999);
                 Armor(p, ItemID.MythrilHat, ItemID.MythrilChainmail, ItemID.MythrilGreaves);
-                Accessories(p, ItemID.AngelWings, ItemID.HermesBoots, ItemID.LuckyHorseshoe, ItemID.RangerEmblem);
+                Accessories(p, [.. RouteGear.Foot, ItemID.RangerEmblem]);
                 Put(p, 10, ItemID.GreaterHealingPotion, 15);
                 LoadoutGiver.SetMaxStats(p, 400);
                 Buffs(p, BuffID.Ironskin, BuffID.Regeneration);
                 break;
             case "stage_plus":
                 Put(p, 0, ItemID.DaedalusStormbow);
-                Put(p, 54, WorldGen.crimson ? ItemID.IchorArrow : ItemID.CursedArrow, 999);
+                Put(p, 54, RouteGear.EvilArrow, 999);
                 Put(p, 55, ItemID.HolyArrow, 999);
                 Armor(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves);
-                if (Main.masterMode)
-                    // Leaf Wings need Plantera and the Avenger Emblem all three mechs: Angel Wings and the Ranger Emblem.
-                    Accessories(p, ItemID.AngelWings, ItemID.FrostsparkBoots, ItemID.LuckyHorseshoe, ItemID.MagicQuiver, ItemID.RangerEmblem);
-                else
-                    Accessories(p, ItemID.LeafWings, ItemID.FrostsparkBoots, ItemID.LuckyHorseshoe, ItemID.MagicQuiver, ItemID.AvengerEmblem);
+                // The Avenger Emblem needs all three mechs' souls; Master's second mech still has the Ranger Emblem.
+                Accessories(p, [.. RouteGear.Foot, ItemID.MagicQuiver, Main.masterMode ? ItemID.RangerEmblem : ItemID.AvengerEmblem]);
                 Put(p, 10, ItemID.GreaterHealingPotion, 15);
                 LoadoutGiver.SetMaxStats(p, 500);
                 Buffs(p, BuffID.Ironskin, BuffID.Regeneration, BuffID.Swiftness, BuffID.Archery, BuffID.Wrath, BuffID.Endurance, BuffID.WellFed2, BuffID.Calm);
@@ -89,10 +85,10 @@ public static class MechKit
                 break;
             default: // stage_default
                 Put(p, 0, ItemID.DaedalusStormbow);
-                Put(p, 54, WorldGen.crimson ? ItemID.IchorArrow : ItemID.CursedArrow, 999);
+                Put(p, 54, RouteGear.EvilArrow, 999);
                 Put(p, 55, ItemID.HolyArrow, 999);
                 Armor(p, ItemID.AdamantiteMask, ItemID.AdamantiteBreastplate, ItemID.AdamantiteLeggings);
-                Accessories(p, ItemID.FairyWings, ItemID.FrostsparkBoots, ItemID.LuckyHorseshoe, ItemID.MagicQuiver, ItemID.RangerEmblem);
+                Accessories(p, [.. RouteGear.Foot, ItemID.MagicQuiver, ItemID.RangerEmblem]);
                 Put(p, 10, ItemID.GreaterHealingPotion, 15);
                 LoadoutGiver.SetMaxStats(p, 400);
                 Buffs(p, BuffID.Ironskin, BuffID.Regeneration, BuffID.Swiftness, BuffID.Archery, BuffID.Wrath, BuffID.Endurance, BuffID.WellFed2, BuffID.Calm);

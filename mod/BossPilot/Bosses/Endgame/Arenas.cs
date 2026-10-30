@@ -6,49 +6,20 @@ using Terraria.ID;
 namespace BossPilot.Bosses.Endgame;
 
 /// <summary>
-/// Wide platform arenas for the endgame fights. ArenaBuilder's 120x40 layout is
-/// too small for bosses that dash 550 px and hover 500 px above the pilot, so
-/// the plans widen it: a cleared box, a stone floor, and standard wood-platform
-/// rows low over the floor (the broom pilot flies above them, where a falling
-/// mount would otherwise land on a platform the planner does not model).
+/// Wide platform arenas for the endgame fights, built on the terrain that is there
+/// (Common.Terrain): ArenaBuilder's 120x40 layout is too small for bosses that dash 550 px and
+/// hover 500 px above the pilot, so the plans widen it with a platform line at the site's floor
+/// row (it bridges dips, and is the whole floor in the sky) and standard wood-platform rows
+/// above it, all into open air. Nothing is cleared.
 /// </summary>
 public static class Arenas
 {
     public static void Platforms(Point site, int width, int height, int rows, int gap)
     {
-        int x0 = site.X - width / 2, x1 = site.X + width / 2;
-        for (int x = x0; x < x1; x++)
-        {
-            for (int y = site.Y - height; y < site.Y; y++)
-            {
-                if (!WorldGen.InWorld(x, y, 10)) continue;
-                Tile t = Main.tile[x, y];
-                t.LiquidAmount = 0;
-                if (t.HasTile) WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            }
-            for (int y = site.Y; y < site.Y + 4; y++)
-                if (WorldGen.InWorld(x, y, 10) && !Main.tile[x, y].HasTile)
-                    WorldGen.PlaceTile(x, y, TileID.Stone, mute: true, forced: true);
-        }
-        for (int r = 1; r <= rows; r++)
-        {
-            int y = site.Y - gap * r;
-            for (int x = x0; x < x1; x++)
-                if (WorldGen.InWorld(x, y, 10))
-                    WorldGen.PlaceTile(x, y, TileID.Platforms, mute: true, forced: true, style: 0);
-        }
-    }
-
-    /// <summary>Removes the floor slab (ArenaBuilder lays 10 rows), leaving a pad of 2*keep tiles at the site.</summary>
-    public static void ClearFloor(Point site, int width, int keep)
-    {
-        for (int x = site.X - width / 2; x < site.X + width / 2; x++)
-        {
-            if (Math.Abs(x - site.X) < keep) continue;
-            for (int y = site.Y; y < site.Y + 12; y++)
-                if (WorldGen.InWorld(x, y, 10) && Main.tile[x, y].HasTile)
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-        }
+        int x0 = site.X - width / 2, x1 = site.X + width / 2 - 1;
+        if (Common.Terrain.InSky(site.Y)) Common.Terrain.SkyBridge(x0, x1, site.Y);
+        else Common.Terrain.Platforms(x0, x1, site.Y);
+        for (int r = 1; r <= rows; r++) Common.Terrain.Platforms(x0, x1, site.Y - gap * r);
     }
 
     /// <summary>

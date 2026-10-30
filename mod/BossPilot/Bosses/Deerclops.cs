@@ -88,8 +88,8 @@ public sealed class Deerclops : BossPlan
     {
         if (s.Arena != "natural") return;
         int row = BridgeRow(site, s);
-        Arena.ClearBox(site.X - NaturalHalf, site.X + NaturalHalf, row - 6, row);
-        Arena.PlatformRow(site.X - NaturalHalf, site.X + NaturalHalf, row);
+        // A bridge across the snow, dug where it meets a hill (Terrain.Bridge).
+        Common.Terrain.Bridge(site.X - NaturalHalf, site.X + NaturalHalf, row);
         // A lower row where the ground dips (13+ tiles under it, taller than Deerclops), so a
         // pilot that had to drop can climb back without Deerclops ever touching the row.
         for (int x = site.X - NaturalHalf; x <= site.X + NaturalHalf; x++)

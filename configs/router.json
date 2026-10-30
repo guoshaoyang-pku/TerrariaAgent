@@ -164,6 +164,22 @@
         }
       },
       {
+        "id": "nurse_sky",
+        "tactic": "nurse",
+        "scenario": "dst_sky_night",
+        "needs": {
+          "weapon_any": [
+            "Daedalus Stormbow"
+          ]
+        },
+        "build": "A skybridge in the sky layer: stone floor 180 tiles each side, the middle 160 as platforms so Stormbow volleys pass to the segments below, platform rows over it; a Nurse within talk range. No wings needed (route gear before Golem): Master 3/3, 189-204 s, where the flat sky bridge and the box lose 0/6.",
+        "runs": {
+          "master": [
+            "mc_dst_nurse"
+          ]
+        }
+      },
+      {
         "id": "nurse",
         "tactic": "nurse",
         "scenario": "dst_flat_night",

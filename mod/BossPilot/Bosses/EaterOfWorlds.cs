@@ -92,18 +92,16 @@ public sealed class EaterOfWorlds : BossPlan
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         // ArenaBuilder's platform rows would give the worm mid-air steering: the flat arena is 120
-        // wide with rows 12/24/36 up, the enclosed box 160 wide with a fourth row at 48.
+        // wide with rows 12/24/36 up, the enclosed box 160 wide with a fourth row at 48. Only
+        // those platforms come out; the hills round the arena stay as the world made them.
         bool box = s.Arena == "enclosed";
         int halfArena = box ? 80 : 60;
         int[] rises = box ? [12, 24, 36, 48] : [12, 24, 36];
         for (int x = site.X - halfArena - 1; x <= site.X + halfArena + 1; x++)
             foreach (int rise in rises)
-                Arena.ClearTile(x, site.Y - rise);
-        // Level hills next to the arena so heads can only surface at floor height.
-        Arena.ClearBox(site.X - 120, site.X - halfArena - 1, site.Y - 70, site.Y - 1);
-        Arena.ClearBox(site.X + halfArena + 1, site.X + 120, site.Y - 70, site.Y - 1);
-        Arena.ClearBox(site.X - BridgeHalf, site.X + BridgeHalf, site.Y - BridgeRise - 6, site.Y - BridgeRise - 1);
-        Arena.PlatformRow(site.X - BridgeHalf, site.X + BridgeHalf, site.Y - BridgeRise);
+                if (WorldGen.InWorld(x, site.Y - rise, 2) && Main.tile[x, site.Y - rise].HasTile && Main.tile[x, site.Y - rise].TileType == TileID.Platforms)
+                    Arena.ClearTile(x, site.Y - rise);
+        Common.Terrain.Bridge(site.X - BridgeHalf, site.X + BridgeHalf, site.Y - BridgeRise);
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)

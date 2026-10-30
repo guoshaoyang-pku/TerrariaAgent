@@ -33,11 +33,16 @@ internal sealed class Miner
         Tile t = Main.tile[x, y];
         if (!t.HasTile) return 0;
         int type = t.TileType;
+        // Hive blocks release bees when broken: route round them like rock the pick cannot cut.
         if (Pick <= 0 || Main.tileAxe[type] || Main.tileHammer[type] || type is TileID.Boulder or TileID.Explosives
-            or TileID.Containers or TileID.Containers2 or TileID.DemonAltar) return -1;
+            or TileID.Containers or TileID.Containers2 or TileID.DemonAltar or TileID.Hive) return -1;
         if (!WorldGen.CanKillTile(x, y)) return -1;
         // Hellstone mined below the underworld line leaves lava in its place (WorldGen.KillTile).
         if (type == TileID.Hellstone && y > Main.UnderworldLayer) return -1;
+        // A hanging Bee Hive (tile 444) falls and bursts into bees when the block it hangs from goes.
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 2; dy++)
+            if (WorldGen.InWorld(x + dx, y + dy, 1) && Main.tile[x + dx, y + dy].HasTile && Main.tile[x + dx, y + dy].TileType == TileID.BeeHive) return -1;
         // Damage depends on the tile type and a few position gates (depth, dungeon side); cache by those.
         int key = type * 8 + (y > Main.worldSurface ? 1 : 0) + (y >= Main.UnderworldLayer ? 2 : 0)
                   + (x < Main.maxTilesX * 0.35 || x > Main.maxTilesX * 0.65 ? 4 : 0);

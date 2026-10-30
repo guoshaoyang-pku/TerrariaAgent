@@ -58,26 +58,26 @@ public static class RandomLoadout
             Sets([ItemID.NecroHelmet, ItemID.NecroBreastplate, ItemID.NecroGreaves], [ItemID.MoltenHelmet, ItemID.MoltenBreastplate, ItemID.MoltenGreaves]),
             [ItemID.LightningBoots, ItemID.ObsidianShield, ItemID.BundleofBalloons],
             260, 400),
-        // Early hardmode (Queen Slime, the mechs): ore repeaters, Shotgun, cursed/ichor ammo, souls-of-flight wings.
+        // Early hardmode (Queen Slime, the mechs): ore repeaters, Shotgun, cursed/ichor ammo. No wings before Golem (RouteGear).
         new(7,
             [(ItemID.CobaltRepeater, ItemID.CursedArrow), (ItemID.MythrilRepeater, ItemID.IchorArrow), (ItemID.AdamantiteRepeater, ItemID.CursedArrow),
              (ItemID.Shotgun, ItemID.SilverBullet), (ItemID.ClockworkAssaultRifle, ItemID.CursedBullet), (ItemID.DaedalusStormbow, ItemID.HolyArrow)],
             Sets([ItemID.CobaltHelmet, ItemID.CobaltBreastplate, ItemID.CobaltLeggings], [ItemID.MythrilHelmet, ItemID.MythrilChainmail, ItemID.MythrilGreaves],
                  [ItemID.AdamantiteMask, ItemID.AdamantiteBreastplate, ItemID.AdamantiteLeggings], [ItemID.TitaniumHelmet, ItemID.TitaniumBreastplate, ItemID.TitaniumLeggings]),
-            [ItemID.AngelWings, ItemID.DemonWings, ItemID.RangerEmblem, ItemID.CrossNecklace, ItemID.FrostsparkBoots],
+            [ItemID.RangerEmblem, ItemID.CrossNecklace, ItemID.FrostsparkBoots],
             400, 460),
-        // After the mechs (Plantera): Megashark, hallowed and chlorophyte gear.
+        // After the mechs (Plantera): Megashark, hallowed and chlorophyte gear; never homing Chlorophyte ammo (RouteGear).
         new(9,
-            [(ItemID.Megashark, ItemID.ChlorophyteBullet), (ItemID.HallowedRepeater, ItemID.ChlorophyteArrow), (ItemID.ChlorophyteShotbow, ItemID.HolyArrow)],
+            [(ItemID.Megashark, ItemID.CrystalBullet), (ItemID.HallowedRepeater, ItemID.HolyArrow), (ItemID.ChlorophyteShotbow, ItemID.HolyArrow)],
             Sets([ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves], [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves]),
-            [ItemID.AvengerEmblem, ItemID.MagicQuiver, ItemID.FlameWings, ItemID.FairyWings],
+            [ItemID.AvengerEmblem, ItemID.MagicQuiver],
             450, 500),
         // After Plantera (Golem, Duke, Empress): Venus Magnum, Tactical Shotgun, Sniper Rifle, Pulse Bow, Shroomite.
         new(10,
-            [(ItemID.VenusMagnum, ItemID.ChlorophyteBullet), (ItemID.TacticalShotgun, ItemID.ChlorophyteBullet), (ItemID.SniperRifle, ItemID.ChlorophyteBullet),
-             (ItemID.PulseBow, ItemID.ChlorophyteArrow)],
+            [(ItemID.VenusMagnum, ItemID.CrystalBullet), (ItemID.TacticalShotgun, ItemID.CrystalBullet), (ItemID.SniperRifle, ItemID.CrystalBullet),
+             (ItemID.PulseBow, ItemID.HolyArrow)],
             Sets([ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings]),
-            [ItemID.SniperScope, ItemID.LeafWings, ItemID.BoneWings],
+            [ItemID.SniperScope],
             500, 500),
         // After Golem (Duke, the Empress): its Stynger, Beetle Wings (beetle husks), Destroyer Emblem.
         new(11,
@@ -85,16 +85,16 @@ public static class RandomLoadout
             Sets([ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings]),
             [ItemID.DestroyerEmblem, ItemID.BeetleWings],
             500, 500),
-        // The Cultist: Chain Gun (Pirate Invasion).
+        // The Cultist: nothing new to shoot (the Chain Gun is a Frost Moon drop, off the route).
         new(12,
-            [(ItemID.ChainGun, ItemID.ChlorophyteBullet)],
+            [(ItemID.Megashark, ItemID.IchorBullet)],
             Sets([ItemID.ShroomiteHeadgear, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings]),
             [],
             500, 500),
-        // After the pillars (the Moon Lord): Vortex.
+        // After the pillars (the Moon Lord): the Vortex Beater (Vortex armor needs Luminite, after the Moon Lord).
         new(13,
-            [(ItemID.VortexBeater, ItemID.ChlorophyteBullet)],
-            Sets([ItemID.VortexHelmet, ItemID.VortexBreastplate, ItemID.VortexLeggings]),
+            [(ItemID.VortexBeater, ItemID.IchorBullet)],
+            Sets([ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves]),
             [],
             500, 500),
     ];

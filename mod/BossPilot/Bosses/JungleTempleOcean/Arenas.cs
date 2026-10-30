@@ -199,16 +199,10 @@ public static class Arenas
         }
     }
 
-    /// <summary>Wooden platform rows spanning [x0, x1] at the given tile rows.</summary>
+    /// <summary>Wooden platform rows spanning [x0, x1] at the given tile rows, into open air only (Common.Terrain).</summary>
     public static void PlatformRows(int x0, int x1, IEnumerable<int> rows, int style = 0)
     {
-        foreach (int y in rows)
-            for (int x = x0; x <= x1; x++)
-            {
-                if (!WorldGen.InWorld(x, y, 2)) continue;
-                WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-                WorldGen.PlaceTile(x, y, TileID.Platforms, mute: true, forced: true, style: style);
-            }
+        foreach (int y in rows) Common.Terrain.Platforms(x0, x1, y);
     }
 
     /// <summary>Puts a background wall on every cell of the rectangle.</summary>

@@ -22,14 +22,13 @@ public sealed class EmpressOfLight : EndgamePlan
 
     private const int ArenaWidth = 260, ArenaHeight = 110;
 
-    // Loadout (Classic world, ranged, Witch's Broom for infinite symmetric flight):
-    // - stage_default = post-Golem: Chain Gun + Ichor Bullets (-15 defense on her 50/60; measured
-    //   ~7% faster than homing Chlorophyte with the planner's lead aim), Shroomite (bullet) armor,
-    //   Sniper Scope / Destroyer + Ranger Emblem / Celestial Stone (post-Golem), Ankh Shield for
-    //   knockback immunity, Greater Healing potions.
-    // - stage_plus = post-Cultist (lunar fragments): Vortex Beater + Vortex armor, Celestial Shell,
-    //   Super Healing potions. Daytime Empress one-shots anyway, so the extra tier buys kill speed.
-    // - min_preboss = early hardmode: Megashark + Crystal Bullets, Hallowed armor.
+    // Loadout (Classic Moon Lord route on a Crimson world, ranged, on foot: RouteGear):
+    // - stage_default = post-Golem: the route's Megashark + Ichor Bullets (-15 defense on her
+    //   50/60), Hallowed armor, Beetle Wings + Hermes Boots + Sandstorm in a Bottle, Avenger and
+    //   Ranger Emblems, Greater Healing potions.
+    // - stage_plus = post-Cultist (lunar fragments): Vortex Beater, Super Healing potions. Daytime
+    //   Empress one-shots anyway, so the extra tier buys kill speed.
+    // - min_preboss = before Golem: Megashark + Crystal Bullets, Hallowed armor, no wings.
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Kit.Reset(p);
@@ -38,27 +37,27 @@ public sealed class EmpressOfLight : EndgamePlan
         {
             case "stage_plus":
                 Kit.Hotbar(p, 0, ItemID.VortexBeater);
-                Kit.Hotbar(p, 54, ItemID.ChlorophyteBullet, 9999);
-                Kit.Wear(p, ItemID.VortexHelmet, ItemID.VortexBreastplate, ItemID.VortexLeggings,
-                    ItemID.AnkhShield, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.CelestialShell, ItemID.AvengerEmblem);
+                Kit.Hotbar(p, 54, RouteGear.EvilBullet, 9999);
+                Kit.Wear(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+                    [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem]);
                 GiveHealing(p, super: true);
                 break;
             case "min_preboss":
                 Kit.Hotbar(p, 0, ItemID.Megashark);
                 Kit.Hotbar(p, 54, ItemID.CrystalBullet, 9999);
                 Kit.Wear(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
-                    ItemID.CobaltShield, ItemID.RangerEmblem, ItemID.FeralClaws, ItemID.CrossNecklace, ItemID.ObsidianRose);
+                    [.. RouteGear.Foot, ItemID.RangerEmblem, ItemID.CrossNecklace]);
                 GiveHealing(p, super: false);
                 break;
             default:
-                Kit.Hotbar(p, 0, ItemID.ChainGun);
-                Kit.Hotbar(p, 54, ItemID.IchorBullet, 9999);
-                Kit.Wear(p, ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings,
-                    ItemID.AnkhShield, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.CelestialStone, ItemID.RangerEmblem);
+                Kit.Hotbar(p, 0, ItemID.Megashark);
+                Kit.Hotbar(p, 54, RouteGear.EvilBullet, 9999);
+                Kit.Wear(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+                    [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem]);
                 GiveHealing(p, super: false);
                 break;
         }
-        Kit.Broom(p);
+        Kit.Ufo(p, Entry);
         Kit.Buffs(p, s, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance, BuffID.Lifeforce,
             BuffID.Wrath, BuffID.Rage, BuffID.AmmoReservation);
         LoadoutGiver.SetMaxStats(p, life: 500, mana: 200);
@@ -107,7 +106,7 @@ public sealed class EmpressOfLight : EndgamePlan
     protected override void ChooseGoal(Player p, FightContext ctx)
     {
         Point site = ctx.Site;
-        Planner.Box = Arenas.FlightBox(site, ArenaWidth, 14, 24, 95);
+        Planner.Box = Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 24 : 0, 95);
         NPC boss = FindNpc(Entry.NpcId);
         Vector2 home = new(site.X * 16, (site.Y - 45) * 16);
         if (boss == null) { Planner.Goal = home; return; }

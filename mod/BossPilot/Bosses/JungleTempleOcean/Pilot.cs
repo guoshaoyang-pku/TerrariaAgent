@@ -41,6 +41,8 @@ public sealed class MoveStats
     public int WingsLogic;
     public int RocketTimeMax;
     public bool RocketBoots;
+    /// <summary>Height multipliers of the bottle jumps, in the order they are taken (Common.Movement.Bottles).</summary>
+    public float[] Bottles = [];
     // Generic wing ascent constants (Player.WingMovement); a few wings override them.
     public float WConst = 0.1f, WFalling = 0.5f, WRising = 0.1f, WMaxCan = 0.5f, WMaxAsc = 1.5f;
 
@@ -87,6 +89,7 @@ public sealed class ProbePlayer : ModPlayer
         s.WingTimeMax = Player.wingTimeMax;
         s.RocketTimeMax = Player.rocketTimeMax;
         s.RocketBoots = Player.rocketBoots != 0;
+        s.Bottles = Common.Movement.Bottles.Of(Player);
         if (s.WingsLogic != Player.wingsLogic)
         {
             s.WingsLogic = Player.wingsLogic;
@@ -103,6 +106,8 @@ public struct PilotState
     public float WingTime;
     public int RocketTime;
     public bool ReleaseJump;
+    /// <summary>Bottle jumps taken since the pilot last landed.</summary>
+    public byte Used;
     public DashState Dash;
 
     public const int W = 20, Hgt = 42;
@@ -114,6 +119,7 @@ public struct PilotState
     {
         Pos = p.position, Vel = p.velocity, Jump = p.jump, WingTime = p.wingTime,
         RocketTime = p.rocketTime, ReleaseJump = p.releaseJump, Dash = Common.Movement.Dash.From(p),
+        Used = Common.Movement.Bottles.Used(p),
     };
 }
 
@@ -147,7 +153,8 @@ public static class PilotSim
         else if (!air) { vx = vx > slow ? vx - slow : vx < -slow ? vx + slow : 0f; }
         else { float sl = slow * 0.5f; vx = vx > sl ? vx - sl : vx < -sl ? vx + sl : 0f; }
 
-        bool up = v > 0;
+        // Climbing presses the jump key afresh for each bottle jump, then holds it for the wings.
+        bool up = v > 0 && Common.Movement.Bottles.Climb(!air, s.Jump, s.ReleaseJump, s.Used, m.Bottles.Length);
         ref float vy = ref s.Vel.Y;
         if (up)
         {
@@ -160,6 +167,13 @@ public static class PilotSim
             {
                 vy = -m.JumpSpeed;
                 s.Jump = m.JumpHeight;
+                s.Used = 0;
+            }
+            else if (s.ReleaseJump && s.Used < m.Bottles.Length)
+            {
+                vy = -m.JumpSpeed;
+                s.Jump = (int)(m.JumpHeight * m.Bottles[s.Used]);
+                s.Used++;
             }
             s.ReleaseJump = false;
         }
@@ -171,7 +185,7 @@ public static class PilotSim
         // Player.DashMovement runs after JumpMovement.
         bool wall = h != 0 && Collision.SolidCollision(s.Pos + new Vector2(h * 2f, 0f), PilotState.W, PilotState.Hgt);
         Common.Movement.Dash.Step(ref s.Dash, ref s.Vel.X, h, maxRun, accRun, wall);
-        if (vy == 0f && s.ReleaseJump) s.WingTime = m.WingTimeMax;
+        if (vy == 0f && s.ReleaseJump) { s.WingTime = m.WingTimeMax; s.Used = 0; }
         bool flying = wings && up && s.WingTime > 0f && s.Jump == 0 && vy != 0f;
         if (flying)
         {
@@ -518,7 +532,8 @@ public sealed class Planner
     {
         p.controlLeft = Horizontal < 0;
         p.controlRight = Horizontal > 0;
-        p.controlJump = Vertical > 0;
+        p.controlJump = Vertical > 0 && Common.Movement.Bottles.Climb(p.velocity.Y == 0f, p.jump, p.releaseJump,
+            Common.Movement.Bottles.Used(p), ProbePlayer.Stats.Bottles.Length);
         p.controlDown = Vertical < 0;
         p.controlUp = false;
     }

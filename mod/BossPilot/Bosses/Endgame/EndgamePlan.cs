@@ -10,7 +10,7 @@ namespace BossPilot.Bosses.Endgame;
 /// <summary>
 /// Shared controller for the endgame bosses: every tick it asks the boss for
 /// its hazard list (kernel-replica predictors), a goal point and keep-in box,
-/// runs the receding-horizon Planner on the broom model, then aims, fires and
+/// runs the receding-horizon Planner on the on-foot pilot model, then aims, fires and
 /// drinks healing potions. Subclasses supply the boss knowledge.
 /// </summary>
 public abstract class EndgamePlan : BossPlan
@@ -38,17 +38,17 @@ public abstract class EndgamePlan : BossPlan
 
     /// <summary>
     /// Leads a target whose AI replica is a hazard model (EmpressBody): the model is stepped
-    /// against the pilot flying on with its last broom input, and the shot meets it on that path.
+    /// against the pilot moving on with its last input, and the shot meets it on that path.
     /// </summary>
     protected Vector2 LeadModel(Player p, Hazard model, Func<Vector2> center)
     {
         model.Rewind();
-        Vector2 pos = p.Center, vel = p.velocity;
+        Planner.Capture(p, out Mechs.PState s);
         modelPath[0] = center();
         for (int t = 1; t < modelPath.Length; t++)
         {
-            BroomModel.Step(ref pos, ref vel, Planner.LastUx, Planner.LastUy);
-            model.Step(pos);
+            Planner.Step(ref s, Planner.LastUx, Planner.LastUy);
+            model.Step(new Vector2(s.X, s.Y));
             modelPath[t] = center();
         }
         model.Rewind();
@@ -73,16 +73,29 @@ public abstract class EndgamePlan : BossPlan
             Planner.Goal = detour;
             Planner.GoalWeight = 0.05f;
         }
-        (int ux, int uy) = Planner.Plan(p.Center, p.velocity, Hazards);
+        (int ux, int uy) = Planner.Plan(p, Hazards);
 
         p.controlLeft = ux < 0;
         p.controlRight = ux > 0;
-        p.controlUp = uy < 0;
-        p.controlJump = uy < 0 && (p.velocity.Y == 0f || !p.mount.Active);
+        // Mount.Hover climbs on up or jump; on foot only the jump key (Foot.Jump) matters.
+        p.controlUp = Planner.Hovering && uy < 0;
+        p.controlJump = Planner.LastJump;
         p.controlDown = uy > 0;
 
         Vector2? aim = AimPoint(p, ctx);
-        if (aim.HasValue)
+        if (IsMinionStaff(p.HeldItem))
+        {
+            // A minion staff: cast into free minion slots only (by the pilot, where the cursor
+            // spawns them), and point the minions at the plan's target, as a right-click with a
+            // summon weapon does (Player.MinionAttackTargetNPC).
+            if (p.slotsMinions + 1f <= p.maxMinions)
+            {
+                FightContext.Aim(p.Center + new Vector2(p.direction * 40f, -40f));
+                Common.Combat.Ballistics.Trigger(p);
+            }
+            if (aim.HasValue && NearestPart(aim.Value) is NPC t) p.MinionAttackTargetNPC = t.whoAmI;
+        }
+        else if (aim.HasValue)
         {
             FightContext.Aim(aim.Value);
             Common.Combat.Ballistics.Trigger(p);
@@ -91,6 +104,23 @@ public abstract class EndgamePlan : BossPlan
         if (p.statLife < p.statLifeMax2 * 0.55f && p.potionDelay <= 0) p.QuickHeal();
         DebugLog.Tick(p, ctx, ux, uy, Planner, Hazards.Count);
         return true;
+    }
+
+    /// <summary>A summon staff whose projectile is a minion (it grants the minion's buff).</summary>
+    private static bool IsMinionStaff(Item it) => it.DamageType == Terraria.ModLoader.DamageClass.Summon && it.buffType > 0 && !it.sentry;
+
+    /// <summary>The damageable hostile NPC nearest an aim point (within 240 px).</summary>
+    private static NPC NearestPart(Vector2 at)
+    {
+        NPC best = null;
+        float bestD = 240f;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || n.friendly || n.dontTakeDamage || n.lifeMax <= 5) continue;
+            float d = Vector2.Distance(n.Center, at);
+            if (d < bestD) { bestD = d; best = n; }
+        }
+        return best;
     }
 
     /// <summary>Leads a moving target for a straight shot from the pilot.</summary>
