@@ -63,13 +63,16 @@ public static class Terrain
 
     /// <summary>
     /// The row for a skybridge over columns x0..x1: `clearance` rows above the highest ground on
-    /// the span (first solid block from the top below the sky layer; trees are not solid).
+    /// the span. Ground is the first solid block from half the surface depth down, which skips
+    /// the floating islands (they sit in the sky layer, above 0.45 worldSurface); trees are not
+    /// solid. A bridge measured from an island ran 100 rows over the real ground, and a pilot
+    /// knocked off it died of the fall.
     /// </summary>
     public static int SkyRow(int x0, int x1, int clearance)
     {
         int top = Main.maxTilesY;
         for (int x = Math.Max(x0, 5); x <= Math.Min(x1, Main.maxTilesX - 5); x++)
-            for (int y = (int)(Main.worldSurface * 0.4); y < Main.worldSurface + 50; y++)
+            for (int y = (int)(Main.worldSurface * 0.5); y < Main.worldSurface + 50; y++)
                 if (SolidBlock(x, y)) { top = Math.Min(top, y); break; }
         return top - clearance;
     }
@@ -90,7 +93,11 @@ public static class Terrain
                 a.LiquidAmount = 0;
                 if (a.HasTile && a.TileType != TileID.PeaceCandle) WorldGen.KillTile(x, r, fail: false, effectOnly: false, noItem: true);
             }
+            // A plant, a pot or a cloud on a floating island in the row is a hole to fall through:
+            // every cell of the row ends up a solid block.
+            if (Main.tile[x, y].HasTile && !SolidBlock(x, y)) WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
             if (!Main.tile[x, y].HasTile) WorldGen.PlaceTile(x, y, block, mute: true, forced: true);
+            if (!SolidBlock(x, y)) Main.tile[x, y].ResetToType(block);
         }
     }
 
