@@ -68,12 +68,41 @@
    "type": "shop",
    "target": "Merchant",
    "items": {
-    "LesserHealingPotion": 15,
+    "LesserHealingPotion": 20,
     "WoodenArrow": 1500
    },
    "optional": true,
    "attempts": 1,
-   "where": "surface"
+   "where": "surface",
+   "sell": [
+    "BladedGlove",
+    "Blindfold",
+    "ClockworkAssaultRifle",
+    "CursedFlame",
+    "Cutlass",
+    "DemoniteBar",
+    "FastClock",
+    "GoldRing",
+    "GoldenBookcase",
+    "GoldenTable",
+    "GoldenToilet",
+    "GoldenWorkbench",
+    "GoodieBag",
+    "Hellstone",
+    "MeatGrinder",
+    "Meteorite",
+    "ObsidianRose",
+    "PalladiumOre",
+    "PlatinumBar",
+    "PlatinumOre",
+    "PumpkinWorkBench",
+    "Shackle",
+    "SilverBullet",
+    "StarCloak",
+    "SummonerEmblem",
+    "TitanGlove",
+    "TrifoldMap"
+   ]
   },
   {
    "name": "d_souls_go",
@@ -85,7 +114,9 @@
    "skip_if": {
     "SoulofNight": 6,
     "MechanicalWorm": 1
-   }
+   },
+   "optional": true,
+   "on_fail": "d_wait_day"
   },
   {
    "name": "d_souls",
@@ -490,7 +521,8 @@
    "on_death": "g_home0",
    "skip_if": {
     "DemonWings": 1
-   }
+   },
+   "on_fail": "g_home0"
   },
   {
    "name": "g_night",
@@ -557,24 +589,29 @@
     "BladedGlove",
     "Blindfold",
     "ClockworkAssaultRifle",
+    "CursedFlame",
     "Cutlass",
     "DemoniteBar",
     "FastClock",
     "GoldRing",
     "GoldenBookcase",
     "GoldenTable",
+    "GoldenToilet",
     "GoldenWorkbench",
     "GoodieBag",
     "Hellstone",
     "MeatGrinder",
     "Meteorite",
     "ObsidianRose",
+    "PalladiumOre",
     "PlatinumBar",
     "PlatinumOre",
     "PumpkinWorkBench",
     "Shackle",
     "SilverBullet",
+    "StarCloak",
     "SummonerEmblem",
+    "TitanGlove",
     "TrifoldMap"
    ],
    "optional": true,
