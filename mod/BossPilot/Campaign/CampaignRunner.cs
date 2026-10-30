@@ -459,6 +459,7 @@ public sealed class CampaignRunner
             }
             cur = run;
             NavGrid.Blacklist.Clear();
+            NavGrid.NoPlace.Clear();
             SkyBridgeTask.Protect(bridge);
             HouseTask.Protect();
             Planner.BannedEdges.Clear();

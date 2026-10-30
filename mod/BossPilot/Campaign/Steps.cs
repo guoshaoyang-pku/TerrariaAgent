@@ -848,11 +848,21 @@ internal sealed class BuffTask : Step
             wait = 0;
             return;
         }
+        // Into the fight with full life: a healing potion (the H key) if the way up cost a lot of it.
+        if (p.statLife < p.statLifeMax2 * 0.8f && p.potionDelay <= 0 && !healed && p.HasItem(ItemID.LesserHealingPotion) | p.HasItem(ItemID.HealingPotion))
+        {
+            Brake(p);
+            p.controlQuickHeal = true;
+            healed = true;
+            return;
+        }
         Result = "success";
     }
 
+    private bool healed;
+
     public override bool UsesItem => true;
-    public override object Detail => new { drunk };
+    public override object Detail => new { drunk, healed };
 }
 
 internal sealed class EquipTask : Step

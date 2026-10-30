@@ -316,6 +316,11 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         for (int y = b.Row - 45; y < b.Row; y++)
             for (int k = 0; k <= 2; k++)
                 NavGrid.Blacklist.Add(NavGrid.Key(end - b.Side * k, y));
+        // No blocks of the navigator's (gap bridges, pillars) in the air over and under the row: arrows from
+        // the row go down through it at the worm (mf9: a strip 5 rows under the row stopped nearly every shot).
+        for (int x = Math.Min(b.TowerX, end) - 3; x <= Math.Max(b.TowerX, end) + 3; x++)
+            for (int y = b.Row - 8; y <= Math.Min(b.Ground, b.Row + 60); y++)
+                if (y != b.Row) NavGrid.NoPlace.Add(NavGrid.Key(x, y));
     }
 
     /// <summary>Walk (or climb the rungs) to the pillar top; the pillar phase then continues it.</summary>

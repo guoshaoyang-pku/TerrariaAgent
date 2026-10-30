@@ -73,6 +73,9 @@ internal sealed class NavGrid
     /// <summary>Tiles a pickaxe failed to break in practice this attempt (world coords packed).</summary>
     public static readonly HashSet<long> Blacklist = [];
 
+    /// <summary>Cells the navigator never puts a block in (the air around a fight bridge: shots go through it).</summary>
+    public static readonly HashSet<long> NoPlace = [];
+
     public static long Key(int x, int y) => ((long)x << 32) | (uint)y;
 
     public NavGrid(int x0, int y0, int w, int h, Miner miner, ThreatSet threats = null)
@@ -171,7 +174,7 @@ internal sealed class NavGrid
     public bool IsLava(int x, int y) => (F(x, y) & Lava) != 0;
 
     /// <summary>A block can be placed here: no tile (or a cuttable plant), no lava.</summary>
-    public bool Placeable(int x, int y) => (F(x, y) & (Solid | Top | Occupied | Lava)) == 0;
+    public bool Placeable(int x, int y) => (F(x, y) & (Solid | Top | Occupied | Lava)) == 0 && !NoPlace.Contains(Key(x, y));
 
     /// <summary>
     /// Ticks to clear (x, y) for the body: 0 if already free, -1 if impossible (undiggable, lava, near lava).
