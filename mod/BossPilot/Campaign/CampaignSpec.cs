@@ -88,6 +88,8 @@ public sealed class CampaignSegment
     [JsonPropertyName("item")] public string Item { get; init; }
     /// <summary>hunt: item name -> count to hold; skip_if: segment is skipped when all of these are held.</summary>
     [JsonPropertyName("items")] public Dictionary<string, int> Items { get; init; } = [];
+    /// <summary>shop: items sold to the NPC (whole stacks, as a shift-click with the shop open) before buying.</summary>
+    [JsonPropertyName("sell")] public List<string> Sell { get; init; } = [];
     [JsonPropertyName("skip_if")] public Dictionary<string, int> SkipIf { get; init; } = [];
     /// <summary>craft: item name -> count the craft must leave in the bag (kept for a later step).</summary>
     [JsonPropertyName("reserve")] public Dictionary<string, int> Reserve { get; init; } = [];

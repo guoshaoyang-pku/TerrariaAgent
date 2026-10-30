@@ -499,7 +499,7 @@ public sealed class CampaignRunner
                 // hellbridge (away from both ends over the lava).
                 if (s.Target == "farm" && bridge != null)
                 {
-                    BridgePlan f = SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half);
+                    BridgePlan f = SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half) ?? throw new InvalidOperationException("no farm over the bridge");
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = f.Center, Y = f.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 }
                 if (s.Target == "runway" && hellRow != null)
@@ -558,7 +558,7 @@ public sealed class CampaignRunner
                 return new DigTask(Item(), s.Count);
             case "shop":
                 return new ShopTask(NPCID.Search.TryGetId(s.Target, out int seller) ? seller : throw new ArgumentException($"unknown NPC {s.Target}"),
-                    s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value));
+                    s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Sell.Select(Bag.Id).ToHashSet());
             case "house":
                 return new HouseTask(s.Count, s.Label);
             case "npcs":
@@ -567,7 +567,8 @@ public sealed class CampaignRunner
                 if (s.Farm)
                 {
                     if (bridge == null) throw new InvalidOperationException("no sky bridge to build a farm on");
-                    return new SkyBridgeTask("any", 0, s.Half, 0, SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half));
+                    return new SkyBridgeTask("any", 0, s.Half, 0, SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half)
+                        ?? throw new InvalidOperationException("the sky over the bridge tower is blocked"));
                 }
                 if (s.Fresh && (s.Attempts <= 1 || attempt == 0) && bridge != null && freshFor != s.Label)
                 {
@@ -576,6 +577,11 @@ public sealed class CampaignRunner
                     freshFor = s.Label;
                 }
                 return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
+            case "clear":
+                // "tower": the cells over the sky bridge tower's top (blocks a farm tower left there wall the
+                // rungs off from the row).
+                if (bridge == null) throw new InvalidOperationException("no sky bridge");
+                return new ClearTask(Enumerable.Range(1, 4).Select(k => new Point(bridge.TowerX, bridge.Row - k)).ToList());
             case "probe":
                 return new ProbeTask(s.Items.Keys.ToList(), outDir);
             case "dev_spawn_test":

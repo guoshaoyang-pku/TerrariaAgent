@@ -689,6 +689,41 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
     public override object Detail => new { want = want.ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value), until, at, chases, moves };
 }
 
+/// <summary>Mines the solid ones of the given cells with the pickaxe, from wherever the navigator stands in reach.</summary>
+internal sealed class ClearTask(List<Point> cells) : Step
+{
+    private int swings, cleared;
+
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        Point c = cells.FirstOrDefault(t => Navigator.SolidTile(t.X, t.Y), new Point(-1, -1));
+        if (c.X < 0)
+        {
+            Result = "success";
+            return;
+        }
+        int boost = p.inventory[Kit.PickSlot].tileBoost;
+        if (Navigator.Grounded(p) && Navigator.InReach(p, c, boost))
+        {
+            Brake(p);
+            UseAt(p, Kit.PickSlot, c);
+            if (++swings > 600) Result = $"fail: {c} does not break";
+            if (!Navigator.SolidTile(c.X, c.Y)) cleared++;
+            return;
+        }
+        // Node (x, y): center column x + 1, floor row y + 1; anywhere a few tiles around the cell.
+        if (Nav.Goal is not BoxGoal || Nav.Failure != null) Nav.SetGoal(new BoxGoal(c.X - 4, c.Y - 3, c.X + 3, c.Y + 4));
+        Nav.Control(p);
+        if (Tick > 3600) Result = $"fail: cannot get near {c}: {Nav.Failure ?? "timeout"}";
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { cells = cells.Count, cleared, swings };
+}
+
 /// <summary>Uses a consumable (life crystal...) up to `count` times; it is the item's own use code that applies it.</summary>
 internal sealed class UseTask(int item, int count) : Step
 {

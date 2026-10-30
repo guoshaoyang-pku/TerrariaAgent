@@ -37,11 +37,29 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
     /// <summary>Center of the fight span on the bridge row (where goto_arena brings the pilot).</summary>
     public Point Site => new(Plan.Center, Plan.Row);
 
-    /// <summary>The farm row over a built bridge: its tower goes on up to `row`, then `width` tiles back over the bridge.</summary>
-    public static BridgePlan FarmOver(BridgePlan b, int row, int width) => new()
+    /// <summary>
+    /// The farm row over a built bridge: a second tower stands on the bridge's far end and goes up to `row`,
+    /// rungs outward, then `width` tiles back over the bridge (the fight row stays walkable end to end but the
+    /// last tile). Under a floating island or a cloud the row comes down to 5 rows below it (at most to row 140,
+    /// still in the constant sky-spawn band); null when even that is blocked.
+    /// </summary>
+    public static BridgePlan FarmOver(BridgePlan b, int row, int width)
     {
-        TowerX = b.TowerX, Ground = b.Row, Side = b.Side, Row = row, Half = width / 2, Center = b.TowerX - b.Side * (width / 2),
-    };
+        int tower = b.Center - b.Side * b.Half, side = -b.Side, dir = b.Side, end = tower + dir * width;
+        bool Blocked(int x, int y) => Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType] && !Main.tileSolidTop[Main.tile[x, y].TileType];
+        // Lowest obstruction over the pilot's body along the tower (its own blocks are in column `tower`) and
+        // over the row.
+        int low = -1;
+        for (int y = row - 4; y < b.Row - 1; y++)
+        {
+            bool hit = Blocked(tower - 1, y) || Blocked(tower + 1, y);
+            for (int x = Math.Min(tower + dir, end); x <= Math.Max(tower + dir, end) && !hit && y <= row; x++) hit = Blocked(x, y);
+            if (hit) low = y;
+        }
+        if (low >= 0) row = low + 5;
+        if (row > 140) return null;
+        return new BridgePlan { TowerX = tower, Ground = b.Row, Side = side, Row = row, Half = width / 2, Center = tower + dir * (width / 2) };
+    }
 
     private enum Phase { Find, Go, Night, Pillar, Extend, Board, Done }
     private Phase phase;
@@ -294,6 +312,10 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         int end = b.Center - b.Side * b.Half;
         for (int x = Math.Min(b.TowerX, end); x <= Math.Max(b.TowerX, end); x++)
             NavGrid.Blacklist.Add(NavGrid.Key(x, b.Row));
+        // A farm tower on the far end (FarmOver) and its rungs, up into the sky band.
+        for (int y = b.Row - 45; y < b.Row; y++)
+            for (int k = 0; k <= 2; k++)
+                NavGrid.Blacklist.Add(NavGrid.Key(end - b.Side * k, y));
     }
 
     /// <summary>Walk (or climb the rungs) to the pillar top; the pillar phase then continues it.</summary>

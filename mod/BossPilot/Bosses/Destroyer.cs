@@ -218,7 +218,7 @@ public sealed class Destroyer : MechPlan
     /// </summary>
     private bool PierceShot(Player p)
     {
-        if (worm.Head < 0) return false;
+        if (worm.Head < 0 || !Aiming.ShotPierces(p)) return false;
         if (ctx.Tick - pierceAt >= 4)
         {
             pierceAt = ctx.Tick;

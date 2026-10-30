@@ -500,7 +500,7 @@ internal sealed class NpcWaitTask(int[] wanted) : Step
 /// (ItemSlot.LeftClick, context 15: Player.BuyItem takes the coins, the item goes onto the cursor), then
 /// put the cursor stack into the inventory. Buys until `items` counts are held or the money runs out.
 /// </summary>
-internal sealed class ShopTask(int npcType, Dictionary<int, int> items) : Step
+internal sealed class ShopTask(int npcType, Dictionary<int, int> items, HashSet<int> sell = null) : Step
 {
     /// <summary>Main.OpenShop's legacy shop index per NPC type (Main.GUIChatDrawInner).</summary>
     private static readonly Dictionary<int, int> ShopIndex = new()
@@ -511,7 +511,7 @@ internal sealed class ShopTask(int npcType, Dictionary<int, int> items) : Step
 
     private int npc = -1, phaseTicks, clicks;
     private bool open;
-    private readonly Dictionary<string, int> bought = [];
+    private readonly Dictionary<string, int> bought = [], sold = [];
     private readonly HashSet<int> unaffordable = [];
     private string note;
 
@@ -567,12 +567,24 @@ internal sealed class ShopTask(int npcType, Dictionary<int, int> items) : Step
             return;
         }
         Chest shop = Main.instance.shop[Main.npcShop];
+        // Loot sold first (ItemSlot.SellOrTrash: a shift-click on the inventory slot with the shop open), one
+        // stack a tick.
+        int sale = sell == null ? -1 : Array.FindIndex(p.inventory, 0, 50, it => !it.IsAir && sell.Contains(it.type) && !it.favorited);
+        if (sale >= 0)
+        {
+            string name = Bag.Name(p.inventory[sale].type);
+            int stack = p.inventory[sale].stack;
+            Terraria.UI.ItemSlot.SellOrTrash(p.inventory, 0, sale);
+            if (p.inventory[sale].IsAir) sold[name] = sold.GetValueOrDefault(name) + stack;
+            else sell.Remove(p.inventory[sale].type);
+            return;
+        }
         var want = items.Where(kv => !unaffordable.Contains(kv.Key) && Bag.Count(p, kv.Key) + (Main.mouseItem.type == kv.Key ? Main.mouseItem.stack : 0) < kv.Value).Select(kv => kv.Key).FirstOrDefault(-1);
         if (want < 0 || clicks > 5000)
         {
             Bag.StowMouseItem(p);
             Close(p);
-            Result = items.All(kv => Bag.Count(p, kv.Key) >= kv.Value) ? "success" : bought.Count > 0 ? "success" : "fail: bought nothing";
+            Result = items.All(kv => Bag.Count(p, kv.Key) >= kv.Value) ? "success" : bought.Count > 0 || sold.Count > 0 ? "success" : "fail: bought nothing";
             return;
         }
         int slot = Array.FindIndex(shop.item, it => it != null && it.type == want);
@@ -613,5 +625,5 @@ internal sealed class ShopTask(int npcType, Dictionary<int, int> items) : Step
     }
 
     public override bool UsesItem => open;
-    public override object Detail => new { npc = Lang.GetNPCNameValue(npcType), bought, note, clicks };
+    public override object Detail => new { npc = Lang.GetNPCNameValue(npcType), bought, sold, note, clicks };
 }

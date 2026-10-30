@@ -265,6 +265,11 @@
           "buffs": "archery",
           "bridge_rows": 3,
           "bridge_height": 50
+        },
+        {
+          "name": "dst_campaign_marrow_night",
+          "loadout": "campaign_marrow",
+          "buffs": "archery"
         }
       ]
     },

@@ -57,10 +57,29 @@ public static class Aiming
         bool arrow = w.useAmmo == AmmoID.Arrow || w.useAmmo == AmmoID.Stake;
         if (arrow && p.magicQuiver) s *= 1.1f;
         if (arrow && p.archery && s < 20f) s = Math.Min(s * 1.2f, 20f);
-        int proj = ammo.shoot;
-        if (w.type == ItemID.HellwingBow && proj == ProjectileID.WoodenArrowFriendly) proj = ProjectileID.Hellwing;
+        int proj = ShotProjectile(p);
         if (proj > 0 && proj < ContentSamples.ProjectilesByType.Count) s *= 1 + ContentSamples.ProjectilesByType[proj].extraUpdates;
         return s;
+    }
+
+    /// <summary>The projectile the held bow fires (Player.PickAmmo / ItemCheck_Shoot conversions it uses).</summary>
+    public static int ShotProjectile(Player p)
+    {
+        Item w = p.HeldItem, ammo = p.ChooseAmmo(w);
+        if (ammo == null || ammo.IsAir) return w.shoot;
+        int proj = ammo.shoot;
+        if (w.type == ItemID.HellwingBow && proj == ProjectileID.WoodenArrowFriendly) proj = ProjectileID.Hellwing;
+        if (w.type == ItemID.Marrow) proj = ProjectileID.BoneArrow;
+        return proj;
+    }
+
+    /// <summary>Whether the held weapon's shot goes on through what it hits (penetrate -1 or more than one).</summary>
+    public static bool ShotPierces(Player p)
+    {
+        int proj = ShotProjectile(p);
+        if (proj <= 0 || proj >= ContentSamples.ProjectilesByType.Count) return false;
+        int pen = ContentSamples.ProjectilesByType[proj].penetrate;
+        return pen < 0 || pen > 1;
     }
 
     /// <summary>Straight-shot lead for a projectile of the given speed from the pilot.</summary>
