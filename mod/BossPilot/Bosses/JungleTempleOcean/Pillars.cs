@@ -166,6 +166,7 @@ public abstract class PillarPlan : PilotPlan
         }
         else Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y + 20);
         bridgeRow = s.Arena.StartsWith("bridge") || s.Arena == "sky" ? site.Y : -1;
+        ScanLand();
         blindFor = null;
         blindTick = -100000;
         Arena.ScanGround();
@@ -178,7 +179,18 @@ public abstract class PillarPlan : PilotPlan
     /// </summary>
     public override void Adopted(Player p, FightContext ctx)
     {
-        Point site = ctx.Site;
+        campaign = true;
+        moved = false;
+        unreachable.Clear();
+        stillAt = p.Center;
+        stillSince = 0;
+        SetArena(ctx.Site);
+    }
+
+    private bool campaign, moved;
+
+    private void SetArena(Point site)
+    {
         Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y + 20);
         // Standing on a shelf over open air (a sky bridge's deck): the arena is the shelf.
         static bool Deck(int x, int y) => Main.tile[x, y].HasTile && (Main.tileSolid[Main.tile[x, y].TileType] || TileID.Sets.Platforms[Main.tile[x, y].TileType]);
@@ -199,6 +211,7 @@ public abstract class PillarPlan : PilotPlan
             if (on > HalfWidth) Arena.Platforms.Add(y * 16f);
         }
         Arena.ScanGround();
+        ScanLand();
         blindFor = null;
         blindTick = -100000;
     }
@@ -221,17 +234,23 @@ public abstract class PillarPlan : PilotPlan
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
-    private NPC pillar, target;
+    private NPC pillar, target, hunt;
 
     protected override void BuildThreats(Player p)
     {
         pillar = FindNpc(Tower);
         target = null;
-        float best = float.MaxValue;
+        hunt = null;
+        float best = float.MaxValue, bestAny = float.MaxValue;
         foreach (NPC n in Main.npc)
         {
             if (!n.active || n.friendly || n.dontTakeDamage || n.type == Tower || n.lifeMax <= 5) continue;
             float d = Vector2.Distance(n.Center, p.Center);
+            if (d < 1600f && d < bestAny && !unreachable.Contains(n.whoAmI))
+            {
+                bestAny = d;
+                hunt = n;
+            }
             if (d > 900f || !Collision.CanHitLine(p.Center, 1, 1, n.Center, 1, 1)) continue;
             if (d < best)
             {
@@ -240,6 +259,19 @@ public abstract class PillarPlan : PilotPlan
             }
         }
         AddFactionThreats(p);
+        // Campaign, shield down: the arena moves to where the pillar can be shot from (Campaign.PillarArena.Perch) and
+        // the pilot fights its way there (pc7: walking in from the zone's edge died there every time, 11 in a row).
+        if (campaign && !moved && Shield == 0 && pillar != null && global::BossPilot.Campaign.PillarArena.Perch(Tower) is Point perch)
+        {
+            moved = true;
+            SetArena(perch);
+            PilotLog.Line($"pillar arena moved to the perch {perch}");
+        }
+        divers.Clear();
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type == NPCID.VortexRifleman && Vector2.Distance(n.Center, p.Center) < 900f
+                && Collision.CanHitLine(n.Center, 0, 0, p.Center, 0, 0))
+                divers.Add((n.Center, Math.Max(0f, n.ai[3]) / 30f));
         if (Shield == 0) RefreshSight(pillar);
         Planner.Objective = (k, st, b) => Objective(st);
     }
@@ -253,6 +285,7 @@ public abstract class PillarPlan : PilotPlan
     protected override ISet<int> ModelledProjectiles => OwnProjectiles;
 
     private readonly List<LeadShot> leads = [];
+    private readonly List<(Vector2 at, float charge)> divers = [];
 
     private void AddFactionThreats(Player p)
     {
@@ -455,7 +488,12 @@ public abstract class PillarPlan : PilotPlan
     private float Objective(PilotState s)
     {
         Vector2 c = s.Center;
-        float cost = BoundsCost(c, 60f, 48f) + WingReserveCost(s);
+        // Out of the arena: back in, the soft walls near it (quadratic, capped) and linearly from far (the arena may
+        // have moved to the perch, 100+ tiles off).
+        float outX = Math.Max(0f, Math.Max(Arena.Left + 60f - c.X, c.X - (Arena.Right - 60f))) / 32f;
+        float outT = Math.Max(0f, Arena.Top + 48f - c.Y) / 32f;
+        float cost = Math.Min(outX * outX, 40f) + outX + outT * outT + WingReserveCost(s);
+        bool inside = c.X >= Arena.Left && c.X <= Arena.Right;
         // Room from the nearest enemy (most of them close in to hit), the floor's middle otherwise.
         if (target != null)
         {
@@ -463,12 +501,31 @@ public abstract class PillarPlan : PilotPlan
             if (d < 220f) cost += (220f - d) / 40f;
         }
         cost += Math.Abs(c.X - Arena.Mid.X) / 300f;
+        // Nothing in sight while the shield is up: after the nearest enemy (pc8, Solar: stuck ones filled the spawn
+        // cap, NPC.SpawnNPC counts every NPC near the player, and the pilot stood 600 s with no kill).
+        if (target == null && hunt != null && Shield > 0)
+            cost += Math.Max(0f, Vector2.Distance(c, hunt.Center) - 160f) / 64f;
         // Under the arena's ground (a hollow past its ends): back up (pq7: chased off the left end into one,
         // the pilot spent nine minutes there out of the pillar's sight, its shield already down).
         // A floor laid over a valley has open air under it, reached past its ends (pq8: in there for 850 s, 87 tiles
         // in): toward the nearer end too.
-        float under = c.Y - Arena.GroundUnder(c.X - 8f, c.X + 8f);
+        float under = inside ? c.Y - Arena.GroundUnder(c.X - 8f, c.X + 8f) : 0f;
         if (under > 0f) cost += 2f + under / 12f + Math.Max(0f, Math.Min(c.X - Arena.Left, Arena.Right - c.X)) / 48f;
+        // A Storm Diver charges its volley only while the player is within 800 px, in sight and within 45 degrees of
+        // its horizontal, and its count runs back down otherwise (NPC.AI ai[3]): above or below them it never fires.
+        foreach ((Vector2 at, float charge) in divers)
+        {
+            Vector2 d = c - at;
+            if (Math.Abs(d.Y) <= Math.Abs(d.X) && d.LengthSquared() < 800f * 800f) cost += 1.5f + 4f * charge;
+        }
+        // Shield up: near the land (pc11, Solar: on an old one-row bridge 70 rows over it, out of its enemies' sight
+        // and reach, while they spawned and rolled about below).
+        if (Shield > 0 && land != null)
+        {
+            int li = Math.Clamp((int)(c.X / 16) - landX0, 0, land.Length - 1);
+            float above = (land[li] * 16f - c.Y) / 16f;
+            if (above > 26f) cost += (above - 26f) * 0.3f;
+        }
         // Shield down: toward the floor that sees the pillar (the campaign's floors see it from half their width).
         if (Shield == 0 && blindFor != null)
         {
@@ -476,6 +533,32 @@ public abstract class PillarPlan : PilotPlan
             if (blindFor[i] > 0) cost += 1f + blindFor[i] * 0.15f;
         }
         return cost;
+    }
+
+    // Per arena column: the land's top row, skipping solid strips of one or two rows over open air (sky bridges).
+    private int[] land;
+    private int landX0;
+
+    private void ScanLand()
+    {
+        landX0 = (int)(Arena.Left / 16) - 2;
+        int n = (int)(Arena.Right / 16) + 2 - landX0 + 1;
+        land = new int[n];
+        for (int i = 0; i < n; i++)
+        {
+            int x = landX0 + i, y = 50, limit = (int)Main.rockLayer;
+            while (y < limit)
+            {
+                while (y < limit && !Arenas.Solid(x, y)) y++;
+                int k = y;
+                while (k < limit && Arenas.Solid(x, k)) k++;
+                int gap = 0;
+                while (gap < 10 && k + gap < limit && !Arenas.Solid(x, k + gap)) gap++;
+                if (k - y > 2 || gap < 10) break;
+                y = k + gap;
+            }
+            land[i] = y;
+        }
     }
 
     // Per arena column: tiles to the nearest column whose floor or platform spots see the pillar (0: this one does).
@@ -519,8 +602,47 @@ public abstract class PillarPlan : PilotPlan
 
     protected override NPC BossNpc() => pillar;
 
-    /// <summary>until "shield": done once the shield is down (the campaign then goes where it can shoot the pillar).</summary>
-    public override string EarlyEnd(Player p, ScenarioConfig s) => s.Until == "shield" && Shield == 0 ? "shield_down" : null;
+    /// <summary>
+    /// until "shield": done once the shield is down (the campaign then goes where it can shoot the pillar). In the
+    /// campaign, "stuck" after 10 s without moving 3 tiles and with no enemy in sight (pc8, Solar: in a hollow on the
+    /// way to the perch for 800 s; the route's navigator can dig out).
+    /// </summary>
+    public override string EarlyEnd(Player p, ScenarioConfig s)
+    {
+        if (s.Until == "shield" && Shield == 0) return "shield_down";
+        if (!campaign || Ctx == null) return null;
+        if (Ctx.Tick % 60 == 0)
+        {
+            // Wanting to move: after an enemy out of sight, or outside the arena (moved to the perch).
+            bool outside = p.Center.X < Arena.Left - 32f || p.Center.X > Arena.Right + 32f;
+            bool hunting = hunt != null && Shield > 0;
+            if (target != null || !hunting && !outside || Vector2.Distance(p.Center, stillAt) > 48f)
+            {
+                stillAt = p.Center;
+                stillSince = Ctx.Tick;
+            }
+            else if (Ctx.Tick - stillSince > 600)
+            {
+                stillAt = p.Center;
+                stillSince = Ctx.Tick;
+                // An enemy that cannot be reached (in the ground, behind a wall): hunt another (pc10, Solar: the
+                // fight kept ending "stuck" on one).
+                if (!outside)
+                {
+                    PilotLog.Line($"  hunt gives up on npc{hunt.type} at ({hunt.Center.X / 16:F0},{hunt.Center.Y / 16:F0}), pilot ({p.Center.X / 16:F0},{p.Center.Y / 16:F0})");
+                    unreachable.Add(hunt.whoAmI);
+                    return null;
+                }
+                PilotLog.Line($"  stuck at ({p.Center.X / 16:F0},{p.Center.Y / 16:F0}) outside the arena {Arena.Left / 16:F0}..{Arena.Right / 16:F0}");
+                return "stuck";
+            }
+        }
+        return null;
+    }
+
+    private Vector2 stillAt;
+    private int stillSince;
+    private readonly HashSet<int> unreachable = [];
 }
 
 public sealed class PillarVortex : PillarPlan

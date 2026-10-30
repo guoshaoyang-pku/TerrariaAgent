@@ -24,7 +24,6 @@ public sealed class MoonLord : EndgamePlan
 
     private const int ArenaWidth = 280, ArenaHeight = 130;
     private MoonFrame frame;
-    private readonly System.Collections.Generic.HashSet<int> volleyOwners = [];
 
     // Loadout (post-Cultist and lunar pillars, Classic):
     // - stage_default: Vortex Beater + Chlorophyte Bullets (Luminite bullets need Moon Lord),
@@ -32,8 +31,25 @@ public sealed class MoonLord : EndgamePlan
     //   Super Healing potions (fragment-crafted), Witch's Broom.
     // - stage_plus = post-Moon Lord: S.D.M.G. + Luminite Bullets, same armor and accessories.
     // - min_preboss = post-Golem: Chain Gun + Chlorophyte Bullets, Shroomite armor.
+    // The campaign's fight (and the harness's "campaign" loadouts) is on foot: see MoonLordGround.
+    private readonly JungleTempleOcean.MoonLordGround ground = new();
+    private static bool OnFoot(ScenarioConfig s) => s.Loadout.StartsWith("campaign") || s.Name.StartsWith("campaign_");
+
+    public override bool Control(Player p, NPC boss, FightContext ctx) =>
+        OnFoot(ctx.Scenario) ? ground.Control(p, boss, ctx) : base.Control(p, boss, ctx);
+
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        if (OnFoot(ctx.Scenario)) ground.Adopted(p, ctx);
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
+        if (OnFoot(s))
+        {
+            ground.GrantLoadout(p, s);
+            return;
+        }
         Kit.Reset(p);
         Kit.Progress(Entry.ProgressionOrder);
         switch (s.Loadout)
@@ -66,10 +82,15 @@ public sealed class MoonLord : EndgamePlan
         p.selectedItem = 0;
     }
 
-    public override Point ArenaSite(ScenarioConfig s) => Arenas.Site(s.Biome);
+    public override Point ArenaSite(ScenarioConfig s) => OnFoot(s) ? ground.ArenaSite(s) : Arenas.Site(s.Biome);
 
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
+        if (OnFoot(s))
+        {
+            ground.DecorateArena(site, s);
+            return;
+        }
         // Open-sky scenarios keep just the floor; the forest one gets the standard platform field.
         if (s.Arena == "open_sky") Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 0, gap: 0);
         else Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 2, gap: 9);
@@ -84,12 +105,18 @@ public sealed class MoonLord : EndgamePlan
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
-    protected override void CollectHazards(Player p, FightContext ctx)
+    protected override void CollectHazards(Player p, FightContext ctx) => frame = Collect(p, Hazards, Planner.Horizon);
+
+    /// <summary>
+    /// Every Moon Lord hazard for a planner looking `horizon` ticks ahead, the core's frame first (it is stepped before
+    /// the parts that ride on it); also the on-foot plan's (MoonLordGround). Returns the frame (null without a core).
+    /// </summary>
+    public static MoonFrame Collect(Player p, System.Collections.Generic.List<Hazard> Hazards, int horizon)
     {
         Vector2 me = p.Center;
         NPC core = FindNpc(NPCID.MoonLordCore);
-        frame = core != null ? new MoonFrame(core) : null;
-        volleyOwners.Clear();
+        MoonFrame frame = core != null ? new MoonFrame(core) : null;
+        var volleyOwners = new System.Collections.Generic.HashSet<int>();
         if (frame != null) Hazards.Add(frame);
         foreach (NPC n in Main.npc)
         {
@@ -98,13 +125,13 @@ public sealed class MoonLord : EndgamePlan
             {
                 case NPCID.MoonLordFreeEye:
                     Hazards.Add(new TrueEyeBody(n));
-                    AddEyeAttacks(n, me);
+                    AddEyeAttacks(n, me, Hazards, volleyOwners, horizon);
                     break;
                 case NPCID.MoonLordHand:
                 case NPCID.MoonLordHead:
                     if (frame == null) break;
                     if (n.ai[0] == -2f) Hazards.Add(new FramedBody(n, frame));
-                    else AddPartAttacks(n, me);
+                    else AddPartAttacks(n, me, frame, Hazards, volleyOwners, horizon);
                     break;
             }
         }
@@ -126,13 +153,15 @@ public sealed class MoonLord : EndgamePlan
                     break;
             }
         }
+        return frame;
     }
 
-    private void AddPartAttacks(NPC part, Vector2 me)
+    private static void AddPartAttacks(NPC part, Vector2 me, MoonFrame frame, System.Collections.Generic.List<Hazard> Hazards,
+        System.Collections.Generic.HashSet<int> volleyOwners, int planHorizon)
     {
         int idx = MoonClock.PartIndex(part);
         MoonClock.Slot now = MoonClock.Part(idx, part.ai[1]);
-        int horizon = Planner.Horizon + 2;
+        int horizon = planHorizon + 2;
         // Bolts leave at elapsed duration-14 and -7 of sub-attack 3 (elapsed never reaches duration).
         var fire = new System.Collections.Generic.List<int>();
         for (int ahead = 1; ahead <= horizon; ahead++)
@@ -167,11 +196,12 @@ public sealed class MoonLord : EndgamePlan
         }
     }
 
-    private void AddEyeAttacks(NPC eye, Vector2 me)
+    private static void AddEyeAttacks(NPC eye, Vector2 me, System.Collections.Generic.List<Hazard> Hazards,
+        System.Collections.Generic.HashSet<int> volleyOwners, int planHorizon)
     {
         MoonClock.Slot now = MoonClock.Eye(eye.ai[1]);
         var fire = new System.Collections.Generic.List<int>();
-        for (int ahead = 1; ahead <= Planner.Horizon + 2; ahead++)
+        for (int ahead = 1; ahead <= planHorizon + 2; ahead++)
         {
             MoonClock.Slot s = MoonClock.Eye((eye.ai[1] + ahead) % MoonClock.EyeCycle);
             if (s.Attack == 1 && (s.Elapsed == s.Duration - 14 || s.Elapsed == s.Duration - 7)) fire.Add(ahead);
@@ -195,7 +225,7 @@ public sealed class MoonLord : EndgamePlan
             if (volley.Any) { Hazards.Add(volley); volleyOwners.Add(eye.whoAmI); }
         }
         // Deathray: cast at elapsed 180 of sub-attack 4.
-        for (int ahead = 1; ahead <= Planner.Horizon + 2; ahead++)
+        for (int ahead = 1; ahead <= planHorizon + 2; ahead++)
         {
             MoonClock.Slot s = MoonClock.Eye((eye.ai[1] + ahead) % MoonClock.EyeCycle);
             if (s.Attack == 4 && s.Elapsed == 180) { Hazards.Add(new CastDeathray(eye, null, ahead)); break; }

@@ -89,8 +89,9 @@ internal static class Bag
 
     private static float BowScore(Player p, Item it)
     {
-        // Guns count in boss fights only: the walks between shoot arrows (found and cheap; bullets are bought).
-        bool gun = it.useAmmo == AmmoID.Bullet && BossAmmo;
+        // Guns count in boss fights only: the walks between shoot arrows (found and cheap; bullets are bought). While
+        // the lunar pillars stand, everywhere: their enemies are the walks' danger too.
+        bool gun = it.useAmmo == AmmoID.Bullet && (BossAmmo || NPC.LunarApocalypseIsUp);
         if (it.damage <= 0 || it.useAmmo != AmmoID.Arrow && !gun || !it.CountsAsClass(DamageClass.Ranged)) return -1f;
         Item ammo = p.ChooseAmmo(it);
         if (ammo == null) return 0.01f * it.damage;

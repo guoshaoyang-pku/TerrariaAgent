@@ -1075,6 +1075,30 @@
           "arena": "open_sky",
           "biome": "hallow",
           "buffs": "standard"
+        },
+        {
+          "name": "ml_campaign_tac",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "night"
+        },
+        {
+          "name": "ml_campaign_ph",
+          "loadout": "campaign_ph",
+          "arena": "flat",
+          "time": "night"
+        },
+        {
+          "name": "ml_campaign_marrow",
+          "loadout": "campaign_marrow",
+          "arena": "flat",
+          "time": "night"
+        },
+        {
+          "name": "ml_campaign_strong",
+          "loadout": "campaign_strong",
+          "arena": "flat",
+          "time": "night"
         }
       ]
     },

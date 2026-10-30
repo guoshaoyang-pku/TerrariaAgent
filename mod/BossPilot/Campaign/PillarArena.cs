@@ -99,12 +99,27 @@ internal static class PillarArena
         if (pillar == null) return null;
         Vector2 c = pillar.Center / 16f;
         int dir = Main.spawnTileX < c.X ? -1 : 1;
+        // 185-215 tiles out, the column with the least in the sky over it (pc8, Solar: the first such spot was under
+        // the campaign's old platform rows, among trees, and the fight there saw few enemies).
+        Point? best = null;
+        int bestJunk = int.MaxValue;
         for (int x = (int)c.X; Math.Abs(x - c.X) < 250; x += dir)
         {
             int g = Ground(x);
-            if (Vector2.Distance(new Vector2(x, g), c) >= 200f) return new Point(x, g);
+            float d = Vector2.Distance(new Vector2(x, g), c);
+            if (d < 185f) continue;
+            if (d > 215f) break;
+            int junk = 0;
+            for (int xx = x - 8; xx <= x + 8; xx++)
+            for (int y = g - 40; y < g - 1; y++)
+                if (WorldGen.InWorld(xx, y, 2) && Main.tile[xx, y].HasTile) junk++;
+            if (junk < bestJunk)
+            {
+                bestJunk = junk;
+                best = new Point(x, g);
+            }
         }
-        return null;
+        return best;
     }
 
     private static bool Solid(int x, int y) => WorldGen.InWorld(x, y, 2) && Navigator.SolidTile(x, y);

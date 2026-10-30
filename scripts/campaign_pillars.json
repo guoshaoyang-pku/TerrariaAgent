@@ -62,15 +62,15 @@
    "radius": 80,
    "max_seconds": 240,
    "optional": true,
-   "attempts": 1,
-   "checkpoint": true
+   "attempts": 1
   },
   {
    "name": "lu_home2",
    "type": "home",
    "optional": true,
    "attempts": 1,
-   "max_seconds": 1500
+   "max_seconds": 1500,
+   "checkpoint": true
   },
   {
    "name": "lu_shop",
@@ -104,7 +104,341 @@
    "attempts": 1,
    "skip_if": {
     "CursedBullet": 3000
+   },
+   "checkpoint": true
+  },
+  {
+   "name": "lu_bottles",
+   "type": "craft",
+   "item": "Bottle",
+   "count": 30,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "GreaterHealingPotion": 40
    }
+  },
+  {
+   "name": "lu_water",
+   "type": "water",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 2,
+   "skip_if": {
+    "GreaterHealingPotion": 40
+   }
+  },
+  {
+   "name": "lu_bwater",
+   "type": "craft",
+   "item": "BottledWater",
+   "count": 30,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   },
+   "skip_if": {
+    "GreaterHealingPotion": 40
+   }
+  },
+  {
+   "name": "lu_home4",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "lu_greater",
+   "type": "craft",
+   "item": "GreaterHealingPotion",
+   "count": 45,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true,
+   "_why": "Bottled Water + Pixie Dust + Crystal Shards (617 and 103 carried); the pillar fights cost lives and potions"
+  },
+  {
+   "name": "lu_n_edge",
+   "type": "goto_arena",
+   "target": "edge_pillar_nebula",
+   "only": "pillar:pillar_nebula",
+   "max_seconds": 2400,
+   "attempts": 3,
+   "on_death": "lu_n_edge",
+   "max_visits": 200,
+   "_why": "east past the Stardust pillar's place; harness 5/5 at shield 20 with the Tactical Shotgun"
+  },
+  {
+   "name": "lu_n_shield",
+   "type": "fight",
+   "boss": "pillar_nebula",
+   "arena": "here",
+   "until": "shield",
+   "only": "shield:pillar_nebula",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_n_step2",
+   "on_death": "lu_n_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_n_kill",
+   "type": "fight",
+   "boss": "pillar_nebula",
+   "arena": "here",
+   "only": "pillar:pillar_nebula",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_n_step",
+   "on_death": "lu_n_edge",
+   "max_visits": 200,
+   "_why": "from the zone's edge the fight plan itself goes to the perch (pc7: eleven walks in died at the edge)"
+  },
+  {
+   "name": "lu_n_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "lu_n_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 2,
+   "max_seconds": 2400,
+   "checkpoint": true
+  },
+  {
+   "name": "lu_n_skip",
+   "type": "jump",
+   "target": "lu_o_edge"
+  },
+  {
+   "name": "lu_n_step",
+   "type": "goto_arena",
+   "target": "perch_pillar_nebula",
+   "only": "pillar:pillar_nebula",
+   "max_seconds": 90,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "lu_n_edge",
+   "max_visits": 200,
+   "_why": "the fight plan stuck in a hollow on the way (it cannot dig): the navigator a while"
+  },
+  {
+   "name": "lu_n_back",
+   "type": "jump",
+   "target": "lu_n_kill"
+  },
+  {
+   "name": "lu_n_step2",
+   "type": "goto_arena",
+   "target": "edge_pillar_nebula",
+   "only": "shield:pillar_nebula",
+   "max_seconds": 90,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "lu_n_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_n_back2",
+   "type": "jump",
+   "target": "lu_n_shield"
+  },
+  {
+   "name": "lu_o_edge",
+   "type": "goto_arena",
+   "target": "edge_pillar_solar",
+   "only": "pillar:pillar_solar",
+   "max_seconds": 2400,
+   "attempts": 3,
+   "on_death": "lu_o_edge",
+   "max_visits": 200,
+   "_why": "west of home"
+  },
+  {
+   "name": "lu_o_shield",
+   "type": "fight",
+   "boss": "pillar_solar",
+   "arena": "here",
+   "until": "shield",
+   "only": "shield:pillar_solar",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_o_step2",
+   "on_death": "lu_o_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_o_kill",
+   "type": "fight",
+   "boss": "pillar_solar",
+   "arena": "here",
+   "only": "pillar:pillar_solar",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_o_step",
+   "on_death": "lu_o_edge",
+   "max_visits": 200,
+   "_why": "from the zone's edge the fight plan itself goes to the perch (pc7: eleven walks in died at the edge)"
+  },
+  {
+   "name": "lu_o_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "lu_o_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 2,
+   "max_seconds": 2400,
+   "checkpoint": true
+  },
+  {
+   "name": "lu_o_skip",
+   "type": "jump",
+   "target": "lu_v_edge"
+  },
+  {
+   "name": "lu_o_step",
+   "type": "goto_arena",
+   "target": "perch_pillar_solar",
+   "only": "pillar:pillar_solar",
+   "max_seconds": 90,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "lu_o_edge",
+   "max_visits": 200,
+   "_why": "the fight plan stuck in a hollow on the way (it cannot dig): the navigator a while"
+  },
+  {
+   "name": "lu_o_back",
+   "type": "jump",
+   "target": "lu_o_kill"
+  },
+  {
+   "name": "lu_o_step2",
+   "type": "goto_arena",
+   "target": "edge_pillar_solar",
+   "only": "shield:pillar_solar",
+   "max_seconds": 90,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "lu_o_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_o_back2",
+   "type": "jump",
+   "target": "lu_o_shield"
+  },
+  {
+   "name": "lu_v_edge",
+   "type": "goto_arena",
+   "target": "edge_pillar_vortex",
+   "only": "pillar:pillar_vortex",
+   "max_seconds": 2400,
+   "attempts": 3,
+   "on_death": "lu_v_edge",
+   "max_visits": 200,
+   "_why": "far west, past the Solar pillar's place"
+  },
+  {
+   "name": "lu_v_shield",
+   "type": "fight",
+   "boss": "pillar_vortex",
+   "arena": "here",
+   "until": "shield",
+   "only": "shield:pillar_vortex",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_v_step2",
+   "on_death": "lu_v_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_v_hold",
+   "type": "end",
+   "_why": "the last pillar's death brings Moon Lord in 60 s: held until the Moon Lord fight is ready"
+  },
+  {
+   "name": "lu_v_kill",
+   "type": "fight",
+   "boss": "pillar_vortex",
+   "arena": "here",
+   "only": "pillar:pillar_vortex",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_v_step",
+   "on_death": "lu_v_edge",
+   "max_visits": 200,
+   "_why": "from the zone's edge the fight plan itself goes to the perch (pc7: eleven walks in died at the edge)"
+  },
+  {
+   "name": "lu_v_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "lu_v_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 2,
+   "max_seconds": 2400,
+   "checkpoint": true
+  },
+  {
+   "name": "lu_v_skip",
+   "type": "jump",
+   "target": "lu_end"
+  },
+  {
+   "name": "lu_v_step",
+   "type": "goto_arena",
+   "target": "perch_pillar_vortex",
+   "only": "pillar:pillar_vortex",
+   "max_seconds": 90,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "lu_v_edge",
+   "max_visits": 200,
+   "_why": "the fight plan stuck in a hollow on the way (it cannot dig): the navigator a while"
+  },
+  {
+   "name": "lu_v_back",
+   "type": "jump",
+   "target": "lu_v_kill"
+  },
+  {
+   "name": "lu_v_step2",
+   "type": "goto_arena",
+   "target": "edge_pillar_vortex",
+   "only": "shield:pillar_vortex",
+   "max_seconds": 90,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "lu_v_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_v_back2",
+   "type": "jump",
+   "target": "lu_v_shield"
   },
   {
    "name": "lu_end",
