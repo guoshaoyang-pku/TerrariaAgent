@@ -75,7 +75,9 @@ public sealed class CampaignJob
 /// <item>altar: walk into crafting range of the nearest reachable demon/crimson altar;</item>
 /// <item>arena [width, height]: platforms row and campfire from the inventory;</item>
 /// <item>summon [item]: use a boss summon at night; fight [boss, site_dy]: the boss plan's Control on the held gear;</item>
-/// <item>loot [radius]: pick up the drops around the last fight; plants [item, count]: cut plants that drop it;</item>
+/// <item>loot [radius]: pick up the drops around the last fight; plants [item, count]: cut plants that drop it;
+/// mow [item, count]: cut that many plants of its kind, any style, for the grass to grow new ones;
+/// orbs [count]: smash Shadow Orbs / Crimson Hearts with a hammer until the evil boss comes (every third);</item>
 /// <item>skybridge [target biome, rise, half, offset]: pillar + platform row high above the biome's ground;</item>
 /// <item>house [count rooms]: town NPC rooms near spawn; npcs [items: NPC names]: wait until they moved in;</item>
 /// <item>shop [target NPC, items]: buy through the NPC's shop UI; dig [item, count]: dig dirt or stone;</item>

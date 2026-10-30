@@ -408,6 +408,12 @@ public sealed class CampaignRunner
                 return;
             }
             CampaignSegment s = job.Segments[segIndex];
+            if (s.Type == "jump" && s.Only is "crimson" or "corruption" && s.Only != EvilName)
+            {
+                // A jump of the other evil's path.
+                segIndex++;
+                continue;
+            }
             if (s.Type == "jump")
             {
                 int to = job.Segments.FindIndex(x => x.Label == s.Target);
@@ -721,6 +727,10 @@ public sealed class CampaignRunner
                 return new SoulTask(lastFightAt ?? p.Center, s.Radius > 0 ? s.Radius : 120);
             case "plants":
                 return new PlantTask(Item(), s.Count);
+            case "mow":
+                return new PlantTask(Item(), s.Count, mow: true);
+            case "orbs":
+                return new OrbTask(s.Count > 0 ? s.Count : 3);
             case "sow":
                 return new SowTask(Item(), s.Count > 0 ? s.Count : 30);
             case "dig":

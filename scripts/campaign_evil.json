@@ -1,5 +1,5 @@
 {
- "_doc": "Campaign milestones 0-1: fresh character -> Eye of Cthulhu -> the evil boss. Corruption: Worm Food from Vile Powder + Rotten Chunks at a demon altar, the Eater of Worlds fought from a sky bridge 36 tiles above the corruption. Crimson: Bloody Spine from Vicious Powder + Vertebrae at a crimson altar, the Brain of Cthulhu fought on the same kind of bridge over the crimson (it needs the crimson zone around the pilot). Segments marked only crimson / corruption run in that world. Nothing granted; scripts/run_campaign.py, segment fields in mod/BossPilot/Campaign/CampaignSpec.cs.",
+ "_doc": "Campaign milestones 0-1: fresh character -> Eye of Cthulhu -> the evil boss. Corruption: Worm Food from Vile Powder + Rotten Chunks at a demon altar, the Eater of Worlds fought from a sky bridge 36 tiles above the corruption. Crimson: a Bloody Spine (Vicious Powder from mushrooms that regrow on mown crimson grass, 15 Vertebrae, at a crimson altar), the Brain of Cthulhu fought on the same kind of bridge over the crimson (it needs the crimson zone around the pilot). Segments marked only crimson / corruption run in that world. Nothing granted; scripts/run_campaign.py, segment fields in mod/BossPilot/Campaign/CampaignSpec.cs.",
  "include": "campaign_eoc.json",
  "spawns": true,
  "max_game_hours": 30,
@@ -57,12 +57,13 @@
    "only": "corruption"
   },
   {
-   "name": "c_vicious",
-   "type": "plants",
+   "name": "c_mow",
+   "type": "mow",
    "item": "ViciousMushroom",
-   "count": 6,
+   "count": 150,
    "max_seconds": 1200,
-   "checkpoint": true,
+   "optional": true,
+   "attempts": 2,
    "only": "crimson"
   },
   {
@@ -72,14 +73,6 @@
    "count": 30,
    "attempts": 2,
    "only": "corruption"
-  },
-  {
-   "name": "c_powder",
-   "type": "craft",
-   "item": "ViciousPowder",
-   "count": 30,
-   "attempts": 2,
-   "only": "crimson"
   },
   {
    "name": "chunks",
@@ -93,15 +86,45 @@
    "only": "corruption"
   },
   {
+   "name": "c_go",
+   "type": "biome",
+   "target": "evil_surface",
+   "max_seconds": 900,
+   "attempts": 2,
+   "optional": true,
+   "only": "crimson",
+   "max_visits": 6
+  },
+  {
    "name": "c_vertebrae",
    "type": "hunt",
    "items": {
     "Vertebrae": 15
    },
    "max_seconds": 2400,
-   "attempts": 3,
+   "attempts": 1,
    "checkpoint": true,
-   "only": "crimson"
+   "only": "crimson",
+   "on_fail": "c_go"
+  },
+  {
+   "name": "c_vicious",
+   "type": "plants",
+   "item": "ViciousMushroom",
+   "count": 6,
+   "max_seconds": 1200,
+   "only": "crimson",
+   "attempts": 1,
+   "on_fail": "c_regrow"
+  },
+  {
+   "name": "c_powder",
+   "type": "craft",
+   "item": "ViciousPowder",
+   "count": 30,
+   "attempts": 2,
+   "only": "crimson",
+   "on_fail": "c_powder_home"
   },
   {
    "name": "e_altar",
@@ -160,9 +183,10 @@
   {
    "name": "e_buffs",
    "type": "buffs",
-   "max_seconds": 30,
+   "max_seconds": 150,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "skybridge"
   },
   {
    "name": "e_summon",
@@ -180,7 +204,9 @@
    "boss": "brain_of_cthulhu",
    "max_seconds": 300,
    "attempts": 2,
-   "only": "crimson"
+   "only": "crimson",
+   "on_fail": "skybridge",
+   "_why": "the spine works only in the crimson: after a death on the bridge (cr2_boc b1, b6) back up first"
   },
   {
    "name": "e_fight",
@@ -221,6 +247,58 @@
    "type": "end"
   },
   {
+   "name": "c_regrow",
+   "type": "mow",
+   "item": "ViciousMushroom",
+   "count": 100,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "max_visits": 20,
+   "only": "crimson"
+  },
+  {
+   "name": "c_go2",
+   "type": "biome",
+   "target": "evil_surface",
+   "max_seconds": 900,
+   "attempts": 2,
+   "optional": true,
+   "only": "crimson"
+  },
+  {
+   "name": "c_regrow_wait",
+   "type": "hunt",
+   "items": {
+    "Vertebrae": 999
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "only": "crimson",
+   "_why": "a fixed 600 s in the crimson (timeout, optional) while the mown grass grows new plants"
+  },
+  {
+   "name": "c_regrow_back",
+   "type": "jump",
+   "target": "c_vicious",
+   "only": "crimson"
+  },
+  {
+   "name": "c_powder_home",
+   "type": "home",
+   "max_seconds": 900,
+   "max_visits": 3,
+   "only": "crimson",
+   "_why": "the powder's bottle would not stand where the mushrooms were (cr2_boc b3): craft at home"
+  },
+  {
+   "name": "c_powder_back",
+   "type": "jump",
+   "target": "c_powder",
+   "only": "crimson"
+  },
+  {
    "name": "e_down",
    "type": "goto_arena",
    "target": "ground",
@@ -240,6 +318,19 @@
    "only": "corruption"
   },
   {
+   "name": "c_mow_again",
+   "type": "mow",
+   "item": "ViciousMushroom",
+   "count": 150,
+   "max_seconds": 1200,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "BloodySpine": 1
+   },
+   "only": "crimson"
+  },
+  {
    "name": "c_vicious_again",
    "type": "plants",
    "item": "ViciousMushroom",
@@ -248,7 +339,9 @@
    "skip_if": {
     "BloodySpine": 1
    },
-   "only": "crimson"
+   "only": "crimson",
+   "attempts": 1,
+   "on_fail": "c_regrow"
   },
   {
    "name": "e_powder_again",
@@ -286,17 +379,28 @@
    "only": "corruption"
   },
   {
+   "name": "c_go_again",
+   "type": "biome",
+   "target": "evil_surface",
+   "max_seconds": 900,
+   "attempts": 2,
+   "optional": true,
+   "only": "crimson",
+   "max_visits": 6
+  },
+  {
    "name": "c_vertebrae_again",
    "type": "hunt",
    "items": {
     "Vertebrae": 15
    },
    "max_seconds": 2400,
-   "attempts": 3,
+   "attempts": 1,
    "skip_if": {
     "BloodySpine": 1
    },
-   "only": "crimson"
+   "only": "crimson",
+   "on_fail": "c_go_again"
   },
   {
    "name": "e_altar_again",
@@ -360,9 +464,10 @@
   {
    "name": "e_buffs2",
    "type": "buffs",
-   "max_seconds": 30,
+   "max_seconds": 150,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_death": "e_back"
   },
   {
    "name": "e_summon2",
@@ -380,7 +485,8 @@
    "boss": "brain_of_cthulhu",
    "max_seconds": 300,
    "attempts": 2,
-   "only": "crimson"
+   "only": "crimson",
+   "on_fail": "e_back"
   },
   {
    "name": "e_fight2",

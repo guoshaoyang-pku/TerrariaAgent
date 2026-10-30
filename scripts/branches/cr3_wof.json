@@ -1,0 +1,4 @@
+[
+ {"name": "full"},
+ {"name": "no_molten_armor", "set": {"m_helmet": {"skip_if": {"DirtBlock": 0}}, "m_breast": {"skip_if": {"DirtBlock": 0}}, "m_greaves": {"skip_if": {"DirtBlock": 0}}}}
+]

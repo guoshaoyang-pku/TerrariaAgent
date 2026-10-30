@@ -179,6 +179,9 @@ public sealed class BrainOfCthulhu : BossPlan
         // Prefer the floor and the first platform row: room to jump either way.
         float rise = floorY - (s.Pos.Y + 42f);
         if (rise > 13 * 16) c += 0.01f * (rise - 13 * 16) * (rise - 13 * 16);
+        // Never under the floor: the campaign fights on a sky bridge of platforms 40 rows up (cr2_boc b5 dropped
+        // through it dodging and died of the fall); a creeper's hit costs less.
+        if (rise < -8f) c += 3000f - 20f * rise;
         return c;
     }
 

@@ -93,6 +93,12 @@
           "biome": "crimson",
           "time": "night",
           "loadout": "campaign_crystals"
+        },
+        {
+          "name": "boc_cavern_campaign",
+          "arena": "enclosed",
+          "biome": "crimson",
+          "loadout": "campaign_crystals"
         }
       ]
     },

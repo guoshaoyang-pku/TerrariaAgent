@@ -459,13 +459,15 @@ internal sealed class BiomeGotoTask(string biome) : Step
     /// <summary>Spots already gone to this run: a hunt that came back empty there moves on to the next one.</summary>
     private static readonly List<Point> Tried = [];
 
-    // "hallow_surface": the hallowed grass band (Pixies, Unicorns); otherwise under the cavern line.
-    private bool Surface => biome == "hallow_surface";
+    // "hallow_surface": the hallowed grass band (Pixies, Unicorns); "evil_surface": the corruption's or crimson's
+    // (Vertebrae and Rotten Chunks before hardmode); otherwise under the cavern line.
+    private bool Surface => biome is "hallow_surface" or "evil_surface";
 
     private bool Biome(Tile t) => t.HasTile && (biome is "hallow" or "hallow_surface"
         ? t.TileType is TileID.Pearlstone or TileID.HallowedIce or TileID.HallowSandstone or TileID.HallowHardenedSand or TileID.Pearlsand
             || Surface && t.TileType == TileID.HallowedGrass
-        : t.TileType is TileID.Ebonstone or TileID.Crimstone or TileID.CorruptIce or TileID.FleshIce or TileID.CorruptSandstone
+        : Surface && t.TileType is TileID.CorruptGrass or TileID.CrimsonGrass
+            || t.TileType is TileID.Ebonstone or TileID.Crimstone or TileID.CorruptIce or TileID.FleshIce or TileID.CorruptSandstone
             or TileID.CrimsonSandstone or TileID.CorruptHardenedSand or TileID.CrimsonHardenedSand or TileID.Ebonsand or TileID.Crimsand);
 
     public override void Start(Player p)
@@ -534,6 +536,7 @@ internal sealed class BiomeGotoTask(string biome) : Step
         {
             "hallow_surface" => p.ZoneHallow && !p.ZoneRockLayerHeight,
             "hallow" => p.ZoneHallow && p.ZoneRockLayerHeight,
+            "evil_surface" => (p.ZoneCorrupt || p.ZoneCrimson) && !p.ZoneRockLayerHeight,
             _ => (p.ZoneCorrupt || p.ZoneCrimson) && p.ZoneRockLayerHeight,
         };
         if (zone && Navigator.Grounded(p) && Tick > 60)

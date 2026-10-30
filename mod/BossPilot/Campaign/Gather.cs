@@ -41,8 +41,12 @@ internal sealed class LootTask(Vector2 around, float radius) : Step
 /// <summary>
 /// Cuts plants that drop an item (Vile / Vicious Mushrooms on corrupt / crimson grass, surface Mushrooms) with the pickaxe swing
 /// and picks the drop up, nearest reachable first, until `count` are held.
+/// `mow`: cuts `count` plants of the item's plant tile whatever they are, so the grass under them grows new ones
+/// (WorldGen.UpdateWorld_GrassGrowth: a surface tile is updated about every 140 s, a plant takes one in two times,
+/// and 1 in 50, else 1 in 40, of the new evil plants are the mushroom, PlaceTile): a fresh world can have one
+/// Vicious Mushroom in all its crimson (cr2_boc: 0/8 branches found six).
 /// </summary>
-internal sealed class PlantTask(int item, int count) : Step
+internal sealed class PlantTask(int item, int count, bool mow = false) : Step
 {
     /// <summary>Plant tiles that drop the item when cut (WorldGen.KillTile_GetItemDrops): tile type and frameX.</summary>
     private static readonly Dictionary<int, (int tile, int frameX)[]> Sources = new()
@@ -73,7 +77,7 @@ internal sealed class PlantTask(int item, int count) : Step
     private bool IsPlant(int x, int y)
     {
         Tile t = Main.tile[x, y];
-        return t.HasTile && Sources[item].Any(s => s.tile == t.TileType && s.frameX == t.TileFrameX);
+        return t.HasTile && Sources[item].Any(s => s.tile == t.TileType && (mow || s.frameX == t.TileFrameX));
     }
 
     private Point? Nearest(Player p)
@@ -104,7 +108,7 @@ internal sealed class PlantTask(int item, int count) : Step
     {
         Tick++;
         phaseTicks++;
-        if (Bag.Count(p, item) >= count)
+        if (mow ? cut >= count : Bag.Count(p, item) >= count)
         {
             Result = "success";
             return;
@@ -116,7 +120,7 @@ internal sealed class PlantTask(int item, int count) : Step
                 Point? t = Nearest(p);
                 if (t == null)
                 {
-                    Result = $"fail: no reachable {Bag.Name(item)} ({Bag.Count(p, item)}/{count})";
+                    Result = mow && cut > 0 ? "success" : $"fail: no reachable {Bag.Name(item)} ({(mow ? cut : Bag.Count(p, item))}/{count})";
                     return;
                 }
                 plant = t.Value;
@@ -146,7 +150,9 @@ internal sealed class PlantTask(int item, int count) : Step
                 if (!IsPlant(plant.X, plant.Y))
                 {
                     cut++;
-                    Set(Phase.Collect);
+                    // Mowing: only a mushroom among them is worth the walk to its drop.
+                    bool drop = !mow || Main.item.Any(it => it.active && it.type == item && Vector2.Distance(it.Center, new Vector2(plant.X * 16 + 8, plant.Y * 16 + 8)) < 48f);
+                    Set(drop ? Phase.Collect : Phase.Select);
                     break;
                 }
                 if (phaseTicks > 300 || !Navigator.InReach(p, plant, Navigator.PickBoost(p)))
@@ -174,11 +180,159 @@ internal sealed class PlantTask(int item, int count) : Step
     }
 
     public override bool UsesItem => phase == Phase.Cut;
-    public override object Detail => new { item = Bag.Name(item), cut, skipped = skip.Count, in_world = seen };
+    public override object Detail => new { item = Bag.Name(item), mow, cut, skipped = skip.Count, in_world = seen };
 
     /// <summary>Seeds of a herb (Daybloom 313 -> 307 ... Fireblossom 318 -> 312, Shiverthorn), else -1.</summary>
     public static int SeedOf(int herb) => herb >= ItemID.Daybloom && herb <= ItemID.Fireblossom ? herb - 6
         : herb == ItemID.Shiverthorn ? ItemID.ShiverthornSeeds : -1;
+}
+
+/// <summary>
+/// Smashes Shadow Orbs / Crimson Hearts with a hammer (any hammer: tile 31 is Main.tileHammer and takes the
+/// hammer's power, Player.ItemCheck_UseMiningTools), nearest reachable first, and picks up what each drops
+/// (WorldGen.CheckOrb: The Undertaker with musket balls, the Crimson Rod, the Panic Necklace...). Every third one
+/// smashed in the world summons the evil boss on the nearest player (WorldGen.shadowOrbCount, kept in the world
+/// file): the step ends when the boss is there, and the fight segment follows where the pilot stands. Before the
+/// blow that brings it, the pilot rests to most of its life (two minutes at most). The Bloody Spine's six Vicious
+/// Mushrooms can take hours on a world with little crimson grass (cr2_boc: one in the whole world at the start).
+/// </summary>
+internal sealed class OrbTask(int count) : Step
+{
+    private enum Phase { Select, Approach, Smash, Collect }
+    private Phase phase;
+    private Point orb;
+    private int phaseTicks, smashed, rested;
+    private readonly HashSet<Point> skip = [];
+    private readonly HashSet<int> drops = [];
+
+    private static int HammerSlot(Player p)
+    {
+        int best = -1;
+        for (int i = 0; i < 50; i++)
+            if (p.inventory[i].hammer > 0 && (best < 0 || p.inventory[i].hammer > p.inventory[best].hammer)) best = i;
+        return best;
+    }
+
+    private static bool IsOrb(Point o) => Main.tile[o.X, o.Y].HasTile && Main.tile[o.X, o.Y].TileType == TileID.ShadowOrbs;
+
+    private static bool BossHere() => NPC.AnyNPCs(NPCID.BrainofCthulhu) || NPC.AnyNPCs(NPCID.EaterofWorldsHead);
+
+    public override void Start(Player p)
+    {
+        if (HammerSlot(p) < 0) Result = "fail: no hammer";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        if (BossHere())
+        {
+            Result = "success";
+            return;
+        }
+        switch (phase)
+        {
+            case Phase.Select:
+            {
+                if (smashed >= count)
+                {
+                    Result = $"fail: {smashed} smashed, no boss";
+                    return;
+                }
+                Point at = Navigator.NodeOf(p);
+                Point? best = null;
+                float bestD = float.MaxValue;
+                foreach (Point o in ProbeTask.OrbTiles())
+                {
+                    if (skip.Contains(o)) continue;
+                    float d = Resources.TravelEstimate(at, o);
+                    if (d < bestD) { bestD = d; best = o; }
+                }
+                if (best == null)
+                {
+                    Result = $"fail: no reachable orb ({smashed} smashed)";
+                    return;
+                }
+                orb = best.Value;
+                Nav.SetGoal(new ReachGoal([orb, new Point(orb.X + 1, orb.Y), new Point(orb.X, orb.Y + 1), new Point(orb.X + 1, orb.Y + 1)]));
+                Set(Phase.Approach);
+                break;
+            }
+            case Phase.Approach:
+                if (!IsOrb(orb))
+                {
+                    Set(Phase.Select);
+                    break;
+                }
+                if (Nav.Arrived || Navigator.Grounded(p) && Navigator.InReach(p, orb))
+                {
+                    Set(Phase.Smash);
+                    break;
+                }
+                Nav.Control(p);
+                // Hearts are 200-350 rows down the chasm: ten minutes before giving one up for the next.
+                if (Nav.Failure != null || phaseTicks > 36000)
+                {
+                    skip.Add(orb);
+                    Set(Phase.Select);
+                }
+                break;
+            case Phase.Smash:
+            {
+                if (!IsOrb(orb))
+                {
+                    smashed++;
+                    drops.Clear();
+                    Set(Phase.Collect);
+                    break;
+                }
+                if (phaseTicks > 900 + rested || !Navigator.InReach(p, orb))
+                {
+                    skip.Add(orb);
+                    Set(Phase.Select);
+                    break;
+                }
+                Brake(p);
+                // The boss comes with this one: into it with most of the life.
+                if (WorldGen.shadowOrbCount == 2 && p.statLife < p.statLifeMax2 * 0.85f && rested < 7200)
+                {
+                    rested++;
+                    if (p.potionDelay <= 0 && p.itemAnimation == 0) p.QuickHeal();
+                    break;
+                }
+                int slot = HammerSlot(p);
+                if (slot < 0)
+                {
+                    Result = "fail: hammer gone";
+                    return;
+                }
+                UseAt(p, slot, orb);
+                break;
+            }
+            case Phase.Collect:
+            {
+                Vector2 c = new(orb.X * 16 + 16, orb.Y * 16 + 16);
+                if (phaseTicks < 10)
+                {
+                    foreach (Item it in Main.item)
+                        if (it.active && Vector2.Distance(it.Center, c) < 64f) drops.Add(it.type);
+                    break;
+                }
+                if (drops.Count == 0 || !Collect(p, drops, c, 8f) || phaseTicks > 600) Set(Phase.Select);
+                break;
+            }
+        }
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+    }
+
+    public override bool UsesItem => phase == Phase.Smash;
+    public override object Detail => new { smashed, skipped = skip.Count, world_count = WorldGen.shadowOrbCount, rested_s = rested / 60, at = new[] { orb.X, orb.Y } };
 }
 
 /// <summary>
