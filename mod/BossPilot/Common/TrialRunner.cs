@@ -150,6 +150,7 @@ public sealed class TrialRunner : ModSystem
             p.fallStart = site.Y;
             Plan.GrantLoadout(p, Scenario);
             RandomLoadout.Apply(p, Scenario, entry);
+            RouteGear.Enforce(p, entry, Mod);
         }
         else
             site = PrepareWithoutPlan(entry, p);

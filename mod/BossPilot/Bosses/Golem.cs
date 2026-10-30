@@ -27,25 +27,25 @@ public sealed class Golem : PilotPlan
     private static readonly HashSet<int> Npcs = [NPCID.Golem, NPCID.GolemHead, NPCID.GolemFistLeft, NPCID.GolemFistRight];
     protected override ISet<int> ModelledNpcs => Npcs;
 
-    // Loadouts. Golem follows Plantera: the post-Plantera ranger kit is Venus Magnum (Plantera
-    // drop), Shroomite armor (Truffle's autohammer), Sniper Scope from the dungeon and Leaf Wings
-    // from the Witch Doctor. stage_plus uses post-Golem gear (Chain Gun, Beetle Wings, Destroyer
-    // Emblem); min_preboss is the pre-Plantera Megashark kit. Ammo: the world's evil bullet, not
-    // homing Chlorophyte, which went into the fists punching at the pilot (Kits.EvilBullet).
+    // Loadouts. Golem follows Plantera. A route kit is the Megashark it already has (Plantera's
+    // drops are a lottery) with Hallowed armor, on boots and bottles (RouteGear: wings come from
+    // Golem's own Beetle Husks). stage_plus is the luckier post-Plantera kit (Venus Magnum,
+    // Chlorophyte armor); min_preboss drops the Avenger Emblem and the life fruit. Ammo: the
+    // world's evil bullet, not homing Chlorophyte, which went into the fists punching at the pilot.
 
     private static Kit KitFor(string tier) => tier switch
     {
         "min_preboss" => new Kit(ItemID.Megashark, Kits.EvilBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
-            [ItemID.FrostsparkBoots, ItemID.FlameWings, ItemID.RangerEmblem],
+            [.. RouteGear.Foot, ItemID.RangerEmblem],
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 500),
-        "stage_plus" => new Kit(ItemID.ChainGun, Kits.EvilBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
-            Kits.StandardBuffs, 600),
-        _ => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.LeafWings, ItemID.SniperScope, ItemID.AvengerEmblem, ItemID.RangerEmblem],
+        "stage_plus" => new Kit(ItemID.VenusMagnum, Kits.EvilBullet,
+            [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves],
+            [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
+            Kits.StandardBuffs, 540),
+        _ => new Kit(ItemID.Megashark, Kits.EvilBullet,
+            [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
+            [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 540),
     };
 

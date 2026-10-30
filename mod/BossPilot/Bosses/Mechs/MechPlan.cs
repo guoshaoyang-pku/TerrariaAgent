@@ -46,38 +46,21 @@ public abstract class MechPlan : BossPlan
         s.Biome == "space" ? ArenaSites.Default(s.Biome) : new Point(Main.spawnTileX, Main.spawnTileY);
 
     /// <summary>
-    /// Undoes what earlier scenarios on this worker left behind: floating remnants of an
-    /// enclosed arena's ceiling above surface arenas, another biome's painted floor slab
-    /// under a forest arena, and a running sandstorm.
+    /// Stops a sandstorm the scenario did not ask for and lights the Peace Candles. The world
+    /// itself is restored between attempts (JobRunner.ResetWorld), so the terrain is the world's.
     /// </summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
-        // Above this arena's own structure only (the enclosed box's ceiling is at 50 rows).
-        int top = s.Arena switch { "enclosed" => 51, "open_sky" => 81, _ => 41 };
-        if (s.Biome != "space")
-            for (int x = site.X - 85; x <= site.X + 85; x++)
-            for (int y = site.Y - 95; y < site.Y - top; y++)
-                if (WorldGen.InWorld(x, y, 2) && Main.tile[x, y].HasTile)
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-        if (s.Biome == "forest")
-            for (int x = site.X - 60; x < site.X + 60; x++)
-            for (int y = site.Y; y < site.Y + 16; y++)
-            {
-                if (!WorldGen.InWorld(x, y, 2)) continue;
-                Tile t = Main.tile[x, y];
-                if (t.HasTile && t.TileType is TileID.Sandstone or TileID.Ebonstone or TileID.Crimstone or TileID.Pearlstone
-                        or TileID.SnowBlock or TileID.JungleGrass or TileID.Ash)
-                    t.ResetToType(TileID.Stone);
-            }
         if (s.Weather != "sandstorm" && Terraria.GameContent.Events.Sandstorm.Happening)
             Terraria.GameContent.Events.Sandstorm.StopSandstorm();
         MechKit.PeaceCandles(site.X, site.Y);
     }
 
     /// <summary>
-    /// Master skybridge (MechKit.HasRunway): the floor row extended to RunwayHalf tiles each side
-    /// with 40 tiles of open air above it, as Master players build for the mechs. Gaps in the row
-    /// get stone, not platforms: a platform lets a dropping pilot fall into the valley below.
+    /// Master skybridge (MechKit.HasRunway): the floor row extended to RunwayHalf tiles each side,
+    /// as Master players build for the mechs, dug through what stands on it (Terrain.Bridge's
+    /// headroom). Gaps in the row get stone, not platforms: a platform lets a dropping pilot fall
+    /// into the valley below.
     /// </summary>
     protected static void BuildRunway(Point site)
     {
@@ -85,9 +68,12 @@ public abstract class MechPlan : BossPlan
         for (int x = site.X - half; x < site.X + half; x++)
         {
             if (!WorldGen.InWorld(x, site.Y, 2)) continue;
-            for (int y = site.Y - 40; y < site.Y; y++)
-                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType != TileID.PeaceCandle)
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+            for (int y = site.Y - Terrain.Headroom; y < site.Y; y++)
+            {
+                Tile t = Main.tile[x, y];
+                t.LiquidAmount = 0;
+                if (t.HasTile && t.TileType != TileID.PeaceCandle) WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+            }
             if (!Main.tile[x, site.Y].HasTile)
                 WorldGen.PlaceTile(x, site.Y, TileID.Stone, mute: true, forced: true);
         }
@@ -134,6 +120,9 @@ public abstract class MechPlan : BossPlan
         float cost = 0f;
         if (s.X < left + inset) cost += (left + inset - s.X) / 3f;
         if (s.X > right - inset) cost += (s.X - right + inset) / 3f;
+        // Off the end of a sky arena there is nothing to land on, and without wings (RouteGear)
+        // the fall is fatal: as bad as a hit.
+        if (ctx.Scenario.Arena == "open_sky" && (s.X < left || s.X > right)) cost += 400f + Math.Max(left - s.X, s.X - right);
         float alt = (MechKit.FloorY(ctx) - s.Y) / 16f;
         if (alt < lo) cost += (lo - alt) * 2f;
         if (alt > hi) cost += (alt - hi) * 2f;

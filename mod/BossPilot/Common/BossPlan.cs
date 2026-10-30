@@ -116,9 +116,16 @@ public static class ArenaSites
             // Player.Update clamps the player at tile 41.
             "space" => new Point(spawnX, (int)(Main.worldSurface * 0.35) - 1),
             "underground_jungle" => new Point(spawnX, (int)Main.rockLayer + 60),
-            "dungeon" => new Point(Main.dungeonX, Main.dungeonY + 40),
+            // In front of the dungeon entrance, toward the world center (where runners fight).
+            "dungeon" => DungeonFront(),
             _ => new Point(spawnX, SurfaceAt(spawnX)),
         };
+    }
+
+    public static Point DungeonFront()
+    {
+        int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
+        return new Point(x, SurfaceAt(x));
     }
 
     /// <summary>

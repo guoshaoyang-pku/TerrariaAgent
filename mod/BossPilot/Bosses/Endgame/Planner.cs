@@ -6,44 +6,24 @@ using Terraria;
 namespace BossPilot.Bosses.Endgame;
 
 /// <summary>
-/// Pilot dynamics on the Witch's Broom, replicated from Player.HorizontalMovement
-/// (mounted: maxRunSpeed = accRunSpeed = 9, runAcceleration = 0.16, airborne
-/// coast slowdown runSlowdown/2) and Mount.Hover (vertical 0.16 accel towards
-/// -8 / +8 / 0, doubled while reversing). Positions are centers in world px.
+/// Pilot dynamics on foot: the mech planner's player model (Mechs.PilotModel: run, jump, bottle
+/// jumps, wings, dashes, tile landing). The planner's vertical input uy maps onto the jump key:
+/// -1 climbs (jump, then each bottle, then the wings), 0 glides while falling when the pilot has
+/// wings, +1 drops through platforms. Positions are centers in world px.
 /// </summary>
-public static class BroomModel
+public static class Foot
 {
-    public const float Accel = 0.16f, MaxX = 9f, MaxY = 8f, Slowdown = 0.2f;
-    public static readonly Vector2 Half = new(10f, 21f);
+    public static readonly Vector2 Half = new(Mechs.PilotModel.HalfW, Mechs.PilotModel.HalfH);
 
-    public static void Step(ref Vector2 pos, ref Vector2 vel, int ux, int uy)
-    {
-        float vx = vel.X;
-        if (ux != 0)
-        {
-            if (vx * ux < MaxX)
-            {
-                if (vx * ux < -Slowdown) vx += ux * Slowdown;
-                vx += ux * Accel;
-            }
-        }
-        else if (vx > Slowdown * 0.5f) vx -= Slowdown * 0.5f;
-        else if (vx < -Slowdown * 0.5f) vx += Slowdown * 0.5f;
-        else vx = 0f;
+    /// <summary>The jump key for input uy in state s (the controller applies the same key).</summary>
+    public static bool Jump(Mechs.PilotModel m, in Mechs.PState s, int uy) =>
+        uy < 0 ? m.Climb(s) : uy == 0 && m.Wings && s.VY > 0f && !s.Ground;
 
-        float vy = vel.Y, lo = -0.001f, hi = -0.001f;
-        if (uy < 0) { vy -= Accel; lo = -MaxY; }
-        else if (uy > 0) { vy += Accel; hi = MaxY; }
-        if (vy < lo) vy = lo - vy < Accel ? lo : vy + Accel;
-        else if (vy > hi) vy = vy - hi < Accel ? hi : vy - Accel;
-
-        vel = new Vector2(vx, vy);
-        pos += vel;
-    }
+    public static void Step(Mechs.PilotModel m, ref Mechs.PState s, int ux, int uy) => m.Step(ref s, ux, Jump(m, s, uy), uy > 0);
 }
 
 /// <summary>
-/// Receding-horizon planner over the broom model. Candidates are input plans
+/// Receding-horizon planner over the on-foot pilot model (Foot). Candidates are input plans
 /// of one or two segments (left/none/right x up/none/down, switching after 12
 /// ticks) plus the previous best plan shifted by a tick. Each is rolled
 /// forward and scored on predicted clearance to every hazard, distance to the
@@ -66,6 +46,9 @@ public sealed class Planner
 
     public int LastUx { get; private set; }
     public int LastUy { get; private set; }
+    /// <summary>The jump key for this tick's input (Foot.Jump on the captured state).</summary>
+    public bool LastJump { get; private set; }
+    public readonly Mechs.PilotModel Model = new();
     public float LastCost { get; private set; }
     public float LastMinClearance { get; private set; }
 
@@ -87,8 +70,10 @@ public sealed class Planner
 
     private int[] evalTicks = [];
 
-    public (int ux, int uy) Plan(Vector2 pos, Vector2 vel, List<Hazard> hazards)
+    public (int ux, int uy) Plan(Player p, List<Hazard> hazards)
     {
+        Model.Capture(p, out Mechs.PState s0);
+        Vector2 pos = new(s0.X, s0.Y);
         if (evalTicks.Length == 0 || evalTicks[^1] != Horizon)
         {
             var e = new List<int>();
@@ -117,8 +102,8 @@ public sealed class Planner
                 while (tick < evalTicks[k - 1] && !h.Dead) { h.Step(Vector2.Zero); tick++; }
                 if (h.Dead) break;
                 h.Emit(scratch);
-                // Keep only shapes the broom (<= 9 px/tick) could reach by then.
-                float reach = BroomModel.MaxX * tick + Soft + Margin + 30f;
+                // Keep only shapes the pilot (running, falling or flying) could reach by then.
+                float reach = Math.Max(Model.AccRun, Model.MaxFall) * tick + Soft + Margin + 30f;
                 foreach (Shape sh in scratch) if (sh.Reach(pos) <= reach) fixedShapes[k].Add(sh);
                 scratch.Clear();
             }
@@ -140,19 +125,21 @@ public sealed class Planner
         PlanSpec bestPlan = candidates[0];
         foreach (PlanSpec c in candidates)
         {
-            float cost = Rollout(pos, vel, c, steps, out float minC);
+            float cost = Rollout(s0, c, steps, out float minC);
             (int ux, int uy) = c.At(1);
             if (ux != LastUx || uy != LastUy) cost += 0.5f;
             if (cost < best) { best = cost; bestPlan = c; bestMin = minC; }
         }
         previous = bestPlan;
         (LastUx, LastUy) = bestPlan.At(1);
+        LastJump = Foot.Jump(Model, s0, LastUy);
         LastCost = best; LastMinClearance = bestMin;
         return (LastUx, LastUy);
     }
 
-    private float Rollout(Vector2 pos, Vector2 vel, PlanSpec plan, int steps, out float minClear)
+    private float Rollout(Mechs.PState s, PlanSpec plan, int steps, out float minClear)
     {
+        Vector2 pos = new(s.X, s.Y);
         foreach (Hazard h in reactive) h.Rewind();
         float danger = 0, goal = 0, bounds = 0;
         minClear = float.MaxValue;
@@ -162,15 +149,16 @@ public sealed class Planner
             while (t < evalTicks[k - 1])
             {
                 (int ux, int uy) = plan.At(++t);
-                BroomModel.Step(ref pos, ref vel, ux, uy);
+                Foot.Step(Model, ref s, ux, uy);
+                pos = new Vector2(s.X, s.Y);
                 foreach (Hazard h in reactive) if (!h.Dead) h.Step(pos);
             }
             scratch.Clear();
             foreach (Hazard h in reactive) if (!h.Dead) h.Emit(scratch);
 
             float c = float.MaxValue;
-            foreach (Shape sh in fixedShapes[k]) c = Math.Min(c, sh.Clearance(pos, BroomModel.Half));
-            foreach (Shape sh in scratch) c = Math.Min(c, sh.Clearance(pos, BroomModel.Half));
+            foreach (Shape sh in fixedShapes[k]) c = Math.Min(c, sh.Clearance(pos, Foot.Half));
+            foreach (Shape sh in scratch) c = Math.Min(c, sh.Clearance(pos, Foot.Half));
             c -= Margin;
             minClear = Math.Min(minClear, c);
             // Weight per tick of horizon covered by this sample.
@@ -184,7 +172,6 @@ public sealed class Planner
             float oy = Math.Max(Box.Top - pos.Y, pos.Y - Box.Bottom);
             if (ox > 0) bounds += ox;
             if (oy > 0) bounds += oy;
-            if (k % 3 == 0 && Collision.SolidCollision(pos - BroomModel.Half, 20, 42)) bounds += 400f;
         }
         return danger + goal * GoalWeight / steps * 10f + bounds * 0.05f;
     }

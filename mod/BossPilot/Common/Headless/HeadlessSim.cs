@@ -34,6 +34,17 @@ public sealed class HeadlessSim : ModSystem
 
     private static string JobPath => Main.dedServ ? Environment.GetEnvironmentVariable("BOSSPILOT_JOB") : null;
 
+    /// <summary>
+    /// BOSSPILOT_WORLD_EVIL (crimson / corruption) forces the template world's evil: worldgen reads
+    /// WorldGen.WorldGenParam_Evil in a pass after this hook (the server CLI has no option for it).
+    /// </summary>
+    public override void PreWorldGen()
+    {
+        string evil = Environment.GetEnvironmentVariable("BOSSPILOT_WORLD_EVIL");
+        if (evil == "crimson") WorldGen.WorldGenParam_Evil = 1;
+        else if (evil == "corruption") WorldGen.WorldGenParam_Evil = 0;
+    }
+
     public override void Load()
     {
         if (string.IsNullOrEmpty(JobPath)) return;

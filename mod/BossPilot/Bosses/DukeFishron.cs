@@ -28,23 +28,23 @@ public sealed class DukeFishron : PilotPlan
     private static readonly HashSet<int> Projs = [ProjectileID.Sharknado, ProjectileID.Cthulunado];
     protected override ISet<int> ModelledProjectiles => Projs;
 
-    // Loadouts. Duke comes after Golem: Venus Magnum with Ichor bullets (defense -15 against his
-    // 50; no homing, so shots can also pop bubbles), Shroomite armor, Destroyer Emblem from
-    // Golem and Beetle Wings from Golem's beetle husks. stage_plus adds post-Duke/event gear
-    // (Chain Gun, Steampunk Wings); min_preboss is the pre-Golem Megashark kit.
+    // Loadouts. Duke comes after Golem: the route's Megashark with Ichor bullets (defense -15
+    // against his 50; no homing, so shots can also pop bubbles), Hallowed armor and Beetle Wings
+    // from Golem's beetle husks (RouteGear.Winged). stage_plus is the luckier post-Plantera kit
+    // (Venus Magnum, Chlorophyte armor); min_preboss is the pre-Golem kit, on boots and bottles.
     private static Kit KitFor(string tier) => tier switch
     {
         "min_preboss" => new Kit(ItemID.Megashark, ItemID.IchorBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
-            [ItemID.FrostsparkBoots, ItemID.LeafWings, ItemID.RangerEmblem, ItemID.AvengerEmblem],
+            [.. RouteGear.Foot, ItemID.RangerEmblem, ItemID.AvengerEmblem],
             [BuffID.Ironskin, BuffID.Swiftness, BuffID.Regeneration], 500),
-        "stage_plus" => new Kit(ItemID.ChainGun, ItemID.IchorBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.SteampunkWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
+        "stage_plus" => new Kit(ItemID.VenusMagnum, ItemID.IchorBullet,
+            [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves],
+            [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 600),
-        _ => new Kit(ItemID.VenusMagnum, ItemID.IchorBullet,
-            [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
-            [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
+        _ => new Kit(ItemID.Megashark, ItemID.IchorBullet,
+            [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
+            [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 600),
     };
 

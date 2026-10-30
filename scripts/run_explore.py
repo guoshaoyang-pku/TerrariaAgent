@@ -34,25 +34,9 @@ def load_catalog():
     return json.loads(CATALOG.read_text(encoding="utf-8"))
 
 
-def ensure_world(tmod, seed):
-    """Template world for a seed: the boss harness's arena.wld for its seed, else a new small world."""
-    if seed == 20261028:
-        return rt.ensure_world(tmod, seed)
-    d = rt.RUNS / f"_world_{seed}"
-    wld = d / "Worlds" / "explore.wld"
-    if wld.exists():
-        return wld
-    rt.stage_save_dir(d, tmod)
-    job = d / "empty_job.json"
-    job.write_text('{"scenarios": []}\n')
-    print(f"generating world (seed {seed}) ...", flush=True)
-    with open(d / "server.log", "w") as log:
-        subprocess.run(rt.server_cmd(d, ["-autocreate", "1", "-worldname", "explore", "-seed", str(seed), "-world", str(wld)]),
-                       cwd=rt.TML, env=rt.env(BOSSPILOT_JOB=job, BOSSPILOT_OUT=d / "out"),
-                       stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=900)
-    if not wld.exists():
-        sys.exit(f"world generation failed, see {d / 'server.log'}")
-    return wld
+def ensure_world(tmod, seed, evil):
+    """Template world for a seed and world evil: the boss harness's (one per seed and evil)."""
+    return rt.ensure_world(tmod, seed, evil)
 
 
 def launch(k, run_dir, job, tmod, wld, retry=0):
@@ -130,6 +114,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=5400, help="wall seconds per worker")
     ap.add_argument("--run", default="explore-" + time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--seed", type=int, default=20261028)
+    ap.add_argument("--evil", choices=["crimson", "corruption", "random"], default=rt.DEFAULT_EVIL)
     ap.add_argument("--no-build", action="store_true")
     a = ap.parse_args()
 
@@ -154,7 +139,7 @@ def main():
     base = {**base, "kind": "explore", "attempts": a.attempts, "spawns": a.spawns or base.get("spawns", False)}
 
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod" if a.no_build else rt.build_mod()
-    wld = ensure_world(tmod, a.seed)
+    wld = ensure_world(tmod, a.seed, a.evil)
     run_dir = rt.RUNS / a.run
     run_dir.mkdir(parents=True, exist_ok=True)
 

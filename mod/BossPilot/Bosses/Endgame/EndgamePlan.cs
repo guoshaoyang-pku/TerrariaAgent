@@ -10,7 +10,7 @@ namespace BossPilot.Bosses.Endgame;
 /// <summary>
 /// Shared controller for the endgame bosses: every tick it asks the boss for
 /// its hazard list (kernel-replica predictors), a goal point and keep-in box,
-/// runs the receding-horizon Planner on the broom model, then aims, fires and
+/// runs the receding-horizon Planner on the on-foot pilot model, then aims, fires and
 /// drinks healing potions. Subclasses supply the boss knowledge.
 /// </summary>
 public abstract class EndgamePlan : BossPlan
@@ -38,17 +38,17 @@ public abstract class EndgamePlan : BossPlan
 
     /// <summary>
     /// Leads a target whose AI replica is a hazard model (EmpressBody): the model is stepped
-    /// against the pilot flying on with its last broom input, and the shot meets it on that path.
+    /// against the pilot moving on with its last input, and the shot meets it on that path.
     /// </summary>
     protected Vector2 LeadModel(Player p, Hazard model, Func<Vector2> center)
     {
         model.Rewind();
-        Vector2 pos = p.Center, vel = p.velocity;
+        Planner.Model.Capture(p, out Mechs.PState s);
         modelPath[0] = center();
         for (int t = 1; t < modelPath.Length; t++)
         {
-            BroomModel.Step(ref pos, ref vel, Planner.LastUx, Planner.LastUy);
-            model.Step(pos);
+            Foot.Step(Planner.Model, ref s, Planner.LastUx, Planner.LastUy);
+            model.Step(new Vector2(s.X, s.Y));
             modelPath[t] = center();
         }
         model.Rewind();
@@ -73,12 +73,12 @@ public abstract class EndgamePlan : BossPlan
             Planner.Goal = detour;
             Planner.GoalWeight = 0.05f;
         }
-        (int ux, int uy) = Planner.Plan(p.Center, p.velocity, Hazards);
+        (int ux, int uy) = Planner.Plan(p, Hazards);
 
         p.controlLeft = ux < 0;
         p.controlRight = ux > 0;
-        p.controlUp = uy < 0;
-        p.controlJump = uy < 0 && (p.velocity.Y == 0f || !p.mount.Active);
+        p.controlUp = false;
+        p.controlJump = Planner.LastJump;
         p.controlDown = uy > 0;
 
         Vector2? aim = AimPoint(p, ctx);

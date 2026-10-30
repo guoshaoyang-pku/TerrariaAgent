@@ -120,7 +120,7 @@ public sealed class Planner
                 bool first = t <= pl.T1;
                 int h = first ? (pl.Dash ? Dash.Input(s.Dash, pl.H1) : pl.H1) : pl.H2;
                 V v = first ? pl.V1 : pl.V2;
-                bool jump = v == V.Rise || (v == V.Hover && s.VY > 0f && !s.Ground);
+                bool jump = v == V.Rise ? Model.Climb(s) : v == V.Hover && s.VY > 0f && !s.Ground;
                 Model.Step(ref s, h, jump, v == V.Drop);
                 traj[t] = s;
                 x0 = Math.Min(x0, s.X); x1 = Math.Max(x1, s.X);
@@ -187,7 +187,7 @@ public sealed class Planner
         LastDash = bp.Dash;
         p.controlLeft = h0 < 0;
         p.controlRight = h0 > 0;
-        p.controlJump = bp.V1 == V.Rise || (bp.V1 == V.Hover && s0.VY > 0f && !s0.Ground);
+        p.controlJump = bp.V1 == V.Rise ? Model.Climb(s0) : bp.V1 == V.Hover && s0.VY > 0f && !s0.Ground;
         p.controlDown = bp.V1 == V.Drop;
         p.controlUp = false;
     }

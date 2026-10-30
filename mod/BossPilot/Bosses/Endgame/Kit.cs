@@ -5,9 +5,9 @@ using Terraria.ID;
 namespace BossPilot.Bosses.Endgame;
 
 /// <summary>
-/// Loadout building blocks for the endgame plans: equipment slots, the Witch's
-/// Broom mount, buff potions and world progression flags. Plans compose these
-/// per tier; everything is vanilla and obtainable in a Classic world.
+/// Loadout building blocks for the endgame plans: equipment slots, buff potions
+/// and world progression flags. Plans compose these per tier from the route's
+/// gear (Common.RouteGear).
 /// </summary>
 public static class Kit
 {
@@ -39,19 +39,6 @@ public static class Kit
     {
         p.armor[slot] = new Item();
         p.armor[slot].SetDefaults(type);
-    }
-
-    /// <summary>
-    /// Mounts the Witch's Broom (Mourning Wood drop, post-Plantera): infinite hover
-    /// (Mount.DoesHoverIgnoresFatigue), no hitbox growth (heightBoost 0), 9 px/tick.
-    /// Its symmetric point-mass dynamics are what BroomModel predicts.
-    /// </summary>
-    public static void Broom(Player p)
-    {
-        p.miscEquips[3] = new Item();
-        p.miscEquips[3].SetDefaults(ItemID.WitchBroom);
-        if (p.mount.Active) p.mount.Dismount(p);
-        p.mount.SetMount(MountID.WitchBroom, p);
     }
 
     /// <summary>Pre-fight potions, applied as if drunk; lasts the whole attempt.</summary>

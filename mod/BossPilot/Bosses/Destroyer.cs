@@ -73,30 +73,17 @@ public sealed class Destroyer : MechPlan
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         base.DecorateArena(site, s);
+        // A skybridge as runners build it (dug where it meets a tree or hill); in space a platform
+        // floor over the open sky; in the box a raised row.
         if (Bridge(s))
-            Platforms(site.X - 75, site.X + 75, site.Y - BridgeHeight);
+            Terrain.Bridge(site.X - 75, site.X + 74, site.Y - BridgeHeight);
         else if (s.Arena == "open_sky")
-        {
-            for (int x = site.X - 80; x < site.X + 80; x++)
-            for (int y = site.Y; y <= site.Y + 10; y++)
-                if (WorldGen.InWorld(x, y, 2) && Main.tile[x, y].HasTile)
-                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            Platforms(site.X - 80, site.X + 80, site.Y);
-        }
-        if (s.Arena == "enclosed") Platforms(site.X - 48, site.X + 48, site.Y - EncHigh);
+            Terrain.Platforms(site.X - 80, site.X + 79, site.Y);
+        if (s.Arena == "enclosed") Terrain.Platforms(site.X - 48, site.X + 47, site.Y - EncHigh);
         int stand = Bridge(s) ? site.Y - BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
         MechKit.PeaceCandles(site.X, stand);
     }
 
-    private static void Platforms(int x0, int x1, int y)
-    {
-        for (int x = x0; x < x1; x++)
-        {
-            if (!WorldGen.InWorld(x, y, 2)) continue;
-            WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            WorldGen.PlaceTile(x, y, TileID.Platforms, mute: true, forced: true, style: 0);
-        }
-    }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {

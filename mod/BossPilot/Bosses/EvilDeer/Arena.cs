@@ -25,22 +25,16 @@ public static class Arena
         }
     }
 
-    public static void PlatformRow(int x0, int x1, int y)
-    {
-        for (int x = x0; x <= x1; x++)
-        {
-            if (!WorldGen.InWorld(x, y, 2)) continue;
-            ClearTile(x, y);
-            WorldGen.PlaceTile(x, y, TileID.Platforms, mute: true, forced: true, style: 0);
-        }
-    }
+    /// <summary>Platforms into the open cells of row y (Common.Terrain: no tile is removed).</summary>
+    public static void PlatformRow(int x0, int x1, int y) => Common.Terrain.Platforms(x0, x1, y);
 
+    /// <summary>Turns the solid blocks in the box into `tile` (painting: open cells stay open).</summary>
     public static void Fill(int x0, int x1, int y0, int y1, int tile)
     {
         for (int x = x0; x <= x1; x++)
         for (int y = y0; y <= y1; y++)
-            if (WorldGen.InWorld(x, y, 2))
-                Main.tile[x, y].ResetToType((ushort)tile);
+            if (Common.Terrain.SolidBlock(x, y))
+                Main.tile[x, y].TileType = (ushort)tile;
     }
 
     /// <summary>Topmost solid (non-platform) tile in column x at or below row y0, or -1.</summary>
@@ -63,7 +57,7 @@ public static class Arena
     /// Arena floor at the world spawn, fixed for the life of the server. ArenaSites.Default
     /// re-runs SurfaceAt every attempt, which then finds the previous attempt's platforms or
     /// box ceiling and stacks the new arena on top of it; the spawn row from worldgen does not move.
-    /// Everything left above the floor by earlier attempts is cleared.
+    /// The terrain around it is the world's (it is restored between attempts).
     /// </summary>
     public static Point SpawnSite()
     {
@@ -77,7 +71,6 @@ public static class Arena
             sites[key] = site;
             Trace.Line($"[site] spawn ({x},{Main.spawnTileY}) valid={valid} -> floor row {site.Y}");
         }
-        ClearBox(site.X - 125, site.X + 125, site.Y - 95, site.Y - 1);
         return site;
     }
 

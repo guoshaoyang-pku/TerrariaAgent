@@ -32,6 +32,7 @@ DOTNET = DOTNET_ROOT / "dotnet"
 BUILD = Path(os.environ["BOSSPILOT_BUILD"]) if os.environ.get("BOSSPILOT_BUILD") else RUNS / "_build"
 WORLD = RUNS / "_world"
 DEFAULT_SEED = 20261028
+DEFAULT_EVIL = "crimson"
 
 
 def env(**extra):
@@ -95,22 +96,31 @@ def stage_save_dir(d, tmod):
     (d / "Mods" / "enabled.json").write_text('["BossPilot"]\n')
 
 
-def ensure_world(tmod, seed):
-    """Generate the small template world once per seed (an empty job makes the server exit after worldgen).
+def world_dir(seed, evil):
+    """The template world's folder: .runs/_world for the default seed with worldgen's own evil
+    pick, .runs/_world_<seed> for other seeds; a forced evil adds c (Crimson) or e (Corruption)."""
+    tag = {"random": "", "crimson": "c", "corruption": "e"}[evil]
+    if seed == DEFAULT_SEED and not tag:
+        return WORLD
+    return RUNS / f"_world_{tag}{seed}"
 
-    The default seed keeps .runs/_world; any other seed gets .runs/_world_<seed>."""
-    d = WORLD if seed == DEFAULT_SEED else RUNS / f"_world_{seed}"
+
+def ensure_world(tmod, seed, evil=DEFAULT_EVIL):
+    """Generate the small template world once per seed and evil (an empty job makes the server
+    exit after worldgen). The world evil defaults to Crimson, the speedrun route's: post-WoF
+    souls and Ichor come easy there; the mod forces it before worldgen picks one."""
+    d = world_dir(seed, evil)
     wld = d / "Worlds" / "arena.wld"
     if wld.exists():
         return wld
     stage_save_dir(d, tmod)
     job = d / "empty_job.json"
     job.write_text('{"scenarios": []}\n')
-    print(f"generating template world (seed {seed}) ...", flush=True)
+    print(f"generating template world (seed {seed}, evil {evil}) ...", flush=True)
     with open(d / "server.log", "w") as log:
         subprocess.run(server_cmd(d, ["-autocreate", "1", "-worldname", "arena", "-seed", str(seed),
                                              "-world", str(wld)]),
-                       cwd=TML, env=env(BOSSPILOT_JOB=job, BOSSPILOT_OUT=d / "out"),
+                       cwd=TML, env=env(BOSSPILOT_JOB=job, BOSSPILOT_OUT=d / "out", BOSSPILOT_WORLD_EVIL=evil),
                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=900)
     if not wld.exists():
         sys.exit(f"world generation failed, see {d / 'server.log'}")
@@ -195,6 +205,8 @@ def main():
     ap.add_argument("--timeout", type=int, default=3600, help="seconds per worker")
     ap.add_argument("--run", default=time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    ap.add_argument("--evil", choices=["crimson", "corruption", "random"], default=DEFAULT_EVIL,
+                    help="world evil of the template world (default crimson, the route's)")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--difficulty", choices=["classic", "expert", "master"],
                     help="override every scenario's world game mode (default: the matrix's, classic)")
@@ -214,7 +226,7 @@ def main():
         scenarios = [{**s, "tactic": a.tactic, "name": f"{s['name']}.{a.tactic}"} for s in scenarios]
 
     tmod = BUILD / "Mods" / "BossPilot.tmod" if a.no_build else build_mod()
-    wld = ensure_world(tmod, a.seed)
+    wld = ensure_world(tmod, a.seed, a.evil)
     run_dir = RUNS / a.run
     run_dir.mkdir(parents=True, exist_ok=True)
 

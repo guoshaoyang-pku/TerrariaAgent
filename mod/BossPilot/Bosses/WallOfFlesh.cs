@@ -139,15 +139,34 @@ public sealed class WallOfFlesh : PilotPlan
     {
         if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y + 1); }
         if (s.Arena == "natural") return Route().start;
-        return new Point(Main.spawnTileX, Main.maxTilesY - 100);
+        return BridgeSite();
     }
 
-    private const int Corridor = 60;
+    private static Point? bridgeSite;
+    private static int bridgeWorld = -1;
 
     /// <summary>
-    /// Extends the 400-tile runway to an 840-tile hellbridge, raises the ceiling to 60 tiles,
-    /// drains every column above it up to the underworld roof and walls off both ends
-    /// (otherwise lava pools cut loose by the clearing pour onto the runway).
+    /// The hellbridge row a runner would pick: the one between 160 and 95 rows above the world's
+    /// bottom (below the wall's Y clamp, UnderworldLayer+80) whose span needs the least digging
+    /// for the bridge and 10 rows over it (Cart.LeastDigRow), so it runs through the open
+    /// cavern. The site is 6 rows below the bridge, as before.
+    /// </summary>
+    private static Point BridgeSite()
+    {
+        if (bridgeSite is Point cached && bridgeWorld == Main.worldID) return cached;
+        var probe = new Point(Main.spawnTileX, Main.maxTilesY - 100);
+        (int x0, int x1) = BridgeSpan(probe);
+        int row = Common.Movement.Cart.LeastDigRow(x0, x1, Main.maxTilesY - 160, Main.maxTilesY - 101, 10);
+        bridgeWorld = Main.worldID;
+        bridgeSite = new Point(Main.spawnTileX, row + 6);
+        Trace.Line($"hellbridge row {row} over {x0}..{x1}");
+        return bridgeSite.Value;
+    }
+
+    /// <summary>
+    /// An 840-tile hellbridge dug through the underworld the way a runner builds one
+    /// (Common.Terrain.Bridge: the platform row and 3 rows of headroom, nothing else), or the
+    /// cart route's track. The ash, hellstone and lava around it stay.
     /// </summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
@@ -159,32 +178,7 @@ public sealed class WallOfFlesh : PilotPlan
         }
         if (s.Arena != "bridge") return;
         (int x0, int x1) = BridgeSpan(site);
-        for (int x = x0; x <= x1; x++)
-        {
-            bool cap = x <= x0 + 1 || x >= x1 - 1;
-            for (int y = Main.UnderworldLayer; y < site.Y + 4; y++)
-            {
-                if (!WorldGen.InWorld(x, y, 2)) continue;
-                Tile t = Main.tile[x, y];
-                if (cap || y >= site.Y)
-                {
-                    if (!t.HasTile || !Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]) t.ResetToType(TileID.Stone);
-                }
-                else if (y >= site.Y - Corridor)
-                {
-                    // ClearTile, not KillTile: killing Hellstone below UnderworldLayer releases lava (WorldGen.KillTile).
-                    if (y == site.Y - 6) t.ResetToType(TileID.Platforms);
-                    else if (t.HasTile) t.ClearTile();
-                }
-            }
-        }
-        // The harness Flatten already killed Hellstone in the core, so drain everything last.
-        for (int x = x0; x <= x1; x++)
-        for (int y = Main.UnderworldLayer; y < site.Y + 4; y++)
-            if (WorldGen.InWorld(x, y, 2)) Main.tile[x, y].LiquidAmount = 0;
-        for (int x = x0 - 1; x <= x1 + 1; x++)
-        for (int y = site.Y - Corridor - 2; y < site.Y + 5; y++)
-            if (WorldGen.InWorld(x, y, 2)) WorldGen.SquareTileFrame(x, y, resetFrame: true);
+        Terrain.Bridge(x0, x1, site.Y - 6);
     }
 
     private int fleeDir;
