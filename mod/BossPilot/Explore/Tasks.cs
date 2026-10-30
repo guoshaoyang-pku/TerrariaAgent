@@ -348,10 +348,21 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
         ["crimson"] = [TileID.Crimstone, TileID.CrimsonGrass, TileID.Crimsand, TileID.CrimsonHardenedSand, TileID.CrimsonSandstone],
     };
 
-    /// <summary>A chest is in a biome when a fifth of the blocks within 15 tiles are that biome's.</summary>
+    /// <summary>
+    /// A chest is in a biome when a fifth of the blocks within 15 tiles are that biome's. Jungle
+    /// means the underground jungle's own chests, Ivy (Containers style 10) and Rich Mahogany (8),
+    /// which hold its accessories (Anklet of the Wind, Feral Claws, Flower Boots); a living tree's
+    /// chest at the jungle edge does not count.
+    /// </summary>
     private static bool InBiome(int x, int y, string biome)
     {
         if (biome == null) return true;
+        if (biome == "jungle")
+        {
+            Tile c = Main.tile[x, y];
+            int style = c.TileType == TileID.Containers ? c.TileFrameX / 36 : -1;
+            if (style is not (8 or 10)) return false;
+        }
         if (!BiomeTiles.TryGetValue(biome, out int[] types)) return true;
         int hit = 0, solid = 0;
         for (int i = x - 15; i <= x + 15; i++)
@@ -369,7 +380,9 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
     private readonly HashSet<int> done = [];
     private readonly HashSet<int> skipped = [];
     private readonly List<object> log = [];
-    private int chest = -1, openTicks, looted, fallbacks;
+    private int chest = -1, openTicks, looted, fallbacks, chestTicks;
+    /// <summary>Ticks the navigator gets to reach one chest before it is skipped.</summary>
+    private const int ChestBudget = 240 * 60;
 
     public override void Start(Player p) => Next(p);
 
@@ -401,6 +414,7 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
         Chest ch = Main.chest[chest];
         Nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
         openTicks = 0;
+        chestTicks = 0;
     }
 
     public override void Control(Player p)
@@ -415,10 +429,10 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
         if (!Nav.Arrived)
         {
             Nav.Control(p);
-            if (Nav.Failure != null)
+            if (Nav.Failure != null || ++chestTicks > ChestBudget)
             {
                 skipped.Add(chest);
-                log.Add(new { chest, at = new[] { c.x, c.y }, result = "unreachable: " + Nav.Failure });
+                log.Add(new { chest, at = new[] { c.x, c.y }, result = Nav.Failure != null ? "unreachable: " + Nav.Failure : $"not reached in {ChestBudget / 60} s" });
                 Next(p);
             }
             return;

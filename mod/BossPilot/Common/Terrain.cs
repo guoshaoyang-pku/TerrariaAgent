@@ -59,6 +59,39 @@ public static class Terrain
     }
 
     /// <summary>
+    /// The row for a skybridge over columns x0..x1: `clearance` rows above the highest ground on
+    /// the span (first solid block from the top below the sky layer; trees are not solid).
+    /// </summary>
+    public static int SkyRow(int x0, int x1, int clearance)
+    {
+        int top = Main.maxTilesY;
+        for (int x = Math.Max(x0, 5); x <= Math.Min(x1, Main.maxTilesX - 5); x++)
+            for (int y = (int)(Main.worldSurface * 0.4); y < Main.worldSurface + 50; y++)
+                if (SolidBlock(x, y)) { top = Math.Min(top, y); break; }
+        return top - clearance;
+    }
+
+    /// <summary>
+    /// A solid skybridge on row y, as runners build for long Master runways: a block in every
+    /// empty cell of the row (a platform would let a dropping pilot fall through) and the
+    /// headroom above it cut (tree crowns poking through).
+    /// </summary>
+    public static void SkyBridge(int x0, int x1, int y, ushort block = TileID.Stone)
+    {
+        for (int x = x0; x <= x1; x++)
+        {
+            if (!WorldGen.InWorld(x, y, 5)) continue;
+            for (int r = y - Headroom; r < y; r++)
+            {
+                Tile a = Main.tile[x, r];
+                a.LiquidAmount = 0;
+                if (a.HasTile && a.TileType != TileID.PeaceCandle) WorldGen.KillTile(x, r, fail: false, effectOnly: false, noItem: true);
+            }
+            if (!Main.tile[x, y].HasTile) WorldGen.PlaceTile(x, y, block, mute: true, forced: true);
+        }
+    }
+
+    /// <summary>
     /// Turns the existing solid blocks under columns x0..x1 (from row y down) into the biome's
     /// block until there are enough for its SceneMetrics threshold; no cell changes shape, so
     /// caves stay caves. Returns how many blocks were converted.

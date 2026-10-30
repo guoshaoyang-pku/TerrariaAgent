@@ -63,6 +63,8 @@ public sealed class Skeletron : PilotPlan
     {
         if (s.Biome != "dungeon") return ArenaSites.Default(s.Biome);
         int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
+        // Expert/Master need the long runway (WideHalf): a skybridge over the ground there.
+        if (Main.expertMode) return new Point(x, Terrain.SkyRow(x - WideHalf, x + WideHalf, 8));
         return new Point(x, ArenaSites.SurfaceAt(x));
     }
 
@@ -76,6 +78,7 @@ public sealed class Skeletron : PilotPlan
         int height = s.Arena == "open_sky" ? 80 : 40;
         if (Main.expertMode)
         {
+            Terrain.SkyBridge(site.X - WideHalf, site.X + WideHalf - 1, site.Y);
             Widen(site, s, half, height);
             half = WideHalf;
         }

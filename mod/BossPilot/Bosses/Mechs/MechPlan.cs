@@ -42,8 +42,14 @@ public abstract class MechPlan : BossPlan
     /// earlier space arena left at worldSurface/4 (or an enclosed arena's ceiling), so the
     /// "surface" arena would be rebuilt in the sky among wyverns.
     /// </summary>
-    public override Point ArenaSite(ScenarioConfig s) =>
-        s.Biome == "space" ? ArenaSites.Default(s.Biome) : new Point(Main.spawnTileX, Main.spawnTileY);
+    public override Point ArenaSite(ScenarioConfig s)
+    {
+        if (s.Biome == "space") return ArenaSites.Default(s.Biome);
+        // Master runways are skybridges over the terrain round spawn (MechPlan.BuildRunway).
+        if (MechKit.HasRunway(s))
+            return new Point(Main.spawnTileX, Terrain.SkyRow(Main.spawnTileX - MechKit.RunwayHalf, Main.spawnTileX + MechKit.RunwayHalf, 8));
+        return new Point(Main.spawnTileX, Main.spawnTileY);
+    }
 
     /// <summary>
     /// Stops a sandstorm the scenario did not ask for and lights the Peace Candles. The world
@@ -57,27 +63,12 @@ public abstract class MechPlan : BossPlan
     }
 
     /// <summary>
-    /// Master skybridge (MechKit.HasRunway): the floor row extended to RunwayHalf tiles each side,
-    /// as Master players build for the mechs, dug through what stands on it (Terrain.Bridge's
-    /// headroom). Gaps in the row get stone, not platforms: a platform lets a dropping pilot fall
-    /// into the valley below.
+    /// Master skybridge (MechKit.HasRunway): RunwayHalf tiles each side, 8 rows over the highest
+    /// ground round spawn (ArenaSite), as Master players build for the mechs (Terrain.SkyBridge:
+    /// stone, so a dropping pilot does not fall into the valley below).
     /// </summary>
-    protected static void BuildRunway(Point site)
-    {
-        int half = MechKit.RunwayHalf;
-        for (int x = site.X - half; x < site.X + half; x++)
-        {
-            if (!WorldGen.InWorld(x, site.Y, 2)) continue;
-            for (int y = site.Y - Terrain.Headroom; y < site.Y; y++)
-            {
-                Tile t = Main.tile[x, y];
-                t.LiquidAmount = 0;
-                if (t.HasTile && t.TileType != TileID.PeaceCandle) WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
-            }
-            if (!Main.tile[x, site.Y].HasTile)
-                WorldGen.PlaceTile(x, site.Y, TileID.Stone, mute: true, forced: true);
-        }
-    }
+    protected static void BuildRunway(Point site) =>
+        Terrain.SkyBridge(site.X - MechKit.RunwayHalf, site.X + MechKit.RunwayHalf - 1, site.Y);
 
     /// <summary>
     /// A headless server only rescans SceneMetrics (biome tile counts, candles) when asked;
