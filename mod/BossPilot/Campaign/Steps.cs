@@ -1419,7 +1419,8 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         // arrows first.
         Bag.BossAmmo = true;
         Bag.Organize(p);
-        wings = Bag.WearWings(p);
+        // Skeletron's pilot (BeeSkelWof) models a wingless body: a held jump would turn into flight.
+        wings = boss == "skeletron" ? null : Bag.WearWings(p);
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
         p.selectedItem = slot;
         var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds };

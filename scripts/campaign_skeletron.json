@@ -1,0 +1,24 @@
+{
+ "_doc": "Milestone 8: Skeletron, before Golem (Golem needs more than this kit; Skeletron opens the dungeon: bones for a Mechanical Skull, the way to a 200-power pickaxe and Chlorophyte). The Old Man's Curse at the dungeon door at night (NPC.SpawnSkeletron, what his chat button calls), fought where the pilot stands, no wings (the plan's pilot is wingless).",
+ "include": "campaign_plantera.json",
+ "goal": "skeletron",
+ "segments": [
+  {"name": "s_home", "type": "home", "optional": true, "attempts": 1, "max_seconds": 1500},
+  {"name": "s_hide", "type": "goto_arena", "target": "underground", "only": "eclipse", "max_seconds": 900, "optional": true, "attempts": 1},
+  {"name": "s_calm", "type": "wait", "until": "calm", "only": "eclipse", "max_seconds": 1500, "optional": true, "attempts": 1},
+  {"name": "s_home1", "type": "home", "optional": true, "attempts": 1, "max_seconds": 1500},
+  {"name": "s_shop", "type": "shop", "target": "Merchant", "items": {"LesserHealingPotion": 40, "WoodenArrow": 1500}, "sell": ["Granite", "GoodieBag", "AncientGoldHelmet", "NightVisionHelmet", "BatBat", "Yelets", "MythrilOre", "PalladiumHelmet", "PalladiumBreastplate", "PalladiumLeggings"], "optional": true, "attempts": 1, "where": "surface"},
+  {"name": "s_home2", "type": "home", "optional": true, "attempts": 1, "max_seconds": 1500},
+  {"name": "s_holy", "type": "craft", "item": "HolyArrow", "count": 1800, "partial": true, "optional": true, "attempts": 1},
+  {"name": "s_go", "type": "goto_arena", "target": "old_man", "max_seconds": 3600, "attempts": 3, "on_death": "s_go", "on_fail": "s_home"},
+  {"name": "s_wait", "type": "wait", "until": "night", "max_seconds": 1500, "optional": true, "attempts": 1, "on_death": "s_go"},
+  {"name": "s_back", "type": "goto_arena", "target": "old_man", "max_seconds": 900, "attempts": 2, "on_death": "s_go", "on_fail": "s_go"},
+  {"name": "s_buffs", "type": "buffs", "max_seconds": 120, "optional": true, "attempts": 1},
+  {"name": "s_summon", "type": "old_man", "max_seconds": 300, "attempts": 1, "on_fail": "s_wait", "on_death": "s_go"},
+  {"name": "s_fight", "type": "fight", "boss": "skeletron", "arena": "here", "site_dy": 0, "max_seconds": 600, "attempts": 1, "on_fail": "s_go", "on_death": "s_go"},
+  {"name": "s_loot", "type": "loot", "radius": 80, "max_seconds": 240, "optional": true, "attempts": 1},
+  {"name": "s_home3", "type": "home", "optional": true, "attempts": 1, "max_seconds": 3600, "checkpoint": true},
+  {"name": "s_end", "type": "end"},
+  {"name": "s_again", "type": "jump", "target": "s_home"}
+ ]
+}

@@ -503,6 +503,12 @@ public sealed class CampaignRunner
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
                 // target "bulb": beside the nearest Plantera's Bulb, on the row under it (the hall's floor).
+                // target "old_man": beside the Old Man at the dungeon door.
+                if (s.Target == "old_man")
+                {
+                    NPC man = Main.npc.FirstOrDefault(n => n.active && n.type == NPCID.OldMan) ?? throw new InvalidOperationException("no Old Man at the dungeon");
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = (int)(man.Center.X / 16f) - 3, Y = (int)(man.Bottom.Y / 16f) - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 // target "temple": where the way to the Lihzahrd Temple's door leaves the jungle (the door task
                 // goes on from there); "altar": beside the altar.
                 if (s.Target is "temple" or "altar")
@@ -569,7 +575,7 @@ public sealed class CampaignRunner
                 return new SummonTask(Item(), BossCatalog.Bosses[s.Boss ?? "eye_of_cthulhu"].NpcId);
             case "fight":
                 return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point((hellRow.X0 + hellRow.X1) / 2, hellRow.Row)
-                    : arenaSite.X >= 0 ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
+                    : arenaSite.X >= 0 && s.Arena != "here" ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
                     : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena);
             case "hellbridge":
                 return new HellBridgeTask(s.Length, hellRow, s.PastCenter);
@@ -609,6 +615,8 @@ public sealed class CampaignRunner
                 return new HallTask();
             case "temple_room":
                 return new HallTask(temple: true);
+            case "old_man":
+                return new OldManTask();
             case "temple_walk":
                 return new TempleWalkTask();
             case "temple_door":

@@ -47,10 +47,18 @@ public sealed class Skeletron : PilotPlan
         [ItemID.HermesBoots, ItemID.CloudinaBalloon, ItemID.Aglet, ItemID.AnkletoftheWind, ItemID.LuckyHorseshoe],
         [BuffID.Swiftness, BuffID.Ironskin, BuffID.Regeneration, BuffID.Archery, BuffID.Calm], Life: 400, Potion: ItemID.HealingPotion);
 
+    // What the campaign carries after Plantera (Skeletron put off until then): Marrow + Holy Arrows,
+    // Hallowed armor, no wings (this pilot's model is wingless).
+    private static readonly Kit.Tier Campaign = new(
+        ItemID.Marrow, ItemID.HolyArrow, 999,
+        ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+        [ItemID.HermesBoots, ItemID.MagicQuiver, ItemID.SharkToothNecklace, ItemID.CrossNecklace],
+        [], Life: 400, Potion: ItemID.GreaterHealingPotion);
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
-        Main.hardMode = false; // pre-hardmode boss; JobRunner never resets world progression
-        Kit.Apply(p, s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault }, s.MaxDurationSeconds);
+        Main.hardMode = s.Loadout == "campaign"; // pre-hardmode boss; JobRunner never resets world progression
+        Kit.Apply(p, s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, "campaign" => Campaign, _ => StageDefault }, s.MaxDurationSeconds);
     }
 
     /// <summary>Real dungeon column, floor deep enough for ZoneDungeon on every platform but above the 1.7x maxSpawns band.</summary>

@@ -120,6 +120,16 @@
           "name": "sk_dungeon_sky",
           "arena": "open_sky",
           "biome": "dungeon"
+        },
+        {
+          "name": "sk_campaign_dungeon",
+          "loadout": "campaign",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_campaign_surface",
+          "loadout": "campaign",
+          "biome": "forest"
         }
       ]
     },

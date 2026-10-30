@@ -546,3 +546,62 @@ internal sealed class TempleWalkTask : Step
     public override bool UsesItem => clearing.X >= 0;
     public override object Detail => new { route = route?.Count ?? 0, at = bestAt, fails, cleared };
 }
+
+/// <summary>
+/// Skeletron from the Old Man at the dungeon door, at night: his "Curse" button (Main's chat UI calls
+/// NPC.SpawnSkeletron for the talking player, the server does the same on its net message), from beside him
+/// like a right click's talk range. Success once Skeletron's head is up.
+/// </summary>
+internal sealed class OldManTask : Step
+{
+    private int oldMan = -1, tries;
+
+    public override void Start(Player p)
+    {
+        if (NPC.AnyNPCs(NPCID.SkeletronHead))
+        {
+            Result = "success";
+            return;
+        }
+        for (int i = 0; i < Main.maxNPCs; i++)
+            if (Main.npc[i].active && Main.npc[i].type == NPCID.OldMan) oldMan = i;
+        if (oldMan < 0) Result = NPC.downedBoss3 ? "success" : "fail: no Old Man at the dungeon";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (NPC.AnyNPCs(NPCID.SkeletronHead))
+        {
+            Result = "success";
+            return;
+        }
+        NPC m = Main.npc[oldMan];
+        if (!m.active || m.type != NPCID.OldMan)
+        {
+            Result = "fail: the Old Man is gone";
+            return;
+        }
+        if (Main.IsItDay())
+        {
+            Result = "fail: the Old Man curses only at night";
+            return;
+        }
+        var at = new Point((int)(m.Center.X / 16f), (int)(m.Bottom.Y / 16f));
+        if (Vector2.Distance(p.Center, m.Center) < 4f * 16f && Navigator.Grounded(p))
+        {
+            Brake(p);
+            if (Tick % 30 == 0)
+            {
+                NPC.SpawnSkeletron(p.whoAmI);
+                if (++tries > 10) Result = "fail: Skeletron does not come";
+            }
+            return;
+        }
+        if (Nav.Goal is not BoxGoal) Nav.SetGoal(new BoxGoal(at.X - 4, at.Y - 1, at.X + 2, at.Y - 1));
+        Nav.Control(p);
+        if (Nav.Failure != null || Tick > 7200) Result = "fail: cannot reach the Old Man: " + (Nav.Failure ?? "timeout");
+    }
+
+    public override object Detail => new { oldMan, tries };
+}
