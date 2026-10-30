@@ -32,7 +32,17 @@ def sh(args, **kw):
 
 
 def ssh(host, cmd, **kw):
-    return sh(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", host, cmd], **kw)
+    """Retries a connection that fails while it is being set up (ssh exits 255 within seconds)."""
+    import time
+    for tries in range(3):
+        t0 = time.time()
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", host, cmd], **kw)
+        if r.returncode == 0:
+            return r
+        if r.returncode != 255 or time.time() - t0 > 30:
+            break
+        time.sleep(5)
+    raise subprocess.CalledProcessError(r.returncode, ["ssh", host, cmd])
 
 
 def push(host, build):
