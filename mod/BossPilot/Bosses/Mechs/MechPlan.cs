@@ -114,6 +114,8 @@ public abstract class MechPlan : BossPlan
         // Off the end of a sky arena there is nothing to land on, and without wings (RouteGear)
         // the fall is fatal: as bad as a hit.
         if (ctx.Scenario.Arena == "open_sky" && (s.X < left || s.X > right)) cost += 400f + Math.Max(left - s.X, s.X - right);
+        // Below a floor built in the sky there is only the long fall.
+        if (Terrain.InSky(ctx.Site.Y) && s.Y > MechKit.FloorY(ctx) + 24f) cost += 400f + (s.Y - MechKit.FloorY(ctx)) / 4f;
         float alt = (MechKit.FloorY(ctx) - s.Y) / 16f;
         if (alt < lo) cost += (lo - alt) * 2f;
         if (alt > hi) cost += (alt - hi) * 2f;

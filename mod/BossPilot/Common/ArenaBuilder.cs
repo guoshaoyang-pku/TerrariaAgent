@@ -23,9 +23,11 @@ public static class ArenaBuilder
                 break;
             case "open_sky":
                 // Vertical juking needs somewhere to drop from/onto: the rows are built over
-                // whatever is below, and a platform line on the floor row is the whole floor at
-                // sky height (on the ground it only bridges the dips).
-                Terrain.Platforms(origin.X - 80, origin.X + 79, origin.Y);
+                // whatever is below. In the sky the floor is a 360-tile stone skybridge (a
+                // wingless pilot dropping through a platform floor, or knocked off a short one,
+                // falls to its death); on the ground a platform line only bridges the dips.
+                if (Terrain.InSky(origin.Y)) Terrain.SkyBridge(origin.X - 180, origin.X + 179, origin.Y);
+                else Terrain.Platforms(origin.X - 80, origin.X + 79, origin.Y);
                 Platforms(origin, width: 160, rows: 3, gap: 14);
                 break;
             case "enclosed":

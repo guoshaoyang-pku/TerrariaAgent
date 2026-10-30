@@ -17,7 +17,8 @@ public static class Arenas
     public static void Platforms(Point site, int width, int height, int rows, int gap)
     {
         int x0 = site.X - width / 2, x1 = site.X + width / 2 - 1;
-        Common.Terrain.Platforms(x0, x1, site.Y);
+        if (Common.Terrain.InSky(site.Y)) Common.Terrain.SkyBridge(x0, x1, site.Y);
+        else Common.Terrain.Platforms(x0, x1, site.Y);
         for (int r = 1; r <= rows; r++) Common.Terrain.Platforms(x0, x1, site.Y - gap * r);
     }
 

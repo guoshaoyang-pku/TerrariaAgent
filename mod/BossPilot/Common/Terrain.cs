@@ -17,6 +17,9 @@ public static class Terrain
     /// <summary>The pilot is 3 tiles tall: a bridge clears this many rows above its platforms.</summary>
     public const int Headroom = 3;
 
+    /// <summary>Rows in the sky layer and just under it (ZoneSkyHeight is y below 0.35 worldSurface): nothing to land on below.</summary>
+    public static bool InSky(int y) => y < Main.worldSurface * 0.4;
+
     /// <summary>A solid block (not a platform) at (x, y).</summary>
     public static bool SolidBlock(int x, int y)
     {

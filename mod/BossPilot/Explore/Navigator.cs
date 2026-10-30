@@ -110,6 +110,12 @@ internal sealed class Navigator
     {
         tick++;
         if (Goal == null || Failure != null) return;
+        // Walking starts out of the cart (a rail task leaves the pilot in it when stopped on a bridge).
+        if (Common.Movement.Cart.Riding(p))
+        {
+            p.mount.Dismount(p);
+            return;
+        }
         Point node = NodeOf(p);
         bool grounded = Grounded(p);
         if (grounded && Goal.Contains(node.X, node.Y))

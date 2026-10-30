@@ -78,7 +78,13 @@ public sealed class Destroyer : MechPlan
         if (Bridge(s))
             Terrain.Bridge(site.X - 75, site.X + 74, site.Y - BridgeHeight);
         else if (s.Arena == "open_sky")
+        {
+            // The middle of the sky floor as platforms: Stormbow arrows rain through them onto the
+            // segments circling below (a stone floor stopped nine in ten volleys).
+            for (int x = site.X - 80; x <= site.X + 79; x++)
+                if (Main.tile[x, site.Y].HasTile && Main.tile[x, site.Y].TileType == TileID.Stone) Main.tile[x, site.Y].ClearTile();
             Terrain.Platforms(site.X - 80, site.X + 79, site.Y);
+        }
         if (s.Arena == "enclosed") Terrain.Platforms(site.X - 48, site.X + 47, site.Y - EncHigh);
         int stand = Bridge(s) ? site.Y - BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
         MechKit.PeaceCandles(site.X, stand);
@@ -177,6 +183,8 @@ public sealed class Destroyer : MechPlan
         float lo = box ? EncHigh - 0.5f : -0.5f, hi = box ? EncHigh + 4f : 8f;
         // Below the stand (bridge or the box's high row) is where the body and its lasers are.
         if (alt < lo) cost += (lo - alt) * (box ? 0.8f : 3f);
+        // Under a floor built in the sky there is only the long fall (no wings before Golem).
+        if (Terrain.InSky(ctx.Site.Y) && alt < -2f) cost += 400f - alt * 4f;
         if (alt > hi) cost += (alt - hi) * 0.8f;
         if (!s.Ground && s.Wing < 30f) cost += (30f - s.Wing) * 0.05f * Math.Max(0f, alt - lo);
         // Keep running along the bridge so aimed lasers trail behind.
