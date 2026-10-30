@@ -127,6 +127,8 @@ public sealed class EmpressOfLight : EndgamePlan
     {
         NPC boss = FindNpc(Entry.NpcId);
         if (boss == null) return null;
-        return Lead(p, boss.Center, boss.velocity);
+        // Her AI replica knows where each attack flies her; her current velocity does not.
+        var body = new EmpressBody(boss);
+        return LeadModel(p, body, () => body.Center);
     }
 }
