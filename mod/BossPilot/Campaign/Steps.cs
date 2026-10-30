@@ -234,7 +234,7 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
     }
 
     private int item = alternatives[0];
-    private enum Phase { Plan, Site, Place, Craft, Pickup, Done }
+    private enum Phase { Plan, Site, Place, Craft, Pickup, Done, Walk }
     private Phase phase;
     private CraftPlan plan;
     private int stepIndex, craftedInStep, phaseTicks, failures, placeTries;
@@ -271,8 +271,42 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
             while (n > held + 1 && !CraftPlan.Make(Available(p), Nearby(p), item, n).Ok) n--;
             count = n;
         }
+        if (WalkToStation(p)) return;
         Replan(p);
     }
+
+    /// <summary>
+    /// Short of a station here but one stands within 40 tiles (the anvil on the house's other floor):
+    /// walk over to it; the plan is made there.
+    /// </summary>
+    private bool WalkToStation(Player p)
+    {
+        if (walked || CraftPlan.Make(Available(p), Nearby(p), item, count).Ok) return false;
+        var near = Nearby(p);
+        Point n = Navigator.NodeOf(p);
+        var far = new Dictionary<int, Point>();
+        for (int x = n.X - 40; x <= n.X + 40; x++)
+        for (int y = n.Y - 25; y <= n.Y + 25; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile) continue;
+            int t = Main.tile[x, y].TileType;
+            if (near.Contains(t) || !CraftPlan.IsStation(t)) continue;
+            if (!far.TryGetValue(t, out Point at) || Math.Abs(x - n.X) + Math.Abs(y - n.Y) < Math.Abs(at.X - n.X) + Math.Abs(at.Y - n.Y)) far[t] = new Point(x, y);
+        }
+        var with = new HashSet<int>(near.Concat(far.Keys));
+        CraftPlan wide = CraftPlan.Make(Available(p), with, item, count);
+        if (!wide.Ok) return false;
+        int need = wide.Steps.SelectMany(st => st.recipe.requiredTile).FirstOrDefault(t => t >= 0 && far.ContainsKey(t), -1);
+        if (need < 0) return false;
+        Point stn = far[need];
+        walked = true;
+        log.Add(new { walk = CraftPlan.TileName(need), at = new[] { stn.X, stn.Y } });
+        Nav.SetGoal(new BoxGoal(stn.X - 4, stn.Y - 3, stn.X + 1, stn.Y + 1));
+        Set(Phase.Walk);
+        return true;
+    }
+
+    private bool walked;
 
     private HashSet<int> Nearby(Player p)
     {
@@ -304,6 +338,15 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
         phaseTicks++;
         switch (phase)
         {
+            case Phase.Walk:
+                if (Nav.Arrived && Navigator.Grounded(p) || Nav.Failure != null || phaseTicks > 1800)
+                {
+                    Brake(p);
+                    Replan(p);
+                    break;
+                }
+                Nav.Control(p);
+                break;
             case Phase.Place:
             {
                 Brake(p);
