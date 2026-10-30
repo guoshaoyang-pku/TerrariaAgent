@@ -164,9 +164,9 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             safe &= evil.Count(tx, g) < 150;
             if (safe) rejected[3]++;
             else rejected[4]++;
-            // Away from the evil biome there is no reason to raise the pillar among Corruptors.
-            if (any && !safe) continue;
-            float score = (safe ? 0f : 400f) + (g - row) * 6f + (off + half) * 1.5f + Math.Abs(tx - Main.spawnTileX) * 0.3f + (median - highest) * (any ? 5f : 30f);
+            // Hardmode's spread reaches the soil under most valleys: an evil foot of the pillar costs in
+            // proportion (only its lower rows are in the zone; the fight row itself must be clear, above).
+            float score = (safe ? 0f : 400f + (any ? evil.Count(tx, g) * 0.5f : 0f)) + (g - row) * 6f + (off + half) * 1.5f + Math.Abs(tx - Main.spawnTileX) * 0.3f + (median - highest) * (any ? 5f : 30f);
             if (score < bestScore)
             {
                 bestScore = score;
