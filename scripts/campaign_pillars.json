@@ -401,8 +401,9 @@
    "type": "use",
    "item": "LifeFruit",
    "count": 1,
-   "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "on_fail": "lu_m_fdone",
+   "_why": "at 500 a Life Fruit does nothing: the loop ends"
   },
   {
    "name": "lu_m_loop",
