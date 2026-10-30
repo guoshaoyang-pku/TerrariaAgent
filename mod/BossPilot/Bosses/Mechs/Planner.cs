@@ -1,11 +1,13 @@
 using System;
 using Terraria;
+using BossPilot.Common.Movement;
 
 namespace BossPilot.Bosses.Mechs;
 
 /// <summary>
 /// Short-horizon model-predictive movement: every tick, roll the pilot model forward
-/// H ticks under each of 216 two-segment control plans (switch after 5 or 14 ticks), score each against the shared
+/// H ticks under each of 216 two-segment control plans (switch after 5 or 14 ticks), plus 54 that
+/// open with a tap dash when the pilot has one (Common.Movement.Dash), score each against the shared
 /// threat prediction (swept hitbox tests) plus a boss-specific goal, and apply the first
 /// tick of the best one. Re-planning every tick absorbs model and prediction error.
 /// </summary>
@@ -16,7 +18,8 @@ public sealed class Planner
     public const int H = Threats.H;
     private const float HitCost = 1000f, NearCost = 25f, NearDist = 40f, SwitchCost = 3f;
 
-    private readonly record struct Plan(int H1, V V1, int T1, int H2, V V2);
+    /// <summary>Dash: the first segment taps toward H1 until the dash starts (Dash.Input), then holds it.</summary>
+    private readonly record struct Plan(int H1, V V1, int T1, int H2, V V2, bool Dash = false);
 
     private static readonly Plan[] Plans = BuildPlans();
     public readonly Threats Threats = new();
@@ -73,6 +76,11 @@ public sealed class Planner
         foreach (V v2 in new[] { V.Fall, V.Hover, V.Rise })
         for (int h2 = -1; h2 <= 1; h2++)
             list.Add(new Plan(h1, v1, t1, h2, v2));
+        foreach (int h1 in new[] { -1, 1 })
+        foreach (V v1 in new[] { V.Fall, V.Rise, V.Hover })
+        for (int h2 = -1; h2 <= 1; h2++)
+        foreach (V v2 in new[] { V.Fall, V.Hover, V.Rise })
+            list.Add(new Plan(h1, v1, 14, h2, v2, Dash: true));
         return list.ToArray();
     }
 
@@ -99,16 +107,18 @@ public sealed class Planner
         int bestIdx = 0, bestHit = -1, free = 0, bestTag = 0;
         float hw = PilotModel.HalfW + Pad, hh = PilotModel.HalfH + Pad;
 
+        bool canDash = Dash.Supported(s0.Dash.Kind) && !s0.Dash.Mounted;
         for (int i = 0; i < Plans.Length; i++)
         {
             Plan pl = Plans[i];
+            if (pl.Dash && !canDash) continue;
             traj[0] = s0;
             PState s = s0;
             float x0 = s.X, x1 = s.X, y0 = s.Y, y1 = s.Y;
             for (int t = 1; t <= H; t++)
             {
                 bool first = t <= pl.T1;
-                int h = first ? pl.H1 : pl.H2;
+                int h = first ? (pl.Dash ? Dash.Input(s.Dash, pl.H1) : pl.H1) : pl.H2;
                 V v = first ? pl.V1 : pl.V2;
                 bool jump = v == V.Rise || (v == V.Hover && s.VY > 0f && !s.Ground);
                 Model.Step(ref s, h, jump, v == V.Drop);
@@ -146,6 +156,15 @@ public sealed class Planner
                     if (core >= from && (firstHit < 0 || core < firstHit)) { firstHit = core; hitTag = th.Shots[k].Tag; }
                 }
             }
+            for (int k = 0; k < th.PursuerCount; k++)
+            {
+                th.PursuitHit(th.Pursuers[k], traj, hw, hh, out int core, out int margin);
+                if (margin > 0)
+                {
+                    cost += th.Pursuers[k].Weight * Penalty(core, margin, from);
+                    if (core >= from && (firstHit < 0 || core < firstHit)) { firstHit = core; hitTag = th.Pursuers[k].Tag; }
+                }
+            }
             if (firstHit < 0) free++;
             if (cost >= bestCost) continue;
             for (int t = 4; t <= H; t += 4) cost += Goal(traj[t], t) * 0.1f;
@@ -164,12 +183,17 @@ public sealed class Planner
         tagHistory[histPos] = bestTag;
         histPos = (histPos + 1) % history.Length;
         Plan bp = Plans[bestIdx];
-        p.controlLeft = bp.H1 < 0;
-        p.controlRight = bp.H1 > 0;
+        int h0 = bp.Dash ? Dash.Input(s0.Dash, bp.H1) : bp.H1;
+        LastDash = bp.Dash;
+        p.controlLeft = h0 < 0;
+        p.controlRight = h0 > 0;
         p.controlJump = bp.V1 == V.Rise || (bp.V1 == V.Hover && s0.VY > 0f && !s0.Ground);
         p.controlDown = bp.V1 == V.Drop;
         p.controlUp = false;
     }
+
+    /// <summary>Whether the plan applied last tick was a dash plan (diagnostics).</summary>
+    public bool LastDash { get; private set; }
 
     public void Reset() => lastPlan = -1;
 

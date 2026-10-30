@@ -48,7 +48,64 @@ public sealed class Threats
     public readonly Shot[] Shots = new Shot[48];
     public int ShotCount;
 
-    public void Clear() { Count = 0; ShotCount = 0; }
+    /// <summary>
+    /// An NPC that re-aims at the pilot every tick (Skeletron Prime's spin): plan-dependent, so
+    /// evaluated per plan. It drifts at Vel until tick Start, then for Ticks ticks moves straight
+    /// at the pilot's position after the pilot's own move that tick, at Base px/tick; with Bands
+    /// (Expert/Master) x1.05 beyond 150 px and x1.1 per 50 px band from 200 to 600 px.
+    /// </summary>
+    public struct Pursuer
+    {
+        public Vector2 Pos, Vel;
+        public float HW, HH, Base, Margin, Weight;
+        public int Start, Ticks, Tag;
+        public bool Bands;
+
+        public readonly float SpeedAt(float dist)
+        {
+            float s = Base;
+            if (!Bands) return s;
+            if (dist > 150f) s *= 1.05f;
+            for (float band = 200f; band <= 600f; band += 50f)
+                if (dist > band) s *= 1.1f;
+            return s;
+        }
+    }
+
+    public readonly Pursuer[] Pursuers = new Pursuer[4];
+    public int PursuerCount;
+
+    public void Clear() { Count = 0; ShotCount = 0; PursuerCount = 0; }
+
+    public void AddPursuer(NPC n, int start, int ticks, float baseSpeed, bool bands, float margin = 6f, float weight = 1f)
+    {
+        if (PursuerCount >= Pursuers.Length) return;
+        Pursuers[PursuerCount++] = new Pursuer
+        {
+            Pos = n.Center, Vel = Displacement(n), HW = n.width * 0.5f, HH = n.height * 0.5f, Base = baseSpeed,
+            Margin = margin, Weight = weight, Start = Math.Max(1, start), Ticks = ticks, Tag = n.type, Bands = bands,
+        };
+    }
+
+    /// <summary>First ticks the pursuer meets the pilot on this plan: core = boxes touch, margin = within Margin.</summary>
+    public void PursuitHit(in Pursuer pu, PState[] tr, float hw, float hh, out int core, out int margin)
+    {
+        core = margin = -1;
+        Vector2 pos = pu.Pos, v = pu.Vel;
+        for (int t = 1; t <= H; t++)
+        {
+            if (t >= pu.Start && t < pu.Start + pu.Ticks)
+            {
+                Vector2 d = new(tr[t].X - pos.X, tr[t].Y - pos.Y);
+                float len = d.Length();
+                if (len > 0f) v = d * (pu.SpeedAt(len) / len);
+            }
+            pos += v;
+            float gx = Math.Abs(tr[t].X - pos.X) - pu.HW - hw, gy = Math.Abs(tr[t].Y - pos.Y) - pu.HH - hh;
+            if (margin < 0 && gx < pu.Margin && gy < pu.Margin) margin = t;
+            if (gx < 0f && gy < 0f) { core = t; return; }
+        }
+    }
 
     public void AddShot(int tf, Vector2 src, float speed, float offset, float noise, float size, int life = H, float weight = 1f, Vector2 drift = default)
         => AddDash(tf, src, speed, offset, noise, size, size, life, H, 1f, weight, drift);

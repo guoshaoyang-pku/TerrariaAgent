@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Xna.Framework;
 using Terraria;
+using BossPilot.Common.Movement;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -79,29 +80,51 @@ public struct SimState
 {
     public Vector2 Pos, Vel;
     public int Jump;
-    public bool ReleaseJump, Cloud;
+    public bool ReleaseJump;
+    /// <summary>Bottle jumps used since landing (Common.Movement.Bottles); a mounted cart blocks them all.</summary>
+    public byte Used;
+    public DashState Dash;
+    /// <summary>Riding a minecart (Common.Movement.Cart), with the kernel's track-boost memory.</summary>
+    public bool Cart;
+    public Vector2 LastBoost;
 
     public readonly Vector2 Center => Pos + new Vector2(PlayerSim.W / 2f, PlayerSim.H / 2f);
 }
 
 /// <summary>
-/// Kinematic replica of Player.HorizontalMovement / JumpMovement / gravity /
-/// DryCollision for a dry, unmounted, wingless pilot. Terrain goes through the
+/// Kinematic replica of Player.HorizontalMovement / JumpMovement / DashMovement (tap dashes,
+/// Common.Movement.Dash) / gravity / DryCollision for a dry, unmounted, wingless pilot. Terrain goes through the
 /// game's own Collision.StepUp and Collision.TileCollision, so platforms,
 /// slopes and walls behave as in the kernel.
 /// </summary>
 public static class PlayerSim
 {
-    public const int W = 20, H = 42;
-    public static bool HasCloud;
+    public const int W = 20;
+    /// <summary>Player height: 42, 52 on a minecart (mount heightBoost 10); set by From.</summary>
+    public static int H = 42;
+    /// <summary>Duration multipliers of the pilot's bottle jumps, in the order the kernel takes them.</summary>
+    public static float[] Bottles = [];
+    /// <summary>The live pilot, for Minecart.TrackCollision.</summary>
+    public static Player Pilot;
 
-    public static SimState From(Player p) => new()
+    public static SimState From(Player p)
+    {
+        Pilot = p;
+        H = p.height;
+        return Snapshot(p);
+    }
+
+    private static SimState Snapshot(Player p) => new()
     {
         Pos = p.position,
         Vel = p.velocity,
         Jump = p.jump,
         ReleaseJump = p.releaseJump,
-        Cloud = HasCloud && p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        // A mounted cart sets blockExtraJumps.
+        Used = Common.Movement.Cart.Riding(p) ? (byte)Bottles.Length : Common.Movement.Bottles.Used(p),
+        Dash = Common.Movement.Dash.From(p),
+        Cart = Common.Movement.Cart.Riding(p),
+        LastBoost = p.lastBoost,
     };
 
     public static void Step(ref SimState s, int dir, bool jump, bool down)
@@ -109,7 +132,8 @@ public static class PlayerSim
         bool ground = s.Vel.Y == 0f;
         float maxRun = PilotPhysics.MaxRun, accRun = PilotPhysics.AccRun, acc = PilotPhysics.RunAcc, slow = PilotPhysics.RunSlow;
         float vx = s.Vel.X;
-        if (dir < 0 && vx > -maxRun) { if (vx > slow) vx -= slow; vx -= acc; }
+        if (s.Cart) Common.Movement.Cart.Horizontal(ref vx, dir, ground, maxRun, acc, slow);
+        else if (dir < 0 && vx > -maxRun) { if (vx > slow) vx -= slow; vx -= acc; }
         else if (dir > 0 && vx < maxRun) { if (vx < -slow) vx += slow; vx += acc; }
         else if (dir < 0 && vx > -accRun) { if (ground) { if (vx > slow) vx -= slow; vx -= acc * 0.2f; } }
         else if (dir > 0 && vx < accRun) { if (ground) { if (vx < -slow) vx += slow; vx += acc * 0.2f; } }
@@ -124,11 +148,11 @@ public static class PlayerSim
                 if (s.Vel.Y == 0f) s.Jump = 0;
                 else { s.Vel.Y = -PilotPhysics.JumpSpeed; s.Jump--; }
             }
-            else if ((ground || s.Cloud) && s.ReleaseJump)
+            else if ((ground || s.Used < Bottles.Length) && s.ReleaseJump)
             {
                 s.Vel.Y = -PilotPhysics.JumpSpeed;
-                if (ground) { s.Jump = PilotPhysics.JumpHeight; s.Cloud = HasCloud; }
-                else { s.Jump = (int)(PilotPhysics.JumpHeight * 0.75f); s.Cloud = false; }
+                if (ground) { s.Jump = PilotPhysics.JumpHeight; s.Used = s.Cart ? (byte)Bottles.Length : (byte)0; }
+                else { s.Jump = (int)(PilotPhysics.JumpHeight * Bottles[s.Used]); s.Used++; }
             }
             s.ReleaseJump = false;
         }
@@ -138,8 +162,22 @@ public static class PlayerSim
             s.ReleaseJump = true;
         }
 
+        // Player.DashMovement runs after JumpMovement.
+        bool wall = dir != 0 && Collision.SolidCollision(s.Pos + new Vector2(dir * 2f, 0f), W, H);
+        Common.Movement.Dash.Step(ref s.Dash, ref s.Vel.X, dir, maxRun, accRun, wall);
+
         s.Vel.Y += PilotPhysics.Gravity;
         if (s.Vel.Y > PilotPhysics.MaxFall) s.Vel.Y = PilotPhysics.MaxFall;
+
+        if (s.Cart && Pilot != null)
+        {
+            // Riding: the kernel's track snap, then tile collision through platforms.
+            Vector2 cv = Common.Movement.Cart.Collide(Pilot, ref s.Pos, ref s.Vel, ref s.LastBoost, W, H, down, out _);
+            if (Collision.up) s.Jump = 0;
+            s.Vel = cv;
+            s.Pos += cv;
+            return;
+        }
 
         if (s.Vel.Y >= PilotPhysics.Gravity && !down)
         {
@@ -151,7 +189,7 @@ public static class PlayerSim
         if (PilotPhysics.WaterWalk) v = Collision.WaterCollision(s.Pos, v, W, H, down, false, true);
         s.Vel = v;
         s.Pos += v;
-        if (s.Vel.Y == 0f && HasCloud) s.Cloud = true;
+        if (s.Vel.Y == 0f && !s.Cart) s.Used = 0;
     }
 }
 
@@ -196,18 +234,30 @@ public struct QueenBeeCharge
         return q;
     }
 
+    /// <remarks>
+    /// Expert and up (AI_043 expertMode branches, by life fraction f): charges at 16, +2 below
+    /// f 0.75 / 0.5 / 0.25 / 0.1 (Classic 12); lining up at max vy 12 +1/+1/+2/+2 and accel
+    /// 0.15 +0.05/+0.05/+0.05/+0.1; turning back 550/500/450/300 px past the pilot (600); one
+    /// more charge below 1/2, 1/3 and 1/5 of her life. Enrage adds the same on top in every mode.
+    /// </remarks>
     public static QueenBeeCharge From(NPC n, int enrage)
     {
+        float f = n.life / (float)n.lifeMax;
+        bool ex = Main.expertMode;
+        int s75 = ex && f < 0.75f ? 1 : 0, s50 = ex && f < 0.5f ? 1 : 0, s25 = ex && f < 0.25f ? 1 : 0, s10 = ex && f < 0.1f ? 1 : 0;
+        int charges = 2 + enrage;
+        if (ex) charges += (n.life < n.lifeMax / 2 ? 1 : 0) + (n.life < n.lifeMax / 3 ? 1 : 0) + (n.life < n.lifeMax / 5 ? 1 : 0);
+        float turn = !ex ? 600f : f < 0.1f ? 300f : f < 0.25f ? 450f : f < 0.5f ? 500f : f < 0.75f ? 550f : 600f;
         var q = new QueenBeeCharge
         {
             Enrage = enrage,
-            ChargeSpeed = 12f + 7f * enrage,
+            ChargeSpeed = (ex ? 16f + 2f * (s75 + s50 + s25 + s10) : 12f) + 7f * enrage,
             TolY = 20f + 20f * enrage,
-            AccY = 0.15f + 0.5f * enrage,
-            MaxVy = 12f + 3f * enrage,
-            TurnDist = 600f - 100f * enrage,
+            AccY = 0.15f + 0.05f * (s75 + s50 + s25) + 0.1f * s10 + 0.5f * enrage,
+            MaxVy = 12f + s75 + s50 + 2f * (s25 + s10) + 3f * enrage,
+            TurnDist = turn - 100f * enrage,
             Ai1 = (int)n.ai[1],
-            LastLaunchAi1 = 2 * (2 + enrage),
+            LastLaunchAi1 = 2 * charges,
         };
         q.Phase = q.Ai1 % 2 == 0 ? 0 : n.ai[2] == 1f ? 2 : 1;
         return q;
@@ -259,23 +309,46 @@ public struct QueenBeeCharge
 }
 
 /// <summary>
-/// Replica of Skeletron's head (aiStyle 11, Classic) and hands (aiStyle 12):
-/// hover/spin for the head, idle tracking, slam (rise until 200 px above the head,
-/// then 18 px/tick at the pilot) and sweep (swing out to 500 px, then 17 px/tick)
-/// for the hands, with the ai[3] attack clock. Hands read the head's simulated position.
+/// Replica of Skeletron's head (aiStyle 11) and hands (aiStyle 12): hover/spin for the
+/// head, idle tracking, slam (rise until 200 px above the head, then 18 px/tick at the
+/// pilot) and sweep (swing out to 500 px, then 17 px/tick) for the hands, with the ai[3]
+/// attack clock. Hands read the head's simulated position.
+/// Expert/Master (Main.expertMode): the head hovers harder (0.03/4, 0.07/9.5) and spins at
+/// 3.5 px/tick times 1.05..1.1 per 50 px band beyond 150 px (x1.05 with one hand, x1.1 with
+/// none); hands run the attack clock 1.5x, apply the idle tracking twice per tick, rise at
+/// -0.16 up to -13, slam at 21 and sweep with 0.17 accel up to 12, then at 22 px/tick.
 /// </summary>
 public struct SkeletronPart
 {
     public float Side, Counter, HeadTimer;
-    public int State;
-    public bool Spin;
+    public int State, Hands;
+    public bool Spin, Expert;
 
-    public static SkeletronPart Head(NPC n) => new() { Spin = n.ai[1] == 1f, HeadTimer = n.ai[2] };
+    public static SkeletronPart Head(NPC n)
+    {
+        int hands = 0;
+        foreach (NPC h in Main.npc)
+            if (h.active && h.type == NPCID.SkeletronHand && (int)h.ai[1] == n.whoAmI) hands++;
+        return new() { Spin = n.ai[1] == 1f, HeadTimer = n.ai[2], Hands = hands, Expert = Main.expertMode };
+    }
 
     public static SkeletronPart Hand(NPC hand, NPC head) => new()
     {
-        Side = hand.ai[0], State = (int)hand.ai[2], Counter = hand.ai[3], Spin = head.ai[1] != 0f,
+        Side = hand.ai[0], State = (int)hand.ai[2], Counter = hand.ai[3], Spin = head.ai[1] != 0f, Expert = Main.expertMode,
     };
+
+    /// <summary>The head's spin speed toward the pilot at this distance (AI_011, ai[1] == 1).</summary>
+    public readonly float SpinSpeed(float dist)
+    {
+        if (!Expert) return 1.5f;
+        float s = 3.5f;
+        if (dist > 150f) s *= 1.05f;
+        for (float band = 200f; band <= 600f; band += 50f)
+            if (dist > band) s *= 1.1f;
+        if (Hands == 0) s *= 1.1f;
+        else if (Hands == 1) s *= 1.05f;
+        return s;
+    }
 
     public void StepHead(ref Vector2 pos, ref Vector2 vel, Vector2 size, Vector2 ppos, Vector2 pc)
     {
@@ -284,16 +357,17 @@ public struct SkeletronPart
         {
             Vector2 d = pc - c;
             float len = d.Length();
-            if (len > 0f) vel = d * (1.5f / len);
+            if (len > 0f) vel = d * (SpinSpeed(len) / len);
             if (++HeadTimer >= 400f) { Spin = false; HeadTimer = 0f; }
         }
         else
         {
             if (++HeadTimer >= 800f) { Spin = true; HeadTimer = 0f; }
-            if (pos.Y > ppos.Y - 250f) { if (vel.Y > 0f) vel.Y *= 0.98f; vel.Y -= 0.02f; if (vel.Y > 2f) vel.Y = 2f; }
-            else if (pos.Y < ppos.Y - 250f) { if (vel.Y < 0f) vel.Y *= 0.98f; vel.Y += 0.02f; if (vel.Y < -2f) vel.Y = -2f; }
-            if (c.X > pc.X) { if (vel.X > 0f) vel.X *= 0.98f; vel.X -= 0.05f; if (vel.X > 8f) vel.X = 8f; }
-            if (c.X < pc.X) { if (vel.X < 0f) vel.X *= 0.98f; vel.X += 0.05f; if (vel.X < -8f) vel.X = -8f; }
+            float ay = Expert ? 0.03f : 0.02f, my = Expert ? 4f : 2f, ax = Expert ? 0.07f : 0.05f, mx = Expert ? 9.5f : 8f;
+            if (pos.Y > ppos.Y - 250f) { if (vel.Y > 0f) vel.Y *= 0.98f; vel.Y -= ay; if (vel.Y > my) vel.Y = my; }
+            else if (pos.Y < ppos.Y - 250f) { if (vel.Y < 0f) vel.Y *= 0.98f; vel.Y += ay; if (vel.Y < -my) vel.Y = -my; }
+            if (c.X > pc.X) { if (vel.X > 0f) vel.X *= 0.98f; vel.X -= ax; if (vel.X > mx) vel.X = mx; }
+            if (c.X < pc.X) { if (vel.X < 0f) vel.X *= 0.98f; vel.X += ax; if (vel.X < -mx) vel.X = -mx; }
         }
         pos += vel;
     }
@@ -314,20 +388,26 @@ public struct SkeletronPart
             }
             else
             {
-                if (++Counter >= 300f) { State++; Counter = 0f; }
-                if (pos.Y > headPos.Y + 230f) { if (vel.Y > 0f) vel.Y *= 0.96f; vel.Y -= 0.04f; if (vel.Y > 3f) vel.Y = 3f; }
-                else if (pos.Y < headPos.Y + 230f) { if (vel.Y < 0f) vel.Y *= 0.96f; vel.Y += 0.04f; if (vel.Y < -3f) vel.Y = -3f; }
-                float tx = headCx - 200f * Side;
-                if (hx > tx) { if (vel.X > 0f) vel.X *= 0.96f; vel.X -= 0.07f; if (vel.X > 8f) vel.X = 8f; }
-                if (hx < tx) { if (vel.X < 0f) vel.X *= 0.96f; vel.X += 0.07f; if (vel.X < -8f) vel.X = -8f; }
+                Counter += Expert ? 1.5f : 1f;
+                if (Counter >= 300f) { State++; Counter = 0f; }
+                // Expert runs this tracking block once more before the shared one (same tick).
+                for (int pass = Expert ? 2 : 1; pass > 0; pass--)
+                {
+                    if (pos.Y > headPos.Y + 230f) { if (vel.Y > 0f) vel.Y *= 0.96f; vel.Y -= 0.04f; if (vel.Y > 3f) vel.Y = 3f; }
+                    else if (pos.Y < headPos.Y + 230f) { if (vel.Y < 0f) vel.Y *= 0.96f; vel.Y += 0.04f; if (vel.Y < -3f) vel.Y = -3f; }
+                    float tx = headCx - 200f * Side;
+                    if (hx > tx) { if (vel.X > 0f) vel.X *= 0.96f; vel.X -= 0.07f; if (vel.X > 8f) vel.X = 8f; }
+                    if (hx < tx) { if (vel.X < 0f) vel.X *= 0.96f; vel.X += 0.07f; if (vel.X < -8f) vel.X = -8f; }
+                }
             }
         }
         else if (State == 1)
         {
             vel.X *= 0.95f;
-            vel.Y -= 0.1f;
-            if (vel.Y < -8f) vel.Y = -8f;
-            if (pos.Y < headPos.Y - 200f) { State = 2; vel = Aim(pos + size / 2f, pc, 18f, vel); }
+            vel.Y -= Expert ? 0.16f : 0.1f;
+            float cap = Expert ? -13f : -8f;
+            if (vel.Y < cap) vel.Y = cap;
+            if (pos.Y < headPos.Y - 200f) { State = 2; vel = Aim(pos + size / 2f, pc, Expert ? 21f : 18f, vel); }
         }
         else if (State == 2)
         {
@@ -336,8 +416,9 @@ public struct SkeletronPart
         else if (State == 4)
         {
             vel.Y *= 0.95f;
-            vel.X = MathHelper.Clamp(vel.X + 0.1f * -Side, -8f, 8f);
-            if (hx < headCx - 500f || hx > headCx + 500f) { State = 5; vel = Aim(pos + size / 2f, pc, 17f, vel); }
+            float cap = Expert ? 12f : 8f;
+            vel.X = MathHelper.Clamp(vel.X + (Expert ? 0.17f : 0.1f) * -Side, -cap, cap);
+            if (hx < headCx - 500f || hx > headCx + 500f) { State = 5; vel = Aim(pos + size / 2f, pc, Expert ? 22f : 17f, vel); }
         }
         else if (State == 5 && ((vel.X > 0f && hx > pc.X) || (vel.X < 0f && hx < pc.X))) State = 0;
         pos += vel;
@@ -372,6 +453,9 @@ public struct EyeEmitter
         if (f < 0.5f) { e.Rate += 1f; e.Shots++; e.Speed += 1f; }
         if (f < 0.25f) { e.Rate += 1f; e.Shots += 2; e.Speed += 1f; }
         if (f < 0.1f) { e.Rate += 2f; e.Shots += 3; e.Speed += 2f; }
+        // Expert/Master: the clock gains 0.5 more and bursts are a shot longer; below 10% another 2 and 3.
+        if (Main.expertMode) { e.Rate += 0.5f; e.Shots++; }
+        if (Main.expertMode && f < 0.1f) { e.Rate += 2f; e.Shots += 3; }
         return e;
     }
 
@@ -421,6 +505,8 @@ public struct Cand
 {
     public sbyte Dir1, Dir2;
     public byte Switch, JumpAt, JumpHold, CloudAt, CloudHold, DownUntil;
+    /// <summary>Tap-dash plan: before Switch the horizontal input is Dash.Input(state, Dir1).</summary>
+    public bool Dash;
 
     public readonly void At(int k, out int dir, out bool jump, out bool down)
     {
@@ -430,7 +516,7 @@ public struct Cand
     }
 
     public override readonly string ToString() =>
-        $"{Dir1}/{Dir2}@{Switch} j{(JumpHold == 0 ? "-" : JumpAt + "x" + JumpHold)} c{(CloudHold == 0 ? "-" : CloudAt + "x" + CloudHold)} d{DownUntil}";
+        $"{(Dash ? "dash " : "")}{Dir1}/{Dir2}@{Switch} j{(JumpHold == 0 ? "-" : JumpAt + "x" + JumpHold)} c{(CloudHold == 0 ? "-" : CloudAt + "x" + CloudHold)} d{DownUntil}";
 }
 
 /// <summary>Objective handed to the planner: where the pilot would like to be.</summary>
@@ -484,6 +570,11 @@ public sealed class Planner
             Add(l, sw, 0, 0, 0, 20, 0);       // cloud jump now (if airborne)
             Add(l, sw, 0, 0, 0, 0, 14);       // drop through platforms
         }
+        // Tap dashes (only tried when the pilot has one): dash toward d for 14 ticks, then h2.
+        foreach (sbyte d in new sbyte[] { -1, 1 })
+        foreach (sbyte h2 in new sbyte[] { -1, 0, 1 })
+        foreach ((byte at, byte hold) in new (byte, byte)[] { (0, 0), (0, 30), (0, 6) })
+            cands.Add(new Cand { Dir1 = d, Dir2 = h2, Switch = 14, JumpAt = at, JumpHold = hold, Dash = true });
     }
 
     private void Add(sbyte[] l, byte sw, byte jumpAt, byte hold, byte cloudAt, byte cloudHold, byte down) =>
@@ -596,12 +687,14 @@ public sealed class Planner
         SkeletronPart[] sst = skState;
         EyeEmitter[] est = eyeState;
 
+        bool canDash = Common.Movement.Dash.Supported(s0.Dash.Kind) && !s0.Dash.Mounted;
         for (int ci = 0; ci < cands.Count + 1; ci++)
         {
             Cand c;
             if (ci < cands.Count) c = cands[ci];
             else if (continuing) c = Shift(last);
             else break;
+            if (c.Dash && !canDash) continue;
 
             SimState s = s0;
             int ne = 0;
@@ -617,6 +710,7 @@ public sealed class Planner
             for (int k = 1; k <= hz; k++)
             {
                 c.At(k - 1, out int dir, out bool jump, out bool down);
+                if (c.Dash && k - 1 < c.Switch) dir = Common.Movement.Dash.Input(s.Dash, c.Dir1);
                 PlayerSim.Step(ref s, dir, jump, down);
                 float px0 = s.Pos.X, py0 = s.Pos.Y, px1 = px0 + PlayerSim.W, py1 = py0 + PlayerSim.H;
                 Vector2 pc = s.Center;
@@ -708,7 +802,7 @@ public sealed class Planner
 
             float cost = path + near * 3f;
             if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal);
-            else if (goal.KeepJump && s.Vel.Y != 0f && !s.Cloud) cost += 12f;
+            else if (goal.KeepJump && s.Vel.Y != 0f && s.Used >= PlayerSim.Bottles.Length) cost += 12f;
             if (ci == cands.Count) cost -= 1.5f; // hysteresis: keep the plan in progress
             if (cost < best)
             {
@@ -733,6 +827,7 @@ public sealed class Planner
         LastCost = best;
         LastHitAt = bestHit;
         bestC.At(0, out int d0, out bool j0, out bool dn0);
+        if (bestC.Dash && bestC.Switch > 0) d0 = Common.Movement.Dash.Input(s0.Dash, bestC.Dir1);
         p.controlLeft = d0 < 0;
         p.controlRight = d0 > 0;
         p.controlJump = j0;
@@ -806,6 +901,23 @@ public static class Gun
         }
         if (t < 0f || t > 240f) return target;
         return target + tvel * t;
+    }
+
+    /// <summary>
+    /// The intercept point for the held weapon, raised by the drop its arrows take on the way
+    /// (Common.Combat.Ballistics: 0.1 px/update^2 after 15 updates; bullets and Jester's Arrows fly straight).
+    /// </summary>
+    public static Vector2 Lead(Player p, Vector2 target, Vector2 tvel)
+    {
+        (float speed, float grav, float delay) = Common.Combat.Ballistics.Of(p);
+        speed = Math.Max(speed, 1f);
+        Vector2 aim = Lead(p.Center, target, tvel, speed);
+        if (grav > 0f)
+        {
+            float t = Vector2.Distance(p.Center, aim) / speed, ft = Math.Max(0f, t - delay);
+            aim.Y -= 0.5f * grav * ft * ft;
+        }
+        return aim;
     }
 
     /// <summary>Aims at a world point and pulls the trigger (re-pressing for weapons without autofire).</summary>

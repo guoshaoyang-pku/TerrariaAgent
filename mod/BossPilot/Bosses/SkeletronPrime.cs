@@ -30,21 +30,49 @@ public sealed class SkeletronPrime : MechPlan
 
     public override void SpawnBoss(Player p, ScenarioConfig s) => SpawnAbove(p, NPCID.SkeletronPrime, 32);
 
+    /// <summary>
+    /// Expert/Master (AI_032): the head hovers harder (0.03/4, 0.07/9.5) and spins at 6 px/tick
+    /// x1.05 beyond 150 px and x1.1 per 50 px band from 200 to 600 px (up to ~15), against
+    /// Classic's flat 2: past ~220 px it outruns the pilot. Master fights it on the skybridge.
+    /// </summary>
+    public override void DecorateArena(Point site, ScenarioConfig s)
+    {
+        base.DecorateArena(site, s);
+        if (MechKit.HasRunway(s)) BuildRunway(site);
+    }
+
+    private float runSide;
+
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         this.ctx = ctx;
         RefreshBiomes(p, ctx);
         planner.Threats.Clear();
-        CollectThreats(p, accCap: 0.5f);
-        float patrol = PatrolTarget(p, 240f);
         NPC head = Find(NPCID.SkeletronPrime), laser = Find(NPCID.PrimeLaser);
+        // The spinning head re-aims at the pilot every tick: a pursuer, not a straight-line NPC.
+        bool spin = head != null && head.ai[1] == 1f, spinSoon = head != null && head.ai[1] == 0f && 600f - head.ai[2] <= Planner.H;
+        CollectThreats(p, n => (spin || spinSoon) && n.whoAmI == head.whoAmI, accCap: 0.5f);
+        if (spin) planner.Threats.AddPursuer(head, 1, (int)(400f - head.ai[2]), Main.expertMode ? 6f : 2f, Main.expertMode);
+        else if (spinSoon) planner.Threats.AddPursuer(head, (int)(600f - head.ai[2]) + 1, 400, Main.expertMode ? 6f : 2f, Main.expertMode);
+        float patrol = PatrolTarget(p, 240f);
+        if (MechKit.HasRunway(ctx.Scenario) && head != null)
+        {
+            // Set off for the far end of the skybridge 1.5 s before the spin, so the head starts it
+            // behind a pilot already at speed; run there for the whole spin.
+            (float left, float right) = MechKit.ArenaSpan(ctx);
+            if (spin || head.ai[2] >= 510f)
+            {
+                if (runSide == 0f) runSide = p.Center.X < (left + right) / 2f ? 1f : -1f;
+                patrol = runSide > 0f ? right - 120f : left + 120f;
+            }
+            else runSide = 0f;
+        }
         if (laser != null) ShotSchedule.PrimeLaser(laser, planner.Threats);
         NPC saw = Find(NPCID.PrimeSaw), vice = Find(NPCID.PrimeVice), cannon = Find(NPCID.PrimeCannon);
         if (saw != null) ShotSchedule.PrimeSaw(saw, planner.Threats);
         if (vice != null) ShotSchedule.PrimeVice(vice, planner.Threats);
         if (cannon != null) ShotSchedule.PrimeCannon(cannon, planner.Threats);
-        planner.Goal = (s, t) => Goal(s, t, patrol, head);
-        planner.Drive(p);
+        Drive(p, (s, t) => Goal(s, t, patrol, head));
         Shoot(p, Intruder(p) ?? (head != null && head.Center.Y > p.Center.Y - 560f ? head : null));
         Finish(p);
         return true;

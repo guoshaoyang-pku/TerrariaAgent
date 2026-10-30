@@ -50,7 +50,8 @@ public sealed class Skeletron : PilotPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Main.hardMode = false; // pre-hardmode boss; JobRunner never resets world progression
-        Kit.Apply(p, s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault }, s.MaxDurationSeconds);
+        Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
+        Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
     }
 
     /// <summary>Real dungeon column, floor deep enough for ZoneDungeon on every platform but above the 1.7x maxSpawns band.</summary>
@@ -69,12 +70,56 @@ public sealed class Skeletron : PilotPlan
         if (s.Biome != "dungeon") return;
         int half = s.Arena == "open_sky" ? 80 : 60;
         int height = s.Arena == "open_sky" ? 80 : 40;
+        if (Main.expertMode)
+        {
+            Widen(site, s, half, height);
+            half = WideHalf;
+        }
         for (int x = site.X - half - 2; x <= site.X + half + 2; x++)
         {
             for (int y = site.Y - height - 2; y < site.Y; y++)
                 if (WorldGen.InWorld(x, y, 2)) Main.tile[x, y].WallType = WallID.BlueDungeonUnsafe;
             for (int y = site.Y; y < site.Y + 3; y++)
                 if (WorldGen.InWorld(x, y, 2) && x >= site.X - half && x < site.X + half) Main.tile[x, y].ResetToType(TileID.BlueDungeonBrick);
+        }
+        BreakWaterCandles(site.X - half - 85, site.X + half + 85, site.Y - height - 62, site.Y + 62);
+    }
+
+    /// <summary>
+    /// A lit Water Candle (tile 49, frameX &lt; 18) anywhere in the 169x124 biome scan sets
+    /// ZoneWaterCandle: maxSpawns x1.5 (6 -> 9 with Calm in the dungeon), more than Skeletron's
+    /// npc slots, so Dungeon Guardians spawn mid-fight. Worldgen puts them on dungeon shelves;
+    /// break every one the pilot's scan can reach from anywhere in the arena.
+    /// </summary>
+    internal static void BreakWaterCandles(int x0, int x1, int y0, int y1)
+    {
+        for (int x = Math.Max(x0, 1); x <= Math.Min(x1, Main.maxTilesX - 2); x++)
+            for (int y = Math.Max(y0, 1); y <= Math.Min(y1, Main.maxTilesY - 2); y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.WaterCandle)
+                    WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+    }
+
+    // Expert/Master spins chase at up to ~9.5 px/tick for 400 ticks, so a 120-tile arena pins the
+    // pilot against a wall every spin; Expert players fight Skeletron on a long runway instead.
+    private const int WideHalf = 125;
+
+    /// <summary>Extends the arena box, its floor and its platform rows to WideHalf tiles each side.</summary>
+    private static void Widen(Point site, ScenarioConfig s, int half, int height)
+    {
+        int gap = s.Arena == "open_sky" ? 14 : 12;
+        for (int x = site.X - WideHalf; x < site.X + WideHalf; x++)
+        {
+            if (!WorldGen.InWorld(x, site.Y, 2) || x >= site.X - half && x < site.X + half) continue;
+            for (int y = site.Y - height; y < site.Y; y++)
+            {
+                Main.tile[x, y].LiquidAmount = 0;
+                if (Main.tile[x, y].HasTile) WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+            }
+            for (int y = site.Y; y < site.Y + 3; y++)
+                if (Main.tile[x, y].HasTile) Main.tile[x, y].ResetToType(TileID.BlueDungeonBrick);
+                else WorldGen.PlaceTile(x, y, TileID.BlueDungeonBrick, mute: true, forced: true);
+            for (int r = 1; r <= 3; r++)
+                WorldGen.PlaceTile(x, site.Y - gap * r, TileID.Platforms, mute: true, forced: true, style: 0);
         }
     }
 
@@ -91,10 +136,12 @@ public sealed class Skeletron : PilotPlan
     }
 
     private float halfWidth;
+    private float runSide;
 
     protected override void Begin(Player p, FightContext ctx)
     {
-        halfWidth = (ctx.Scenario.Arena == "open_sky" ? 76f : 57f) * 16f;
+        halfWidth = (Main.expertMode && ctx.Scenario.Biome == "dungeon" ? WideHalf - 3 : ctx.Scenario.Arena == "open_sky" ? 76f : 57f) * 16f;
+        runSide = 0f;
     }
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
@@ -108,16 +155,46 @@ public sealed class Skeletron : PilotPlan
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
 
+        // Expert/Master on the long runway: wait out the hover near the end the pilot is on, and set
+        // off for the far end ~1.5 s before the spin (hover clock 700 of 800), so the head starts
+        // the spin behind a pilot already at full speed instead of right above one that must pass
+        // under it (the spin outruns the 6 px/tick pilot beyond ~450 px, so the runway is the margin).
+        bool runway = Main.expertMode && ctx.Scenario.Biome == "dungeon";
+        if (runway)
+        {
+            if (boss.ai[1] == 1f || boss.ai[1] == 0f && boss.ai[2] >= 700f)
+            {
+                if (runSide == 0f) runSide = p.Center.X < cx ? 1f : -1f;
+            }
+            else runSide = 0f;
+            goal.X = runSide != 0f ? cx + runSide * halfWidth : p.Center.X < cx ? cx - halfWidth * 0.8f : cx + halfWidth * 0.8f;
+        }
+
         if (boss.ai[1] == 1f)
         {
             // Spin: kite toward the side with more room, staying ~22 tiles ahead.
             float side = boss.Center.X < cx ? 1f : -1f;
             if (Math.Abs(p.Center.X - boss.Center.X) > 12 * 16) side = Math.Sign(p.Center.X - boss.Center.X);
+            if (runway) side = runSide;
             goal.X = boss.Center.X + side * 22 * 16;
             goal.Tol = 3 * 16;
             goal.WX = 1f;
         }
-        aim = LeadAt(p, boss);
+        // Expert/Master: each living hand gives the head +25 defense, so the hands go first.
+        aim = LeadAt(p, Main.expertMode ? NearestHand(p, boss) ?? boss : boss);
         return goal;
+    }
+
+    private static NPC NearestHand(Player p, NPC head)
+    {
+        NPC best = null;
+        float bd = float.MaxValue;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || n.type != NPCID.SkeletronHand || (int)n.ai[1] != head.whoAmI) continue;
+            float d = Vector2.DistanceSquared(n.Center, p.Center);
+            if (d < bd) { bd = d; best = n; }
+        }
+        return best;
     }
 }

@@ -32,7 +32,11 @@ public static class MechKit
         for (int i = 0; i < p.armor.Length; i++) p.armor[i].TurnToAir();
         for (int i = 0; i < p.miscEquips.Length; i++) p.miscEquips[i].TurnToAir();
 
-        switch (s.Loadout)
+        // Master runs kill the Destroyer first (dynamite / quick Stormbow kill) and then have its
+        // Hallowed bars for the other two: the Master kit is the Hallowed tier, with the life
+        // fruit the first mech unlocks and Lifeforce.
+        string tier = Main.masterMode && s.Loadout == "stage_default" && s.Boss != "destroyer" ? "stage_plus" : s.Loadout;
+        switch (tier)
         {
             case "min_preboss":
                 Put(p, 0, ItemID.Marrow);
@@ -48,10 +52,15 @@ public static class MechKit
                 Put(p, 54, WorldGen.crimson ? ItemID.IchorArrow : ItemID.CursedArrow, 999);
                 Put(p, 55, ItemID.HolyArrow, 999);
                 Armor(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves);
-                Accessories(p, ItemID.LeafWings, ItemID.FrostsparkBoots, ItemID.LuckyHorseshoe, ItemID.MagicQuiver, ItemID.AvengerEmblem);
+                if (Main.masterMode)
+                    // Leaf Wings need Plantera and the Avenger Emblem all three mechs: Angel Wings and the Ranger Emblem.
+                    Accessories(p, ItemID.AngelWings, ItemID.FrostsparkBoots, ItemID.LuckyHorseshoe, ItemID.MagicQuiver, ItemID.RangerEmblem);
+                else
+                    Accessories(p, ItemID.LeafWings, ItemID.FrostsparkBoots, ItemID.LuckyHorseshoe, ItemID.MagicQuiver, ItemID.AvengerEmblem);
                 Put(p, 10, ItemID.GreaterHealingPotion, 15);
                 LoadoutGiver.SetMaxStats(p, 500);
                 Buffs(p, BuffID.Ironskin, BuffID.Regeneration, BuffID.Swiftness, BuffID.Archery, BuffID.Wrath, BuffID.Endurance, BuffID.WellFed2, BuffID.Calm);
+                if (Main.masterMode) Buffs(p, BuffID.Lifeforce);
                 break;
             default: // stage_default
                 Put(p, 0, ItemID.DaedalusStormbow);
@@ -80,10 +89,19 @@ public static class MechKit
         p.armor[2].SetDefaults(legs);
     }
 
-    /// <summary>Classic worlds have five accessory slots (armor[3..7]).</summary>
+    /// <summary>
+    /// Fills every unlocked accessory slot: armor[3..7], plus 8 (the Demon Heart, eaten after the
+    /// Wall of Flesh in Expert/Master) and 9 (Master). The extra slots take the Expert items a
+    /// Master run holds by the mechs: the evil boss's (Worm Scarf / Brain of Confusion) and the Eye
+    /// of Cthulhu's Shield of Cthulhu (a 14.5 px/tick tap dash the mech planner models).
+    /// </summary>
     private static void Accessories(Player p, params int[] types)
     {
-        for (int i = 0; i < types.Length && i < 5; i++) p.armor[3 + i].SetDefaults(types[i]);
+        p.extraAccessory = Main.expertMode;
+        if (Main.expertMode) types = [.. types, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.EoCShield];
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < types.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) p.armor[slot].SetDefaults(types[next++]);
     }
 
     /// <summary>Potions drunk right before the fight; 8 minutes outlasts every scenario.</summary>
@@ -113,10 +131,17 @@ public static class MechKit
         }
     }
 
+    /// <summary>Master Twins and Skeletron Prime fight on a long skybridge (MechPlan.BuildRunway).</summary>
+    public const int RunwayHalf = 180;
+
+    public static bool HasRunway(ScenarioConfig s) =>
+        Main.masterMode && s.Arena != "enclosed" && s.Boss is "twins" or "skeletron_prime";
+
     /// <summary>World X range of the built arena, in pixels.</summary>
     public static (float left, float right) ArenaSpan(FightContext ctx)
     {
         int half = ctx.Scenario.Arena switch { "open_sky" => 80, "enclosed" => 50, "bridge" => 200, _ => 60 };
+        if (HasRunway(ctx.Scenario)) half = RunwayHalf;
         return ((ctx.Site.X - half) * 16f, (ctx.Site.X + half) * 16f);
     }
 

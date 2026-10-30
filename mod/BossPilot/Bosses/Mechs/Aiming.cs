@@ -27,18 +27,31 @@ public static class Aiming
     }
 
     /// <summary>
-    /// Effective px/tick of the first arrow stack: (12.5 + ammo speed) * 1.1 (Magic Quiver)
-    /// * 1.2 (Archery, capped at 20), times 1 + extraUpdates (Jester's Arrow has one).
+    /// DaedalusLead along a predicted path (path[t] = target center at tick t, e.g. TwinPredictor):
+    /// the cursor goes where the target will be when arrows from above the cursor arrive.
+    /// </summary>
+    public static Vector2 DaedalusLead(Player p, Vector2[] path, float speed)
+    {
+        Vector2 aim = path[0];
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 spawn = new(aim.X, p.Center.Y - 675f);
+            int t = (int)Math.Min(Vector2.Distance(aim, spawn) / speed + 0.5f, path.Length - 1);
+            aim = path[t];
+        }
+        return aim;
+    }
+
+    /// <summary>
+    /// Px/tick of the Daedalus Stormbow's arrows (held or in slot 0): (12.5 + ammo speed) * 1.1
+    /// (Magic Quiver) * 1.2 (Archery, capped at 20 px/update), times 1 + extraUpdates (Jester's
+    /// 34, Ichor 40, Holy and Cursed 20). It used to say 20 for every arrow but Jester's, which
+    /// doubled the lead with Ichor Arrows.
     /// </summary>
     public static float ArrowSpeed(Player p)
     {
-        for (int i = 54; i < 58; i++)
-        {
-            int type = p.inventory[i].type;
-            if (type == Terraria.ID.ItemID.JestersArrow) return 34f;
-            if (type > 0) return 20f;
-        }
-        return 20f;
+        Item bow = p.HeldItem.type == Terraria.ID.ItemID.DaedalusStormbow ? p.HeldItem : p.inventory[0];
+        return Common.Combat.Ballistics.ShotSpeed(p, bow, out _, out _);
     }
 
     /// <summary>Straight-shot lead for a projectile of the given speed from the pilot.</summary>

@@ -34,8 +34,13 @@ public struct Plan
     public sbyte J1, J2;      // jump hold start (-1 = none)
     public byte J1Len, J2Len;
     public byte DownLen;
+    /// <summary>Tap-dash plan: before T1 the input follows Common.Movement.Dash.Input toward D1.</summary>
+    public bool Dash;
 
     public readonly int Dir(int t) => t < T1 ? D1 : D2;
+
+    /// <summary>Input at tick t given the pilot's dash state.</summary>
+    public readonly int Dir(int t, in Common.Movement.DashState d) => Dash && t < T1 ? Common.Movement.Dash.Input(d, D1) : Dir(t);
     public readonly bool Jump(int t) => (J1 >= 0 && t >= J1 && t < J1 + J1Len) || (J2 >= 0 && t >= J2 && t < J2 + J2Len);
     public readonly bool Down(int t) => t < DownLen;
 
@@ -59,7 +64,7 @@ public struct Plan
         len = (byte)(e - Math.Max(0, s));
     }
 
-    public override readonly string ToString() => $"{D1}/{D2}@{T1} j{J1}+{J1Len} j{J2}+{J2Len} v{DownLen}";
+    public override readonly string ToString() => $"{(Dash ? "dash " : "")}{D1}/{D2}@{T1} j{J1}+{J1Len} j{J2}+{J2Len} v{DownLen}";
 }
 
 /// <summary>
@@ -110,7 +115,8 @@ public sealed class Planner
     {
         if (age >= ReplanEvery) { Replan(p); age = 0; }
         int a = age++;
-        int d = cur.Dir(a);
+        // Dash plans read the live dash state: the plan runs open-loop between replans.
+        int d = cur.Dir(a, Common.Movement.Dash.From(p));
         p.controlLeft = d < 0;
         p.controlRight = d > 0;
         p.controlJump = cur.Jump(a);
@@ -154,7 +160,7 @@ public sealed class Planner
         predBoss = new Vector2(float.NaN);
         for (int t = 0; t < ReplanEvery; t++)
         {
-            Model.Step(ref pb, cur.Dir(t), cur.Jump(t), cur.Down(t));
+            Model.Step(ref pb, cur.Dir(t, pb.Dash), cur.Jump(t), cur.Down(t));
             if (Boss != null)
             {
                 Box bb = Boss.Step(pb.Center(Model.W, Model.H), pb.Pos.Y, pb.Pos.Y + Model.H);
@@ -175,7 +181,7 @@ public sealed class Planner
     {
         cands.Clear();
         int jh = Model.JumpHeight + 1;
-        bool extra = Model.Cloud || Model.Wings;
+        bool extra = Model.Bottles.Length > 0 || Model.Wings;
         bool onPlatform = s.Grounded && StandsOnPlatform(s);
         foreach (int t1 in SwitchTimes)
         for (int d1 = -1; d1 <= 1; d1++)
@@ -189,11 +195,20 @@ public sealed class Planner
             if (extra) Add(d1, d2, t1, 0, jh, jh + 3, Model.Wings ? 45 : 14, 0);
             if (onPlatform) Add(d1, d2, t1, -1, 0, -1, 0, 10);
         }
+        // Tap dashes toward d for 15 ticks, then d2 (only when the pilot has one).
+        if (Common.Movement.Dash.Supported(s.Dash.Kind) && !s.Dash.Mounted)
+            foreach (int d in (int[])[-1, 1])
+            for (int d2 = -1; d2 <= 1; d2++)
+            {
+                Add(d, d2, 15, -1, 0, -1, 0, 0, dash: true);
+                Add(d, d2, 15, 0, jh, -1, 0, 0, dash: true);
+                Add(d, d2, 15, 0, 5, -1, 0, 0, dash: true);
+            }
     }
 
-    private void Add(int d1, int d2, int t1, int j1, int j1Len, int j2, int j2Len, int down) => cands.Add(new Plan
+    private void Add(int d1, int d2, int t1, int j1, int j1Len, int j2, int j2Len, int down, bool dash = false) => cands.Add(new Plan
     {
-        D1 = (sbyte)d1, D2 = (sbyte)d2, T1 = (byte)t1,
+        D1 = (sbyte)d1, D2 = (sbyte)d2, T1 = (byte)t1, Dash = dash,
         J1 = (sbyte)j1, J1Len = (byte)j1Len, J2 = (sbyte)j2, J2Len = (byte)j2Len, DownLen = (byte)down,
     });
 
@@ -222,7 +237,7 @@ public sealed class Planner
         minGap = float.MaxValue;
         for (int t = 1; t <= H; t++)
         {
-            Model.Step(ref b, plan.Dir(t - 1), plan.Jump(t - 1), plan.Down(t - 1));
+            Model.Step(ref b, plan.Dir(t - 1, b.Dash), plan.Jump(t - 1), plan.Down(t - 1));
             Vector2 c = b.Center(Model.W, Model.H);
             Box pb = new(c.X, c.Y, hw, hh);
             Box bossBox = Box.None;
@@ -258,57 +273,11 @@ public sealed class Planner
 public static class Gunner
 {
     /// <summary>Projectile speed (px/tick, extra updates included) and per-tick gravity after the delay.</summary>
-    public static (float speed, float grav, float delay) Ballistics(Player p)
-    {
-        Item w = p.HeldItem;
-        float speed = w.shootSpeed;
-        int proj = w.shoot;
-        if (w.useAmmo > 0)
-        {
-            Item ammo = p.ChooseAmmo(w);
-            if (ammo != null)
-            {
-                speed += ammo.shootSpeed;
-                if (ammo.shoot > 0) proj = ammo.shoot;
-            }
-            if (w.useAmmo == AmmoID.Arrow && p.archery) speed *= 1.2f;
-        }
-        int updates = 1;
-        float grav = 0f, delay = 0f;
-        if (proj > 0 && ContentSamples.ProjectilesByType.TryGetValue(proj, out Projectile sample))
-        {
-            updates = 1 + sample.extraUpdates;
-            if (sample.aiStyle == ProjAIStyleID.Arrow && sample.arrow && proj != ProjectileID.JestersArrow)
-            {
-                grav = proj == ProjectileID.HolyArrow ? 0.07f : 0.1f;
-                delay = proj == ProjectileID.HolyArrow ? 20f : 15f;
-            }
-        }
-        return (speed * updates, grav * updates, delay / updates);
-    }
+    public static (float speed, float grav, float delay) Ballistics(Player p) => Common.Combat.Ballistics.Of(p);
 
     /// <summary>World point to put the cursor on so a shot from the player meets the target.</summary>
-    public static Vector2 Lead(Player p, Vector2 target, Vector2 targetVel)
-    {
-        (float speed, float grav, float delay) = Ballistics(p);
-        if (speed <= 0.1f) return target;
-        Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
-        Vector2 aim = target;
-        for (int i = 0; i < 3; i++)
-        {
-            float t = Vector2.Distance(from, aim) / speed;
-            aim = target + targetVel * Math.Min(t, 60f);
-            float ft = Math.Max(0f, t - delay);
-            aim.Y -= 0.5f * grav * ft * ft;
-        }
-        return aim;
-    }
+    public static Vector2 Lead(Player p, Vector2 target, Vector2 targetVel) => Common.Combat.Ballistics.Lead(p, target, targetVel);
 
     /// <summary>Aims at world and holds/taps use (non-auto weapons are tapped whenever the swing ends).</summary>
-    public static void Fire(Player p, Vector2 world, bool fire = true)
-    {
-        Common.FightContext.Aim(world);
-        bool auto = p.HeldItem.autoReuse || p.autoReuseAllWeapons;
-        p.controlUseItem = fire && (auto || (p.itemAnimation == 0 && p.releaseUseItem));
-    }
+    public static void Fire(Player p, Vector2 world, bool fire = true) => Common.Combat.Ballistics.Fire(p, world, fire);
 }

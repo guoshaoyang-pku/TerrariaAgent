@@ -62,6 +62,12 @@ public abstract class PilotPlan : BossPlan
                 Static("spikes", h, 3f);
         BuildThreats(p);
         CheckPredictions(p);
+        if (Detour is Vector2 detour)
+        {
+            // A tactic's errand (the nurse): pull every plan toward it, three times the plans' own route pull.
+            var own = Planner.Objective;
+            Planner.Objective = (k, st, b) => (own?.Invoke(k, st, b) ?? 0f) + Vector2.Distance(st.Center, detour) / 8f;
+        }
         Planner.Decide(p);
         Planner.Apply(p);
         RecordPredictions();
@@ -86,8 +92,8 @@ public abstract class PilotPlan : BossPlan
         Vector2? aim = AimTarget(p, out Vector2 tv);
         if (aim is Vector2 a)
         {
-            FightContext.Aim(Gunnery.Lead(p.Center, a, tv, Gunnery.ShotSpeed(p)));
-            p.controlUseItem = true;
+            FightContext.Aim(Common.Combat.Ballistics.Lead(p, a, tv));
+            Common.Combat.Ballistics.Trigger(p);
         }
         else p.controlUseItem = false;
         return true;

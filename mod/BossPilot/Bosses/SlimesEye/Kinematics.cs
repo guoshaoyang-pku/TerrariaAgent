@@ -78,10 +78,11 @@ public struct Body
     public Vector2 Pos;      // top-left, like Entity.position
     public Vector2 Vel;
     public int Jump;         // Player.jump: sustained-jump ticks left
-    public bool Extra;       // cloud jump still available
+    public byte Used;        // bottle jumps used since the last grounded jump (Common.Movement.Bottles)
     public bool Released;    // Player.releaseJump
     public float WingTime;
     public bool Grounded;    // velocity.Y == 0 after collision
+    public Common.Movement.DashState Dash;
 
     public readonly Vector2 Center(int w, int h) => Pos + new Vector2(w * 0.5f, h * 0.5f);
 }
@@ -90,14 +91,16 @@ public struct Body
 /// Approximate player kinematics for MPC rollouts, transcribed from Player.HorizontalMovement,
 /// JumpMovement, WingMovement and the gravity step (Terraria 1.4.4.9). Collision is a per-tick
 /// tile sweep: solid tiles block every side, platforms only feet coming from above unless
-/// down is held. No slopes, step-up, dashes or mounts.
+/// down is held. Tap dashes via Common.Movement.Dash. No slopes, step-up or mounts.
 /// </summary>
 public sealed class PlayerModel
 {
     public int W = 20, H = 42;
     public float MaxRun, AccRun, RunAcc, Slow, JumpSpeed, Gravity, MaxFall, Wind;
     public int JumpHeight;
-    public bool Cloud, Wings;
+    public bool Wings;
+    /// <summary>Duration multipliers of the bottle jumps, in the order the kernel takes them.</summary>
+    public float[] Bottles = [];
     public float WingTimeMax;
 
     // Player.Update resets run/jump stats to base values before SetControls and only finalizes them
@@ -121,7 +124,7 @@ public sealed class PlayerModel
         MaxRun = cMaxRun; AccRun = cAccRun; RunAcc = cRunAcc; Slow = cSlow;
         JumpSpeed = cJumpSpeed; JumpHeight = cJumpHeight;
         Gravity = cGravity; MaxFall = cMaxFall;
-        Cloud = p.GetJumpState(ExtraJump.CloudInABottle).Enabled;
+        Bottles = Common.Movement.Bottles.Of(p);
         Wings = p.wingsLogic > 0 && p.wingTimeMax > 0;
         WingTimeMax = p.wingTimeMax;
         Wind = 0f;
@@ -135,14 +138,17 @@ public sealed class PlayerModel
     public Body Snapshot(Player p) => new()
     {
         Pos = p.position, Vel = p.velocity, Jump = p.jump,
-        Extra = p.GetJumpState(ExtraJump.CloudInABottle).Available,
+        Used = Common.Movement.Bottles.Used(p),
         Released = p.releaseJump, WingTime = p.wingTime, Grounded = p.velocity.Y == 0f,
+        Dash = Common.Movement.Dash.From(p),
     };
 
     public void Step(ref Body b, int dir, bool jump, bool down)
     {
         Horizontal(ref b, dir);
         Vertical(ref b, jump);
+        // Player.DashMovement runs after JumpMovement and only touches velocity.X, so after Vertical is the same.
+        Common.Movement.Dash.Step(ref b.Dash, ref b.Vel.X, dir, MaxRun, AccRun);
         Collide(ref b, down);
         if (b.Grounded) b.WingTime = WingTimeMax;
     }
@@ -204,19 +210,19 @@ public sealed class PlayerModel
                 if (b.Vel.Y == 0f) b.Jump = 0;
                 else { b.Vel.Y = -JumpSpeed; b.Jump--; }
             }
-            else if ((b.Grounded || b.Extra) && b.Released)
+            else if ((b.Grounded || b.Used < Bottles.Length) && b.Released)
             {
                 if (b.Grounded)
                 {
-                    b.Extra = Cloud;
+                    b.Used = 0;
                     b.Vel.Y = -JumpSpeed;
                     b.Jump = JumpHeight;
                 }
                 else
                 {
-                    b.Extra = false;
                     b.Vel.Y = -JumpSpeed;
-                    b.Jump = (int)(JumpHeight * 0.75f);
+                    b.Jump = (int)(JumpHeight * Bottles[b.Used]);
+                    b.Used++;
                 }
             }
             b.Released = false;
