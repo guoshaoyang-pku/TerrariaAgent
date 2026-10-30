@@ -147,6 +147,7 @@ public abstract class MechPlan : BossPlan
     private readonly uint[] aimSeen = new uint[Main.maxNPCs];
 
     /// <summary>Leads the Daedalus volley onto the target (velocity + one-tick acceleration), any other weapon by its own ballistics; holds or taps use.</summary>
+    // Predicted path of a twin or Prime's head (TwinPredictor, PrimePredictor).
     private readonly Vector2[] twinPath = new Vector2[TwinPredictor.T + 1];
 
     protected void Shoot(Player p, NPC target)
@@ -159,6 +160,9 @@ public abstract class MechPlan : BossPlan
         if (a.LengthSquared() > 0.25f) a = Vector2.Normalize(a) * 0.5f;
         if (p.HeldItem.type == ItemID.DaedalusStormbow && (target.type == NPCID.Retinazer || target.type == NPCID.Spazmatism)
             && TwinPredictor.Path(target, p, twinPath, planner.BestTrajectory))
+            FightContext.Aim(Aiming.DaedalusLead(p, twinPath, Aiming.ArrowSpeed(p)));
+        else if (p.HeldItem.type == ItemID.DaedalusStormbow && target.type == NPCID.SkeletronPrime
+            && PrimePredictor.Path(target, p, twinPath, planner.BestTrajectory))
             FightContext.Aim(Aiming.DaedalusLead(p, twinPath, Aiming.ArrowSpeed(p)));
         else if (p.HeldItem.type == ItemID.DaedalusStormbow)
             FightContext.Aim(Aiming.DaedalusLead(p, target.Center, v, a, Aiming.ArrowSpeed(p)));
