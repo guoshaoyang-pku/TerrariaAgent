@@ -57,6 +57,8 @@ internal sealed class Navigator
     private enum Act { None, Mine, Bridge, Pillar }
     private Act act;
     private readonly List<Point> work = [];
+    private Point lastMineFail = new(-1, -1);
+    private int mineFails;
     private int workTicks, workLimit, pillarPhase, pillarTries, phaseTicks;
     private bool issued;
     private Point workCell;
@@ -882,6 +884,16 @@ internal sealed class Navigator
                 {
                     Log?.Invoke($"mine {c} failed ({(InReach(p, c, PickBoost(p)) ? "timeout" : "out of reach")})");
                     if (InReach(p, c, PickBoost(p))) NavGrid.Blacklist.Add(NavGrid.Key(c.X, c.Y));
+                    // The plan can come back to the same cell (cr3_wof: 120 replans digging one tile under an
+                    // underground cabin for 20 minutes): ban the step too, and give up after five.
+                    BanNextEdge(node);
+                    if (c == lastMineFail && ++mineFails >= 5)
+                    {
+                        Failure = $"cannot dig {c}";
+                        return;
+                    }
+                    if (c != lastMineFail) mineFails = 1;
+                    lastMineFail = c;
                     Replan("mining failed");
                     return;
                 }

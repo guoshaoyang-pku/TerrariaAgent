@@ -82,6 +82,14 @@
    "only": "crimson"
   },
   {
+   "name": "w_bow",
+   "type": "craft",
+   "item": "TendonBow|DemonBow",
+   "optional": true,
+   "attempts": 1,
+   "_why": "8 evil bars: 19 damage against the Platinum Bow's 11 (cr3_wof: three Walls of Flesh left at 32-48% with the Platinum Bow)"
+  },
+  {
    "name": "w_equip",
    "type": "equip"
   },
@@ -589,6 +597,15 @@
     "MoltenBreastplate": 1
    },
    "on_death": "w_restock0"
+  },
+  {
+   "name": "m_fury",
+   "type": "craft",
+   "item": "MoltenFury",
+   "optional": true,
+   "attempts": 1,
+   "on_death": "w_restock0",
+   "_why": "15 Hellstone Bars before the pickaxe and armor: the fight's damage is what the runway is short of"
   },
   {
    "name": "m_mpick",
