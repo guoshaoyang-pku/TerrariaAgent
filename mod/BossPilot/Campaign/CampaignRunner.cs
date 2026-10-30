@@ -242,9 +242,17 @@ public sealed class CampaignRunner
         int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(s => s.Label == cur.Spec.OnDeath) : -1;
         if (ok)
         {
-            if (cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints is "every" or "attempts") SaveCheckpoint(segIndex + 1);
+            bool saved = cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints is "every" or "attempts";
+            if (saved) SaveCheckpoint(segIndex + 1);
             segIndex++;
             attempt = 0;
+            if (job.StopAfter != null && job.StopAfter == cur.Spec.Label)
+            {
+                // One stage of a branched run (scripts/run_branches.py): its save is where the next stage starts.
+                if (!saved) SaveCheckpoint(segIndex);
+                Finish("stopped after " + cur.Spec.Label);
+                return;
+            }
         }
         else if (deathTo >= 0)
         {

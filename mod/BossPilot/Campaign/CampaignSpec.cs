@@ -22,6 +22,8 @@ public sealed class CampaignJob
     /// <summary>Whole-campaign limits: game hours and deaths.</summary>
     [JsonPropertyName("max_game_hours")] public double MaxGameHours { get; init; } = 8;
     [JsonPropertyName("max_deaths")] public int MaxDeaths { get; init; } = 12;
+    /// <summary>Stop (with a checkpoint) once the segment with this label succeeds: one stage of a branched run.</summary>
+    [JsonPropertyName("stop_after")] public string StopAfter { get; init; }
     /// <summary>Arrows the pilot's own fights (not boss fights) leave alone, for the boss.</summary>
     [JsonPropertyName("arrow_reserve")] public int ArrowReserve { get; init; }
     [JsonPropertyName("trace")] public bool Trace { get; init; } = true;

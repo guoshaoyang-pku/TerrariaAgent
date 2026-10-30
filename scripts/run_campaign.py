@@ -73,7 +73,7 @@ def load_route(path):
     return {k: v for k, v in job.items() if not k.startswith("_")}
 
 
-def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0):
+def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None):
     d = run_dir / "w0"
     if retry == 0:
         rt.stage_save_dir(d, tmod)
@@ -92,6 +92,11 @@ def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0):
             if (cp / ("Pilot" + ext)).exists():
                 shutil.copy2(cp / ("Pilot" + ext), d / "Players" / ("Pilot" + ext))
         shutil.copy2(cp / "resume_state.json", d / "resume_state.json")
+        if at and retry == 0:
+            # Resume at another segment than the checkpoint's own next one (a branch's stage start).
+            st = json.loads((d / "resume_state.json").read_text())
+            st["SegmentName"] = at
+            (d / "resume_state.json").write_text(json.dumps(st, indent=2))
         job = {**job, "resume": True}
     jf = d / "job.json"
     jf.write_text(json.dumps(job, ensure_ascii=False, indent=1))
@@ -153,6 +158,8 @@ def main():
                     help="world difficulty: a new world is generated in it and the runner checks it (default classic; "
                          "with --resume the checkpoint world's own)")
     ap.add_argument("--resume", help="checkpoint directory to continue from")
+    ap.add_argument("--at", help="with --resume: the segment to continue at (default: the checkpoint's next one)")
+    ap.add_argument("--stop-after", help="stop, with a checkpoint, once this segment succeeds (one stage of a branched run)")
     ap.add_argument("--timeout", type=int, default=7200, help="wall seconds")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--report", help="only print the report of an existing run dir (.runs/<run>)")
@@ -164,6 +171,8 @@ def main():
 
     job = load_route(Path(a.route))
     job["kind"] = "campaign"
+    if a.stop_after:
+        job["stop_after"] = a.stop_after
     difficulty = a.difficulty or ("classic" if not a.resume else None)
     if difficulty:
         job["difficulty"] = difficulty
@@ -173,7 +182,7 @@ def main():
     run_dir.mkdir(parents=True, exist_ok=True)
     print(f"run {run_dir.name}: {len(job['segments'])} segments, seed {a.seed}, {difficulty or 'checkpoint world'}, spawns {'on' if job.get('spawns', True) else 'off'}"
           + (f", resume from {a.resume}" if a.resume else ""), flush=True)
-    p, log, d = stage(run_dir, job, tmod, wld, a.resume)
+    p, log, d = stage(run_dir, job, tmod, wld, a.resume, at=a.at)
     t0 = time.time()
     deadline = t0 + a.timeout
     retry = 0
@@ -203,7 +212,8 @@ def main():
     c = report(d)
     print(f"\nwall time (server start to exit): {time.time() - t0:.0f} s")
     print(f"results: {d / 'out'}")
-    sys.exit(0 if c and c["boss_defeated"] and c["cheat_audit"]["total"] == 0 else 1)
+    reached = c and (c["boss_defeated"] or str(c["result"]).startswith("stopped after"))
+    sys.exit(0 if reached and c["cheat_audit"]["total"] == 0 else 1)
 
 
 if __name__ == "__main__":

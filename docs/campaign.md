@@ -94,6 +94,16 @@ python3 scripts/run_campaign.py --report .runs/<run>                         # �
 - 制作站放不下时先找 40 格内的平地，地道里则用镐挖出一个壁龛。
 - 生命水晶捡到就用；每段开始时整理背包（固定格位）、穿上更好的装备、空间不够时把最没用的一堆丢进垃圾格。
 
+## 分支运行（`scripts/run_branches.py`）
+
+从同一个存档点并行跑 K 份同一段路线，每份到某个段成功就停（`run_campaign.py --stop-after`：存一个存档点然后结束，
+`--at` 指定从哪一段开始），按游戏时间取最快的一份，把它的存档点作为下一段的起点。各份之间可以有不同的选择
+（`--variants`：按段名改路线字段、加环境变量），也可以只是运气不同：泰拉瑞亚的随机数跨进程不重复，一份的时间只是一个样本，
+选中的做法要再跑两三遍才算数。结果在 `.runs/<run>/branches.json`（每份的结果、阶段游戏时间、死亡、作弊计数），选中的存档点
+复制到 `.runs/<run>/chosen`（`--save-as` 再复制到 `.runs/_milestones/<名字>`），每段在 `.runs/_branches/ledger.jsonl` 记一行：
+选中的时间和第一份的时间（相当于只跑一次），加起来就是分段时间和一次跑完的时间。`--record` 给每份设 `BOSSPILOT_RECORD`
+（`work/master-mode` 的状态记录器，合并之后生效）。
+
 ## 作弊审计（`CheatAudit.cs`）
 
 campaign 任务在模组加载时（任何内容运行之前）给 BossPilot 自己的代码打 IL 钩子：

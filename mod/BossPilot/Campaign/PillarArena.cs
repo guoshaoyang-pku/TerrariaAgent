@@ -33,6 +33,9 @@ internal static class PillarArena
 
     public static NPC Find(int type) => Main.npc.FirstOrDefault(n => n.active && n.type == type);
 
+    /// <summary>Shield fights that ran out of enemies in reach (PillarPlan "stalled"): which zone-edge spot is next.</summary>
+    public static int Stalls;
+
     /// <summary>The shield's kills left (NPC.ShieldStrengthTower*).</summary>
     public static int Shield(int type) => type switch
     {
@@ -100,9 +103,9 @@ internal static class PillarArena
         Vector2 c = pillar.Center / 16f;
         int dir = Main.spawnTileX < c.X ? -1 : 1;
         // 185-215 tiles out, the column with the least in the sky over it (pc8, Solar: the first such spot was under
-        // the campaign's old platform rows, among trees, and the fight there saw few enemies).
-        Point? best = null;
-        int bestJunk = int.MaxValue;
+        // the campaign's old platform rows, among trees, and the fight there saw few enemies); after a stalled fight
+        // the next best one at least 25 tiles from those before it (Stalls).
+        var spots = new List<(Point at, int junk)>();
         for (int x = (int)c.X; Math.Abs(x - c.X) < 250; x += dir)
         {
             int g = Ground(x);
@@ -113,13 +116,12 @@ internal static class PillarArena
             for (int xx = x - 8; xx <= x + 8; xx++)
             for (int y = g - 40; y < g - 1; y++)
                 if (WorldGen.InWorld(xx, y, 2) && Main.tile[xx, y].HasTile) junk++;
-            if (junk < bestJunk)
-            {
-                bestJunk = junk;
-                best = new Point(x, g);
-            }
+            spots.Add((new Point(x, g), junk));
         }
-        return best;
+        var picks = new List<Point>();
+        foreach (var s in spots.OrderBy(s => s.junk))
+            if (picks.All(q => Math.Abs(q.X - s.at.X) >= 25)) picks.Add(s.at);
+        return picks.Count == 0 ? null : picks[Stalls % picks.Count];
     }
 
     private static bool Solid(int x, int y) => WorldGen.InWorld(x, y, 2) && Navigator.SolidTile(x, y);

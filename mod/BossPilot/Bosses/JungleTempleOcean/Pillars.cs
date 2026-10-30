@@ -184,6 +184,7 @@ public abstract class PillarPlan : PilotPlan
         unreachable.Clear();
         stillAt = p.Center;
         stillSince = 0;
+        busySince = 0;
         SetArena(ctx.Site);
     }
 
@@ -611,6 +612,15 @@ public abstract class PillarPlan : PilotPlan
         // Out of the pillar's zone (its enemies spawn within 4000 px): nothing here counts (pc16: a fight begun 400
         // tiles from the Vortex pillar after a death chased slimes).
         if (pillar != null && Vector2.Distance(p.Center, pillar.Center) > 235f * 16f) return "out_of_zone";
+        // Nothing to shoot or hunt for 45 s with the shield up: the spawn cap is full of enemies stuck out of reach
+        // (brs1 b2, Solar: shield 1 with 8 given up, nothing new for 10 minutes): somewhere else along the zone's edge.
+        if (Shield > 0 && (target != null || hunt != null)) busySince = Ctx.Tick;
+        else if (Shield > 0 && Ctx.Tick - busySince > 2700)
+        {
+            global::BossPilot.Campaign.PillarArena.Stalls++;
+            PilotLog.Line($"  stalled at ({p.Center.X / 16:F0},{p.Center.Y / 16:F0}), {unreachable.Count} given up; next edge spot {(global::BossPilot.Campaign.PillarArena.Stalls)}");
+            return "stalled";
+        }
         if (Ctx.Tick % 60 == 0)
         {
             // Wanting to move: after an enemy out of sight, or outside the arena (moved to the perch).
@@ -642,7 +652,7 @@ public abstract class PillarPlan : PilotPlan
     }
 
     private Vector2 stillAt;
-    private int stillSince;
+    private int stillSince, busySince;
     private readonly HashSet<int> unreachable = [];
 }
 
