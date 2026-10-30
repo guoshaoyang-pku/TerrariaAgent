@@ -45,6 +45,9 @@ public sealed class MoonLordGround : PilotPlan
         // Staying power the save could add: 18 Life Fruits in its jungle (490), brewable Regeneration; and all the potions.
         "campaign_ph500" => new Kit(ItemID.Phantasm, ItemID.ChlorophyteArrow, Chloro, BowAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration], 500),
         "campaign_phall" => new Kit(ItemID.Phantasm, ItemID.ChlorophyteArrow, Chloro, BowAccessories, [.. Kits.StandardBuffs, BuffID.Archery], 500),
+        // Holy Arrows: no homing onto the leech clots (Chlorophyte: ~10% of the damage went into them).
+        "campaign_phallh" => new Kit(ItemID.Phantasm, ItemID.HolyArrow, Chloro, BowAccessories, [.. Kits.StandardBuffs, BuffID.Archery], 500),
+        "campaign_ph490h" => new Kit(ItemID.Phantasm, ItemID.HolyArrow, Chloro, BowAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration], 490),
         "campaign_marrow" => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow, Chloro, BowAccessories, [BuffID.Archery, BuffID.Ironskin], 400),
         "campaign_strong" => new Kit(ItemID.ChainGun, ItemID.ChlorophyteBullet, [ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             StrongAccessories, Kits.StandardBuffs, 500),

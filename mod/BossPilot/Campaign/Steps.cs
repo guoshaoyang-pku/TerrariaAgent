@@ -675,6 +675,8 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         "bulb" => HallTask.AnyBulb(),
         // The Cultist's ritual has appeared at the dungeon door (CultistRitual.TrySpawning).
         "ritual" => NPC.AnyNPCs(NPCID.CultistTablet) || NPC.AnyNPCs(NPCID.CultistBoss),
+        // Moon Lord has come (60 s after the last celestial pillar, WorldGen.StartImpendingDoom).
+        "moonlord" => NPC.AnyNPCs(NPCID.MoonLordCore),
         _ => false,
     };
 

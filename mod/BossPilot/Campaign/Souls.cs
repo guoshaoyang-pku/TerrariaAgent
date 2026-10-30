@@ -167,6 +167,8 @@ internal sealed class TakeTileTask(int tile, int item) : Step
         if (Navigator.InReach(p, cell, Navigator.PickBoost(p)) && Navigator.Grounded(p))
         {
             Brake(p);
+            // Room for the drop: the dig there fills the bag with blocks (pc19: two Life Fruits broken, neither came).
+            if (swings == 0) Bag.MakeRoom(p, 2);
             UseAt(p, Kit.PickSlot, cell);
             if (++swings > 600) Result = "fail: it does not break";
             return;

@@ -1111,6 +1111,18 @@
           "loadout": "campaign_phall",
           "arena": "flat",
           "time": "night"
+        },
+        {
+          "name": "ml_campaign_phallh",
+          "loadout": "campaign_phallh",
+          "arena": "flat",
+          "time": "night"
+        },
+        {
+          "name": "ml_campaign_ph490h",
+          "loadout": "campaign_ph490h",
+          "arena": "flat",
+          "time": "night"
         }
       ]
     },

@@ -378,6 +378,46 @@
    "_why": "a checkpoint with the Vortex shield down and the pillar standing"
   },
   {
+   "name": "lu_m_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 2400
+  },
+  {
+   "name": "lu_m_fruit",
+   "type": "take_tile",
+   "target": "LifeFruit",
+   "item": "LifeFruit",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_fail": "lu_m_fdone",
+   "on_death": "lu_m_fruit",
+   "max_visits": 60,
+   "_why": "Moon Lord on foot: harness Phantasm + 500 life + potions reached the core; 18 Life Fruits in this jungle (400 -> 490)"
+  },
+  {
+   "name": "lu_m_eat",
+   "type": "use",
+   "item": "LifeFruit",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "lu_m_loop",
+   "type": "jump",
+   "target": "lu_m_fruit"
+  },
+  {
+   "name": "lu_m_fdone",
+   "type": "home",
+   "optional": true,
+   "attempts": 2,
+   "max_seconds": 2400,
+   "checkpoint": true
+  },
+  {
    "name": "lu_v_hold",
    "type": "end",
    "_why": "the last pillar's death brings Moon Lord in 60 s: held until the Moon Lord fight is ready"
