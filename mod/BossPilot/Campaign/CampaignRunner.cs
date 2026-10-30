@@ -573,9 +573,10 @@ public sealed class CampaignRunner
                     return new SkyBridgeTask("any", 0, s.Half, 0, SkyBridgeTask.FarmOver(bridge, s.Row, 2 * s.Half)
                         ?? throw new InvalidOperationException("the sky over the bridge tower is blocked"));
                 }
-                if (s.Fresh && (s.Attempts <= 1 || attempt == 0) && bridge != null && freshFor != s.Label)
+                if (s.Fresh && freshFor != s.Label)
                 {
-                    // A new bridge for this boss: forget the last one (once, so retries continue this one).
+                    // A new bridge for this boss: forget the last one, once per run (retries and the route's
+                    // later loops through here continue the one built).
                     bridge = null;
                     freshFor = s.Label;
                 }

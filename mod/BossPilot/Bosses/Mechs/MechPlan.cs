@@ -135,8 +135,8 @@ public abstract class MechPlan : BossPlan
     protected static NPC Intruder(Player p)
     {
         foreach (NPC n in Main.npc)
-            if (n.active && (n.type == NPCID.WyvernHead || n.type == NPCID.Harpy) && n.Center.Y > p.Center.Y - 560f
-                && Vector2.DistanceSquared(n.Center, p.Center) < (n.type == NPCID.Harpy ? 320f * 320f : 640f * 640f))
+            if (n.active && (n.type == NPCID.WyvernHead || n.type == NPCID.Harpy || n.type == NPCID.AngryNimbus) && n.Center.Y > p.Center.Y - 560f
+                && Vector2.DistanceSquared(n.Center, p.Center) < (n.type == NPCID.WyvernHead ? 640f * 640f : 320f * 320f))
                 return n;
         return null;
     }
