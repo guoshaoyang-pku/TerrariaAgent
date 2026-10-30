@@ -106,9 +106,9 @@ internal static class PillarArena
         for (int x = (int)c.X; Math.Abs(x - c.X) < 250; x += dir)
         {
             int g = Ground(x);
+            // (A chasm's floor can be past the band before the band starts: skip, do not stop. Vortex: corruption.)
             float d = Vector2.Distance(new Vector2(x, g), c);
-            if (d < 185f) continue;
-            if (d > 215f) break;
+            if (d < 185f || d > 215f) continue;
             int junk = 0;
             for (int xx = x - 8; xx <= x + 8; xx++)
             for (int y = g - 40; y < g - 1; y++)
@@ -125,21 +125,20 @@ internal static class PillarArena
     private static bool Solid(int x, int y) => WorldGen.InWorld(x, y, 2) && Navigator.SolidTile(x, y);
 
     /// <summary>
-    /// The land surface in column x: the first solid run from the top that is not a thin shelf over air (the
-    /// campaign's old sky bridges and their ladders stand over several pillars).
+    /// The land surface in column x: the first solid tile from the top with at least 4 solid in the 12 rows from
+    /// it (the campaign's old sky bridges, one-row strips a few rows apart, stand over several pillars; a dug
+    /// floor's 4-row slab counts).
     /// </summary>
     public static int Ground(int x)
     {
-        int limit = (int)Main.rockLayer, y = 50;
-        while (y < limit)
+        int limit = (int)Main.rockLayer;
+        for (int y = 50; y < limit; y++)
         {
-            while (y < limit && !Solid(x, y)) y++;
-            int k = y;
-            while (k < limit && Solid(x, k)) k++;
-            int gap = 0;
-            while (gap < 10 && k + gap < limit && !Solid(x, k + gap) && Main.tile[x, k + gap].LiquidAmount == 0) gap++;
-            if (k - y > 4 || gap < 10) return y;
-            y = k + gap;
+            if (!Solid(x, y)) continue;
+            int n = 0;
+            for (int k = y; k < y + 12 && k < limit; k++)
+                if (Solid(x, k) || Main.tile[x, k].LiquidAmount > 0) n++;
+            if (n >= 4) return y;
         }
         return limit;
     }

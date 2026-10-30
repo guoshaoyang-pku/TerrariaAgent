@@ -1099,6 +1099,18 @@
           "loadout": "campaign_strong",
           "arena": "flat",
           "time": "night"
+        },
+        {
+          "name": "ml_campaign_ph500",
+          "loadout": "campaign_ph500",
+          "arena": "flat",
+          "time": "night"
+        },
+        {
+          "name": "ml_campaign_phall",
+          "loadout": "campaign_phall",
+          "arena": "flat",
+          "time": "night"
         }
       ]
     },

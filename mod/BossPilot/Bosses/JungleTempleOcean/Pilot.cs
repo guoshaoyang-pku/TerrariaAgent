@@ -562,7 +562,8 @@ public sealed class HitProbe : ModPlayer
     public override void OnHurt(Player.HurtInfo info)
     {
         if (Player.whoAmI != Main.myPlayer || Common.TrialRunner.Instance.Current != Common.TrialRunner.Phase.Fighting) return;
-        if (Common.TrialRunner.Instance.Plan is not PilotPlan) return;
+        // A PilotPlan fight, or one a plan hands to a PilotPlan (MoonLord to MoonLordGround, LunaticCultist to CultistGround).
+        if (Common.TrialRunner.Instance.Plan is not PilotPlan && Context == null) return;
         var src = info.DamageSource;
         string what = src.SourceNPCIndex >= 0 ? $"npc {Main.npc[src.SourceNPCIndex].type}" :
             src.SourceProjectileType > 0 ? $"proj {src.SourceProjectileType}" : $"other {src.SourceOtherIndex}";

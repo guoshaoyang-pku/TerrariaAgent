@@ -259,6 +259,17 @@ public abstract class PillarPlan : PilotPlan
             }
         }
         AddFactionThreats(p);
+        if (Ctx.Tick % 1800 == 0)
+        {
+            int near = 0, seen = 0;
+            foreach (NPC n in Main.npc)
+                if (n.active && !n.friendly && n.lifeMax > 5 && n.type != Tower && Vector2.Distance(n.Center, p.Center) < 1600f)
+                {
+                    near++;
+                    if (Collision.CanHitLine(p.Center, 1, 1, n.Center, 1, 1)) seen++;
+                }
+            PilotLog.Line($"  shield {Shield}, {near} enemies within 100 tiles ({seen} in sight, {unreachable.Count} given up), pilot ({p.Center.X / 16:F0},{p.Center.Y / 16:F0})");
+        }
         // Campaign, shield down: the arena moves to where the pillar can be shot from (Campaign.PillarArena.Perch) and
         // the pilot fights its way there (pc7: walking in from the zone's edge died there every time, 11 in a row).
         if (campaign && !moved && Shield == 0 && pillar != null && global::BossPilot.Campaign.PillarArena.Perch(Tower) is Point perch)
@@ -524,7 +535,7 @@ public abstract class PillarPlan : PilotPlan
         {
             int li = Math.Clamp((int)(c.X / 16) - landX0, 0, land.Length - 1);
             float above = (land[li] * 16f - c.Y) / 16f;
-            if (above > 26f) cost += (above - 26f) * 0.3f;
+            if (above > 26f) cost += (above - 26f) * 1f;
         }
         // Shield down: toward the floor that sees the pillar (the campaign's floors see it from half their width).
         if (Shield == 0 && blindFor != null)
@@ -535,7 +546,7 @@ public abstract class PillarPlan : PilotPlan
         return cost;
     }
 
-    // Per arena column: the land's top row, skipping solid strips of one or two rows over open air (sky bridges).
+    // Per arena column: the land's top row (Campaign.PillarArena.Ground: sky bridges skipped).
     private int[] land;
     private int landX0;
 
@@ -544,21 +555,7 @@ public abstract class PillarPlan : PilotPlan
         landX0 = (int)(Arena.Left / 16) - 2;
         int n = (int)(Arena.Right / 16) + 2 - landX0 + 1;
         land = new int[n];
-        for (int i = 0; i < n; i++)
-        {
-            int x = landX0 + i, y = 50, limit = (int)Main.rockLayer;
-            while (y < limit)
-            {
-                while (y < limit && !Arenas.Solid(x, y)) y++;
-                int k = y;
-                while (k < limit && Arenas.Solid(x, k)) k++;
-                int gap = 0;
-                while (gap < 10 && k + gap < limit && !Arenas.Solid(x, k + gap)) gap++;
-                if (k - y > 2 || gap < 10) break;
-                y = k + gap;
-            }
-            land[i] = y;
-        }
+        for (int i = 0; i < n; i++) land[i] = global::BossPilot.Campaign.PillarArena.Ground(landX0 + i);
     }
 
     // Per arena column: tiles to the nearest column whose floor or platform spots see the pillar (0: this one does).
@@ -629,7 +626,8 @@ public abstract class PillarPlan : PilotPlan
                 // fight kept ending "stuck" on one).
                 if (!outside)
                 {
-                    PilotLog.Line($"  hunt gives up on npc{hunt.type} at ({hunt.Center.X / 16:F0},{hunt.Center.Y / 16:F0}), pilot ({p.Center.X / 16:F0},{p.Center.Y / 16:F0})");
+                    int li = land == null ? -1 : Math.Clamp((int)(p.Center.X / 16) - landX0, 0, land.Length - 1);
+                    PilotLog.Line($"  hunt gives up on npc{hunt.type} at ({hunt.Center.X / 16:F0},{hunt.Center.Y / 16:F0}), pilot ({p.Center.X / 16:F0},{p.Center.Y / 16:F0}) land {(li < 0 ? -1 : land[li])}");
                     unreachable.Add(hunt.whoAmI);
                     return null;
                 }
