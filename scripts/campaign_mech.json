@@ -83,7 +83,7 @@
    "on_death": "d_wait_day",
    "skip_if": {
     "SoulofNight": 6,
-    "RottenChunk": 6
+    "MechanicalWorm": 1
    }
   },
   {
@@ -93,8 +93,12 @@
     "SoulofNight": 6
    },
    "max_seconds": 1800,
-   "attempts": 2,
-   "on_death": "d_wait_day"
+   "attempts": 1,
+   "on_death": "d_wait_day",
+   "skip_if": {
+    "MechanicalWorm": 1
+   },
+   "on_fail": "d_souls_go"
   },
   {
    "name": "d_chunks",
@@ -104,7 +108,10 @@
    },
    "max_seconds": 1800,
    "attempts": 2,
-   "on_death": "d_wait_day"
+   "on_death": "d_wait_day",
+   "skip_if": {
+    "MechanicalWorm": 1
+   }
   },
   {
    "name": "d_iron",
@@ -134,7 +141,8 @@
    "type": "craft",
    "item": "MechanicalWorm",
    "count": 1,
-   "attempts": 2
+   "attempts": 2,
+   "on_fail": "d_souls_go"
   },
   {
    "name": "d_stone2",
@@ -481,8 +489,8 @@
     "SoulofNight": 15
    },
    "max_seconds": 1800,
-   "attempts": 2,
-   "on_fail": "g_home0",
+   "attempts": 1,
+   "on_fail": "g_night_go",
    "on_death": "g_home0",
    "skip_if": {
     "DemonWings": 1

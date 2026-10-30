@@ -456,6 +456,8 @@ internal sealed class LavaMineTask(int tileType, int itemType, int count) : Step
 internal sealed class BiomeGotoTask(string biome) : Step
 {
     private Point spot;
+    /// <summary>Spots already gone to this run: a hunt that came back empty there moves on to the next one.</summary>
+    private static readonly List<Point> Tried = [];
 
     // "hallow_surface": the hallowed grass band (Pixies, Unicorns); otherwise under the cavern line.
     private bool Surface => biome == "hallow_surface";
@@ -497,6 +499,7 @@ internal sealed class BiomeGotoTask(string biome) : Step
                 for (int k = 1; k <= 3 && free; k++)
                     free = !Navigator.SolidTile(x, y - k) && !Navigator.SolidTile(x + 1, y - k) && Main.tile[x, y - k].LiquidAmount == 0;
                 if (!free) continue;
+                if (Tried.Any(t => Math.Abs(t.X - x) < 40 && Math.Abs(t.Y - y) < 30)) continue;
                 float score = Resources.TravelEstimate(at, new Point(x, y)) - n * 2f;
                 if (score < bestScore)
                 {
@@ -505,12 +508,20 @@ internal sealed class BiomeGotoTask(string biome) : Step
                 }
             }
         }
+        if (best == null && Tried.Count > 0)
+        {
+            // All tried: start over.
+            Tried.Clear();
+            Start(p);
+            return;
+        }
         if (best == null)
         {
             Result = $"fail: no underground {biome} to stand in";
             return;
         }
         spot = best.Value;
+        Tried.Add(spot);
         Nav.SetGoal(new BoxGoal(spot.X - 2, spot.Y - 4, spot.X + 1, spot.Y - 1));
     }
 

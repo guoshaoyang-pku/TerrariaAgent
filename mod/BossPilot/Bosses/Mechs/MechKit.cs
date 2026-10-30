@@ -113,6 +113,8 @@ public static class MechKit
     public static void MaybeHeal(Player p, float fraction = 0.55f)
     {
         p.controlQuickHeal = p.statLife < p.statLifeMax2 * fraction && p.potionDelay <= 0;
+        // A fight outlasts one Archery Potion (4 min): the B key again once it runs out.
+        if (!p.HasBuff(BuffID.Archery) && p.itemAnimation == 0 && p.HasItem(ItemID.ArcheryPotion)) p.QuickBuff();
     }
 
     /// <summary>

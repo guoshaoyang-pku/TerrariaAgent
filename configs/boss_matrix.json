@@ -198,7 +198,7 @@
       ]
     },
     "destroyer": {
-      "max_duration_seconds": 480,
+      "max_duration_seconds": 540,
       "scenarios": [
         {
           "name": "dst_flat_night",
@@ -270,6 +270,11 @@
           "name": "dst_campaign_marrow_night",
           "loadout": "campaign_marrow",
           "buffs": "archery"
+        },
+        {
+          "name": "dst_campaign_marrow_plain_night",
+          "loadout": "campaign_marrow",
+          "buffs": "none"
         }
       ]
     },
