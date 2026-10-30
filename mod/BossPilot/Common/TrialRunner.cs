@@ -37,6 +37,51 @@ public sealed class TrialRunner : ModSystem
     public float BossHpFraction { get; private set; } = 1f;
     /// <summary>Damage the pilot dealt this attempt, per NPC internal name: shows damage spent on parts and minions that do not end the fight.</summary>
     public Dictionary<string, int> Dealt { get; } = [];
+    /// <summary>Hits the pilot landed this attempt, per NPC internal name (a piercing shot counts once per NPC it hits).</summary>
+    public Dictionary<string, int> Struck { get; } = [];
+    /// <summary>Projectiles the pilot's weapon fired this attempt (each Daedalus Stormbow arrow counts).</summary>
+    public int Fired { get; internal set; }
+    /// <summary>
+    /// Per main-boss AI state at fire time ("Name:ai0" or "Name:ai0/ai1"): [shots, shots that hit a boss part]. Shows in
+    /// which of the boss's states the pilot's shots miss.
+    /// </summary>
+    public Dictionary<string, int[]> ShotsByState { get; } = [];
+    private readonly Dictionary<int, (string state, bool hit)> inFlight = [];
+
+    internal void NoteShot(Projectile pr)
+    {
+        NPC boss = MainBoss();
+        if (boss == null) return;
+        if (inFlight.TryGetValue(pr.identity, out var old)) CloseShot(old);
+        // ai[1] too when it reads like a state (Skeletron Prime, the Twins), not a timer.
+        float a1 = boss.ai[1];
+        string state = a1 == (int)a1 && a1 >= 0f && a1 <= 9f ? $"{(int)boss.ai[0]}/{(int)a1}" : $"{(int)boss.ai[0]}";
+        inFlight[pr.identity] = ($"{Terraria.ID.NPCID.Search.GetName(boss.type)}:{state}", false);
+    }
+
+    internal void NoteShotHit(Projectile pr, NPC npc)
+    {
+        if (trackedTypes.Contains(npc.type) && inFlight.TryGetValue(pr.identity, out var v)) inFlight[pr.identity] = v with { hit = true };
+    }
+
+    internal void NoteShotGone(Projectile pr)
+    {
+        if (inFlight.Remove(pr.identity, out var v)) CloseShot(v);
+    }
+
+    private void CloseShot((string state, bool hit) v)
+    {
+        if (!ShotsByState.TryGetValue(v.state, out int[] c)) ShotsByState[v.state] = c = new int[2];
+        c[0]++;
+        if (v.hit) c[1]++;
+    }
+
+    /// <summary>Counts the shots still flying when the attempt ends.</summary>
+    internal void CloseShots()
+    {
+        foreach (var v in inFlight.Values) CloseShot(v);
+        inFlight.Clear();
+    }
     public int FightTicks => Context?.Tick ?? 0;
 
     private HashSet<int> trackedTypes = [];
@@ -56,6 +101,10 @@ public sealed class TrialRunner : ModSystem
         Result = null;
         Hits = DamageTaken = Kills = 0;
         Dealt.Clear();
+        Struck.Clear();
+        Fired = 0;
+        ShotsByState.Clear();
+        inFlight.Clear();
         BossHpFraction = 1f;
         bossSeen = bossDefeated = false;
         trackedTypes = [entry.NpcId, .. entry.ExtraPartIds];
@@ -597,7 +646,7 @@ public sealed class TrialMetricsNPC : GlobalNPC
 
     public override void OnHitByProjectile(NPC npc, Projectile projectile, NPC.HitInfo hit, int damageDone)
     {
-        if (projectile.owner == Main.myPlayer && !projectile.npcProj) Note(npc, damageDone);
+        if (projectile.owner == Main.myPlayer && !projectile.npcProj) { Note(npc, damageDone); TrialRunner.Instance.NoteShotHit(projectile, npc); }
     }
 
     public override void OnHitByItem(NPC npc, Player player, Item item, NPC.HitInfo hit, int damageDone)
@@ -611,5 +660,21 @@ public sealed class TrialMetricsNPC : GlobalNPC
         if (t.Current != TrialRunner.Phase.Fighting) return;
         string name = Terraria.ID.NPCID.Search.GetName(npc.type);
         t.Dealt[name] = (t.Dealt.TryGetValue(name, out int d) ? d : 0) + damage;
+        t.Struck[name] = (t.Struck.TryGetValue(name, out int k) ? k : 0) + 1;
     }
+}
+
+public sealed class TrialMetricsProjectile : GlobalProjectile
+{
+    public override void OnSpawn(Projectile projectile, Terraria.DataStructures.IEntitySource source)
+    {
+        TrialRunner t = TrialRunner.Instance;
+        if (t.Current == TrialRunner.Phase.Fighting && projectile.owner == Main.myPlayer && source is Terraria.DataStructures.EntitySource_ItemUse)
+        {
+            t.Fired++;
+            t.NoteShot(projectile);
+        }
+    }
+
+    public override void OnKill(Projectile projectile, int timeLeft) => TrialRunner.Instance.NoteShotGone(projectile);
 }

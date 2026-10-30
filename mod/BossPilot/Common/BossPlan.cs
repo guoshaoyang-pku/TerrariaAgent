@@ -56,6 +56,11 @@ public abstract class BossPlan
 
     /// <summary>The part to hit now when another controller (a tactic) fights this boss; null = its choice.</summary>
     public virtual NPC Focus(Player p) => null;
+    /// <summary>
+    /// Where a wrapping tactic should aim the held weapon, when the plan knows better than leading
+    /// its focus part (the Destroyer: the Stormbow cursor that rains on the most segments). Null: lead the focus.
+    /// </summary>
+    public virtual Vector2? ShotAim(Player p) => null;
 
     /// <summary>
     /// A point a tactic wants the pilot to reach (a nurse, a pickup); null = none. Plans whose

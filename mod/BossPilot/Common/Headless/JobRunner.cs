@@ -141,6 +141,7 @@ public sealed class JobRunner
         TrialRunner t = TrialRunner.Instance;
         ScenarioConfig s = spec.Scenarios[scenarioIndex];
         double wall = attemptClock.Elapsed.TotalSeconds;
+        t.CloseShots();
         var row = new
         {
             scenario = s.Name,
@@ -157,6 +158,9 @@ public sealed class JobRunner
             difficulty = s.Difficulty,
             gear = t.Gear,
             dealt = t.Dealt,
+            struck = t.Struck,
+            fired = t.Fired,
+            shots_by_state = t.ShotsByState,
             speedup = wall > 0 ? Math.Round(t.FightTicks / 60.0 / wall, 1) : 0,
             state = StateExport.Instance.RunPath,
         };

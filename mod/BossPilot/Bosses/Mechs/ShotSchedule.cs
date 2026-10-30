@@ -71,28 +71,7 @@ public static class ShotSchedule
     public static void TwinDashes(NPC n, Threats th)
     {
         th.NextTag = 1000 + n.type;
-        bool ret = n.type == NPCID.Retinazer, expert = Main.expertMode;
-        float life = n.life / (float)n.lifeMax;
-        float speed, decay, hover, period, inc = 1f;
-        int hold, count;
-        if (n.ai[0] == 0f)
-        {
-            speed = ret ? (expert ? 15f : 12f) : 13f; hold = ret ? 25 : 8; decay = ret ? 0.96f : 0.9f;
-            period = ret ? 70f : 42f; hover = 600f; count = ret ? 4 : 10;
-            if (!ret && expert)
-            {
-                (float f, float add)[] steps = [(0.9f, 0.5f), (0.8f, 0.5f), (0.7f, 0.55f), (0.6f, 0.6f), (0.5f, 0.65f)];
-                foreach ((float f, float add) in steps)
-                    if (life < f) speed += add;
-            }
-        }
-        else if (n.ai[0] == 3f && !ret)
-        {
-            speed = expert ? 16.5f : 14f; hold = 50; decay = 0.93f; period = 80f; hover = 400f; count = 6;
-            if (expert) inc = 1.5f;
-        }
-        else return;
-
+        if (!DashParams(n, out float speed, out int hold, out float decay, out float hover, out float period, out float inc, out int count)) return;
         Vector2 c = n.Center, v = Vel(n);
         int k;
         if (n.ai[1] == 0f) k = (int)Math.Ceiling(hover - n.ai[2]) + 1;
@@ -111,6 +90,34 @@ public static class ShotSchedule
             if (n.ai[1] == 2f && (a += inc) >= hold) v *= decay;
         }
         th.AddDash(k, c, speed, 0f, 0f, n.width, n.height, life: Threats.H, constTicks: (int)Math.Ceiling(hold / inc), decay: decay);
+    }
+
+    /// <summary>The dash rules of the twin's current form (see TwinDashes); false for a form without dashes.</summary>
+    public static bool DashParams(NPC n, out float speed, out int hold, out float decay, out float hover, out float period, out float inc, out int count)
+    {
+        bool ret = n.type == NPCID.Retinazer, expert = Main.expertMode;
+        float life = n.life / (float)n.lifeMax;
+        inc = 1f;
+        if (n.ai[0] == 0f)
+        {
+            speed = ret ? (expert ? 15f : 12f) : 13f; hold = ret ? 25 : 8; decay = ret ? 0.96f : 0.9f;
+            period = ret ? 70f : 42f; hover = 600f; count = ret ? 4 : 10;
+            if (!ret && expert)
+            {
+                (float f, float add)[] steps = [(0.9f, 0.5f), (0.8f, 0.5f), (0.7f, 0.55f), (0.6f, 0.6f), (0.5f, 0.65f)];
+                foreach ((float f, float add) in steps)
+                    if (life < f) speed += add;
+            }
+            return true;
+        }
+        if (n.ai[0] == 3f && !ret)
+        {
+            speed = expert ? 16.5f : 14f; hold = 50; decay = 0.93f; period = 80f; hover = 400f; count = 6;
+            if (expert) inc = 1.5f;
+            return true;
+        }
+        speed = decay = hover = period = 0f; hold = count = 0;
+        return false;
     }
 
     /// <summary>

@@ -200,15 +200,15 @@ public sealed class EaterOfWorlds : BossPlan
     {
         float dx = s.Pos.X + 10f - attendX;
         float c = 0.0015f * dx * dx;
+        // Off the bridge (under it, or past either end) the fight is as good as lost: there is no
+        // way up from the floor 40 rows down, and a pilot that wanders off it leaves the
+        // corruption, which sends the Eater away. Dropping through to dodge and jumping back looks
+        // cheap to the model but came back 4 times in 12 (Master default kit), so it is worth only
+        // a hit about to land.
         float below = s.Pos.Y + 42f - bridgeFeet;
-        if (below > 8f)
-        {
-            c += 3000f;
-            // Under the bridge with no jump left to get back over it: there is no way up from the
-            // floor 40 rows down, and a pilot that wanders off it leaves the corruption, which
-            // sends the Eater away. Worse than any hit not about to land.
-            if (below > planner.Model.Reach(s) + 8f) c += 1e5f;
-        }
+        bool pastEnd = Math.Abs(s.Pos.X + 10f - homeX) > (BridgeHalf - 1) * 16f;
+        if (below > 8f) c += 1e5f;
+        else if (pastEnd) c += 3000f;
         return c;
     }
 
@@ -220,7 +220,9 @@ public sealed class EaterOfWorlds : BossPlan
     {
         Vector2 c = p.Center;
         bool ready = p.itemAnimation == 0 && p.itemTime == 0;
-        if (ready && grenadeSlot >= 0 && TryGrenade(p, out Vector2 throwAt))
+        // Expert and up, explosives do 1/5 to the Eater (Projectile.Damage): a throw (45 ticks with
+        // the gun silent) is worth ~30 damage there, the Minishark's 5-6 shots in that time 60-120.
+        if (ready && grenadeSlot >= 0 && !Main.expertMode && TryGrenade(p, out Vector2 throwAt))
         {
             p.selectedItem = grenadeSlot;
             gunner.Fire(p, throwAt, true);

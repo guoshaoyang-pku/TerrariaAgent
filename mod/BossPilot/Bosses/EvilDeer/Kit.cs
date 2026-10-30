@@ -10,8 +10,8 @@ public static class Kit
     /// <summary>Clears hotbar, ammo slots, armor and accessories.</summary>
     public static void Reset(Player p)
     {
-        for (int i = 0; i < 10; i++) p.inventory[i].TurnToAir();
-        for (int i = 54; i < 58; i++) p.inventory[i].TurnToAir();
+        // Every slot: leftovers from another plan's kit (ammo, potions, bait) change what the kernel picks.
+        for (int i = 0; i < 58; i++) p.inventory[i].TurnToAir();
         for (int i = 0; i < 10; i++) p.armor[i] = new Item();
         p.selectedItem = 0;
     }

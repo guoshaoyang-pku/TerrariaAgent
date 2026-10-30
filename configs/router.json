@@ -153,13 +153,33 @@
             "Daedalus Stormbow"
           ]
         },
-        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there. Classic only: in Master the pilot dies within 8-9 hits (m_cartgun1 0/6).",
+        "build": "An 81-tile minecart track with bouncy bumpers on the plan's sky bridge (laid under the pilot at the start). Not in a box arena: the worm reaches the track there. Classic only: in Master the pilot dies in 15-45 s, with or without a nurse under the track (0/6 each).",
         "runs": {
           "classic": [
-            "dst_cartgun1"
+            "dst_cartgun2"
           ],
           "master": [
-            "m_cartgun1"
+            "dst_cartgun_m2"
+          ]
+        }
+      },
+      {
+        "id": "nurse",
+        "tactic": "nurse",
+        "scenario": "dst_flat_night",
+        "needs": {},
+        "needs_by_difficulty": {
+          "master": {
+            "wings": true,
+            "weapon_any": [
+              "Daedalus Stormbow"
+            ]
+          }
+        },
+        "build": "A Nurse within talk range of where the plan stands (sealed in a stone cell under the floor; in a run, her house by the arena: she needs the Merchant, a free house and over 100 max life), and coins. Here under the sky bridge the plan stands on.",
+        "runs": {
+          "master": [
+            "dst_reg_m"
           ]
         }
       },
@@ -173,11 +193,10 @@
         "build": "The plan's arena.",
         "runs": {
           "classic": [
-            "cc_reg_ball"
+            "dst_reg_c"
           ],
           "master": [
-            "mc_reg6",
-            "mc_reg_void"
+            "dst_reg_m_plain"
           ]
         },
         "needs_by_difficulty": {
@@ -201,10 +220,10 @@
         "build": "The plan's arena.",
         "runs": {
           "classic": [
-            "cc_reg_ball"
+            "tw_reg_c"
           ],
           "master": [
-            "mc_reg_void"
+            "tw_reg_m"
           ]
         }
       }
@@ -267,6 +286,82 @@
           ],
           "classic": [
             "cc_reg_ball"
+          ]
+        }
+      }
+    ],
+    "queen_bee": [
+      {
+        "id": "hive",
+        "tactic": "",
+        "scenario": "qb_hive_enclosed",
+        "needs": {},
+        "build": "Fight underground in the hive: above the surface, or with the target out of the jungle, she enrages (+7 dash speed).",
+        "runs": {
+          "classic": [
+            "cc_reg6"
+          ],
+          "master": [
+            "mc_reg6",
+            "mc_reg_void"
+          ]
+        }
+      },
+      {
+        "id": "nurse_surface",
+        "tactic": "nurse",
+        "scenario": "qb_jungle_flat",
+        "needs": {},
+        "build": "A Nurse within talk range of where the plan stands (sealed in a stone cell under the floor; in a run, her house by the arena: she needs the Merchant, a free house and over 100 max life), and coins. On the jungle surface she is always enraged; the plain plan died with her at 4-8%.",
+        "runs": {
+          "master": [
+            "mn_def1"
+          ]
+        }
+      },
+      {
+        "id": "surface",
+        "tactic": "",
+        "scenario": "qb_jungle_flat",
+        "needs": {},
+        "build": "The plan's surface jungle arena (always enraged).",
+        "runs": {
+          "classic": [
+            "cc_reg6"
+          ],
+          "master": [
+            "mc_reg6",
+            "mc_reg_void"
+          ]
+        }
+      }
+    ],
+    "duke_fishron": [
+      {
+        "id": "nurse",
+        "tactic": "nurse",
+        "scenario": "df_ocean_rain",
+        "needs": {},
+        "build": "A Nurse within talk range of where the plan stands (sealed in a stone cell under the floor; in a run, her house by the arena: she needs the Merchant, a free house and over 100 max life), and coins.",
+        "runs": {
+          "master": [
+            "mn_def1"
+          ]
+        }
+      },
+      {
+        "id": "plain",
+        "tactic": "",
+        "scenario": "df_ocean_rain",
+        "needs": {},
+        "build": "The plan's ocean arena (within 400 tiles of the world edge, else he enrages).",
+        "runs": {
+          "classic": [
+            "cc_reg6"
+          ],
+          "master": [
+            "mc_reg6",
+            "mc_reg_void"
           ]
         }
       }
