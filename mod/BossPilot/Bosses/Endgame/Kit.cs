@@ -26,13 +26,22 @@ public static class Kit
         p.inventory[slot].stack = stack;
     }
 
-    /// <summary>Armor in slots 0-2, accessories from slot 3 (Classic: five accessory slots).</summary>
+    /// <summary>
+    /// Armor in slots 0-2, accessories from slot 3 into every unlocked slot: 3-7, 8 (the Demon Heart,
+    /// eaten after the Wall of Flesh in Expert/Master) and 9 (Master). The extra slots take the Expert
+    /// items every such run holds by now, as in the mech kits: the evil boss's (Brain of Confusion: a
+    /// 1/6 dodge, 4 s apart; Worm Scarf) and the Shield of Cthulhu.
+    /// </summary>
     public static void Wear(Player p, int head, int body, int legs, params int[] accessories)
     {
         Equip(p, 0, head);
         Equip(p, 1, body);
         Equip(p, 2, legs);
-        for (int i = 0; i < accessories.Length && i < 5; i++) Equip(p, 3 + i, accessories[i]);
+        p.extraAccessory = Main.expertMode;
+        if (Main.expertMode) accessories = [.. accessories, WorldGen.crimson ? ItemID.BrainOfConfusion : ItemID.WormScarf, ItemID.EoCShield];
+        int next = 0;
+        for (int slot = 3; slot <= 9 && next < accessories.Length; slot++)
+            if (p.IsItemSlotUnlockedAndUsable(slot)) Equip(p, slot, accessories[next++]);
     }
 
     private static void Equip(Player p, int slot, int type)

@@ -24,6 +24,7 @@ public sealed class MoonLord : EndgamePlan
 
     private const int ArenaWidth = 280, ArenaHeight = 130;
     private MoonFrame frame;
+    private readonly RayPlanner rays = new();
     private readonly System.Collections.Generic.HashSet<int> volleyOwners = [];
 
     // Loadout (post-Cultist and lunar pillars, Classic Moon Lord route on a Crimson world, on foot:
@@ -81,6 +82,9 @@ public sealed class MoonLord : EndgamePlan
 
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
+        // The UFO needs no floor, and a sky bridge (space) would roof in the climbs that escape the
+        // head's ray (ChooseGoal).
+        if (RouteGear.Ufo(Entry)) return;
         // Open-sky scenarios get just the floor line (ArenaBuilder's rows stand above it); the
         // forest one gets the standard platform field. The pilot is on foot, so the floor stays.
         if (s.Arena == "open_sky") Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 0, gap: 0);
@@ -214,33 +218,89 @@ public sealed class MoonLord : EndgamePlan
     protected override void ChooseGoal(Player p, FightContext ctx)
     {
         Point site = ctx.Site;
-        // Space leaves only the band between the world-top clamp and a little below the sky-layer edge.
-        Planner.Box = ctx.Scenario.Biome == "space"
-            ? Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 3 : 0, 120)
-            : Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 18 : 0, 90);
+        Vector2 mid;
+        if (Planner.Hovering)
+        {
+            // On the UFO the fight is a climb game: a head ray is escaped only by climbing ~1100-1450 px
+            // (RayPlanner), so the pilot idles low with open sky up to the world-top clamp, wherever
+            // the scenario's arena is (HomeSpot).
+            if (!ctx.Memory.TryGetValue("homeRow", out float homeRow))
+            {
+                Point spot = HomeSpot(site);
+                ctx.Memory["homeX"] = spot.X;
+                ctx.Memory["homeRow"] = homeRow = spot.Y;
+                rays.Reset();
+            }
+            int homeX = (int)ctx.Memory["homeX"];
+            Planner.Box = new Rectangle((homeX - UfoHalfWidth) * 16, 47 * 16, UfoHalfWidth * 32, ((int)homeRow + 12 - 47) * 16);
+            mid = new Vector2(homeX * 16, homeRow * 16);
+        }
+        else
+        {
+            // Space leaves only the band between the world-top clamp and a little below the sky-layer edge.
+            Planner.Box = ctx.Scenario.Biome == "space"
+                ? Arenas.FlightBox(site, ArenaWidth, 14, 0, 120)
+                : Arenas.FlightBox(site, ArenaWidth, 14, 0, 90);
+            mid = Planner.Box.Center.ToVector2();
+            // The space band is thin: sit in its lower part so a diagonal climb away from a ray has room.
+            if (ctx.Scenario.Biome == "space") mid.Y = MathHelper.Lerp(Planner.Box.Top, Planner.Box.Bottom, 0.7f);
+        }
         NPC core = FindNpc(NPCID.MoonLordCore);
-        Vector2 mid = Planner.Box.Center.ToVector2();
-        // The space band is thin: sit in its lower part so a diagonal climb away from a ray has room.
-        if (ctx.Scenario.Biome == "space") mid.Y = MathHelper.Lerp(Planner.Box.Top, Planner.Box.Bottom, 0.7f);
         if (core == null) { Planner.Goal = mid; return; }
 
         // The core steers to sit 130 px under the pilot, so altitude is ours to pick: hold the
-        // middle of the box (room to dodge diving eyes both ways). Horizontally keep 220 px to
+        // home row (room to dodge diving eyes both ways). Horizontally keep 220 px to
         // one side of the core: inside the hands' clamp boxes (330-700 px out, where they spawn
         // eyes, spheres and bolts point-blank) yet far enough that the core keeps chasing, so
-        // the pilot never sits still for aimed shots. Swap sides near a wall.
+        // the pilot never sits still for aimed shots. Take the side with room for a ray escape.
         float side = Math.Sign(p.Center.X - core.Center.X);
         if (side == 0) side = 1;
+        float room = side > 0 ? Planner.Box.Right - p.Center.X : p.Center.X - Planner.Box.Left;
+        if (room < (Planner.Hovering ? 1600f : 200f)) side = -side;
         Vector2 goal = new(core.Center.X + side * 220f, mid.Y);
-        if (goal.X < Planner.Box.Left + 200 || goal.X > Planner.Box.Right - 200) goal.X = core.Center.X - side * 220f;
         Planner.GoalWeight = 0.01f;
-        if (DeathrayEscape(p, Planner.Box) is Vector2 flee)
+        if (Planner.Hovering)
+        {
+            if (rays.Goal(p, Planner, frame, Planner.Box, goal, ctx.Tick) is Vector2 escape)
+            {
+                goal = escape;
+                Planner.GoalWeight = 0.05f;
+            }
+        }
+        else if (DeathrayEscape(p, Planner.Box) is Vector2 flee)
         {
             // Rays are only escapable from the right place, which the horizon cannot see in time.
             goal = flee;
             Planner.GoalWeight = 0.04f;
         }
         Planner.Goal = Vector2.Clamp(goal, Planner.Box.TopLeft(), Planner.Box.BottomRight());
+    }
+
+    private const int UfoHalfWidth = 200;
+
+    /// <summary>
+    /// Idle spot on the UFO: open sky from the world-top clamp down to 25 rows over the ground across
+    /// +-60 tiles (an escape climb runs ~80 tiles up and as far sideways), at least 100 rows under the
+    /// clamp (row 41), nearest the arena. A space arena sits ~30 rows under the clamp, often over a
+    /// floating island, so the fight moves down beside it.
+    /// </summary>
+    private static Point HomeSpot(Point site)
+    {
+        Point best = new(site.X, 141);
+        int bestScore = int.MinValue;
+        for (int dx = -400; dx <= 400; dx += 20)
+        {
+            int x0 = site.X + dx;
+            if (x0 - 60 < 50 || x0 + 60 > Main.maxTilesX - 50) continue;
+            int top = (int)Main.worldSurface + 50;
+            for (int x = x0 - 60; x <= x0 + 60; x += 3)
+                for (int y = 47; y < top; y++)
+                    if (Common.Terrain.SolidBlock(x, y)) { top = y; break; }
+            int home = top - 25;
+            int score = Math.Min(home - 141, 0) * 100 - Math.Abs(dx);
+            if (score > bestScore) { bestScore = score; best = new Point(x0, Math.Max(home, 141)); }
+        }
+        return best;
     }
 
     /// <summary>
@@ -303,18 +363,36 @@ public sealed class MoonLord : EndgamePlan
         return origin + (rel.ToRotation() + Math.Sign(spin) * 0.9f).ToRotationVector2() * r;
     }
 
+    /// <summary>On the UFO a part below this life fraction waits for the others, then they die in a row.</summary>
+    private const float Finish = 0.12f;
+
     protected override Vector2? AimPoint(Player p, FightContext ctx)
     {
-        // Focus the head (removes the deathray), then the weaker hand, then the core.
+        // A part that dies leaves a True Eye (deathray, charges, bolts, spheres) for the rest of the
+        // fight. On the UFO, where the head's ray is escaped by climbing, bring the head and both hands
+        // down together and finish them in a row, so the three eyes come out late and together; before,
+        // the head went first and its eye harassed the pilot for ~3 minutes. On foot the head's ray is
+        // the bigger threat: head first, then the weaker hand, then the core.
+        bool spread = Planner.Hovering;
+        bool waiting = false;
+        if (spread)
+            foreach (NPC n in Main.npc)
+                if (n.active && n.type is NPCID.MoonLordHead or NPCID.MoonLordHand && n.ai[0] >= 0f && n.life > n.lifeMax * Finish) waiting = true;
         NPC best = null;
         float bestScore = float.MaxValue;
+        bool held = false;
         foreach (NPC n in Main.npc)
         {
             if (!n.active || n.dontTakeDamage) continue;
+            float frac = n.life / (float)n.lifeMax;
+            bool part = n.type is NPCID.MoonLordHead or NPCID.MoonLordHand;
+            if (spread && part && waiting && frac <= Finish) { held = true; continue; }
             float score = n.type switch
             {
+                // Spread: the healthiest part while any is above Finish, then the weakest.
+                NPCID.MoonLordHead or NPCID.MoonLordHand when spread => waiting ? -frac : frac,
                 NPCID.MoonLordHead => 0f,
-                NPCID.MoonLordHand => 1f + n.life / (float)n.lifeMax,
+                NPCID.MoonLordHand => 1f + frac,
                 NPCID.MoonLordCore => 3f,
                 _ => float.MaxValue,
             };
@@ -322,6 +400,7 @@ public sealed class MoonLord : EndgamePlan
         }
         if (best == null)
         {
+            if (held) return null;
             // Nothing vulnerable: pre-aim the head's eye so the first window is not wasted.
             NPC head = FindNpc(NPCID.MoonLordHead);
             return head != null && head.ai[0] != -2f ? head.Center : FindNpc(NPCID.MoonLordCore)?.Center;

@@ -48,13 +48,16 @@ public static class MoonClock
         return Part(part, (ai1 + ahead) % cycle);
     }
 
+    private static int eyeCycle;
+
     public static int EyeCycle
     {
         get
         {
+            if (eyeCycle > 0) return eyeCycle;
             int c = 0;
             for (int k = 0; k < 10; k++) c += NPC.MoonLordAttacksArray2[1, k];
-            return c;
+            return eyeCycle = c;
         }
     }
 
@@ -240,6 +243,7 @@ public sealed class CastDeathray : Hazard
 {
     private readonly Vector2 head0;
     private readonly MoonFrame frame;
+    private readonly TrueEyeBody body;
     private readonly int castIn;
     private readonly float halfWidth;
     private int t;
@@ -248,16 +252,23 @@ public sealed class CastDeathray : Hazard
     private bool cast;
 
     public override bool Reactive => true;
-    private Vector2 Head => frame != null ? head0 + frame.Shift : head0;
+    private Vector2 Head => body != null ? body.Center : frame != null ? head0 + frame.Shift : head0;
 
-    public CastDeathray(NPC emitter, MoonFrame frame, int castIn)
+    /// <param name="body">A True Eye's motion model, stepped before this hazard, for casts further
+    /// ahead than its current sub-attack (the eye is still chasing until its charge-up).</param>
+    public CastDeathray(NPC emitter, MoonFrame frame, int castIn, TrueEyeBody body = null)
     {
-        head0 = emitter.Center; this.frame = frame; this.castIn = castIn;
+        head0 = emitter.Center; this.frame = frame; this.castIn = castIn; this.body = body;
         halfWidth = emitter.type == NPCID.MoonLordFreeEye ? 7.2f : 18f;
         Rewind();
     }
 
-    public override void Rewind() { t = 0; cast = false; Dead = false; }
+    public override void Rewind() { t = 0; cast = false; Dead = false; CastRange = 0f; }
+
+    /// <summary>A True Eye's ray (the head's rides on the chase).</summary>
+    public bool FromEye => body != null || halfWidth < 10f;
+    /// <summary>Pilot distance from the emitter at the cast (0 before it).</summary>
+    public float CastRange { get; private set; }
 
     public override void Step(Vector2 pilot)
     {
@@ -265,6 +276,7 @@ public sealed class CastDeathray : Hazard
         if (!cast && t >= castIn)
         {
             cast = true;
+            CastRange = Vector2.Distance(pilot, Head);
             Vector2 d = (pilot - Head).SafeNormalize(Vector2.UnitY);
             float side = d.X < 0f ? 1f : -1f;
             aim = d.RotatedBy(-side * MathHelper.TwoPi / 6f);
@@ -395,7 +407,10 @@ public sealed class SphereVolley : Hazard
 /// pilot - (0,200) at 24 px/tick with 1/30 smoothing in sub-attack 0, charges
 /// 24 px/tick at the pilot in elapsed 105-119 of sub-attack 2, loops in
 /// elapsed 45-184 of sub-attack 3 (heading turns by ai[2] per tick, x0.95 every
-/// 40 ticks, speed 8 to 20), otherwise slows.
+/// 40 ticks, speed 8 to 20). Otherwise it brakes at the kernel's rate for the slot (x0.95 in the
+/// bolts and the deathray charge-up, x0.8 / x0.92 before / after the sphere charge, x0.9 / x0.88
+/// before / after the loop; under 1 px/tick it stops), so a deathray is cast from where the
+/// x0.95 brake from the chase leaves it, up to ~450 px on. ai[1] wraps at the cycle end.
 /// </summary>
 public sealed class TrueEyeBody : Hazard
 {
@@ -405,6 +420,7 @@ public sealed class TrueEyeBody : Hazard
     private float ai1, aimRot, spin, heading;
 
     public override bool Reactive => true;
+    public Vector2 Center => c;
 
     public TrueEyeBody(NPC n) { c0 = n.Center; v0 = n.velocity; ai1_ = n.ai[1]; ai2_ = n.ai[2]; la0_ = n.localAI[0]; half = new Vector2(n.width, n.height) * 0.5f; Rewind(); }
 
@@ -413,6 +429,7 @@ public sealed class TrueEyeBody : Hazard
     public override void Step(Vector2 pilot)
     {
         ai1++;
+        if (ai1 >= MoonClock.EyeCycle) ai1 = 0f;
         MoonClock.Slot s = MoonClock.Eye(ai1);
         switch (s.Attack)
         {
@@ -420,25 +437,36 @@ public sealed class TrueEyeBody : Hazard
                 Vector2 want = Vector2.Normalize(pilot - c - Vector2.UnitY * 200f) * 24f;
                 v = (v * 29f + want) / 30f;
                 break;
-            case 2 when s.Elapsed >= 75 && s.Elapsed < 105:
+            case 1: Brake(0.95f); break;
+            case 2 when s.Elapsed < 15: Brake(0.8f); break;
+            case 2 when s.Elapsed < 75: break;
+            case 2 when s.Elapsed < 105:
                 if (s.Elapsed == 75) v = Vector2.UnitY * -7f;
                 v.Y *= 0.96f;
                 aimRot = (pilot - c).ToRotation() + MathHelper.PiOver2;
                 break;
-            case 2 when s.Elapsed >= 105 && s.Elapsed < 120:
+            case 2 when s.Elapsed < 120:
                 v = (aimRot - MathHelper.PiOver2).ToRotationVector2() * 24f;
                 break;
-            case 3 when s.Elapsed >= 45 && s.Elapsed < 185:
+            case 2: v *= 0.92f; break;
+            case 3 when s.Elapsed < 15: Brake(0.9f); break;
+            case 3 when s.Elapsed < 45: break;
+            case 3 when s.Elapsed < 185:
                 // Spin is re-rolled at elapsed 45 (random sign); keep the live one if we are past it.
                 if ((s.Elapsed - 45) % 40 == 0 && s.Elapsed > 45) spin *= 0.95f;
                 heading += spin;
                 v = heading.ToRotationVector2() * MathHelper.Lerp(8f, 20f, (s.Elapsed - 45) / 140f);
                 break;
-            default:
-                v *= 0.92f;
-                break;
+            case 3: v *= 0.88f; break;
+            case 4 when s.Elapsed < 180: Brake(0.95f); break;
         }
         c += v;
+    }
+
+    private void Brake(float f)
+    {
+        v *= f;
+        if (v.Length() < 1f) v = Vector2.Zero;
     }
 
     public override void Emit(List<Shape> sink) => sink.Add(Shape.Box(c, half));
