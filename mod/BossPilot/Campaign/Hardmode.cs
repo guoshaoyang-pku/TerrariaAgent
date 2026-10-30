@@ -528,6 +528,19 @@ internal sealed class BiomeGotoTask(string biome) : Step
     public override void Control(Player p)
     {
         Tick++;
+        // Already standing in the zone (underground for the stone biomes): the hunt can start here. A fight
+        // with wall crawlers out of line at the edge of the zone leaves the walk only seconds at a time.
+        bool zone = biome switch
+        {
+            "hallow_surface" => p.ZoneHallow && !p.ZoneRockLayerHeight,
+            "hallow" => p.ZoneHallow && p.ZoneRockLayerHeight,
+            _ => (p.ZoneCorrupt || p.ZoneCrimson) && p.ZoneRockLayerHeight,
+        };
+        if (zone && Navigator.Grounded(p) && Tick > 60)
+        {
+            Result = "success";
+            return;
+        }
         if (Nav.Arrived && Navigator.Grounded(p))
         {
             Result = "success";
