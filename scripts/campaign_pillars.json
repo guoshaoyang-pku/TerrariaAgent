@@ -426,7 +426,7 @@
    "max_seconds": 900,
    "attempts": 1,
    "on_fail": "lu_v_step",
-   "on_death": "lu_v_edge",
+   "on_death": "lu_v_again",
    "max_visits": 200,
    "_why": "from the zone's edge the fight plan itself goes to the perch (pc7: eleven walks in died at the edge)"
   },
@@ -496,9 +496,10 @@
    "max_seconds": 90,
    "optional": true,
    "attempts": 1,
-   "on_death": "lu_v_edge",
+   "on_death": "lu_v_again",
    "max_visits": 200,
-   "_why": "the fight plan stuck in a hollow on the way (it cannot dig): the navigator a while"
+   "_why": "the fight plan stuck in a hollow on the way (it cannot dig): the navigator a while; no path from here: the whole walk to the zone's edge",
+   "on_fail": "lu_v_again"
   },
   {
    "name": "lu_v_back",
@@ -520,6 +521,22 @@
    "name": "lu_v_back2",
    "type": "jump",
    "target": "lu_v_shield"
+  },
+  {
+   "name": "lu_v_again",
+   "type": "goto_arena",
+   "target": "edge_pillar_vortex",
+   "only": "pillar:pillar_vortex",
+   "max_seconds": 2400,
+   "attempts": 3,
+   "on_death": "lu_v_again",
+   "max_visits": 200,
+   "_why": "a death in the kill phase walks straight back (not through the save and the Life Fruit loop)"
+  },
+  {
+   "name": "lu_v_again2",
+   "type": "jump",
+   "target": "lu_v_kill"
   }
  ]
 }
