@@ -43,10 +43,12 @@ public sealed class Golem : PilotPlan
             [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves],
             [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 540),
+        // Calming: temple monsters spawn inside the sealed altar room (it has Lihzahrd walls), and
+        // in Master its crawlers did the most damage of anything there.
         _ => new Kit(ItemID.Megashark, Kits.EvilBullet,
             [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
             [.. RouteGear.Foot, ItemID.AvengerEmblem, ItemID.RangerEmblem],
-            Kits.StandardBuffs, 540),
+            [.. Kits.StandardBuffs, BuffID.Calm], 540),
     };
 
     public override void GrantLoadout(Player p, ScenarioConfig s)
