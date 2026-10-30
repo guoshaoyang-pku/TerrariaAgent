@@ -1079,7 +1079,7 @@
       ]
     },
     "pillar_vortex": {
-      "max_duration_seconds": 600,
+      "max_duration_seconds": 900,
       "scenarios": [
         {
           "name": "pv_vortex_flat",
@@ -1148,11 +1148,149 @@
           "arena": "flat",
           "time": "day",
           "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_rep",
+          "loadout": "campaign_rep",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_reph",
+          "loadout": "campaign_reph",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_shot",
+          "loadout": "campaign_shot",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_megac",
+          "loadout": "campaign_megac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacb",
+          "loadout": "campaign_tacb",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_megab",
+          "loadout": "campaign_megab",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_b",
+          "loadout": "campaign_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacs1",
+          "loadout": "campaign_tacs1",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacs2",
+          "loadout": "campaign_tacs2",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacs3",
+          "loadout": "campaign_tacs3",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacs4",
+          "loadout": "campaign_tacs4",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacs5",
+          "loadout": "campaign_tacs5",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacf",
+          "loadout": "campaign_tacf",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacw",
+          "loadout": "campaign_tacw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacr",
+          "loadout": "campaign_tacr",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacrw",
+          "loadout": "campaign_tacrw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_vortex_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day"
         }
       ]
     },
     "pillar_stardust": {
-      "max_duration_seconds": 600,
+      "max_duration_seconds": 900,
       "scenarios": [
         {
           "name": "pv_stardust_flat",
@@ -1221,11 +1359,149 @@
           "arena": "flat",
           "time": "day",
           "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_rep",
+          "loadout": "campaign_rep",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_reph",
+          "loadout": "campaign_reph",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_shot",
+          "loadout": "campaign_shot",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_megac",
+          "loadout": "campaign_megac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacb",
+          "loadout": "campaign_tacb",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_megab",
+          "loadout": "campaign_megab",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_b",
+          "loadout": "campaign_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacs1",
+          "loadout": "campaign_tacs1",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacs2",
+          "loadout": "campaign_tacs2",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacs3",
+          "loadout": "campaign_tacs3",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacs4",
+          "loadout": "campaign_tacs4",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacs5",
+          "loadout": "campaign_tacs5",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacf",
+          "loadout": "campaign_tacf",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacw",
+          "loadout": "campaign_tacw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacr",
+          "loadout": "campaign_tacr",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacrw",
+          "loadout": "campaign_tacrw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_stardust_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day"
         }
       ]
     },
     "pillar_nebula": {
-      "max_duration_seconds": 600,
+      "max_duration_seconds": 900,
       "scenarios": [
         {
           "name": "pv_nebula_flat",
@@ -1294,11 +1570,149 @@
           "arena": "flat",
           "time": "day",
           "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_rep",
+          "loadout": "campaign_rep",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_reph",
+          "loadout": "campaign_reph",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_shot",
+          "loadout": "campaign_shot",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_megac",
+          "loadout": "campaign_megac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacb",
+          "loadout": "campaign_tacb",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_megab",
+          "loadout": "campaign_megab",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_b",
+          "loadout": "campaign_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacs1",
+          "loadout": "campaign_tacs1",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacs2",
+          "loadout": "campaign_tacs2",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacs3",
+          "loadout": "campaign_tacs3",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacs4",
+          "loadout": "campaign_tacs4",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacs5",
+          "loadout": "campaign_tacs5",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacf",
+          "loadout": "campaign_tacf",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacw",
+          "loadout": "campaign_tacw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacr",
+          "loadout": "campaign_tacr",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacrw",
+          "loadout": "campaign_tacrw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_nebula_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day"
         }
       ]
     },
     "pillar_solar": {
-      "max_duration_seconds": 600,
+      "max_duration_seconds": 900,
       "scenarios": [
         {
           "name": "pv_solar_flat",
@@ -1367,6 +1781,144 @@
           "arena": "flat",
           "time": "day",
           "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_rep",
+          "loadout": "campaign_rep",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_reph",
+          "loadout": "campaign_reph",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_shot",
+          "loadout": "campaign_shot",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_megac",
+          "loadout": "campaign_megac",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacb",
+          "loadout": "campaign_tacb",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_megab",
+          "loadout": "campaign_megab",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_b",
+          "loadout": "campaign_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacs1",
+          "loadout": "campaign_tacs1",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacs2",
+          "loadout": "campaign_tacs2",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacs3",
+          "loadout": "campaign_tacs3",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacs4",
+          "loadout": "campaign_tacs4",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacs5",
+          "loadout": "campaign_tacs5",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacf",
+          "loadout": "campaign_tacf",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacw",
+          "loadout": "campaign_tacw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacr",
+          "loadout": "campaign_tacr",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacrw",
+          "loadout": "campaign_tacrw",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_tac",
+          "loadout": "campaign_tac",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_solar_tacs",
+          "loadout": "campaign_tacs",
+          "arena": "flat",
+          "time": "day"
         }
       ]
     }

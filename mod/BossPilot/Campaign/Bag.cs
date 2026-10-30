@@ -89,11 +89,22 @@ internal static class Bag
 
     private static float BowScore(Player p, Item it)
     {
-        if (it.damage <= 0 || it.useAmmo != AmmoID.Arrow || !it.CountsAsClass(DamageClass.Ranged)) return -1f;
+        // Guns count in boss fights only: the walks between shoot arrows (found and cheap; bullets are bought).
+        bool gun = it.useAmmo == AmmoID.Bullet && BossAmmo;
+        if (it.damage <= 0 || it.useAmmo != AmmoID.Arrow && !gun || !it.CountsAsClass(DamageClass.Ranged)) return -1f;
         Item ammo = p.ChooseAmmo(it);
         if (ammo == null) return 0.01f * it.damage;
-        // The Daedalus Stormbow drops 3-4 arrows a use (Player.ItemCheck_Shoot, type 3029).
-        return (it.damage + ammo.damage) * 60f / Math.Max(1, it.useTime) * (it.type == ItemID.DaedalusStormbow ? 3.3f : 1f);
+        // Shots a use (Player.ItemCheck_Shoot): the Daedalus Stormbow drops 3-4 arrows (type 3029), the Chlorophyte
+        // Shotbow fires 2-3 (1229), the Tactical Shotgun 6 pellets (679), the Shotgun 4-5 (534).
+        float shots = it.type switch
+        {
+            ItemID.DaedalusStormbow => 3.3f,
+            ItemID.ChlorophyteShotbow => 2.33f,
+            ItemID.TacticalShotgun => 6f,
+            ItemID.Shotgun => 4.5f,
+            _ => 1f,
+        };
+        return (it.damage + ammo.damage) * 60f / Math.Max(1, it.useTime) * shots;
     }
 
     /// <summary>A boss fight is on: the best arrows go first.</summary>

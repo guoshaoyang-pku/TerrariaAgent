@@ -26,6 +26,8 @@ public abstract class PillarPlan : PilotPlan
 
     private static readonly int[] Chloro = [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves];
     private static readonly int[] Accessories = [ItemID.HermesBoots, ItemID.DemonWings, ItemID.MagicQuiver, ItemID.CrossNecklace, ItemID.PhilosophersStone];
+    // The same with a gun: the Shark Tooth Necklace (also carried) for the Magic Quiver.
+    private static readonly int[] GunAccessories = [ItemID.HermesBoots, ItemID.DemonWings, ItemID.SharkToothNecklace, ItemID.CrossNecklace, ItemID.PhilosophersStone];
     private static readonly int[] Shroomite = [ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings];
     private static readonly int[] StrongAcc = [ItemID.FrostsparkBoots, ItemID.FishronWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AnkhShield];
 
@@ -46,15 +48,64 @@ public abstract class PillarPlan : PilotPlan
         "strong_b" => new Kit(ItemID.ChainGun, ItemID.ChlorophyteBullet, Shroomite, StrongAcc, [BuffID.Ironskin, BuffID.AmmoReservation], 400),
         "strong" => new Kit(ItemID.ChainGun, ItemID.ChlorophyteBullet, [ItemID.ShroomiteHelmet, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             [ItemID.FrostsparkBoots, ItemID.FishronWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AnkhShield], Kits.StandardBuffs, 500),
+        // Weapons this save can reach (the Marrow turns every arrow into a Bone Arrow, so the Chlorophyte arrows
+        // only add damage): a Hallowed Repeater (12 Hallowed Bars, homing arrows kept), the Tactical Shotgun it
+        // carries (Cursed Bullets: Cursed Flames + Musket Balls), a Chlorophyte Shotbow (18 Chlorophyte Bars),
+        // a Megashark.
+        "campaign_rep" => new Kit(ItemID.HallowedRepeater, ItemID.ChlorophyteArrow, Chloro, Accessories, [BuffID.Archery, BuffID.Ironskin], 400),
+        "campaign_reph" => new Kit(ItemID.HallowedRepeater, ItemID.HolyArrow, Chloro, Accessories, [BuffID.Archery, BuffID.Ironskin], 400),
+        "campaign_shot" => new Kit(ItemID.ChlorophyteShotbow, ItemID.ChlorophyteArrow, Chloro, Accessories, [BuffID.Archery, BuffID.Ironskin], 400),
+        "campaign_tac" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, GunAccessories, [BuffID.Ironskin], 400),
+        "campaign_megac" => new Kit(ItemID.Megashark, ItemID.CursedBullet, Chloro, GunAccessories, [BuffID.Ironskin], 400),
+        // Pairs: a reachable gun with the speedrunner's potions and 500 life, or with its accessories.
+        "campaign_tacb" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, GunAccessories, Kits.StandardBuffs, 500),
+        "campaign_tacs" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, StrongAcc, [BuffID.Ironskin], 400),
+        "campaign_megab" => new Kit(ItemID.Megashark, ItemID.CursedBullet, Chloro, GunAccessories, Kits.StandardBuffs, 500),
+        "campaign_b" => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow, Chloro, Accessories, [.. Kits.StandardBuffs, BuffID.Archery], 500),
+        // The shotgun with the speedrunner's accessories wins (pq4 4/4); which of them: each one back to the
+        // campaign's (1 boots, 2 wings, 3 scope, 4 emblem, 5 Ankh Shield).
+        "campaign_tacs1" => TacSwap(0, ItemID.HermesBoots),
+        "campaign_tacs2" => TacSwap(1, ItemID.DemonWings),
+        "campaign_tacs3" => TacSwap(2, ItemID.SharkToothNecklace),
+        "campaign_tacs4" => TacSwap(3, ItemID.CrossNecklace),
+        "campaign_tacs5" => TacSwap(4, ItemID.PhilosophersStone),
+        // Boots and wings decide it (pq5: Hermes Boots or Demon Wings back, 2/4 each). Reachable upgrades: Fairy
+        // Wings (Souls of Flight + Pixie Dust), Beetle Wings (Souls of Flight + 8 Beetle Husks), Spectre Boots
+        // (Rocket Boots from the Goblin Tinkerer).
+        "campaign_tacf" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, Swap(GunAccessories, 1, ItemID.FairyWings), [BuffID.Ironskin], 400),
+        "campaign_tacw" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, Swap(GunAccessories, 1, ItemID.BeetleWings), [BuffID.Ironskin], 400),
+        "campaign_tacr" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, Swap(GunAccessories, 0, ItemID.SpectreBoots), [BuffID.Ironskin], 400),
+        "campaign_tacrw" => new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro,
+            Swap(Swap(GunAccessories, 0, ItemID.SpectreBoots), 1, ItemID.BeetleWings), [BuffID.Ironskin], 400),
         "campaign_tough" => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow, Chloro, Accessories,
             [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance], 500),
         _ => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow, Chloro, Accessories, [BuffID.Archery, BuffID.Ironskin], 400),
     };
 
+    private static int[] Swap(int[] items, int slot, int item)
+    {
+        int[] a = [.. items];
+        a[slot] = item;
+        return a;
+    }
+
+    private static Kit TacSwap(int slot, int campaignItem)
+    {
+        int[] acc = [.. StrongAcc];
+        acc[slot] = campaignItem;
+        return new Kit(ItemID.TacticalShotgun, ItemID.CursedBullet, Chloro, acc, [BuffID.Ironskin], 400);
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Kits.Hardmode(plantDown: true, golemDown: true);
         NPC.downedAncientCultist = true;
+        // An attempt that ends with the pillar standing leaves the event up with no pillar NPC; the next
+        // attempt's first world update (WorldGen.UpdateLunarApocalypse) then finds none and starts Moon Lord's
+        // countdown, and he came a minute in (pa_c, pa_w: the "deaths" after a loss were Phantasmal bolts,
+        // spheres and the deathray). SpawnBoss raises the event again with its pillar.
+        NPC.LunarApocalypseIsUp = false;
+        NPC.TowerActiveSolar = NPC.TowerActiveVortex = NPC.TowerActiveNebula = NPC.TowerActiveStardust = false;
         NPC.MoonLordCountdown = 0;
         Kits.Apply(p, KitFor(s.Loadout), s);
     }
@@ -126,7 +177,150 @@ public abstract class PillarPlan : PilotPlan
                 target = n;
             }
         }
+        AddFactionThreats(p);
         Planner.Objective = (k, st, b) => Objective(st);
+    }
+
+    // Faction attacks the straight-line model got wrong (pq1-pq3, campaign kits on Stardust: the Milkyway Weaver's
+    // head a quarter of the damage, then the Flow Invader's stars and the Twinkles).
+    private static readonly HashSet<int> OwnNpcs = [NPCID.StardustWormHead, NPCID.StardustCellBig, NPCID.NebulaHeadcrab];
+    private static readonly HashSet<int> OwnProjectiles = [ProjectileID.StardustJellyfishSmall, ProjectileID.Twinkle, ProjectileID.StardustSoldierLaser];
+    private readonly List<BeamThreat> beams = [];
+    protected override ISet<int> ModelledNpcs => OwnNpcs;
+    protected override ISet<int> ModelledProjectiles => OwnProjectiles;
+
+    private void AddFactionThreats(Player p)
+    {
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || !OwnNpcs.Contains(n.type) || Vector2.DistanceSquared(n.Center, p.Center) > 1600f * 1600f) continue;
+            NPC npc = n;
+            if (n.type == NPCID.StardustWormHead)
+                Func("weaver", (centers, boxes) => SteerWorm(npc, centers, boxes, 9f, 0.3f), 4f, 0.15f);
+            // NPC.AI aiStyle 85 in sight of the player (ai[0] 1): homes in at 8 px/tick (Star Cell; the Brain
+            // Suckler 5.5, on the head) plus distance/100, blended 1/50 per tick. pq6: the Star Cells hit hardest.
+            else if (n.ai[0] == 1f)
+                Func($"homing{n.type}", (centers, boxes) => Homing(npc, centers, boxes, npc.type == NPCID.StardustCellBig ? 8f : 5.5f,
+                    npc.type == NPCID.NebulaHeadcrab ? -21f : 0f), 4f, 0.2f);
+            else Linear($"npc{n.type}", n.Center, n.velocity, n.width / 2f, n.height / 2f, 1000, 1, 4f, 0.3f);
+        }
+        int beam = 0;
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || !pr.hostile || Vector2.DistanceSquared(pr.Center, p.Center) > 2400f * 2400f) continue;
+            float hw = pr.width / 2f, hh = pr.height / 2f;
+            if (pr.type == ProjectileID.StardustSoldierLaser)
+            {
+                // Projectile.AI aiStyle 84: the Stargazer's beam, held at its shoulder along the direction it was
+                // fired (at the player, jittered), out to the first tile (localAI[1], <= 2400 px); 90 ticks, harmless
+                // for the first 30 (Projectile.Damage skips it).
+                if (beam == beams.Count) beams.Add(new BeamThreat());
+                BeamThreat t = beams[beam++];
+                Vector2 dir = pr.velocity.SafeNormalize(Vector2.UnitX);
+                float len = pr.localAI[1] > 0f ? pr.localAI[1] : 2400f;
+                t.Set(pr.Center, pr.Center + dir * len, 12f, Math.Max(0, 31 - (int)pr.localAI[0]), 90 - (int)pr.localAI[0]);
+                t.Tag = "beam537"; t.Margin = 6f; t.Grow = 0.1f; t.Weight = 1f;
+                Planner.Threats.Add(t);
+                continue;
+            }
+            if (Vector2.DistanceSquared(pr.Center, p.Center) > 1600f * 1600f) continue;
+            if (pr.type == ProjectileID.StardustJellyfishSmall)
+            {
+                // Projectile.AI aiStyle 102: rides along with its Flow Invader until ai[0] reaches 210, then
+                // flies at the player at 16 px/tick (aim jittered by up to 50 px and 20%).
+                int left = 210 - (int)pr.ai[0];
+                if (left <= 0)
+                {
+                    Linear("star", pr.Center, pr.velocity, hw, hh, pr.timeLeft, 1 + pr.extraUpdates, 3f, 0.12f);
+                    continue;
+                }
+                int o = (int)pr.ai[1];
+                Vector2 ride = o >= 0 && o < Main.maxNPCs && Main.npc[o].active ? Main.npc[o].velocity : Vector2.Zero;
+                Linear("star_held", pr.Center, ride, hw, hh, left, 1, 3f, 0.12f);
+                if (left < Planner.H) Virtual("star_launch", pr.Center + ride * left, 16f, hw + 6f, 1f, left);
+            }
+            else if (pr.type == ProjectileID.Twinkle)
+                // Thrown up three at a time when a Twinkle bursts: gravity 0.1, gone after 60 ticks.
+                Linear("twinkle", pr.Center, pr.velocity, hw, hh, Math.Max(1, 60 - (int)pr.ai[0]), 1, 3f, 0.12f, gravity: 0.1f);
+        }
+    }
+
+    private static void Homing(NPC n, Vector2[] centers, Box[] boxes, float speed, float aimDy)
+    {
+        Vector2 pos = n.Center, vel = n.velocity;
+        float hw = n.width / 2f, hh = n.height / 2f;
+        for (int k = 0; k < Planner.H; k++)
+        {
+            Vector2 d = (centers?[k] ?? pos) + new Vector2(0f, aimDy) - pos;
+            float len = d.Length();
+            if (len > 1f) vel = (vel * 49f + d / len * (speed + len / 100f)) / 50f;
+            pos += vel;
+            boxes[k] = Box.Around(pos, hw, hh);
+        }
+    }
+
+    /// <summary>A beam segment that damages over ticks [from, to) of the horizon, with the exact segment clearance.</summary>
+    private sealed class BeamThreat : Threat
+    {
+        private Endgame.Shape shape;
+        private Box bounds;
+        private int from, to;
+
+        public void Set(Vector2 a, Vector2 b, float halfWidth, int from, int to)
+        {
+            shape = Endgame.Shape.Segment(a, b, halfWidth);
+            bounds = new Box(Math.Min(a.X, b.X) - halfWidth, Math.Min(a.Y, b.Y) - halfWidth, Math.Max(a.X, b.X) + halfWidth, Math.Max(a.Y, b.Y) + halfWidth);
+            this.from = from;
+            this.to = to;
+        }
+
+        public override void Predict(Vector2[] centers)
+        {
+            for (int k = 0; k < Planner.H; k++) Boxes[k] = k >= from && k < to ? bounds : Box.None;
+        }
+
+        public override float Gap(int k, in Box pilot) =>
+            shape.Clearance(pilot.Center, new Vector2((pilot.X1 - pilot.X0) * 0.5f, (pilot.Y1 - pilot.Y0) * 0.5f));
+    }
+
+    /// <summary>
+    /// A worm head that always steers (NPC.AI_006_Worms with every tile counted as dug, as the Milkyway Weaver
+    /// and the Crawltipede are): toward the tile under the pilot's center at `speed`, `accel` per axis per tick.
+    /// </summary>
+    private static void SteerWorm(NPC head, Vector2[] centers, Box[] boxes, float speed, float accel)
+    {
+        Vector2 pos = head.position, vel = head.velocity;
+        float w = head.width, h = head.height;
+        for (int k = 0; k < Planner.H; k++)
+        {
+            Vector2 tgt = centers?[k] ?? head.Center;
+            float tx = (int)(tgt.X / 16f) * 16, ty = (int)(tgt.Y / 16f) * 16;
+            float cx = (int)((pos.X + w * 0.5f) / 16f) * 16, cy = (int)((pos.Y + h * 0.5f) / 16f) * 16;
+            float dx = tx - cx, dy = ty - cy;
+            float dist = Math.Max(1f, (float)Math.Sqrt(dx * dx + dy * dy));
+            float sx = dx * speed / dist, sy = dy * speed / dist;
+            if ((vel.X > 0f && sx > 0f) || (vel.X < 0f && sx < 0f) || (vel.Y > 0f && sy > 0f) || (vel.Y < 0f && sy < 0f))
+            {
+                if (vel.X < sx) vel.X += accel; else if (vel.X > sx) vel.X -= accel;
+                if (vel.Y < sy) vel.Y += accel; else if (vel.Y > sy) vel.Y -= accel;
+                if (Math.Abs(sy) < speed * 0.2f && ((vel.X > 0f && sx < 0f) || (vel.X < 0f && sx > 0f)))
+                    vel.Y += vel.Y > 0f ? accel * 2f : -accel * 2f;
+                if (Math.Abs(sx) < speed * 0.2f && ((vel.Y > 0f && sy < 0f) || (vel.Y < 0f && sy > 0f)))
+                    vel.X += vel.X > 0f ? accel * 2f : -accel * 2f;
+            }
+            else if (Math.Abs(dx) > Math.Abs(dy))
+            {
+                if (vel.X < sx) vel.X += accel * 1.1f; else if (vel.X > sx) vel.X -= accel * 1.1f;
+                if (Math.Abs(vel.X) + Math.Abs(vel.Y) < speed * 0.5f) vel.Y += vel.Y > 0f ? accel : -accel;
+            }
+            else
+            {
+                if (vel.Y < sy) vel.Y += accel * 1.1f; else if (vel.Y > sy) vel.Y -= accel * 1.1f;
+                if (Math.Abs(vel.X) + Math.Abs(vel.Y) < speed * 0.5f) vel.X += vel.X > 0f ? accel : -accel;
+            }
+            pos += vel;
+            boxes[k] = new Box(pos.X, pos.Y, pos.X + w, pos.Y + h);
+        }
     }
 
     private float Objective(PilotState s)
@@ -140,6 +334,10 @@ public abstract class PillarPlan : PilotPlan
             if (d < 220f) cost += (220f - d) / 40f;
         }
         cost += Math.Abs(c.X - Arena.Mid.X) / 300f;
+        // Under the arena's ground (a hollow past its ends): back up (pq7: chased off the left end into one,
+        // the pilot spent nine minutes there out of the pillar's sight, its shield already down).
+        float under = c.Y - Arena.GroundUnder(c.X - 8f, c.X + 8f);
+        if (under > 0f) cost += 2f + under / 12f;
         return cost;
     }
 
