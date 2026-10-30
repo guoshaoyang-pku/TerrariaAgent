@@ -89,7 +89,7 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
     {
         // "any": flat ground around the spawn, away from the evil biome (the mech bosses' bridge).
         bool any = biome == "any";
-        Landmarks.Span span = any ? new Landmarks.Span { Biome = "any", X0 = Math.Max(80, Main.spawnTileX - 500), X1 = Math.Min(Main.maxTilesX - 80, Main.spawnTileX + 500) }
+        Landmarks.Span span = any ? new Landmarks.Span { Biome = "any", X0 = Math.Max(80, Main.spawnTileX - 1100), X1 = Math.Min(Main.maxTilesX - 80, Main.spawnTileX + 1100) }
             : Landmarks.Nearest(biome, Navigator.NodeOf(p).X);
         if (span == null) return null;
         int blocks = Bag.BuildBlocks(p), planks = Platforms(p);
@@ -153,9 +153,11 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
                 continue;
             }
             // The pillar outside the biome's zone: by day only slimes come there, nothing that knocks the pilot off.
-            // All the way down: an old pillar's top can pass for ground above an evil chasm.
+            // All the way down to the ground (an old pillar's top can pass for ground above an evil chasm);
+            // hardmode's spread underground below it does not reach the pilot on the pillar.
             bool safe = true;
-            for (int y = row; y <= g + 40; y += 20) safe &= evil.Count(tx, y) < 150;
+            for (int y = row; y <= g; y += 20) safe &= evil.Count(tx, y) < 150;
+            safe &= evil.Count(tx, g) < 150;
             if (safe) rejected[3]++;
             else rejected[4]++;
             // Away from the evil biome there is no reason to raise the pillar among Corruptors.
@@ -236,7 +238,7 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
                 Plan ??= Find(p);
                 if (Plan == null)
                 {
-                    Result = $"fail: no bridge site in the {biome} (blocks {Bag.BuildBlocks(p)}, platforms {Platforms(p)})";
+                    Result = $"fail: no bridge site in the {biome} (blocks {Bag.BuildBlocks(p)}, platforms {Platforms(p)}; {siting})";
                     return;
                 }
                 int need = Math.Abs(End - Plan.TowerX) + 2 * ((Plan.Ground - Plan.Row) / 3) + 2;

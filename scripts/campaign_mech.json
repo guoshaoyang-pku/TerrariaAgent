@@ -206,6 +206,19 @@
    "attempts": 1
   },
   {
+   "name": "d_dirt",
+   "type": "dig",
+   "item": "DirtBlock",
+   "count": 160,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 2,
+   "where": "surface",
+   "skip_if": {
+    "DirtBlock": 160
+   }
+  },
+  {
    "name": "f_clear0",
    "type": "clear",
    "target": "tower",
