@@ -48,6 +48,11 @@ public sealed class Golem : PilotPlan
         // 200-power pickaxe, i.e. one soul each of Might, Sight and Fright again).
         "campaign_buffs" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, CampaignPotions, 400),
         // The potions this campaign can brew (Daybloom with lenses, iron ore, a mushroom).
+        // One upgrade at a time: Swiftness (Blinkroot + cactus), Endurance (Armored Cavefish), 11 Life Fruit.
+        "campaign_swift" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Swiftness], 400),
+        "campaign_endur" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Endurance], 400),
+        "campaign_455" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 455),
+        "campaign_irs" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration, BuffID.Swiftness], 400),
         "campaign_brew" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration], 400),
         "campaign_dae" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
         "campaign_dae_buffs" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, CampaignPotions, 400),
@@ -100,6 +105,20 @@ public sealed class Golem : PilotPlan
                 for (int x = left; x <= right; x++)
                 for (int y = top; y <= floor; y++)
                     if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.WoodenSpikes) WorldGen.KillTile(x, y, noItem: true);
+            if (s.TempleRegen)
+            {
+                // A Campfire on the floor left of the altar, a Heart Lantern under the ceiling over the room.
+                for (int x = a.X - 8; x > left + 2; x--)
+                    if (Arenas.Solid(x - 1, floor + 0) && Arenas.Solid(x, floor) && Arenas.Solid(x + 1, floor) && !Arenas.Solid(x, floor - 1) && !Arenas.Solid(x - 1, floor - 1) && !Arenas.Solid(x + 1, floor - 1)
+                        && WorldGen.PlaceTile(x, floor - 1, TileID.Campfire, mute: true, forced: true))
+                        break;
+                for (int x = (left + right) / 2; x < right - 2; x++)
+                {
+                    int y = top;
+                    while (y < floor && !Arenas.Solid(x, y - 1)) y--;
+                    if (WorldGen.PlaceTile(x, y, TileID.HangingLanterns, mute: true, forced: true, style: 9)) break;
+                }
+            }
             if (s.TempleSeal)
                 foreach (Point o in Campaign.Temple.Openings((left, right, top, floor)))
                     WorldGen.PlaceTile(o.X, o.Y, TileID.Stone, mute: true, forced: true);

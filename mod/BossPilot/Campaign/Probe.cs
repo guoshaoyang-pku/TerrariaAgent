@@ -46,7 +46,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             spawn = new[] { Main.spawnTileX, Main.spawnTileY },
             world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText,
                 invasion = new { type = Main.invasionType, size = Main.invasionSize, start = Main.invasionSizeStart, x = (int)Main.invasionX, NPC.downedPirates, NPC.downedGoblins },
-                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple() },
+                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple(), life_fruit = LifeFruit() },
             time = new { Main.dayTime, Main.time },
             altars,
             altar_list = altarList.OrderBy(a => System.Math.Abs(a[0] - Main.spawnTileX)).ToArray(),
@@ -204,6 +204,17 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             templeMap = sb.ToString();
         }
         return new { altar, doors, bricks = new[] { bx0, by0, bx1, by1 }, cell_chests = cells, room = roomInfo };
+    }
+
+    /// <summary>Life Fruit (tile 236, top-left frame) in the world.</summary>
+    private static List<int[]> LifeFruit()
+    {
+        var found = new List<int[]>();
+        for (int x = 40; x < Main.maxTilesX - 40; x++)
+            for (int y = (int)Main.worldSurface; y < Main.UnderworldLayer; y++)
+                if (Main.tile[x, y] is { HasTile: true, TileType: TileID.LifeFruit } t && t.TileFrameX % 36 == 0 && t.TileFrameY == 0)
+                    found.Add([x, y]);
+        return found;
     }
 
     /// <summary>Plantera's Bulbs (tile 238, top-left frame) in the world.</summary>

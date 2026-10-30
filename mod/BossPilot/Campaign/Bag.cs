@@ -227,10 +227,14 @@ internal static class Bag
             foreach (int a in slots)
                 worn |= p.armor[a].type == it.type || it.wingSlot > 0 && p.armor[a].wingSlot > 0;
             if (worn) continue;
-            // An empty slot, else one holding an information gadget or a melee-only effect (the Shark Tooth
-            // Necklace in the bag, a Depth Meter worn).
+            // An empty slot, else the least useful one worn when this is worth more (the Shark Tooth Necklace in
+            // the bag, a Depth Meter or a Blindfold worn).
             int slot = slots.FirstOrDefault(a => p.armor[a].IsAir, -1);
-            if (slot < 0 && AccessoryValue(it) > 0) slot = slots.FirstOrDefault(a => p.armor[a].wingSlot <= 0 && AccessoryValue(p.armor[a]) == 0, -1);
+            if (slot < 0)
+            {
+                int worst = slots.Where(a => p.armor[a].wingSlot <= 0).OrderBy(a => AccessoryValue(p.armor[a])).FirstOrDefault(-1);
+                if (worst >= 0 && AccessoryValue(p.armor[worst]) < AccessoryValue(it)) slot = worst;
+            }
             if (slot < 0) continue;
             done.Add(Name(it.type));
             (p.armor[slot], p.inventory[i]) = (p.inventory[i], p.armor[slot]);
@@ -272,7 +276,13 @@ internal static class Bag
         or ItemID.CopperWatch or ItemID.TinWatch or ItemID.SilverWatch or ItemID.TungstenWatch or ItemID.GoldWatch
         or ItemID.PlatinumWatch or ItemID.MetalDetector or ItemID.Radar or ItemID.FishermansGuide or ItemID.WeatherRadio
         or ItemID.Sextant or ItemID.LifeformAnalyzer or ItemID.DPSMeter or ItemID.Stopwatch or ItemID.TallyCounter
-        or ItemID.MagmaStone ? 0 : it.rare + 1 + it.defense;
+        or ItemID.MagmaStone ? 0
+        // A ranged boss pilot: damage and armor penetration first, debuff immunities nobody inflicts last.
+        : it.type is ItemID.MagicQuiver or ItemID.RangerEmblem or ItemID.AvengerEmblem or ItemID.DestroyerEmblem ? 20
+        : it.type is ItemID.SharkToothNecklace or ItemID.CrossNecklace or ItemID.StarVeil ? 15
+        : it.type is ItemID.Blindfold or ItemID.Megaphone or ItemID.Vitamins or ItemID.ArmorPolish or ItemID.Bezoar
+            or ItemID.AdhesiveBandage or ItemID.FastClock or ItemID.TrifoldMap or ItemID.Nazar ? 1
+        : it.rare + 1 + it.defense;
 
     /// <summary>
     /// Accessories outside the navigator's kinematic model: wall climbing (its rollouts would not match the
