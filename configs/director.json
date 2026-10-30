@@ -224,6 +224,66 @@
      "attempts": 1
     }
    ]
+  },
+  "CobaltOre": {
+   "desc": "cobalt or palladium veins (hardmode ore; the world has one of each pair)",
+   "segments": [
+    {
+     "type": "ore",
+     "ores": [
+      "cobalt",
+      "palladium"
+     ],
+     "count": "{n}",
+     "max_seconds": 3600,
+     "attempts": 2
+    }
+   ]
+  },
+  "PalladiumOre": {
+   "desc": "cobalt or palladium veins (hardmode ore; the world has one of each pair)",
+   "segments": [
+    {
+     "type": "ore",
+     "ores": [
+      "cobalt",
+      "palladium"
+     ],
+     "count": "{n}",
+     "max_seconds": 3600,
+     "attempts": 2
+    }
+   ]
+  },
+  "MythrilOre": {
+   "desc": "mythril or orichalcum veins (hardmode ore; the world has one of each pair)",
+   "segments": [
+    {
+     "type": "ore",
+     "ores": [
+      "mythril",
+      "orichalcum"
+     ],
+     "count": "{n}",
+     "max_seconds": 3600,
+     "attempts": 2
+    }
+   ]
+  },
+  "OrichalcumOre": {
+   "desc": "mythril or orichalcum veins (hardmode ore; the world has one of each pair)",
+   "segments": [
+    {
+     "type": "ore",
+     "ores": [
+      "mythril",
+      "orichalcum"
+     ],
+     "count": "{n}",
+     "max_seconds": 3600,
+     "attempts": 2
+    }
+   ]
   }
  },
  "evidence": {
