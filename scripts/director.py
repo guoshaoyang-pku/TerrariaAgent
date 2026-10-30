@@ -193,6 +193,7 @@ class Executor:
         self.pending_plan = None
         self.last_missing = None
         self.stale = 0
+        self.fails = 0
 
     def cmd(self, segs, plan=None, checkpoint=False):
         left = max(60.0, self.budget_s - self.spent_s) if self.budget_s else 0
@@ -210,16 +211,28 @@ class Executor:
         """The next command, or None (self.outcome says why it handed back)."""
         script = self.d["script"]
         if self.batches > 0:
-            self.account(report)
             reason = report["reason"]
+            # A plan answer repeats the last batch's figures: counted once, with that batch.
+            if reason != "plan":
+                self.account(report)
             if script == "slice":
                 done = SLICE_DONE.setdefault(self.d["name"], set())
                 done.update(b["segment"].split("_", 1)[1] for b in report.get("batch") or [] if b["result"] == "success")
                 if not (reason.startswith("interrupted") or reason.startswith("failed")):
                     SLICE_DONE.pop(self.d["name"], None)
-            if reason.startswith("interrupted") or reason.startswith("failed"):
+            gathering = script in ("craft", "farm")
+            if reason.startswith("interrupted") or (reason.startswith("failed") and not gathering):
                 self.outcome = reason
                 return None
+            if gathering and reason.startswith("failed"):
+                # A gathering batch that failed (a hunt cut short, the sky farm's collect timing out) has often made
+                # progress: gather again; three failed batches in a row go back to the decider.
+                self.fails += 1
+                if self.fails >= 3:
+                    self.outcome = f"{reason} (three failed gathering batches in a row)"
+                    return None
+            elif gathering and reason != "plan":
+                self.fails = 0
             if self.budget_s and self.spent_s >= self.budget_s:
                 self.outcome = f"budget spent ({self.spent_s:.0f} s)"
                 return None
