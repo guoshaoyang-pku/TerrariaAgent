@@ -128,6 +128,26 @@ def route_slice(name):
     return [dict(x) for x in segs[i:j + 1]]
 
 
+ORE_ITEMS = {"copper": "CopperOre", "tin": "TinOre", "iron": "IronOre", "lead": "LeadOre", "silver": "SilverOre", "tungsten": "TungstenOre",
+             "gold": "GoldOre", "platinum": "PlatinumOre", "cobalt": "CobaltOre", "palladium": "PalladiumOre", "mythril": "MythrilOre",
+             "orichalcum": "OrichalcumOre", "adamantite": "AdamantiteOre", "titanium": "TitaniumOre", "chlorophyte": "ChlorophyteOre"}
+
+
+def route_items():
+    """Every item a catalog slice or source names (and the runner adds their ingredients): kept in the bag across
+    batches. The fixed route keeps what any later segment names; a batch alone named too little (dR2: the Furnace
+    crafted early in hm1 went out as clutter during a wait, and the anvil could not be made)."""
+    names = set()
+    segs = [x for k in CATALOG["slices"] for x in route_slice(k)] + [x for v in CATALOG["sources"].values() for x in v.get("segments", [])]
+    for x in segs:
+        names.update((x.get("item") or "").split("|"))
+        for key in ("items", "skip_if", "skip_any"):
+            names.update((x.get(key) or {}).keys())
+        names.update(ORE_ITEMS[o] for o in x.get("ores") or [] if o in ORE_ITEMS)
+    names.update(CATALOG["sources"])
+    return sorted(n for n in names if n)
+
+
 def fill(template, n):
     """A source template with {n} filled in (strings "{n}" become the count)."""
     return json.loads(json.dumps(template).replace('"{n}"', str(n)))
@@ -156,11 +176,15 @@ def prefixed(segs, tag):
 SLICE_DONE = {}
 
 
+KEEP = route_items()
+
+
 class Executor:
     """One decision: turns its script into batches; next() gives a command or None when it hands back."""
 
-    def __init__(self, decision, budget_s, budget_d):
+    def __init__(self, decision, budget_s, budget_d, interrupts=True):
         self.d = decision
+        self.interrupts = interrupts
         self.budget_s, self.budget_d = budget_s, budget_d
         self.spent_s = 0.0
         self.deaths = 0
@@ -173,7 +197,7 @@ class Executor:
     def cmd(self, segs, plan=None, checkpoint=False):
         left = max(60.0, self.budget_s - self.spent_s) if self.budget_s else 0
         c = {"segments": segs, "budget_seconds": left, "budget_deaths": max(1, self.budget_d - self.deaths) if self.budget_d else 0,
-             "same_death": 3, "events": True, "keep": ["SoulofNight", "SoulofFlight", "Feather", "MechanicalWorm", "RottenChunk", "Vertebrae"]}
+             "same_death": 3 if self.interrupts else 0, "events": self.interrupts, "keep": KEEP}
         if checkpoint:
             c["checkpoint"] = True
         return c
@@ -467,7 +491,8 @@ def run(args):
             history.append({"decision": {k: v for k, v in dec.items() if k not in ("reason", "raw", "budget_seconds", "budget_deaths")}})
             # The rule decider runs each script to its end, like the fixed route (no budget).
             budget = 0.0 if args.decider == "rule" else max(MIN_BUDGET, float(dec.get("budget_seconds") or args.budget))
-            ex = Executor(dec, budget, int(dec.get("budget_deaths") or 0))
+            # ... and without the hand-backs on death streaks and events, which the fixed route never had.
+            ex = Executor(dec, budget, int(dec.get("budget_deaths") or 0), interrupts=args.decider != "rule")
             cmd = ex.next(r, f"x{n}")
         if end:
             break
