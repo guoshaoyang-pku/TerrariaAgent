@@ -185,7 +185,8 @@ public sealed class Destroyer : MechPlan
         planner.Goal = (s, t) => Goal(s, t, patrol);
         planner.Drive(p);
         NPC intruder = Intruder(p);
-        NPC target = intruder ?? PickTarget(p);
+        NPC picked = PickTarget(p, out bool visible);
+        NPC target = intruder ?? picked;
         if (ctx.Scenario.Arena == "enclosed" && p.inventory[1].type == ItemID.AdamantiteRepeater)
         {
             p.selectedItem = 1;
@@ -209,7 +210,9 @@ public sealed class Destroyer : MechPlan
             if (!pierced && part && HeadFirst && worm.Head >= 0 && !Aiming.ShotPierces(p)
                 && Vector2.Distance(Main.npc[worm.Head].Center, p.Center) < Vector2.Distance(target.Center, p.Center) + 400f)
                 target = Main.npc[worm.Head];
-            if (!pierced) Shoot(p, target);
+            // Nothing in line of sight: hold the arrows (they would stop in the hill).
+            if (!pierced && intruder == null && !visible) p.controlUseItem = false;
+            else if (!pierced) Shoot(p, target);
             if (ctx.Tick % 120 == 0)
                 global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer t{ctx.Tick}: pierce {pierceCount}{(pierced ? " shot" : "")}, target {(target == null ? "none" : Lang.GetNPCNameValue(target.type))} at {(target == null ? 0 : (int)Vector2.Distance(target.Center, p.Center))} px, speed {Aiming.ShotSpeed(p):0.0}, wings {p.wingTimeMax}");
         }
@@ -303,10 +306,16 @@ public sealed class Destroyer : MechPlan
         return cost;
     }
 
-    private static NPC PickTarget(Player p)
+    /// <summary>
+    /// Nearest segment or probe; for a straight shot, one in line of sight first (an arrow stops at the first
+    /// tile: segments under hills are out of reach). `visible`: whether the pick has a clear line.
+    /// </summary>
+    private static NPC PickTarget(Player p, out bool visible)
     {
         NPC target = null;
         float best = float.MaxValue;
+        bool straight = p.HeldItem.type != ItemID.DaedalusStormbow;
+        visible = false;
         foreach (NPC n in Main.npc)
         {
             if (!n.active || n.dontTakeDamage) continue;
@@ -316,7 +325,9 @@ public sealed class Destroyer : MechPlan
             float d = Vector2.Distance(n.Center, p.Center);
             if (probe) d -= 300f;                            // probes shoot; clear the close ones first
             if (n.Center.Y < p.Center.Y - 560f) d += 2000f;  // above the Daedalus spawn line
-            if (d < best) { best = d; target = n; }
+            bool seen = !straight || Collision.CanHitLine(p.Center, 1, 1, n.Center, 1, 1);
+            if (!seen) d += 4000f;
+            if (d < best) { best = d; target = n; visible = seen; }
         }
         return target;
     }

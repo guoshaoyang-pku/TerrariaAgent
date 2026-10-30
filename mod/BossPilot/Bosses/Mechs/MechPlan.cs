@@ -136,7 +136,7 @@ public abstract class MechPlan : BossPlan
     {
         foreach (NPC n in Main.npc)
             if (n.active && (n.type == NPCID.WyvernHead || n.type == NPCID.Harpy) && n.Center.Y > p.Center.Y - 560f
-                && Vector2.DistanceSquared(n.Center, p.Center) < 640f * 640f)
+                && Vector2.DistanceSquared(n.Center, p.Center) < (n.type == NPCID.Harpy ? 320f * 320f : 640f * 640f))
                 return n;
         return null;
     }

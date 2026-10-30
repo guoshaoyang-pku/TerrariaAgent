@@ -69,7 +69,7 @@
    "target": "Merchant",
    "items": {
     "LesserHealingPotion": 20,
-    "WoodenArrow": 1500
+    "WoodenArrow": 2500
    },
    "optional": true,
    "attempts": 1,
@@ -583,7 +583,7 @@
    "target": "Merchant",
    "items": {
     "LesserHealingPotion": 20,
-    "WoodenArrow": 1500
+    "WoodenArrow": 2500
    },
    "sell": [
     "BladedGlove",
