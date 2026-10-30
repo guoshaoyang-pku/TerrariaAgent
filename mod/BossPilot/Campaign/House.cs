@@ -546,7 +546,8 @@ internal sealed class ShopTask(int npcType, Dictionary<int, int> items, HashSet<
                 if (Nav.Goal is not BoxGoal b || Math.Abs(b.X0 + 4 - g.X) > 3 || Nav.Failure != null)
                     Nav.SetGoal(new BoxGoal(g.X - 4, g.Y - 3, g.X + 4, g.Y + 1));
                 Nav.Control(p);
-                if (phaseTicks > 3600) Result = $"fail: cannot reach the {Lang.GetNPCNameValue(npcType)}";
+                // Town NPCs wander off from their houses (the Merchant 200+ tiles east of the spawn): 4 minutes.
+                if (phaseTicks > 14400) Result = $"fail: cannot reach the {Lang.GetNPCNameValue(npcType)}";
                 return;
             }
             Brake(p);
