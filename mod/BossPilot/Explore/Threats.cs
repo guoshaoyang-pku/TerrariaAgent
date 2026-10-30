@@ -69,12 +69,20 @@ internal sealed class ThreatSet
     public static bool Hostile(NPC n) =>
         n.active && !n.friendly && !n.townNPC && (n.damage > 0 || n.type == NPCID.MartianProbe) && (n.lifeMax > 5 || n.aiStyle == 9) && !(n.dontTakeDamage && n.hide);
 
+    // The nearest wyvern rolled forward as a chain (AI_006 head, body on its path), the Destroyer plan's model:
+    // segment by segment homing put the body nowhere near it (cr5_dst: 87 deaths to wyverns on the sky farm).
+    private readonly Bosses.Mechs.WormPredictor wyvern = new();
+    private readonly Dictionary<int, int> wyvernSegment = [];
+
     public void Build(Player p)
     {
         foreach (Threat t in All) pool.Push(t);
         All.Clear();
         Contact = int.MaxValue;
         Vector2 pc = p.Center;
+        wyvernSegment.Clear();
+        if (NPC.AnyNPCs(NPCID.WyvernHead) && wyvern.Build(p, NPCID.WyvernHead))
+            for (int j = 0; j <= wyvern.Segments; j++) wyvernSegment[wyvern.SegmentNpc(j)] = j;
         HitBox body = HitBox.Of(p.position, p.width, p.height);
         float r2 = Range * Range;
         for (int i = 0; i < Main.maxNPCs; i++)
@@ -86,7 +94,8 @@ internal sealed class ThreatSet
             t.Type = n.type;
             t.Damage = n.damage;
             t.Life = n.life;
-            PredictNpc(n, pc, t);
+            if (wyvernSegment.TryGetValue(i, out int seg)) PredictChain(n, seg, t);
+            else PredictNpc(n, pc, t);
             Finish(t, body);
         }
         for (int i = 0; i < Main.maxProjectiles; i++)
@@ -395,6 +404,21 @@ internal sealed class ThreatSet
             }
             float g = Grow(k) * 2f;
             track[k] = new HitBox(c.X, c.Y, hw + g, hh + g);
+        }
+    }
+
+    /// <summary>Wyvern segment j along the predictor's chain (its horizon, then on at the last step's velocity).</summary>
+    private void PredictChain(NPC n, int j, Threat t)
+    {
+        t.Flyer = true;
+        const int h = Bosses.Mechs.Threats.H;
+        float hw = n.width * 0.5f, hh = n.height * 0.5f;
+        Vector2 last = wyvern.SegmentAt(j, h), step = last - wyvern.SegmentAt(j, h - 1);
+        for (int k = 0; k <= Threat.Horizon; k++)
+        {
+            Vector2 c = k <= h ? wyvern.SegmentAt(j, k) : last + step * (k - h);
+            float g = k == 0 ? 0f : Grow(k) * (k <= h ? 1f : 2f);
+            t.Track[k] = new HitBox(c.X, c.Y, hw + g, hh + g);
         }
     }
 

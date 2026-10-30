@@ -541,13 +541,31 @@ internal sealed class BiomeGotoTask(string biome) : Step
         return n;
     }
 
-    /// <summary>Free cells (no solid tile, no liquid) in the 40 x 24 box around a standing spot.</summary>
+    /// <summary>
+    /// Free cells (no solid tile, no liquid) joined to the standing spot within the 40 x 24 box around it:
+    /// open cells in a neighbouring pocket only hold enemies the pilot cannot reach (cr5b_dst: a Giant Bat five
+    /// tiles away behind rock for a whole hunt, twenty hunts in a row).
+    /// </summary>
     private static int OpenCells(int x, int y)
     {
+        int x0 = x - 20, y0 = y - 18, w = 41, h = 25;
+        var seen = new bool[w * h];
+        var queue = new Queue<Point>();
+        bool Free(int cx, int cy) => WorldGen.InWorld(cx, cy, 1) && !Navigator.SolidTile(cx, cy) && Main.tile[cx, cy].LiquidAmount == 0;
+        void Visit(int cx, int cy)
+        {
+            if (cx < x0 || cy < y0 || cx >= x0 + w || cy >= y0 + h || seen[(cx - x0) + (cy - y0) * w] || !Free(cx, cy)) return;
+            seen[(cx - x0) + (cy - y0) * w] = true;
+            queue.Enqueue(new Point(cx, cy));
+        }
+        Visit(x, y - 1);
         int n = 0;
-        for (int cx = x - 20; cx <= x + 20; cx++)
-        for (int cy = y - 18; cy <= y + 6; cy++)
-            if (WorldGen.InWorld(cx, cy, 1) && !Navigator.SolidTile(cx, cy) && Main.tile[cx, cy].LiquidAmount == 0) n++;
+        while (queue.Count > 0)
+        {
+            Point c = queue.Dequeue();
+            n++;
+            Visit(c.X + 1, c.Y); Visit(c.X - 1, c.Y); Visit(c.X, c.Y + 1); Visit(c.X, c.Y - 1);
+        }
         return n;
     }
 
