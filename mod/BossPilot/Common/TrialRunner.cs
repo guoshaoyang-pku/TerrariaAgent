@@ -513,7 +513,9 @@ public sealed class TrialRunner : ModSystem
         // The kernel's own defeat marker: only the last Twin and the last EoW segment die with boss set,
         // and parts (fists, hands, creepers) never have it. Killing a part and then losing the boss to
         // a despawn is not a victory.
-        if (npc.boss) bossDefeated = true;
+        // Celestial pillars are not bosses; dying, they reset their life and play out an animation first.
+        if (npc.boss || npc.type is Terraria.ID.NPCID.LunarTowerSolar or Terraria.ID.NPCID.LunarTowerVortex or Terraria.ID.NPCID.LunarTowerNebula or Terraria.ID.NPCID.LunarTowerStardust)
+            bossDefeated = true;
     }
 
     private void Finish(string result)

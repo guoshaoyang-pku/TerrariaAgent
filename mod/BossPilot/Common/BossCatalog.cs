@@ -31,6 +31,11 @@ public static class BossCatalog
         ["duke_fishron"]     = new("duke_fishron",     370, [],                  11, true),
         ["empress_of_light"] = new("empress_of_light", 636, [],                  11, true),
         ["lunatic_cultist"]  = new("lunatic_cultist",  439, [440],               12, true),
+        // The celestial pillars, one fight each (Bosses/JungleTempleOcean/Pillars.cs).
+        ["pillar_vortex"]    = new("pillar_vortex",    422, [],                  12, true),
+        ["pillar_stardust"]  = new("pillar_stardust",  493, [],                  12, true),
+        ["pillar_nebula"]    = new("pillar_nebula",    507, [],                  12, true),
+        ["pillar_solar"]     = new("pillar_solar",     517, [],                  12, true),
         ["moon_lord"]        = new("moon_lord",        398, [396, 397],          13, true),
     };
 

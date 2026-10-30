@@ -38,6 +38,8 @@ public sealed class ScenarioConfig
     [JsonPropertyName("temple_seal")] public bool TempleSeal { get; init; }
     /// <summary>Golem's natural arena: a Campfire and a Heart Lantern in the altar room (life regen +1 and +2).</summary>
     [JsonPropertyName("temple_regen")] public bool TempleRegen { get; init; }
+    /// <summary>Celestial pillar fights: the shield's kills to start from (0: the game's own, 100 in Classic).</summary>
+    [JsonPropertyName("shield")] public int Shield { get; init; }
     /// <summary>False: no Peace Candles at the stand (a campaign arena has none).</summary>
     [JsonPropertyName("candles")] public bool Candles { get; init; } = true;
 

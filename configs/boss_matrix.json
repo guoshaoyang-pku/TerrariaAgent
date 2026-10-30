@@ -1070,6 +1070,298 @@
           "buffs": "standard"
         }
       ]
+    },
+    "pillar_vortex": {
+      "max_duration_seconds": 600,
+      "scenarios": [
+        {
+          "name": "pv_vortex_flat",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_vortex_flat_s20",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_natural",
+          "loadout": "campaign",
+          "arena": "natural",
+          "time": "day"
+        },
+        {
+          "name": "pv_vortex_s20_mega",
+          "loadout": "campaign_mega",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tough",
+          "loadout": "campaign_tough",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_strong",
+          "loadout": "strong",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_strong_w",
+          "loadout": "strong_w",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_strong_a",
+          "loadout": "strong_a",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_strong_c",
+          "loadout": "strong_c",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_strong_b",
+          "loadout": "strong_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        }
+      ]
+    },
+    "pillar_stardust": {
+      "max_duration_seconds": 600,
+      "scenarios": [
+        {
+          "name": "pv_stardust_flat",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_stardust_flat_s20",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_natural",
+          "loadout": "campaign",
+          "arena": "natural",
+          "time": "day"
+        },
+        {
+          "name": "pv_stardust_s20_mega",
+          "loadout": "campaign_mega",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tough",
+          "loadout": "campaign_tough",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_strong",
+          "loadout": "strong",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_strong_w",
+          "loadout": "strong_w",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_strong_a",
+          "loadout": "strong_a",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_strong_c",
+          "loadout": "strong_c",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_strong_b",
+          "loadout": "strong_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        }
+      ]
+    },
+    "pillar_nebula": {
+      "max_duration_seconds": 600,
+      "scenarios": [
+        {
+          "name": "pv_nebula_flat",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_nebula_flat_s20",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_natural",
+          "loadout": "campaign",
+          "arena": "natural",
+          "time": "day"
+        },
+        {
+          "name": "pv_nebula_s20_mega",
+          "loadout": "campaign_mega",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tough",
+          "loadout": "campaign_tough",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_strong",
+          "loadout": "strong",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_strong_w",
+          "loadout": "strong_w",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_strong_a",
+          "loadout": "strong_a",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_strong_c",
+          "loadout": "strong_c",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_strong_b",
+          "loadout": "strong_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        }
+      ]
+    },
+    "pillar_solar": {
+      "max_duration_seconds": 600,
+      "scenarios": [
+        {
+          "name": "pv_solar_flat",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "pv_solar_flat_s20",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_natural",
+          "loadout": "campaign",
+          "arena": "natural",
+          "time": "day"
+        },
+        {
+          "name": "pv_solar_s20_mega",
+          "loadout": "campaign_mega",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tough",
+          "loadout": "campaign_tough",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_strong",
+          "loadout": "strong",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_strong_w",
+          "loadout": "strong_w",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_strong_a",
+          "loadout": "strong_a",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_strong_c",
+          "loadout": "strong_c",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_strong_b",
+          "loadout": "strong_b",
+          "arena": "flat",
+          "time": "day",
+          "shield": 20
+        }
+      ]
     }
   }
 }
