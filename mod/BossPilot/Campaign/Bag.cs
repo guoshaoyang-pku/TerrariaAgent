@@ -226,13 +226,13 @@ internal static class Bag
             foreach (int a in slots)
                 worn |= p.armor[a].type == it.type || it.wingSlot > 0 && p.armor[a].wingSlot > 0;
             if (worn) continue;
-            foreach (int a in slots)
-            {
-                if (!p.armor[a].IsAir) continue;
-                done.Add(Name(it.type));
-                (p.armor[a], p.inventory[i]) = (p.inventory[i], p.armor[a]);
-                break;
-            }
+            // An empty slot, else one holding an information gadget or a melee-only effect (the Shark Tooth
+            // Necklace in the bag, a Depth Meter worn).
+            int slot = slots.FirstOrDefault(a => p.armor[a].IsAir, -1);
+            if (slot < 0 && AccessoryValue(it) > 0) slot = slots.FirstOrDefault(a => p.armor[a].wingSlot <= 0 && AccessoryValue(p.armor[a]) == 0, -1);
+            if (slot < 0) continue;
+            done.Add(Name(it.type));
+            (p.armor[slot], p.inventory[i]) = (p.inventory[i], p.armor[slot]);
         }
         return done;
     }
@@ -300,12 +300,44 @@ internal static class Bag
         }
     }
 
+    /// <summary>
+    /// Hardmode bag clutter (mfj: 50 slots full, the worm's iron bar stuck on the cursor): platforms other
+    /// than the biggest stack, work benches but one, chairs and bookcases, potions that neither heal nor
+    /// help a fight, bullets without a gun, spare accessories (wings and the worn ones excepted), armor
+    /// once a full set is worn.
+    /// </summary>
+    private static bool HardmodeClutter(Player p, Item it)
+    {
+        if (it.createTile >= 0 && TileID.Sets.Platforms[it.createTile]) return it.type != Biggest(p, i => i.createTile >= 0 && TileID.Sets.Platforms[i.createTile]);
+        if (it.createTile == TileID.WorkBenches) return it.type != Biggest(p, i => i.createTile == TileID.WorkBenches);
+        if (it.createTile is TileID.Chairs or TileID.Bookcases) return true;
+        if (it.buffType > 0 && it.consumable && it.healLife <= 0 && !BuffTask.Potions.Contains(it.type)) return true;
+        if (it.ammo == AmmoID.Bullet && !p.inventory.Any(i => !i.IsAir && i.useAmmo == AmmoID.Bullet)) return true;
+        if (it.accessory && !it.vanity && it.wingSlot <= 0) return AccessoryValue(it) == 0 || Owned(p, it.type) > 1;
+        bool armor = (it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.vanity;
+        return armor && Sets.Any(set => Enumerable.Range(0, 3).All(k => p.armor[k].type == set[k])) && !Sets.Any(set => set.Contains(it.type));
+    }
+
+    /// <summary>The item type with the largest stack among those matching, or -1.</summary>
+    private static int Biggest(Player p, Func<Item, bool> match)
+    {
+        int best = -1, n = 0;
+        for (int i = 0; i < 50; i++)
+            if (!p.inventory[i].IsAir && match(p.inventory[i]) && p.inventory[i].stack > n)
+            {
+                n = p.inventory[i].stack;
+                best = p.inventory[i].type;
+            }
+        return best;
+    }
+
     /// <summary>Items kept even when space runs low (route materials, tools, weapons, equipment).</summary>
     private static bool Keep(Player p, Item it)
     {
         if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
         // Hardmode: pre-hardmode materials, situational potions (Battle Potions raise the spawn rate) and junk
         // accessories only when the route names them. (Every wood stays: arrows take the wood group.)
+        if (Main.hardMode && HardmodeClutter(p, it)) return false;
         if (Main.hardMode && it.type is ItemID.DemoniteOre or ItemID.DemoniteBar or ItemID.CrimtaneOre or ItemID.CrimtaneBar
                 or ItemID.ShadowScale or ItemID.TissueSample or ItemID.Shackle or ItemID.SummonerEmblem or ItemID.MeatGrinder
                 or ItemID.BattlePotion or ItemID.WaterWalkingPotion or ItemID.SpelunkerPotion or ItemID.HunterPotion

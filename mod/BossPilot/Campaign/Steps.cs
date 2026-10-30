@@ -820,7 +820,7 @@ internal sealed class UseTask(int item, int count) : Step
 /// </summary>
 internal sealed class BuffTask : Step
 {
-    private static readonly int[] Potions =
+    internal static readonly int[] Potions =
     [
         ItemID.IronskinPotion, ItemID.RegenerationPotion, ItemID.SwiftnessPotion, ItemID.ArcheryPotion, ItemID.EndurancePotion,
         ItemID.LifeforcePotion, ItemID.HeartreachPotion, ItemID.WrathPotion, ItemID.RagePotion, ItemID.ThornsPotion, ItemID.ObsidianSkinPotion,
