@@ -41,17 +41,21 @@ public static class MechKit
             case "campaign_marrow":
             case "campaign_marrow0":
             case "campaign_dae":
+            case "campaign_marrowh":
+            case "campaign_rep":
                 // What the campaign pilot carries into its first mech fight (milestone 4), with or without wings.
-                Put(p, 0, s.Loadout.StartsWith("campaign_marrow") ? ItemID.Marrow : s.Loadout == "campaign_dae" ? ItemID.DaedalusStormbow : ItemID.HellwingBow);
-                Put(p, 54, s.Loadout == "campaign_dae" ? ItemID.HolyArrow : ItemID.WoodenArrow, 999);
-                Put(p, 55, s.Loadout == "campaign_dae" ? ItemID.HolyArrow : ItemID.WoodenArrow, 999);
-                if (s.Loadout.StartsWith("campaign_pal") || s.Loadout.StartsWith("campaign_marrow") || s.Loadout == "campaign_dae") Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
+                Put(p, 0, s.Loadout.StartsWith("campaign_marrow") ? ItemID.Marrow : s.Loadout == "campaign_dae" ? ItemID.DaedalusStormbow
+                    : s.Loadout == "campaign_rep" ? ItemID.HallowedRepeater : ItemID.HellwingBow);
+                bool holy = s.Loadout is "campaign_dae" or "campaign_marrowh" or "campaign_rep";
+                Put(p, 54, holy ? ItemID.HolyArrow : ItemID.WoodenArrow, 999);
+                Put(p, 55, holy ? ItemID.HolyArrow : ItemID.WoodenArrow, 999);
+                if (s.Loadout.StartsWith("campaign_pal") || s.Loadout.StartsWith("campaign_marrow") || s.Loadout is "campaign_dae" or "campaign_rep") Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
                 else Armor(p, ItemID.MoltenHelmet, ItemID.MoltenBreastplate, ItemID.AncientShadowGreaves);
                 Accessories(p, s.Loadout is "campaign" or "campaign_pal0" or "campaign_marrow0" ? ItemID.DepthMeter : ItemID.DemonWings, ItemID.HermesBoots,
                     ItemID.SharkToothNecklace, ItemID.MagmaStone, ItemID.CordageGuide);
                 Put(p, 10, ItemID.LesserHealingPotion, 20);
                 // The campaign carries the Destroyer's 8 Greater Healing Potions into the next mech fights.
-                if (s.Loadout == "campaign_dae" || s.Loadout == "campaign_marrow") Put(p, 11, ItemID.GreaterHealingPotion, 8);
+                if (s.Loadout is "campaign_dae" or "campaign_marrow" or "campaign_marrowh" or "campaign_rep") Put(p, 11, ItemID.GreaterHealingPotion, 8);
                 LoadoutGiver.SetMaxStats(p, 400);
                 if (s.Buffs == "archery") Buffs(p, BuffID.Archery);
                 break;

@@ -204,6 +204,16 @@
           "name": "tw_campaign_dae_night",
           "loadout": "campaign_dae",
           "buffs": "archery"
+        },
+        {
+          "name": "tw_campaign_marrowh_night",
+          "loadout": "campaign_marrowh",
+          "buffs": "archery"
+        },
+        {
+          "name": "tw_campaign_rep_night",
+          "loadout": "campaign_rep",
+          "buffs": "archery"
         }
       ]
     },
