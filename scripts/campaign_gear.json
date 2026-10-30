@@ -1,5 +1,5 @@
 {
- "_doc": "Gear for Golem, step 1: the Twins again for Souls of Sight (and Hallowed Bars), on the mech sky bridge, Marrow + Holy Arrows + Hallowed armor. Souls of Might, Sight and Fright make a 200-power pickaxe (Drax/Pickaxe Axe) for Chlorophyte. Step 2: the Destroyer for Souls of Might (souls of night hunted in the underground corruption, the Mechanical Worm at the anvil). Step 3: Skeletron Prime for Souls of Fright (bones hunted in the dungeon, opened by Skeletron).",
+ "_doc": "Gear for Golem, step 1: the Twins again for Souls of Sight (and Hallowed Bars), on the mech sky bridge, Marrow + Holy Arrows + Hallowed armor. Souls of Might, Sight and Fright make a 200-power pickaxe (Drax/Pickaxe Axe) for Chlorophyte. Step 2: the Destroyer for Souls of Might (souls of night hunted in the underground corruption, the Mechanical Worm at the anvil). Step 3: Skeletron Prime for Souls of Fright (bones hunted in the dungeon, opened by Skeletron). Step 4: Drax, a Hellforge from the underworld + 30 adamantite/titanium ore for the forge, ~300 Chlorophyte ore, Chlorophyte armor.",
  "include": "campaign_skeletron.json",
  "goal": "twins",
  "segments": [
@@ -453,7 +453,8 @@
    "on_fail": "z_home",
    "skip_if": {
     "Bone": 30
-   }
+   },
+   "row": 80
   },
   {
    "name": "z_bones",
@@ -579,7 +580,8 @@
   },
   {
    "name": "z_end",
-   "type": "end"
+   "type": "jump",
+   "target": "v_home"
   },
   {
    "name": "z_wait_day",
@@ -595,6 +597,135 @@
    "name": "z_again",
    "type": "jump",
    "target": "z_home"
+  },
+  {
+   "name": "v_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600
+  },
+  {
+   "name": "v_drax",
+   "type": "craft",
+   "item": "Drax|PickaxeAxe",
+   "count": 1,
+   "attempts": 2,
+   "on_fail": "z_home",
+   "skip_if": {
+    "Drax": 1
+   }
+  },
+  {
+   "name": "v_forge0",
+   "type": "take_tile",
+   "target": "Hellforge",
+   "item": "Hellforge",
+   "max_seconds": 3600,
+   "attempts": 3,
+   "on_death": "v_forge0",
+   "skip_if": {
+    "AdamantiteForge": 1
+   }
+  },
+  {
+   "name": "v_adam",
+   "type": "ore",
+   "ores": [
+    "adamantite",
+    "titanium"
+   ],
+   "count": 30,
+   "max_seconds": 3600,
+   "attempts": 3,
+   "on_death": "v_adam",
+   "skip_if": {
+    "AdamantiteForge": 1
+   }
+  },
+  {
+   "name": "v_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600
+  },
+  {
+   "name": "v_forge",
+   "type": "craft",
+   "item": "AdamantiteForge|TitaniumForge",
+   "count": 1,
+   "attempts": 2,
+   "on_fail": "v_adam",
+   "skip_if": {
+    "AdamantiteForge": 1
+   }
+  },
+  {
+   "name": "v_chloro",
+   "type": "ore",
+   "ores": [
+    "chlorophyte"
+   ],
+   "count": 300,
+   "max_seconds": 3600,
+   "attempts": 6,
+   "on_death": "v_chloro",
+   "skip_if": {
+    "ChlorophyteBar": 54
+   },
+   "partial": true
+  },
+  {
+   "name": "v_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600
+  },
+  {
+   "name": "v_bars",
+   "type": "craft",
+   "item": "ChlorophyteBar",
+   "count": 60,
+   "partial": true,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "v_head",
+   "type": "craft",
+   "item": "ChlorophyteHelmet",
+   "count": 1,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "v_body",
+   "type": "craft",
+   "item": "ChlorophytePlateMail",
+   "count": 1,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "v_legs",
+   "type": "craft",
+   "item": "ChlorophyteGreaves",
+   "count": 1,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "v_equip",
+   "type": "equip",
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "v_more",
+   "type": "end"
   }
  ]
 }

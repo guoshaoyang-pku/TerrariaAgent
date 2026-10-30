@@ -514,20 +514,30 @@ public sealed class CampaignRunner
                 // zombies), the nearest to the entrance column.
                 if (s.Target == "dungeon")
                 {
+                    // "row": rows under the surface line to start looking (zb1/zb2: right under it the spot stayed
+                    // quiet; a room deeper in lets the dungeon's walkers reach the pilot).
                     Point? cell = null;
-                    int top = Math.Max(Main.dungeonY + 15, (int)Main.worldSurface + 8);
-                    for (int dy = 0; dy <= 120 && cell == null; dy++)
-                    for (int dx = 0; dx <= 120 && cell == null; dx++)
-                        foreach (int sx in new[] { 1, -1 })
-                        {
-                            int x = Main.dungeonX + sx * dx, y = top + dy;
-                            Tile t = Main.tile[x, y];
-                            if (!Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && Main.wallDungeon[t.WallType] && Navigator.SolidTile(x, y + 2))
-                            {
-                                cell = new Point(x, y);
-                                break;
-                            }
-                        }
+                    int top = Math.Max(Main.dungeonY + 15, (int)Main.worldSurface + Math.Max(8, s.Row));
+                    static bool Room(int cx, int cy)
+                    {
+                        int open = 0;
+                        for (int x = cx - 8; x <= cx + 8; x++)
+                        for (int y = cy - 5; y <= cy; y++)
+                            if (!Navigator.SolidTile(x, y) && Main.wallDungeon[Main.tile[x, y].WallType]) open++;
+                        return open >= 70;
+                    }
+                    // A different room each time (zb3: one room went quiet after a few kills and the hunt kept
+                    // coming back to it): every 6th column/row of the dungeon's rooms, one picked at random.
+                    var rooms = new List<Point>();
+                    for (int y = top; y <= top + 160; y += 3)
+                    for (int x = Main.dungeonX - 160; x <= Main.dungeonX + 160; x += 6)
+                    {
+                        if (!WorldGen.InWorld(x, y, 20)) continue;
+                        Tile t = Main.tile[x, y];
+                        if (!Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && Main.wallDungeon[t.WallType] && Navigator.SolidTile(x, y + 2) && Room(x, y + 1))
+                            rooms.Add(new Point(x, y));
+                    }
+                    if (rooms.Count > 0) cell = rooms[Main.rand.Next(rooms.Count)];
                     Point c = cell ?? throw new InvalidOperationException("no dungeon room under the entrance");
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = c.X, Y = c.Y + 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 }
