@@ -75,10 +75,12 @@ public sealed class Destroyer : MechPlan
         // A skybridge as runners build it (dug where it meets a tree or hill); in space a platform
         // floor over the open sky; in the box a raised row.
         if (Bridge(s))
+        {
             // One row: a walkable bridge with headroom (Terrain.Bridge); more: platform rows RowGap apart under it.
             Terrain.Bridge(site.X - 75, site.X + 74, site.Y - s.BridgeHeight);
             for (int r = 1; r < s.BridgeRows; r++)
                 Terrain.Platforms(site.X - 75, site.X + 74, site.Y - s.BridgeHeight + RowGap * r);
+        }
         else if (s.Arena == "open_sky")
         {
             // The middle of the sky floor as platforms: Stormbow arrows rain through them onto the
