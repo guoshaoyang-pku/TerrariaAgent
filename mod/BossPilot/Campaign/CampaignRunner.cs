@@ -57,6 +57,11 @@ public sealed class CampaignRunner
     private readonly List<object> craftLog = [];
     private object startingItems;
     private readonly ResumeState resumed;
+    // Director mode (job "director": true): batches of segments from scripts/director.py through a file mailbox.
+    private Director director;
+    private int batchStart;
+    private string pendingBoundary;
+    private readonly List<object> batchRows = [];
 
     private sealed class Run
     {
@@ -166,6 +171,14 @@ public sealed class CampaignRunner
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
         wallStart = DateTime.UtcNow;
+        if (job.Director)
+        {
+            // The route's segments (if any) run first; then each batch comes from the director.
+            director = new Director(Path.Combine(outDir, "mailbox"), job.DirectorTimeout);
+            if (resumed != null) segIndex = job.Segments.Count;
+            pendingBoundary = "start";
+            director.StartBatch(new DirectorCommand(), ticks, deaths.Count);
+        }
         StartSegment();
     }
 
@@ -209,6 +222,7 @@ public sealed class CampaignRunner
             cur.Deaths++;
             var d = new { segment = cur.Spec.Label, index = segIndex, game_seconds = Math.Round(ticks / 60.0, 1), cause = lastHurt, x = (int)(p.Center.X / 16), y = (int)(p.Center.Y / 16) };
             deaths.Add(d);
+            director?.NoteDeath(lastHurt);
             Console.WriteLine($"[BossPilot] campaign: death in {cur.Spec.Label} ({lastHurt})");
             cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, death = lastHurt }));
         }
@@ -231,6 +245,9 @@ public sealed class CampaignRunner
             }
         }
         string result = cur.Exec.Result;
+        // Director mode: a batch over budget, a death streak or an event hands back now (never mid boss fight).
+        if (result == null && director != null && cur.Exec is not FightTask && director.Interrupt(ticks, deaths.Count) is string why)
+            result = "interrupted: " + why;
         if (result == null && cur.Ticks / 60.0 >= cur.Spec.MaxSeconds && cur.Exec is not FightTask)
         {
             result = "timeout";
@@ -242,10 +259,18 @@ public sealed class CampaignRunner
         if (result == "death" && cur.Exec is GatherTask gd && gd.Target is Point dt && (deathsAt[dt] = deathsAt.GetValueOrDefault(dt) + 1) >= 2)
             GatherTask.Avoid.Add(dt);
         EndSegment(result);
+        if (director != null && result.StartsWith("interrupted"))
+        {
+            pendingBoundary = result;
+            segIndex = job.Segments.Count;
+            attempt = 0;
+            StartSegment();
+            return;
+        }
         bool ok = result == "success";
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
         if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex);
-        int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(s => s.Label == cur.Spec.OnDeath) : -1;
+        int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(batchStart, s => s.Label == cur.Spec.OnDeath) : -1;
         if (ok)
         {
             bool saved = cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints is "every" or "attempts";
@@ -271,7 +296,7 @@ public sealed class CampaignRunner
             attempt = 0;
             if (cur.Spec.OnFail != null)
             {
-                int to = job.Segments.FindIndex(s => s.Label == cur.Spec.OnFail);
+                int to = job.Segments.FindIndex(batchStart, s => s.Label == cur.Spec.OnFail);
                 if (to < 0)
                 {
                     Finish($"failed: {cur.Spec.Label} ({result}); on_fail {cur.Spec.OnFail} not found");
@@ -280,6 +305,12 @@ public sealed class CampaignRunner
                 segIndex = to;
             }
             else if (cur.Spec.Optional) segIndex++;
+            else if (director != null)
+            {
+                // The director decides what a failure means.
+                pendingBoundary = $"failed: {cur.Spec.Label} ({result})";
+                segIndex = job.Segments.Count;
+            }
             else
             {
                 Finish($"failed: {cur.Spec.Label} ({result})");
@@ -404,8 +435,14 @@ public sealed class CampaignRunner
         {
             if (segIndex >= job.Segments.Count)
             {
-                Finish("complete");
-                return;
+                if (director == null)
+                {
+                    Finish("complete");
+                    return;
+                }
+                if (!Boundary(pendingBoundary ?? "batch done")) return;
+                pendingBoundary = null;
+                continue;
             }
             CampaignSegment s = job.Segments[segIndex];
             if (s.Type == "jump" && s.Only is "crimson" or "corruption" && s.Only != EvilName)
@@ -416,7 +453,7 @@ public sealed class CampaignRunner
             }
             if (s.Type == "jump")
             {
-                int to = job.Segments.FindIndex(x => x.Label == s.Target);
+                int to = job.Segments.FindIndex(batchStart, x => x.Label == s.Target);
                 if (to < 0)
                 {
                     Finish($"failed: jump to unknown segment {s.Target}");
@@ -863,8 +900,92 @@ public sealed class CampaignRunner
         Common.Recording.StateRecorder.Mark($"segment {r.Spec.Label} attempt {attempt} {result}");
         Console.WriteLine("[BossPilot] " + line);
         timeline.Add(new { index = segIndex, segment = r.Spec.Label, type = r.Spec.Type, attempt, result, start_s = row.start_s, seconds = row.seconds, deaths = r.Deaths, life = row.life });
+        if (director != null)
+            batchRows.Add(new { segment = r.Spec.Label, type = r.Spec.Type, attempt, result, seconds = row.seconds, deaths = r.Deaths, life = row.life, gained, used, detail = r.Exec.Detail });
         r.Trace?.Flush();
         WriteSummary(null);
+    }
+
+    /// <summary>
+    /// A director-mode boundary: the batch ran out, failed or was interrupted. Reports and waits for the next
+    /// command; plan queries are answered with another report at once. False when the campaign ends here.
+    /// </summary>
+    private bool Boundary(string reason)
+    {
+        Player p = Main.LocalPlayer;
+        object plans = null;
+        while (true)
+        {
+            DirectorCommand c = director.Exchange(Report(reason, plans, p));
+            if (c == null)
+            {
+                Finish("director: no command (timeout)");
+                return false;
+            }
+            if (c.Finish != null)
+            {
+                Finish(c.Finish);
+                return false;
+            }
+            if (c.Plan.Count > 0 && c.Segments.Count == 0)
+            {
+                plans = Director.Plans(c.Plan, p);
+                reason = "plan";
+                continue;
+            }
+            if (c.Checkpoint) SaveCheckpoint(segIndex);
+            batchStart = job.Segments.Count;
+            job.Segments.AddRange(c.Segments);
+            segIndex = batchStart;
+            attempt = 0;
+            batchRows.Clear();
+            NoteRoute(batchStart);
+            Bag.NoteRouteItems(c.Keep);
+            director.StartBatch(c, ticks, deaths.Count);
+            if (c.Segments.Count > 0) return true;
+            reason = "empty batch";
+        }
+    }
+
+    /// <summary>What the director sees: the batch's segments and deaths, the pilot, the bag, the world's state.</summary>
+    private object Report(string reason, object plans, Player p)
+    {
+        int d0 = director.BatchDeaths0;
+        return new
+        {
+            n = director.N + 1,
+            reason,
+            game_seconds = Math.Round(ticks / 60.0, 1),
+            batch_game_seconds = Math.Round((ticks - director.BatchTicks0) / 60.0, 1),
+            wall_seconds = Math.Round(WallSeconds, 1),
+            director_wait_seconds = Math.Round(director.WaitSeconds, 1),
+            goal = job.Goal,
+            goal_defeated = Downed(job.Goal),
+            batch = batchRows,
+            deaths_batch = deaths.Skip(d0).ToList(),
+            deaths_total = deaths.Count,
+            player = new
+            {
+                life = p.statLife, life_max = p.statLifeMax2, defense = (int)p.statDefense,
+                armor = p.armor.Take(3).Select(a => a.IsAir ? "" : Bag.Name(a.type)).ToArray(),
+                accessories = p.armor.Skip(3).Take(7).Where(a => !a.IsAir).Select(a => Bag.Name(a.type)).ToArray(),
+                hotbar = p.inventory.Take(10).Select(i => i.IsAir ? "" : $"{Bag.Name(i.type)} x{i.stack}").ToArray(),
+                coins_copper = Bag.Counts(p).Where(kv => kv.Key is >= Terraria.ID.ItemID.CopperCoin and <= Terraria.ID.ItemID.PlatinumCoin)
+                    .Sum(kv => (long)kv.Value * (long)Math.Pow(100, kv.Key - Terraria.ID.ItemID.CopperCoin)),
+                tile = new[] { (int)(p.Center.X / 16), (int)(p.Center.Y / 16) },
+                spawn = new[] { Main.spawnTileX, Main.spawnTileY },
+                free_slots = Bag.FreeSlots(p),
+            },
+            inventory = Bag.Counts(p).OrderBy(kv => kv.Key).ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value),
+            world = new
+            {
+                hardmode = Main.hardMode, day = Main.dayTime, time = (int)Main.time, blood_moon = Main.bloodMoon, eclipse = Main.eclipse,
+                invasion = Main.invasionType, invasion_size = Main.invasionSize, downed = DownedFlags(),
+                bridge = bridge == null ? null : new { center = bridge.Center, row = bridge.Row, half = bridge.Half },
+            },
+            plans,
+            cheat_counters = CheatAudit.Total,
+        };
     }
 
     private void Finish(string result)

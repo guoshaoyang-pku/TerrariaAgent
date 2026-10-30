@@ -1,0 +1,47 @@
+{
+ "comment": "Catalog for scripts/director.py: what the model may call at a goal boundary. slices: stretches of the fixed routes (scripts/campaign_*.json, labels from..to inclusive) run as one script. sources: segment templates that gather an item ({n}: how many), used by the craft and farm goals. evidence: harness and campaign records the model judges from.",
+ "objectives": {
+  "destroyer": "Kill the Destroyer (Classic, hardmode just started after the Wall of Flesh). Its summon is a Mechanical Worm (6 Rotten Chunk or Vertebra + 5 Iron Bar + 6 Soul of Night at a Mythril/Orichalcum Anvil), used at night; the worm is consumed even when the fight is lost."
+ },
+ "slices": {
+  "hm1": {"file": "campaign_hm1.json", "from": "h_home", "to": "h_anvil", "desc": "Early hardmode chores: restock wood/stone/arrows, buy potions, smash up to three altars with the Pwnhammer, mine cobalt/palladium (pickaxe) and mythril/orichalcum, build the Mythril/Orichalcum Anvil. Needed before any mech summon can be crafted."},
+  "restock": {"file": "campaign_mech.json", "from": "d_home", "to": "d_buy", "desc": "Home, wait for day, chop wood, dig stone, craft arrows and Jester's Arrows, buy healing potions and arrows from the Merchant."},
+  "worm": {"file": "campaign_mech.json", "from": "d_souls_go", "to": "d_worm", "desc": "The fixed Mechanical Worm flow: underground evil biome for 6 Souls of Night, Rotten Chunks/Vertebrae, iron ore, home, craft the worm."},
+  "bridge": {"file": "campaign_mech.json", "from": "d_stone2", "to": "d_bridge", "desc": "Stone platforms and dirt, then an 80-high sky bridge away from the evil biome: the Destroyer's arena (kept: a later fight walks back to it)."},
+  "potions": {"file": "campaign_mech.json", "from": "p_mush", "to": "p_ironskin", "desc": "Herbs and mushrooms, bottled water, healing, Archery and Ironskin potions."},
+  "armor": {"file": "campaign_mech.json", "from": "a_ore", "to": "a_head", "desc": "Palladium (or cobalt) armor: ore, home, body, legs, head."},
+  "sky_farm": {"file": "campaign_mech.json", "from": "f_build", "to": "f_collect", "desc": "Extend the bridge tower up into the sky spawn band and hunt there for 10 Feathers (harpies) and 20 Souls of Flight (wyverns only; wyverns hit 60-80 and killed the pilot often)."},
+  "night_souls": {"file": "campaign_mech.json", "from": "g_night_go", "to": "g_night", "desc": "Underground evil biome hunt for 15 Souls of Night (the wings' share)."},
+  "wings": {"file": "campaign_mech.json", "from": "g_home2", "to": "g_shop", "desc": "Home, craft Demon Wings (10 Feather + 20 Soul of Flight + 15 Soul of Night at the Mythril Anvil), healing potions, arrows, shop."},
+  "fight": {"file": "campaign_mech.json", "from": "f_clear", "to": "d_loot", "desc": "Clear the bridge tower top, climb the bridge before night, wait for night, drink buffs, use the Mechanical Worm, fight the Destroyer on the bridge, loot. One attempt."}
+ },
+ "sources": {
+  "SoulofNight": {"desc": "any enemy killed in the underground corruption/crimson (cavern layer)", "segments": [
+   {"type": "biome", "target": "evil", "max_seconds": 1800, "attempts": 2, "optional": true},
+   {"type": "hunt", "items": {"SoulofNight": "{n}"}, "max_seconds": 1800, "attempts": 1}]},
+  "RottenChunk": {"desc": "corruption enemies (Eaters of Souls, Corruptors, World Feeders)", "segments": [
+   {"type": "biome", "target": "evil", "max_seconds": 1800, "attempts": 2, "optional": true},
+   {"type": "hunt", "items": {"RottenChunk": "{n}"}, "max_seconds": 1800, "attempts": 1}]},
+  "Vertebrae": {"desc": "crimson enemies (Crimeras, Face Monsters, Herplings)", "segments": [
+   {"type": "biome", "target": "evil", "max_seconds": 1800, "attempts": 2, "optional": true},
+   {"type": "hunt", "items": {"Vertebrae": "{n}"}, "max_seconds": 1800, "attempts": 1}]},
+  "IronOre": {"desc": "iron or lead veins underground (any iron bar does)", "segments": [
+   {"type": "ore", "ores": ["iron", "lead"], "count": "{n}", "max_seconds": 1800, "attempts": 2}]},
+  "LeadOre": {"desc": "iron or lead veins", "segments": [
+   {"type": "ore", "ores": ["iron", "lead"], "count": "{n}", "max_seconds": 1800, "attempts": 2}]},
+  "Feather": {"desc": "harpies in the sky spawn band (the sky farm slice)", "slice": "sky_farm"},
+  "SoulofFlight": {"desc": "wyverns in the sky spawn band only (the sky farm slice)", "slice": "sky_farm"},
+  "Wood": {"desc": "trees", "segments": [{"type": "chop", "count": "{n}", "max_seconds": 1200, "attempts": 2, "where": "surface"}]},
+  "StoneBlock": {"desc": "stone", "segments": [{"type": "dig", "item": "StoneBlock", "count": "{n}", "max_seconds": 600, "attempts": 2}]},
+  "Lens": {"desc": "demon eyes at night", "segments": [{"type": "hunt", "items": {"Lens": "{n}"}, "at": "night", "max_seconds": 1500, "attempts": 1}]},
+  "Gel": {"desc": "slimes", "segments": [{"type": "hunt", "items": {"Gel": "{n}"}, "max_seconds": 900, "attempts": 1}]}
+ },
+ "evidence": {
+  "destroyer": [
+   "Harness, campaign-like gear (Hellwing or Marrow bow + wooden arrows, 400 life), sky bridge 80 high: no wings 0/10; wings 0/4; wings + Archery 1/4; wings + Palladium armor + Archery 4/12; after the wyvern model in the plan, Marrow + Demon Wings + Palladium 4/6, with Archery 4/4.",
+   "Harness: bridge 40-50 high (out of the sky spawn band) 0/8: the Destroyer's head reaches the pilot. Without wings in any arena 0/8.",
+   "Campaign (Corruption world, fixed route, from this same kind of save): 98 game-hours and 561 deaths to the kill; d_fight ran 23 times, lost 22 (15 deaths, 4 despawns at dawn, 3 'no boss in the world'); each loss burns a worm. Souls took about 54 h (underground evil hunts 50 h, sky farm 2 h), travel/home 11 h, waiting 9 h, the fight 1.5 h.",
+   "The kill that worked: Marrow + Demon Wings + Palladium + Archery potion, 393.7 s, 23 hits taken, 2 healing potions drunk. Fight early in the night (it leaves at dawn)."
+  ]
+ }
+}

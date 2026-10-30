@@ -38,6 +38,13 @@ public sealed class CampaignJob
     [JsonPropertyName("difficulty")] public string Difficulty { get; init; }
     /// <summary>World evil the world was generated with ("crimson", "corruption"); the runner only checks it. Null: no check.</summary>
     [JsonPropertyName("evil")] public string Evil { get; init; }
+    /// <summary>
+    /// Director mode: after the route's own segments, each batch comes from scripts/director.py through the
+    /// out/mailbox files (Director.cs); a failed or interrupted batch goes back to it instead of ending the run.
+    /// </summary>
+    [JsonPropertyName("director")] public bool Director { get; init; }
+    /// <summary>Wall seconds to wait for one director command before the run ends.</summary>
+    [JsonPropertyName("director_timeout")] public double DirectorTimeout { get; init; } = 3 * 3600;
     /// <summary>The boss whose defeat makes the run a success (BossCatalog key; summary boss_defeated).</summary>
     [JsonPropertyName("goal")] public string Goal { get; init; } = "eye_of_cthulhu";
 
