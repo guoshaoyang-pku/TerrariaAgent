@@ -480,6 +480,13 @@ public sealed class CampaignRunner
             // on_fail loops (a craft failing back to its gathering step) must not spin forever.
             if (visits.GetValueOrDefault(s.Label) > s.MaxVisits)
             {
+                if (director != null)
+                {
+                    // The director decides what a loop that does not end means.
+                    pendingBoundary = $"failed: {s.Label} started more than {s.MaxVisits} times";
+                    segIndex = job.Segments.Count;
+                    continue;
+                }
                 Finish($"failed: {s.Label} started more than {s.MaxVisits} times");
                 return;
             }
