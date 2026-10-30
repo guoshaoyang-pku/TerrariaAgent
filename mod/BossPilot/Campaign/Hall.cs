@@ -27,11 +27,16 @@ internal static class HallPlan
 /// place a platform, step on); then the floor's holes are filled and what the bands left is mined. The
 /// navigator places no blocks in the rows already swept (pl2c: its bridges and pillars split the hall).
 /// Site: (bulb column, floor row).
+/// Temple mode readies Golem's altar room instead (harness gl_campb_seal3 3/3, unprepared 0/9): its Wooden
+/// Spikes mined, platform rows 11/22/33 laid across the open room (the Lihzahrd wall behind takes them; the
+/// navigator pillars up to a row's first cell), the corridor mouths walled up so Lihzahrds and Flying Snakes
+/// stay out, and the pilot's own blocks mined again. Lihzahrd bricks and the altar are never touched.
 /// </summary>
-internal sealed class HallTask : Step
+internal sealed class HallTask(bool temple = false) : Step
 {
     public Point Site { get; private set; } = new(-1, -1);
-    private enum Op { Band, Platforms, Floor, Clean }
+    private enum Op { Band, Platforms, Floor, Seal, Clean }
+    private List<Point> seals = [];
     private readonly List<(Op op, int row, int dir)> ops = [];
     private int opIndex, opTicks, x0, x1, floor, top, nextX, tries, navTries, skipped, mined, lastMine;
     private Point bulb, cleaning = new(-1, -1);
@@ -40,6 +45,25 @@ internal sealed class HallTask : Step
 
     public override void Start(Player p)
     {
+        if (temple)
+        {
+            if (Temple.Room() is not { } room || Temple.Altar() is not Point a)
+            {
+                Result = "fail: no Lihzahrd altar room";
+                return;
+            }
+            (x0, x1, top, floor) = (room.left, room.right, room.top, room.floor);
+            bulb = new Point(-10, -10);
+            Site = new Point(a.X, floor);
+            seals = Temple.Openings(room);
+            ops.Add((Op.Clean, 0, 0));
+            foreach (int r in new[] { 11, 22, 33 })
+                if (floor - r > top + 3) ops.Add((Op.Platforms, floor - r, 1));
+            ops.Add((Op.Seal, 0, 0));
+            ops.Add((Op.Clean, 0, 0));
+            Begin(p);
+            return;
+        }
         Point? b = NearestBulb(Navigator.NodeOf(p));
         if (b == null)
         {
@@ -120,7 +144,17 @@ internal sealed class HallTask : Step
 
     private bool InBulb(int x, int y) => x >= bulb.X && x <= bulb.X + 1 && y >= bulb.Y && y <= bulb.Y + 1;
 
-    private bool Solid(int x, int y) => Navigator.SolidTile(x, y) && !InBulb(x, y);
+    /// <summary>
+    /// Rock to mine: in the Plantera hall anything but the bulb; in the altar room only what the pilot can
+    /// and may take (spikes, its own pillars), never the bricks, the altar or the blocks walling it in.
+    /// </summary>
+    private bool Solid(int x, int y)
+    {
+        if (!Navigator.SolidTile(x, y) || InBulb(x, y)) return false;
+        if (!temple) return true;
+        ushort t = Main.tile[x, y].TileType;
+        return t is not (TileID.LihzahrdBrick or TileID.LihzahrdAltar) && !seals.Contains(new Point(x, y));
+    }
 
     private void Begin(Player p)
     {
@@ -142,11 +176,17 @@ internal sealed class HallTask : Step
                 break;
             case Op.Clean:
                 // No pillars or bridges in the open hall (pl2c: the navigator's blocks split it and hid
-                // Plantera); wings and the platform rows reach the high cells.
-                for (int x = x0; x <= x1; x++)
-                for (int y = top; y < floor; y++)
-                    NavGrid.NoPlace.Add(NavGrid.Key(x, y));
+                // Plantera); wings and the platform rows reach the high cells. (The altar room's first clean,
+                // its spikes, comes before the rows the navigator pillars up to.)
+                if (!temple || opIndex > 0)
+                    for (int x = x0; x <= x1; x++)
+                    for (int y = top; y < floor; y++)
+                        NavGrid.NoPlace.Add(NavGrid.Key(x, y));
                 lastMine = 0;
+                skip.Clear();
+                break;
+            case Op.Seal:
+                nextX = 0;
                 break;
             case Op.Platforms:
             case Op.Floor:
@@ -184,7 +224,57 @@ internal sealed class HallTask : Step
             case Op.Clean:
                 Clean(p);
                 break;
+            case Op.Seal:
+                Seal(p);
+                break;
         }
+    }
+
+    /// <summary>Walls up the altar room's corridor mouths, one block per cell, each from within reach.</summary>
+    private void Seal(Player p)
+    {
+        while (nextX < seals.Count && (Navigator.SolidTile(seals[nextX].X, seals[nextX].Y) || skip.Contains(seals[nextX]))) nextX++;
+        if (nextX >= seals.Count || opTicks > 36000)
+        {
+            Next(p);
+            return;
+        }
+        Point c = seals[nextX];
+        if (c != cleaning)
+        {
+            cleaning = c;
+            tries = 0;
+            navTries = 0;
+        }
+        if (Navigator.InReach(p, c) && Navigator.Grounded(p))
+        {
+            Brake(p);
+            int slot = Bag.FindBlock(p);
+            if (slot < 0)
+            {
+                note = "out of blocks to seal";
+                nextX = seals.Count;
+                return;
+            }
+            UseAt(p, slot, c);
+            if (++tries > 120)
+            {
+                skipped++;
+                skip.Add(c);
+            }
+            return;
+        }
+        if (Nav.Goal is not ReachGoal || Nav.Failure != null)
+        {
+            if (Nav.Failure != null && ++navTries > 3)
+            {
+                skipped++;
+                skip.Add(c);
+                return;
+            }
+            Nav.SetGoal(new ReachGoal([c], 0));
+        }
+        Nav.Control(p);
     }
 
     private void Next(Player p)
@@ -330,9 +420,11 @@ internal sealed class HallTask : Step
         Point c = new(-1, -1);
         int bestD = int.MaxValue;
         for (int x = x0; x <= x1; x++)
-        for (int y = top; y < floor; y++)
+        for (int y = top; y < (temple ? floor + 1 : floor); y++)
         {
             if (!Solid(x, y) || skip.Contains(new Point(x, y))) continue;
+            // The altar room's floor row: only its spikes (its other blocks are the floor).
+            if (temple && y == floor && Main.tile[x, y].TileType != TileID.WoodenSpikes) continue;
             int d = Math.Abs(x - at.X) + Math.Abs(y - at.Y);
             if (d < bestD)
             {
@@ -371,7 +463,7 @@ internal sealed class HallTask : Step
     }
 
     public override bool UsesItem => opIndex < ops.Count && ops[opIndex].op != Op.Band;
-    public override object Detail => new { bulb = new[] { bulb.X, bulb.Y }, op = opIndex, ops = ops.Count, skipped, mined, left = Left(), skip = skip.Count, note };
+    public override object Detail => new { temple, bulb = new[] { bulb.X, bulb.Y }, op = opIndex, ops = ops.Count, skipped, mined, left = Left(), skip = skip.Count, seals = seals.Count, note };
 
     /// <summary>Solid cells still inside the hall (the bulb aside).</summary>
     private int Left()

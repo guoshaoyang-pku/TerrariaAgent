@@ -447,7 +447,7 @@
       ]
     },
     "golem": {
-      "max_duration_seconds": 420,
+      "max_duration_seconds": 720,
       "scenarios": [
         {
           "name": "gl_temple_enclosed",
@@ -462,6 +462,212 @@
           "biome": "jungle",
           "time": "day",
           "buffs": "standard"
+        },
+        {
+          "name": "gl_campaign_natural",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign"
+        },
+        {
+          "name": "gl_campaign_norows",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": []
+        },
+        {
+          "name": "gl_campaign_low",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": [
+            8
+          ]
+        },
+        {
+          "name": "gl_campaign_buffs",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs"
+        },
+        {
+          "name": "gl_campaign_dae",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_dae"
+        },
+        {
+          "name": "gl_campaign_dae_buffs",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_dae_buffs"
+        },
+        {
+          "name": "gl_campaign_gl",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_gl"
+        },
+        {
+          "name": "gl_campaign_chloro",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_chloro"
+        },
+        {
+          "name": "gl_campaign_enclosed",
+          "arena": "enclosed",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign"
+        },
+        {
+          "name": "gl_campaign_enclosed_buffs",
+          "arena": "enclosed",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs"
+        },
+        {
+          "name": "gl_campaign_gl_buffs",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_gl"
+        },
+        {
+          "name": "gl_camp_clear",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": [
+            12,
+            23
+          ],
+          "temple_clear": true
+        },
+        {
+          "name": "gl_camp_clear3",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": [
+            11,
+            22,
+            33
+          ],
+          "temple_clear": true
+        },
+        {
+          "name": "gl_camp_rows3",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": [
+            11,
+            22,
+            33
+          ],
+          "temple_clear": false
+        },
+        {
+          "name": "gl_campb_clear3",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs",
+          "temple_rows": [
+            11,
+            22,
+            33
+          ],
+          "temple_clear": true
+        },
+        {
+          "name": "gl_camp_seal3",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": [
+            11,
+            22,
+            33
+          ],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_campb_seal3",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs",
+          "temple_rows": [
+            11,
+            22,
+            33
+          ],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_camp_seal2",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign",
+          "temple_rows": [
+            12,
+            23
+          ],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_campbrew_seal3",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_brew",
+          "temple_rows": [
+            11,
+            22,
+            33
+          ],
+          "temple_clear": true,
+          "temple_seal": true
         }
       ]
     },

@@ -503,6 +503,14 @@ public sealed class CampaignRunner
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
                 // target "bulb": beside the nearest Plantera's Bulb, on the row under it (the hall's floor).
+                // target "temple": where the way to the Lihzahrd Temple's door leaves the jungle (the door task
+                // goes on from there); "altar": beside the altar.
+                if (s.Target is "temple" or "altar")
+                {
+                    Point d = (s.Target == "temple" ? Temple.Door(lockedOnly: false) : Temple.Altar()) ?? throw new InvalidOperationException("no Lihzahrd Temple " + s.Target);
+                    Point g = s.Target == "temple" ? Temple.OutsideOf(d).exit : new Point(d.X - 4, d.Y + 1);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = g.X, Y = g.Y, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 // target "underground": 30 rows under the cavern line below the spawn (out of a solar eclipse's reach).
                 if (s.Target == "underground")
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = Main.spawnTileX, Y = (int)Main.rockLayer + 30, MaxSeconds = s.MaxSeconds, Start = "continue" });
@@ -599,6 +607,14 @@ public sealed class CampaignRunner
                 return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
             case "hall":
                 return new HallTask();
+            case "temple_room":
+                return new HallTask(temple: true);
+            case "temple_door":
+                return new TempleDoorTask();
+            case "power_cell":
+                return new PowerCellTask();
+            case "golem_altar":
+                return new GolemAltarTask();
             case "bulb":
                 return new BulbTask();
             case "clear":
@@ -622,6 +638,7 @@ public sealed class CampaignRunner
         Main.playerInventory = false;
         if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
         if (r.Exec is HallTask hall && hall.Site.X >= 0) arenaSite = hall.Site;
+        if (r.Exec is GolemAltarTask altar && altar.Site.X >= 0) arenaSite = altar.Site;
         if (r.Exec is SkyBridgeTask sky && !r.Spec.Farm)
         {
             bridge = sky.Plan;

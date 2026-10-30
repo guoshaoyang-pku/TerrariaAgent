@@ -128,6 +128,34 @@ public static class Arenas
         return null;
     }
 
+    /// <summary>
+    /// The open cells on the rim of a room's box (one tile outside left..right, top..floor): the mouths of the
+    /// corridors that lead out, found by flooding the open cells from the room's middle.
+    /// </summary>
+    public static List<Point> RoomOpenings(int left, int right, int top, int floor)
+    {
+        int bx0 = left - 1, bx1 = right + 1, by0 = top - 1, by1 = floor + 1;
+        var seen = new HashSet<Point>();
+        var queue = new Queue<Point>();
+        var rim = new List<Point>();
+        var start = new Point((left + right) / 2, floor - 6);
+        for (int y = floor - 1; y > top && Solid(start.X, start.Y); y--) start.Y = y;
+        queue.Enqueue(start);
+        seen.Add(start);
+        while (queue.Count > 0)
+        {
+            Point c = queue.Dequeue();
+            if (c.X == bx0 || c.X == bx1 || c.Y == by0 || c.Y == by1)
+            {
+                rim.Add(c);
+                continue;
+            }
+            foreach (Point n in new[] { new Point(c.X + 1, c.Y), new Point(c.X - 1, c.Y), new Point(c.X, c.Y + 1), new Point(c.X, c.Y - 1) })
+                if (!Solid(n.X, n.Y) && seen.Add(n)) queue.Enqueue(n);
+        }
+        return rim;
+    }
+
     public static bool Solid(int x, int y) => WorldGen.InWorld(x, y, 1) && Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType] && !Main.tileSolidTop[Main.tile[x, y].TileType];
 
     /// <summary>

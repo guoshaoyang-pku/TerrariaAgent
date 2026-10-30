@@ -1,0 +1,204 @@
+{
+ "_doc": "Milestone 7: Golem. The Temple Key from Plantera opens the Lihzahrd Temple's door (the game's own right-click routine), a Lihzahrd Power Cell comes from a temple chest, the altar room is readied (spikes mined, platform rows 11/22/33, the corridor neck walled up: harness gl_campb_seal3 3/3, unprepared 0/9) and the altar's right click calls Golem.",
+ "include": "campaign_plantera.json",
+ "goal": "golem",
+ "segments": [
+  {
+   "name": "g_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_hide",
+   "type": "goto_arena",
+   "target": "underground",
+   "only": "eclipse",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_calm",
+   "type": "wait",
+   "until": "calm",
+   "only": "eclipse",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_home1",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 30,
+    "WoodenArrow": 1500
+   },
+   "sell": [
+    "Granite",
+    "GoodieBag",
+    "AncientGoldHelmet",
+    "NightVisionHelmet",
+    "BatBat",
+    "Yelets",
+    "MythrilOre",
+    "PalladiumHelmet",
+    "PalladiumBreastplate",
+    "PalladiumLeggings"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "g_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1800,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 700,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "StoneBlock": 700
+   }
+  },
+  {
+   "name": "g_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_plat",
+   "type": "craft",
+   "item": "StonePlatform",
+   "count": 240,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "StoneBlock": 150
+   }
+  },
+  {
+   "name": "g_go",
+   "type": "goto_arena",
+   "target": "temple",
+   "max_seconds": 2400,
+   "attempts": 2,
+   "on_death": "g_go",
+   "on_fail": "g_home"
+  },
+  {
+   "name": "g_door",
+   "type": "temple_door",
+   "max_seconds": 600,
+   "attempts": 2,
+   "on_death": "g_go",
+   "on_fail": "g_go"
+  },
+  {
+   "name": "g_cell",
+   "type": "power_cell",
+   "max_seconds": 2400,
+   "attempts": 2,
+   "on_death": "g_go",
+   "on_fail": "g_home"
+  },
+  {
+   "name": "g_altar",
+   "type": "goto_arena",
+   "target": "altar",
+   "max_seconds": 1800,
+   "attempts": 2,
+   "on_death": "g_go",
+   "on_fail": "g_home"
+  },
+  {
+   "name": "g_room",
+   "type": "temple_room",
+   "max_seconds": 3600,
+   "attempts": 2,
+   "on_death": "g_go",
+   "on_fail": "g_go",
+   "checkpoint": true
+  },
+  {
+   "name": "g_buffs",
+   "type": "buffs",
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_summon",
+   "type": "golem_altar",
+   "max_seconds": 300,
+   "attempts": 1,
+   "on_fail": "g_home",
+   "on_death": "g_home"
+  },
+  {
+   "name": "g_fight",
+   "type": "fight",
+   "boss": "golem",
+   "arena": "natural",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "g_home",
+   "on_death": "g_home"
+  },
+  {
+   "name": "g_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_home4",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500,
+   "checkpoint": true
+  },
+  {
+   "name": "g_end",
+   "type": "end"
+  },
+  {
+   "name": "g_again",
+   "type": "jump",
+   "target": "g_home"
+  }
+ ]
+}

@@ -41,11 +41,28 @@ public sealed class Golem : PilotPlan
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             [ItemID.FrostsparkBoots, ItemID.BeetleWings, ItemID.SniperScope, ItemID.DestroyerEmblem, ItemID.AvengerEmblem],
             Kits.StandardBuffs, 600),
+        // What the campaign carries out of milestone 6: Marrow + Holy Arrows, Hallowed armor, Demon Wings.
+        "campaign" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
+        // Candidate upgrades within the campaign's reach: brewed potions; the Daedalus Stormbow (Hallowed
+        // Mimic, Key of Light = 15 Souls of Light); Plantera's Grenade Launcher; Chlorophyte (needs a
+        // 200-power pickaxe, i.e. one soul each of Might, Sight and Fright again).
+        "campaign_buffs" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, CampaignPotions, 400),
+        // The potions this campaign can brew (Daybloom with lenses, iron ore, a mushroom).
+        "campaign_brew" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration], 400),
+        "campaign_dae" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
+        "campaign_dae_buffs" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, CampaignPotions, 400),
+        "campaign_gl" => new Kit(ItemID.GrenadeLauncher, ItemID.RocketI, HallowedRanger, CampaignAccessories, [], 400),
+        "campaign_chloro" => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow,
+            [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves], CampaignAccessories, [BuffID.Archery], 400),
         _ => new Kit(ItemID.VenusMagnum, ItemID.ChlorophyteBullet,
             [ItemID.ShroomiteMask, ItemID.ShroomiteBreastplate, ItemID.ShroomiteLeggings],
             [ItemID.FrostsparkBoots, ItemID.LeafWings, ItemID.SniperScope, ItemID.AvengerEmblem, ItemID.RangerEmblem],
             Kits.StandardBuffs, 540),
     };
+
+    private static readonly int[] HallowedRanger = [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves];
+    private static readonly int[] CampaignAccessories = [ItemID.HermesBoots, ItemID.DemonWings, ItemID.MagicQuiver, ItemID.CrossNecklace];
+    private static readonly int[] CampaignPotions = [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance, BuffID.Swiftness];
 
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
@@ -79,9 +96,17 @@ public sealed class Golem : PilotPlan
             while (right < a.X + 120 && !Arenas.Solid(right + 1, probe)) right++;
             while (top > floor - 120 && !Arenas.Solid(a.X + 1, top - 1)) top--;
             Arena = ArenaInfo.FromTiles(left, right, top, floor);
+            if (s.TempleClear)
+                for (int x = left; x <= right; x++)
+                for (int y = top; y <= floor; y++)
+                    if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.WoodenSpikes) WorldGen.KillTile(x, y, noItem: true);
+            if (s.TempleSeal)
+                foreach (Point o in Campaign.Temple.Openings((left, right, top, floor)))
+                    WorldGen.PlaceTile(o.X, o.Y, TileID.Stone, mute: true, forced: true);
             // Two rows of platforms in the real altar room (what players place there), so the
             // pilot can rest above the body's jump height and refuel its wings.
-            var natRows = new List<int> { floor - 12, floor - 23 };
+            var natRows = new List<int>();
+            foreach (int r in s.TempleRows) natRows.Add(floor - r);
             foreach (int r in natRows)
                 for (int x = left + 3; x <= right - 3; x++)
                     if (!Main.tile[x, r].HasTile) WorldGen.PlaceTile(x, r, TileID.Platforms, mute: true, forced: true, style: 0);
@@ -111,6 +136,30 @@ public sealed class Golem : PilotPlan
         int ax = site.X + 40;
         WorldGen.PlaceTile(ax, site.Y - 1, TileID.LihzahrdAltar, mute: true, forced: true);
         golemSpawn = new Point(ax * 16 + 8, site.Y * 16);
+    }
+
+    /// <summary>
+    /// A campaign fight in the real altar room (Campaign/Temple.cs calls Golem at the altar): the room as
+    /// DecorateArena measures it, with whatever platform rows the pilot laid across it (none are placed here).
+    /// </summary>
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        if (Arenas.TempleAltar() is not Point a) return;
+        int floor = a.Y + 2, probe = floor - 6;
+        int left = a.X, right = a.X + 2, top = probe;
+        while (left > a.X - 120 && !Arenas.Solid(left - 1, probe)) left--;
+        while (right < a.X + 120 && !Arenas.Solid(right + 1, probe)) right++;
+        while (top > floor - 120 && !Arenas.Solid(a.X + 1, top - 1)) top--;
+        Arena = ArenaInfo.FromTiles(left, right, top, floor);
+        for (int y = top + 2; y < floor - 4; y++)
+        {
+            int n = 0;
+            for (int x = left; x <= right; x++)
+                if (Main.tile[x, y].HasTile && TileID.Sets.Platforms[Main.tile[x, y].TileType]) n++;
+            if (n > (right - left) / 2) Arena.Platforms.Add(y * 16f);
+        }
+        Arena.ScanGround();
+        PilotLog.Line($"campaign temple room x {left}..{right} top {top} floor {floor} altar {a} platforms {Arena.Platforms.Count}");
     }
 
     public override void SpawnBoss(Player p, ScenarioConfig s)

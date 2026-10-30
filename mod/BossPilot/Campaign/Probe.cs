@@ -46,7 +46,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             spawn = new[] { Main.spawnTileX, Main.spawnTileY },
             world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText,
                 invasion = new { type = Main.invasionType, size = Main.invasionSize, start = Main.invasionSizeStart, x = (int)Main.invasionX, NPC.downedPirates, NPC.downedGoblins },
-                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs() },
+                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple() },
             time = new { Main.dayTime, Main.time },
             altars,
             altar_list = altarList.OrderBy(a => System.Math.Abs(a[0] - Main.spawnTileX)).ToArray(),
@@ -58,6 +58,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
         };
         File.WriteAllText(Path.Combine(outDir, "probe.json"), JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(outDir, "orb_maps.txt"), OrbMaps());
+        if (templeMap != null) File.WriteAllText(Path.Combine(outDir, "temple_map.txt"), templeMap);
         File.WriteAllText(Path.Combine(outDir, "evil_grid.txt"), Grid(Landmarks.Spans().Where(s => s.Biome is "corruption" or "crimson")));
         File.WriteAllText(Path.Combine(outDir, "hell_grid.txt"), HellGrid());
         File.WriteAllText(Path.Combine(outDir, "world_map.txt"), WorldMap());
@@ -135,6 +136,73 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             sb.AppendLine();
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The Lihzahrd Temple: altar, locked doors (Lihzahrd door style 11, frameY 594..647), brick extent,
+    /// and chests holding Lihzahrd Power Cells.
+    /// </summary>
+    private static string templeMap;
+
+    private static object Temple()
+    {
+        int bx0 = int.MaxValue, bx1 = -1, by0 = int.MaxValue, by1 = -1;
+        var doors = new List<int[]>();
+        int[] altar = null;
+        for (int x = 40; x < Main.maxTilesX - 40; x++)
+        for (int y = 40; y < Main.UnderworldLayer; y++)
+        {
+            Tile t = Main.tile[x, y];
+            if (!t.HasTile) continue;
+            if (t.TileType == TileID.LihzahrdBrick)
+            {
+                bx0 = System.Math.Min(bx0, x); bx1 = System.Math.Max(bx1, x);
+                by0 = System.Math.Min(by0, y); by1 = System.Math.Max(by1, y);
+            }
+            if (t.TileType == TileID.ClosedDoor && t.TileFrameY >= 594 && t.TileFrameY < 648 && (t.TileFrameY - 594) % 54 == 0)
+                doors.Add([x, y, t.TileFrameX, t.TileFrameY]);
+            if (t.TileType == TileID.LihzahrdAltar && t.TileFrameX == 0 && t.TileFrameY == 0) altar = [x, y];
+        }
+        var cells = new List<int[]>();
+        foreach (Chest c in Main.chest)
+        {
+            if (c == null) continue;
+            int n = c.item.Where(i => i != null && i.type == ItemID.LihzahrdPowerCell).Sum(i => i.stack);
+            if (n > 0) cells.Add([c.x, c.y, n]);
+        }
+        var room = Campaign.Temple.Room();
+        object roomInfo = null;
+        if (room is { } r)
+        {
+            int spikes = 0;
+            for (int x = r.left; x <= r.right; x++)
+            for (int y = r.top; y <= r.floor; y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.WoodenSpikes) spikes++;
+            roomInfo = new { r.left, r.right, r.top, r.floor, spikes,
+                openings = Campaign.Temple.Openings(r).Select(o => new[] { o.X, o.Y }).ToList() };
+        }
+        // The temple and 40 tiles around it: # Lihzahrd brick, = other solid, L open with Lihzahrd wall,
+        // . other open, ~ liquid, D door, A altar, - platform, ^ spikes.
+        if (bx1 > 0)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"x0 {bx0 - 40} y0 {by0 - 40}");
+            for (int y = by0 - 40; y <= by1 + 40; y++)
+            {
+                for (int x = bx0 - 40; x <= bx1 + 40; x++)
+                {
+                    Tile t = Main.tile[x, y];
+                    char c = t.HasTile && t.TileType == TileID.ClosedDoor ? 'D' : t.HasTile && t.TileType == TileID.LihzahrdAltar ? 'A'
+                        : t.HasTile && t.TileType == TileID.WoodenSpikes ? '^' : t.HasTile && TileID.Sets.Platforms[t.TileType] ? '-'
+                        : t.HasTile && t.TileType == TileID.LihzahrdBrick ? '#' : t.HasTile && Main.tileSolid[t.TileType] ? '='
+                        : t.LiquidAmount > 0 ? '~' : t.WallType == WallID.LihzahrdBrickUnsafe ? 'L' : '.';
+                    sb.Append(c);
+                }
+                sb.AppendLine();
+            }
+            templeMap = sb.ToString();
+        }
+        return new { altar, doors, bricks = new[] { bx0, by0, bx1, by1 }, cell_chests = cells, room = roomInfo };
     }
 
     /// <summary>Plantera's Bulbs (tile 238, top-left frame) in the world.</summary>

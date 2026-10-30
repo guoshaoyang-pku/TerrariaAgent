@@ -30,6 +30,12 @@ public sealed class ScenarioConfig
     [JsonPropertyName("hall_half")] public int HallHalf { get; init; } = 95;
     [JsonPropertyName("hall_height")] public int HallHeight { get; init; } = 60;
     [JsonPropertyName("hall_rows")] public int[] HallRows { get; init; } = [12, 24, 36, 48];
+    /// <summary>Golem's natural arena: platform rows above the altar room floor (what players place).</summary>
+    [JsonPropertyName("temple_rows")] public int[] TempleRows { get; init; } = [12, 23];
+    /// <summary>Golem's natural arena: the altar room's Wooden Spikes mined out first (a campaign can).</summary>
+    [JsonPropertyName("temple_clear")] public bool TempleClear { get; init; }
+    /// <summary>Golem's natural arena: the altar room's openings walled up (no Lihzahrd or Flying Snake walks in).</summary>
+    [JsonPropertyName("temple_seal")] public bool TempleSeal { get; init; }
     /// <summary>False: no Peace Candles at the stand (a campaign arena has none).</summary>
     [JsonPropertyName("candles")] public bool Candles { get; init; } = true;
 
@@ -37,7 +43,7 @@ public sealed class ScenarioConfig
     public static readonly string[] Biomes = ["forest", "corruption", "crimson", "jungle", "underground_jungle", "ocean", "underworld", "dungeon", "hallow", "desert", "snow", "space"];
     public static readonly string[] Times = ["day", "night"];
     public static readonly string[] Weathers = ["clear", "rain", "sandstorm", "blizzard", "wind"];
-    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", "campaign", "campaign_wings", "campaign_pal", "campaign_pal0", "campaign_marrow", "campaign_marrow0", "campaign_dae", "campaign_marrowh", "campaign_rep"];
+    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", "campaign", "campaign_wings", "campaign_pal", "campaign_pal0", "campaign_marrow", "campaign_marrow0", "campaign_dae", "campaign_marrowh", "campaign_rep", "campaign_buffs", "campaign_gl", "campaign_chloro", "campaign_dae_buffs", "campaign_brew"];
     public static readonly string[] BuffsOptions = ["none", "standard", "archery"];
 
     public static ScenarioConfig Parse(string json) =>
