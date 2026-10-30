@@ -356,7 +356,11 @@ internal static class Bag
             or ItemID.SoulofSight or ItemID.SoulofFright or ItemID.Feather or ItemID.PixieDust or ItemID.UnicornHorn
             or ItemID.CrystalShard or ItemID.CursedFlame or ItemID.Ichor or ItemID.HallowedBar or ItemID.RottenChunk
             or ItemID.Vertebrae or ItemID.Bone or ItemID.MechanicalWorm or ItemID.MechanicalEye or ItemID.MechanicalSkull
-            or ItemID.Daybloom or ItemID.DaybloomSeeds)
+            or ItemID.Daybloom or ItemID.DaybloomSeeds
+            // Progression past Plantera (pl4c: the Temple Key went in the trash while looting).
+            or ItemID.TempleKey or ItemID.LihzahrdPowerCell or ItemID.BeetleHusk or ItemID.TruffleWorm
+            or ItemID.CelestialSigil or ItemID.FragmentSolar or ItemID.FragmentVortex or ItemID.FragmentNebula
+            or ItemID.FragmentStardust or ItemID.LunarBar or ItemID.ChlorophyteOre or ItemID.ChlorophyteBar)
             return true;
         if (ItemID.Sets.IsFood[it.type] || Unmodeled(it)) return false;
         if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock

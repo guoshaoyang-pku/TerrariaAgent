@@ -326,10 +326,12 @@ public sealed class CampaignRunner
         if (cur.Fighting)
         {
             cur.Combat.Fight(p);
+            cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             return;
         }
         cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
+        cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
         UseLifeCrystal(p);
         if (cur.Ticks % 30 == 0) Bag.RefillBlocks(p);
         // Mid-segment: pickups fill the bag (a tunnel of dirt and stone, a chest's junk).

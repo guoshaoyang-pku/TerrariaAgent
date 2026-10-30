@@ -112,6 +112,33 @@ internal sealed class Combat
 
     private int streak, streakLife, streakDealt, calm;
 
+    /// <summary>A heal is due and must be a Lesser (or plain) Healing Potion, used like any item.</summary>
+    public bool DrinkLesser;
+
+    /// <summary>Holds and uses the smallest healing potion; done once potion sickness sets in.</summary>
+    public void Drink(Player p, Func<int, int> hold)
+    {
+        if (!DrinkLesser) return;
+        if (p.potionDelay > 0 || p.HasBuff(BuffID.PotionSickness))
+        {
+            DrinkLesser = false;
+            Heals++;
+            Log?.Invoke($"heal (lesser) at {p.statLife}");
+            return;
+        }
+        if (p.itemAnimation > 0 || !p.ItemTimeIsZero) return;
+        int slot = -1;
+        for (int i = 0; i < 50 && slot < 0; i++)
+            if (p.inventory[i].type is ItemID.LesserHealingPotion or ItemID.HealingPotion) slot = i;
+        if (slot < 0)
+        {
+            DrinkLesser = false;
+            return;
+        }
+        hold(slot);
+        p.controlUseItem = p.releaseUseItem;
+    }
+
     private bool Preempt(Player p, TaskExec task)
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
@@ -215,6 +242,14 @@ internal sealed class Combat
         float frac = Threats.All.Count > 0 ? 0.6f : 0.45f;
         if (p.statLife >= p.statLifeMax2 * frac || p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0) return;
         if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0) return;
+        // Greater Healing Potions are kept for boss fights: QuickHeal drinks one whenever 50 life is missing
+        // (pl5c: all seven gone digging the Plantera hall, then a Lesser one's sickness in the fight). The
+        // caller drinks the small one by hand (DrinkLesser) on a tick the item channel is free.
+        if (Kit.Count(p, ItemID.GreaterHealingPotion) > 0)
+        {
+            DrinkLesser = true;
+            return;
+        }
         p.QuickHeal();
         Heals++;
         Log?.Invoke($"heal at {p.statLife}");

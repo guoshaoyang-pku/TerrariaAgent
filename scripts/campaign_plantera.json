@@ -194,9 +194,16 @@
    "name": "pl_loot",
    "type": "loot",
    "radius": 120,
-   "max_seconds": 600,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_home3",
+   "type": "home",
    "optional": true,
    "attempts": 1,
+   "max_seconds": 1500,
    "checkpoint": true
   },
   {
