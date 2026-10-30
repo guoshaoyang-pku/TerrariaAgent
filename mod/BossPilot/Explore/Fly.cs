@@ -30,7 +30,10 @@ internal sealed class FlyTask(int targetX) : TaskExec
 {
     private const int RunUp = 140, Approach = 10, FinalRun = 14, MaxHops = 40;
     private static readonly int[] Flats = [1, 8, 18, 33, 53];
-    private static readonly int[] Rises = [1, 2, 3, 4, 6];
+    // A 45-degree ramp keeps the cart's speed: a tall one launches it high (where floating islands are).
+    private static readonly int[] Rises = [1, 2, 3, 4, 6, 10, 16, 24, 32, 48];
+    // With an umbrella: ticks to hold it before letting go (int.MaxValue: all the way down).
+    private static readonly int[] Releases = [int.MaxValue, 60, 120, 180, 240, 320, 400, 500, 650, 800];
 
     /// <summary>One piece of track from column X0: the run-up or a relay pad, ending in a ramp (or a bumper on the last).</summary>
     private sealed class Segment
@@ -41,18 +44,19 @@ internal sealed class FlyTask(int targetX) : TaskExec
         public int Rise;
         public Point End;
         public float Speed, Dig;
+        public int Release;
         public CartFlight.Outcome Hop;
         public Point Contact;
     }
 
-    private enum Phase { Walk, Lay, Hammer, Return, Ride }
+    private enum Phase { Walk, Lay, Hammer, Descend, Return, Ride }
 
     private int dir;
     private bool umbrella, fromSpawn;
     private float runSpeed, acc;
     private readonly List<Segment> segs = [];
     private Phase phase;
-    private int seg, phaseTicks, launches, landings, lastRampTime, mountTries, stillTicks;
+    private int seg, phaseTicks, launches, landings, lastRampTime, mountTries, stillTicks, flightTicks, release;
     private bool airborne, goalSet;
     private TaskExec sub;
     private double layS, walkS, hammerS, rideS, phaseStart;
@@ -93,7 +97,7 @@ internal sealed class FlyTask(int targetX) : TaskExec
         foreach (int rise in Rises)
         {
             Segment s = Build(p, miner, x0, feet, runup, rise, CartFlight.RunUpSpeed(runup + rise, runSpeed, acc));
-            if (s != null && (first == null || Progress(s) > Progress(first))) first = s;
+            if (s != null && (first == null || Score(s) > Score(first))) first = s;
         }
         if (first == null) return "no safe launch from the start (every arc hits a wall or an island)";
         segs.Add(first);
@@ -115,7 +119,7 @@ internal sealed class FlyTask(int targetX) : TaskExec
             {
                 Segment s = Build(p, miner, sx, sRow, land + flat, rise, first.Speed);
                 if (s == null) continue;
-                float score = dir * (s.Contact.X - sx) - 0.3f * s.Rows.Length - 0.5f * s.Dig;
+                float score = Score(s);
                 if (score > bestScore) { bestScore = score; best = s; }
             }
             if (best == null)
@@ -128,23 +132,48 @@ internal sealed class FlyTask(int targetX) : TaskExec
         return $"stopped at {MaxHops} hops";
     }
 
-    private float Progress(Segment s) => dir * (s.Contact.X - s.X0) - 0.5f * s.Dig;
+    /// <summary>
+    /// Ground a hop gains toward the target from x: a landing past the target counts as reaching it,
+    /// less twice the overshoot (the last pad is walked to before the ride, and back from after it).
+    /// </summary>
+    private float Gain(int x, Point contact)
+    {
+        int to = dir * (targetX - x), got = dir * (contact.X - x);
+        return got <= to ? got : to - 2f * (got - to);
+    }
+
+    private float Score(Segment s) => Gain(s.X0, s.Contact) - 0.3f * s.Rows.Length - 0.5f * s.Dig;
 
     /// <summary>A segment from (sx, sRow): `flat` columns hugging the ground, then a ramp `rise` rows up, and its predicted hop.</summary>
     private Segment Build(Player p, Miner miner, int sx, int sRow, int flat, int rise, float speed)
     {
         int[] prof = RailTask.Profile(sx, dir, flat, sRow, miner);
+        // Track coming down into the foot of the ramp makes a one-tile dip there, which frames as a
+        // bumper and stops the cart dead: the ramp starts only where the track runs level or climbs.
+        if (flat >= 2 && prof[flat - 1] > prof[flat - 2]) return null;
         var rows = new int[flat + rise];
         prof.CopyTo(rows, 0);
         for (int i = 1; i <= rise; i++) rows[flat - 1 + i] = prof[flat - 1] - i;
-        RailTask.Level(rows);
         float dig = 0f;
         for (int k = 0; k < rows.Length; k++) dig += RailTask.CellCost(sx + dir * k, rows[k], miner);
         if (dig >= 1000f) return null;
         var end = new Point(sx + dir * (rows.Length - 1), rows[^1]);
-        CartFlight.Outcome hop = CartFlight.Fly(p, CartFlight.Launch(end, dir, speed, runSpeed), 1500, umbrella, keepPath: false, runSpeed, acc);
-        if (!Safe(hop, out Point contact) || !PadSite(contact, out _, out _)) return null;
-        return new Segment { X0 = sx, Rows = rows, Ramp = true, Rise = rise, End = end, Speed = speed, Dig = dig, Hop = hop, Contact = contact };
+        // The cart reaches past the ramp end into the next column and climbs out along a straight
+        // line while the ramp timer runs: a block there (a hillside, a living tree's trunk) stops
+        // it dead on the ramp. The lay clears only the rows over each track tile, so launch only
+        // through open air.
+        CartFlight.State launch = CartFlight.Launch(end, dir, speed, runSpeed);
+        for (int k = -1; k <= 12; k++)
+            if (Collision.SolidCollision(launch.Pos + launch.Vel * k, 20, CartFlight.Height)) return null;
+        Segment best = null;
+        foreach (int release in umbrella ? Releases : [0])
+        {
+            CartFlight.Outcome hop = CartFlight.Fly(p, CartFlight.Launch(end, dir, speed, runSpeed), 2400, release, false, runSpeed, acc);
+            if (!Safe(hop, out Point contact) || !PadSite(contact, out _, out _)) continue;
+            if (best == null || Gain(sx, contact) > Gain(sx, best.Contact))
+                best = new Segment { X0 = sx, Rows = rows, Ramp = true, Rise = rise, End = end, Speed = speed, Dig = dig, Hop = hop, Contact = contact, Release = release };
+        }
+        return best;
     }
 
     /// <summary>
@@ -174,7 +203,9 @@ internal sealed class FlyTask(int targetX) : TaskExec
         int g = RailTask.Ground(sx, contact.Y - 12, contact.Y + 40);
         // The pilot stands in the first cell to lay it: start where nothing grows there (a tree's
         // base tile does not come off from inside it). The approach has slack for a few columns.
-        for (int k = 0; k < 4 && Main.tile[sx, g - 1].HasTile && !Main.tileCut[Main.tile[sx, g - 1].TileType]; k++)
+        // The track hook also needs room for the cart body over the first tile (Player: no solid in
+        // the 20 x 32 px over the track), so not in a pit or under an overhang either.
+        for (int k = 0; k < 8 && !Clear(sx, g - 1); k++)
         {
             sx -= dir;
             g = RailTask.Ground(sx, contact.Y - 12, contact.Y + 40);
@@ -196,6 +227,15 @@ internal sealed class FlyTask(int targetX) : TaskExec
             Tile u = Main.tile[x, y];
             if (u.HasTile && Main.tileSolid[u.TileType]) return !TreeTile(u.TileType);
         }
+        return true;
+    }
+
+    private static bool Clear(int x, int r)
+    {
+        if (Main.tile[x, r].HasTile && !Main.tileCut[Main.tile[x, r].TileType]) return false;
+        for (int i = x - 1; i <= x + 1; i++)
+        for (int y = r - RailTask.Headroom; y < r; y++)
+            if (Navigator.SolidTile(i, y)) return false;
         return true;
     }
 
@@ -249,6 +289,15 @@ internal sealed class FlyTask(int targetX) : TaskExec
             case Phase.Hammer:
                 Hammer(p, s);
                 break;
+            case Phase.Descend:
+                // Roll back down to the foot of the ramp and stop there (RailTask's braking ride).
+                if (sub == null) { sub = new RailTask(s.X0 + dir * (s.Rows.Length - s.Rise - 2), ride: true); sub.Start(p); }
+                sub.Control(p);
+                if (sub.Result == null) break;
+                if (sub.Result != "success") { Result = $"fail: back down the ramp of segment {seg}: {sub.Result}"; break; }
+                if (p.mount.Active) p.mount.Dismount(p);
+                NextSegment();
+                break;
             case Phase.Return:
                 if (fromSpawn)
                 {
@@ -291,9 +340,14 @@ internal sealed class FlyTask(int targetX) : TaskExec
         short want = dir > 0 ? CartFlight.RampUpRight : CartFlight.RampUpLeft;
         if (Main.tile[s.End.X, s.End.Y].TileFrameX == want)
         {
-            if (p.mount.Active) p.mount.Dismount(p);
             Book(ref hammerS);
-            NextSegment();
+            // Out of the cart only near the ground: from the top of a tall ramp the drop kills.
+            if (Cart.Riding(p) && s.Rise > 3) Start(Phase.Descend);
+            else
+            {
+                if (p.mount.Active) p.mount.Dismount(p);
+                NextSegment();
+            }
             return;
         }
         if (phaseTicks > 900) { Result = $"fail: ramp end {s.End} framed {Main.tile[s.End.X, s.End.Y].TileFrameX}, not {want}, after hammering"; return; }
@@ -327,18 +381,22 @@ internal sealed class FlyTask(int targetX) : TaskExec
             if (phaseTicks % 30 == 1) Cart.TryMount(p);
             return;
         }
-        p.selectedItem = umbrella && airborne ? Kit.UmbrellaSlot : Kit.PickSlot;
         if (p.cartRampTime > 0 && lastRampTime == 0)
         {
             launches++;
             airborne = true;
-            CartFlight.Outcome o = CartFlight.Fly(p, CartFlight.State.From(p), 1500, umbrella, keepPath: false);
+            flightTicks = 0;
+            release = segs[Math.Min(launches - 1, segs.Count - 1)].Release;
+            CartFlight.Outcome o = CartFlight.Fly(p, CartFlight.State.From(p), 2400, release, false, p.mount.RunSpeed, p.mount.Acceleration);
             int expect = Math.Min(launches, segs.Count - 1);
             Point pad = new(segs[expect].X0, segs[expect].Rows[0]);
             flightLog.Add($"launch {launches} at {Navigator.NodeOf(p)} v {p.velocity.X:F2}: predicted {o}; pad {expect} starts {pad}");
             Common.Recording.StateRecorder.Mark($"fly launch {launches}");
         }
         lastRampTime = p.cartRampTime;
+        // The umbrella is held from the launch until the planned release; the hop was predicted that way.
+        if (airborne) flightTicks++;
+        p.selectedItem = umbrella && airborne && flightTicks <= release ? Kit.UmbrellaSlot : Kit.PickSlot;
         if (airborne && p.onTrack)
         {
             airborne = false;
@@ -377,7 +435,11 @@ internal sealed class FlyTask(int targetX) : TaskExec
         segments = segs.Select(s => new
         {
             x0 = s.X0, tiles = s.Rows.Length, rise = s.Rise, end = new[] { s.End.X, s.End.Y },
-            speed = Math.Round(s.Speed, 2), dig = s.Dig, hop = s.Ramp ? s.Hop.ToString() : null, contact = s.Ramp ? new[] { s.Contact.X, s.Contact.Y } : null,
+            tail = s.Rows[^Math.Min(s.Rows.Length, s.Rise + 6)..],
+            tail_frames = s.Rows.Length < 2 ? null : Enumerable.Range(Math.Max(0, s.Rows.Length - s.Rise - 6), Math.Min(s.Rows.Length, s.Rise + 6))
+                .Select(k => (int)Main.tile[s.X0 + dir * k, s.Rows[k]].TileFrameX).ToArray(),
+            speed = Math.Round(s.Speed, 2), dig = s.Dig, hop = s.Ramp ? s.Hop.ToString() : null,
+            umbrella_ticks = umbrella && s.Ramp ? (s.Release == int.MaxValue ? -1 : s.Release) : 0, contact = s.Ramp ? new[] { s.Contact.X, s.Contact.Y } : null,
         }).ToList(),
         tracks = segs.Sum(s => s.Rows.Length),
         seconds = new { lay = Math.Round(layS, 1), walk = Math.Round(walkS, 1), hammer = Math.Round(hammerS, 1), ride = Math.Round(rideS, 1) },

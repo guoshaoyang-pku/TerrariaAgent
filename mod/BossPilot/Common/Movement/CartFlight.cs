@@ -110,7 +110,14 @@ public static class CartFlight
     /// Flies a launched cart (no input) until it lands on track, lands elsewhere, hits a wall or the
     /// tick budget runs out. The path holds the top-left position after every tick.
     /// </summary>
-    public static Outcome Fly(Player p, State s, int maxTicks, bool umbrella, bool keepPath = true, float runSpeed = 0f, float acc = 0f)
+    public static Outcome Fly(Player p, State s, int maxTicks, bool umbrella, bool keepPath = true, float runSpeed = 0f, float acc = 0f) =>
+        Fly(p, s, maxTicks, umbrella ? int.MaxValue : 0, keepPath, runSpeed, acc);
+
+    /// <summary>
+    /// The same, holding the umbrella for the first `umbrellaTicks` ticks and then letting go: a
+    /// glide that drops onto chosen ground instead of sailing into the next hillside.
+    /// </summary>
+    public static Outcome Fly(Player p, State s, int maxTicks, int umbrellaTicks, bool keepPath, float runSpeed, float acc)
     {
         // The mounted cart's own stats; a pilot on foot plans with the cart it will mount.
         if (runSpeed <= 0f) runSpeed = Cart.Riding(p) ? p.mount.RunSpeed : 13f;
@@ -121,6 +128,9 @@ public static class CartFlight
         {
             float vx = s.Vel.X;
             if (!left) o.LeftY = s.Pos.Y;
+            bool umbrella = t <= umbrellaTicks;
+            // Letting go of the umbrella resets nothing: fall damage counts from the last tick it was held.
+            if (umbrella) o.LeftY = s.Pos.Y;
             Step(p, ref s, 0, umbrella, runSpeed, acc);
             o.Path?.Add(s.Pos);
             if (s.Pos.Y < o.ApexY) o.ApexY = s.Pos.Y;
@@ -133,7 +143,7 @@ public static class CartFlight
             if (left && s.Vel.Y == 0f && !s.OnTrack) { o.End = End.Ground; break; }
         }
         if (o.Ticks == maxTicks && o.End == End.Flying) return o;
-        o.FallTiles = umbrella ? 0f : (int)(o.At.Y / 16f) - (int)(o.LeftY / 16f);
+        o.FallTiles = (int)(o.At.Y / 16f) - (int)(o.LeftY / 16f);
         return o;
     }
 

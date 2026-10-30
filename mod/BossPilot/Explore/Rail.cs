@@ -236,7 +236,11 @@ internal sealed class RailTask : TaskExec
         }
         if (Tick % 30 == 0)
         {
-            if (++mountTries > 8) { Fail(p, "could not mount the cart"); return; }
+            if (++mountTries > 8)
+            {
+                Fail(p, $"could not mount the cart on {new Point(x0, r)} from {Navigator.NodeOf(p)}: over the track {Describe(x0, r - 1)} / {Describe(x0, r - 2)} / {Describe(x0, r - 3)}\n{Navigator.Dump(x0, r)}");
+                return;
+            }
             Common.Movement.Cart.TryMount(p);
         }
     }
