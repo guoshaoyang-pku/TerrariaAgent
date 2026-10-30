@@ -510,7 +510,10 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
         if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
             Nav.SetGoal(new BoxGoal(stand - 1, Plan.Row - 1, stand - 1, Plan.Row - 1));
         Nav.Control(p);
-        if (Nav.Failure != null || phaseTicks > 1800) Fail($"walking the row stopped at x {nextX}: {Nav.Failure ?? "timeout"}");
+        // From afar (a finished pillar sends a pilot back from the spawn straight here) the walk takes its time:
+        // cr5_dst ran out of its 30 s a thousand tiles away, 30 times over.
+        bool far = Math.Abs(p.Center.X / 16f - nextX) > 60 || Math.Abs(p.Center.Y / 16f - Plan.Row) > 30;
+        if (Nav.Failure != null || phaseTicks > (far ? 36000 : 1800)) Fail($"walking the row stopped at x {nextX}: {Nav.Failure ?? "timeout"}");
     }
 
     private void Fail(string why)

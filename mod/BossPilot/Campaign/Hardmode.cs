@@ -502,6 +502,9 @@ internal sealed class BiomeGotoTask(string biome) : Step
                     free = !Navigator.SolidTile(x, y - k) && !Navigator.SolidTile(x + 1, y - k) && Main.tile[x, y - k].LiquidAmount == 0;
                 if (!free) continue;
                 if (Tried.Any(t => Math.Abs(t.X - x) < 40 && Math.Abs(t.Y - y) < 30)) continue;
+                // Room for spawns: enemies come on open cells near the pilot (cr5_dst: 26 of 30 Soul of Night hunts
+                // in pockets of a hardmode crimson stripe ended "quiet spot").
+                if (!Surface && OpenCells(x, y) < 250) continue;
                 float score = Resources.TravelEstimate(at, new Point(x, y)) - n * 2f;
                 if (score < bestScore)
                 {
@@ -525,6 +528,16 @@ internal sealed class BiomeGotoTask(string biome) : Step
         spot = best.Value;
         Tried.Add(spot);
         Nav.SetGoal(new BoxGoal(spot.X - 2, spot.Y - 4, spot.X + 1, spot.Y - 1));
+    }
+
+    /// <summary>Free cells (no solid tile, no liquid) in the 40 x 24 box around a standing spot.</summary>
+    private static int OpenCells(int x, int y)
+    {
+        int n = 0;
+        for (int cx = x - 20; cx <= x + 20; cx++)
+        for (int cy = y - 18; cy <= y + 6; cy++)
+            if (WorldGen.InWorld(cx, cy, 1) && !Navigator.SolidTile(cx, cy) && Main.tile[cx, cy].LiquidAmount == 0) n++;
+        return n;
     }
 
     public override void Control(Player p)
