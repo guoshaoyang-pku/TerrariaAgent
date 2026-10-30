@@ -418,11 +418,6 @@
    "checkpoint": true
   },
   {
-   "name": "lu_v_hold",
-   "type": "end",
-   "_why": "the last pillar's death brings Moon Lord in 60 s: held until the Moon Lord fight is ready"
-  },
-  {
    "name": "lu_v_kill",
    "type": "fight",
    "boss": "pillar_vortex",
@@ -439,12 +434,50 @@
    "name": "lu_v_loot",
    "type": "loot",
    "radius": 80,
-   "max_seconds": 240,
+   "max_seconds": 40,
+   "optional": true,
+   "attempts": 1,
+   "_why": "Moon Lord comes 60 s after this pillar: its fragments first (18 Vortex make a Phantasm)"
+  },
+  {
+   "name": "lu_v_ph",
+   "type": "craft",
+   "item": "Phantasm",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "Phantasm": 1
+   },
+   "_why": "harness on foot: a Phantasm with Chlorophyte arrows deals about twice the Tactical Shotgun's damage to Moon Lord"
+  },
+  {
+   "name": "lu_ml_wait",
+   "type": "wait",
+   "until": "moonlord",
+   "max_seconds": 150,
    "optional": true,
    "attempts": 1
   },
   {
-   "name": "lu_v_home",
+   "name": "lu_ml_fight",
+   "type": "fight",
+   "boss": "moon_lord",
+   "arena": "here",
+   "max_seconds": 900,
+   "attempts": 1
+  },
+  {
+   "name": "lu_ml_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "lu_ml_home",
    "type": "home",
    "optional": true,
    "attempts": 2,
@@ -452,9 +485,8 @@
    "checkpoint": true
   },
   {
-   "name": "lu_v_skip",
-   "type": "jump",
-   "target": "lu_end"
+   "name": "lu_end",
+   "type": "end"
   },
   {
    "name": "lu_v_step",
@@ -488,10 +520,6 @@
    "name": "lu_v_back2",
    "type": "jump",
    "target": "lu_v_shield"
-  },
-  {
-   "name": "lu_end",
-   "type": "end"
   }
  ]
 }

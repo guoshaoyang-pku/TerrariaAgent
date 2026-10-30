@@ -34,6 +34,8 @@ public static class TacticCatalog
         // brakes a cart by 0.2/tick (onWrongGround), and the rail must give that back at 0.04/tick.
         "joust_pin" when plan != null => new CartJoust(plan, 6, "CartJoustPin"),
         "cart_gun" when plan != null => new CartGun(plan, 40),
+        // The arena's whole floor (191 wide): fewer turns for a chaser faster than a run to catch up at (Moon Lord's core).
+        "cart_gun_long" when plan != null => new CartGun(plan, 90),
         "nurse" when plan != null => new NurseCall(plan),
         _ => throw new ArgumentException($"unknown tactic '{tactic}' for {plan?.Boss ?? "a plan-less boss"}"),
     };

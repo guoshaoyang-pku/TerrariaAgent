@@ -81,10 +81,27 @@ public sealed class MoonLordGround : PilotPlan
             Arenas.PlatformRows(site.X - HalfWidth + 3, site.X + HalfWidth - 3, rows);
             Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y);
             foreach (int r in rows) Arena.Platforms.Add(r * 16f);
+            if (s.Arena == "flat_regen") Comforts(site);
             Arena.ScanGround();
         }
         else Arena = Measure(site);
         PilotLog.Line($"moon lord arena {s.Arena} at {site}");
+    }
+
+    /// <summary>
+    /// Campfires on the floor and Heart Lanterns under the upper platform row every 30 tiles: life regeneration +1 and
+    /// +2 (Player.UpdateLifeRegen, SceneMetrics.HasCampfire / HasHeartLantern, near either), what a player sets up
+    /// for Moon Lord; the campaign can make both (wood and torches; a Life Crystal and chains).
+    /// </summary>
+    private static void Comforts(Point site)
+    {
+        int placed = 0;
+        for (int x = site.X - HalfWidth + 10; x <= site.X + HalfWidth - 10; x += 30)
+        {
+            if (WorldGen.PlaceTile(x, site.Y - 1, TileID.Campfire, mute: true, forced: true)) placed++;
+            if (WorldGen.PlaceTile(x + 15, site.Y - PlatformRows[1] + 1, TileID.HangingLanterns, mute: true, forced: true, style: 9)) placed++;
+        }
+        PilotLog.Line($"moon lord arena comforts: {placed} placed");
     }
 
     /// <summary>A campaign fight: the ground around where Moon Lord found the pilot, with any platform rows across it.</summary>
@@ -111,6 +128,17 @@ public sealed class MoonLordGround : PilotPlan
         return a;
     }
 
+    // Horizontal stand-off from the core (env BOSSPILOT_ML_STAND="min,max" for harness studies). Close in: the hands
+    // sit 330-700 px out of the core on both sides, so from 250-700 px one of them is out of easy reach (harness,
+    // Phantasm + all potions: 250-700 px ~95k dealt in 130 s, 0-300 px ~121k in 102 s; survival about the same).
+    private static readonly float StandMin = Stand(0, 0f), StandMax = Stand(1, 300f);
+
+    private static float Stand(int i, float dflt)
+    {
+        string[] v = Environment.GetEnvironmentVariable("BOSSPILOT_ML_STAND")?.Split(',');
+        return v != null && v.Length == 2 && float.TryParse(v[i], out float f) ? f : dflt;
+    }
+
     private readonly HazardSet set = new() { Tag = "moon", Margin = 6f, Grow = 0.15f, Weight = 1f };
     private NPC core;
 
@@ -132,8 +160,8 @@ public sealed class MoonLordGround : PilotPlan
         // To one side of the core (it closes in under the pilot; the hands spawn their eyes, spheres and bolts
         // 330-700 px out of it), within easy reach of the head over it.
         float dx = Math.Abs(c.X - core.Center.X);
-        if (dx < 250f) cost += (250f - dx) / 40f;
-        if (dx > 700f) cost += (dx - 700f) / 60f;
+        if (dx < StandMin) cost += (StandMin - dx) / 40f;
+        if (dx > StandMax) cost += (dx - StandMax) / 60f;
         return cost;
     }
 
@@ -153,7 +181,9 @@ public sealed class MoonLordGround : PilotPlan
                 NPCID.MoonLordCore => 3f,
                 _ => float.MaxValue,
             };
-            if (score < bestScore && Collision.CanHitLine(p.Center, 1, 1, n.Center, 1, 1)) { bestScore = score; best = n; }
+            // No line-of-sight test: arrows clear the arena's open sky, and with it the pilot pre-aimed the closed head
+            // whenever a part was over a ledge (harness: a cart gunner did ~1300 a second to the hands, this plan ~500).
+            if (score < bestScore) { bestScore = score; best = n; }
         }
         if (best == null)
         {

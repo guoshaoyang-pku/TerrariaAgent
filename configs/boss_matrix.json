@@ -1123,6 +1123,18 @@
           "loadout": "campaign_ph490h",
           "arena": "flat",
           "time": "night"
+        },
+        {
+          "name": "ml_campaign_ph500_regen",
+          "loadout": "campaign_ph500",
+          "arena": "flat_regen",
+          "time": "night"
+        },
+        {
+          "name": "ml_campaign_phall_regen",
+          "loadout": "campaign_phall",
+          "arena": "flat_regen",
+          "time": "night"
         }
       ]
     },
