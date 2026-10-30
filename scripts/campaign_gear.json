@@ -213,7 +213,8 @@
    "radius": 150,
    "max_seconds": 900,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "checkpoint": true
   },
   {
    "name": "x_loot",
@@ -426,7 +427,8 @@
    "radius": 150,
    "max_seconds": 900,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "checkpoint": true
   },
   {
    "name": "y_loot",
@@ -629,7 +631,8 @@
    "radius": 150,
    "max_seconds": 900,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "checkpoint": true
   },
   {
    "name": "z_loot",
