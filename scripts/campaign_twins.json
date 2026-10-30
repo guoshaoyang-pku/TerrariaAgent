@@ -176,7 +176,7 @@
   {
    "name": "t_buffs",
    "type": "buffs",
-   "max_seconds": 30,
+   "max_seconds": 180,
    "optional": true,
    "attempts": 1
   },

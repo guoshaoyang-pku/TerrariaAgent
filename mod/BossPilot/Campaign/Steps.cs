@@ -848,21 +848,27 @@ internal sealed class BuffTask : Step
             wait = 0;
             return;
         }
-        // Into the fight with full life: a healing potion (the H key) if the way up cost a lot of it.
-        if (p.statLife < p.statLifeMax2 * 0.8f && p.potionDelay <= 0 && !healed && p.HasItem(ItemID.LesserHealingPotion) | p.HasItem(ItemID.HealingPotion))
+        // Into the fight with most of the life: the H key whenever potion sickness allows, else rest (the
+        // climb can cost 300 of 400; tw2 summoned the Twins at 106), for up to two minutes.
+        if (p.statLife < p.statLifeMax2 * 0.85f && ++rested < 7200)
         {
             Brake(p);
-            p.controlQuickHeal = true;
-            healed = true;
+            if (p.potionDelay <= 0 && p.itemAnimation == 0)
+            {
+                int before = p.statLife;
+                p.QuickHeal();
+                if (p.statLife > before) healed = true;
+            }
             return;
         }
         Result = "success";
     }
 
     private bool healed;
+    private int rested;
 
     public override bool UsesItem => true;
-    public override object Detail => new { drunk, healed };
+    public override object Detail => new { drunk, healed, rested_s = rested / 60 };
 }
 
 internal sealed class EquipTask : Step
