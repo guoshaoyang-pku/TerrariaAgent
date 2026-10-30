@@ -261,9 +261,13 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
             found = true;
             break;
         }
-        // None makeable: report the one the materials come closest to (the world's tier of an ore pair).
+        // None makeable: report the one the materials come closest to (the world's tier of an ore pair), and
+        // log what each one lacks.
         if (!found && alternatives.Length > 1)
+        {
+            foreach (int alt in alternatives) log.Add(new { alternative = Bag.Name(alt), plan = CraftPlan.Make(Available(p), Nearby(p), alt, count).ToString() });
             item = alternatives.OrderBy(alt => CraftPlan.Make(Available(p), Nearby(p), alt, count).Missing.Count).First();
+        }
         // `partial`: as many as the materials make (herbs are scarce), down to one more than held.
         if (partial)
         {

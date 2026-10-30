@@ -724,7 +724,8 @@
    "on_fail": "v_home",
    "skip_if": {
     "Drax": 1
-   }
+   },
+   "checkpoint": true
   },
   {
    "name": "v_forge0",
@@ -758,7 +759,8 @@
    "type": "home",
    "optional": true,
    "attempts": 1,
-   "max_seconds": 3600
+   "max_seconds": 3600,
+   "checkpoint": true
   },
   {
    "name": "v_forge",

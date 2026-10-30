@@ -166,7 +166,10 @@ public sealed class CampaignRunner
     private void NoteRoute(int from)
     {
         Bag.RouteItems.Clear();
-        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys).Concat(s.SkipAny.Keys)));
+        // An ore step's ores too (vg1/vg2: the adamantite for the forge went in the trash on the walk home).
+        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys).Concat(s.SkipAny.Keys)
+            .Concat((s.Ores ?? []).Where(o => Resources.OreTiles.ContainsKey(o) && Resources.TileDrop.ContainsKey(Resources.OreTiles[o]))
+                .Select(o => ItemID.Search.GetName(Resources.TileDrop[Resources.OreTiles[o]])))));
     }
 
     public void AfterTick()
