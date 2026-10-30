@@ -79,9 +79,11 @@ internal sealed class Combat
         bool pre = Preempt(p, task);
         // The whole streak, evasive jumps included (an evade that keeps restarting on landing returns before
         // Preempt's own count): 15 s that cost no life and hit nothing give the task 30 s (mfh: 30 min of
-        // jumping at a Giant Bat behind the rock).
+        // jumping at a Giant Bat behind the rock). Gaps under 2 s do not end it (pl2c: 40 min of 10-tick fights
+        // with a Moth inside the wall, one calm tick apart).
         if (pre)
         {
+            calm = 0;
             if (streak++ == 0)
             {
                 streakLife = p.statLife;
@@ -101,14 +103,14 @@ internal sealed class Combat
                 }
             }
         }
-        else streak = 0;
+        else if (++calm > 120) streak = 0;
         if (pre != wasPreempting) Log?.Invoke(pre ? $"fight: {Describe(target)} contact {Threats.Contact}{(target == null ? Untargetable(p) : "")}" : "fight over");
         wasPreempting = pre;
         if (pre) PreemptTicks++;
         return pre;
     }
 
-    private int streak, streakLife, streakDealt;
+    private int streak, streakLife, streakDealt, calm;
 
     private bool Preempt(Player p, TaskExec task)
     {

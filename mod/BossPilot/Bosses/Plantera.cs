@@ -91,6 +91,15 @@ public sealed class Plantera : PilotPlan
         foreach (int r in rows) Arena.Platforms.Add(r * 16f);
     }
 
+    /// <summary>A campaign fight: the hall the campaign dug at the bulb (Campaign/Hall.cs), floor row at the site.</summary>
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        Point site = ctx.Site;
+        Arena = ArenaInfo.FromTiles(site.X - Campaign.HallPlan.Half, site.X + Campaign.HallPlan.Half, site.Y - Campaign.HallPlan.Height, site.Y);
+        foreach (int r in Campaign.HallPlan.Rows) Arena.Platforms.Add((site.Y - r) * 16f);
+        Arena.ScanGround();
+    }
+
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         Biomes.Refresh(p);

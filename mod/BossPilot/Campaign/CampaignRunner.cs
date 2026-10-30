@@ -182,12 +182,16 @@ public sealed class CampaignRunner
         if (cur == null) return;
         cur.Ticks++;
         if (cur.Trace != null && cur.Ticks % 30 == 0)
+        {
+            bool boss = TrialRunner.Instance.Current == TrialRunner.Phase.Fighting;
             cur.Trace.WriteLine(JsonSerializer.Serialize(new
             {
                 t = cur.Ticks, x = Math.Round(p.Center.X / 16f, 1), y = Math.Round(p.Center.Y / 16f, 1), hp = p.statLife,
-                mode = TrialRunner.Instance.Current == TrialRunner.Phase.Fighting ? "boss" : cur.Fighting ? "fight" : cur.Exec.Nav.Mode,
+                mode = boss ? "boss" : cur.Fighting ? "fight" : cur.Exec.Nav.Mode,
                 threats = cur.Combat.Threats.All.Count, day = Main.dayTime, clock = (int)Main.time,
+                fight = boss ? FightLine(p) : null,
             }));
+        }
 
         if (p.dead && !wasDead)
         {
@@ -425,7 +429,7 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
-            if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime)
+            if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime || s.Only == "eclipse" && !Main.eclipse)
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (not {s.Only})" });
                 segIndex++;
@@ -462,6 +466,7 @@ public sealed class CampaignRunner
             NavGrid.NoPlace.Clear();
             SkyBridgeTask.Protect(bridge);
             HouseTask.Protect();
+            HallTask.Protect();
             Planner.BannedEdges.Clear();
             run.Exec.Start(p);
             Console.WriteLine($"[BossPilot] campaign: segment {segIndex} {s.Label} attempt {attempt} at {Navigator.NodeOf(p)} ({(Main.dayTime ? "day" : "night")} {Main.time:F0})");
@@ -495,6 +500,15 @@ public sealed class CampaignRunner
             case "wait":
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
+                // target "bulb": beside the nearest Plantera's Bulb, on the row under it (the hall's floor).
+                // target "underground": 30 rows under the cavern line below the spawn (out of a solar eclipse's reach).
+                if (s.Target == "underground")
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = Main.spawnTileX, Y = (int)Main.rockLayer + 30, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                if (s.Target == "bulb")
+                {
+                    Point bulb = HallTask.NearestBulb(Navigator.NodeOf(p)) ?? throw new InvalidOperationException("no Plantera's Bulb in the world");
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = bulb.X - 6, Y = bulb.Y + 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 if (arenaSite.X < 0 && !(s.Target is "runway" or "runway_far" && hellRow != null)) throw new InvalidOperationException("no arena built yet");
                 // target "ground": the ground under the arena (below a sky bridge); "runway": the middle of the
                 // hellbridge (away from both ends over the lava).
@@ -581,6 +595,10 @@ public sealed class CampaignRunner
                     freshFor = s.Label;
                 }
                 return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
+            case "hall":
+                return new HallTask();
+            case "bulb":
+                return new BulbTask();
             case "clear":
                 // "tower": the cells over the sky bridge tower's top (blocks a farm tower left there wall the
                 // rungs off from the row).
@@ -601,6 +619,7 @@ public sealed class CampaignRunner
         Player p = Main.LocalPlayer;
         Main.playerInventory = false;
         if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
+        if (r.Exec is HallTask hall && hall.Site.X >= 0) arenaSite = hall.Site;
         if (r.Exec is SkyBridgeTask sky && !r.Spec.Farm)
         {
             bridge = sky.Plan;
@@ -713,6 +732,20 @@ public sealed class CampaignRunner
     }
 
     /// <summary>The world's progress flag for a boss (BossCatalog key).</summary>
+    /// <summary>A boss fight's trace line: the boss (tiles, life fraction, in sight) and the pilot's shooting.</summary>
+    private static object FightLine(Player p)
+    {
+        NPC b = Main.npc.Where(n => n.active && n.boss).OrderBy(n => n.Distance(p.Center)).FirstOrDefault();
+        return new
+        {
+            bx = b == null ? 0 : Math.Round(b.Center.X / 16f, 1), by = b == null ? 0 : Math.Round(b.Center.Y / 16f, 1),
+            life = b == null ? 0 : Math.Round(b.life / (double)b.lifeMax, 3),
+            los = b != null && Collision.CanHitLine(p.Center, 1, 1, b.Center, 1, 1),
+            shoot = p.itemAnimation > 0, item = p.HeldItem.Name, def = p.statDefense, buffs = p.buffType.Count(t => t > 0),
+            mobs = Main.npc.Count(n => n.active && !n.friendly && !n.boss && n.lifeMax > 5 && n.Distance(p.Center) < 800),
+        };
+    }
+
     public static bool Downed(string boss) => boss switch
     {
         "king_slime" => NPC.downedSlimeKing,

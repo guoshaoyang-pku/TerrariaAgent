@@ -257,9 +257,13 @@ internal static class Bag
         return Name(p.armor[slot].type);
     }
 
-    /// <summary>Armor sets (head, body, legs) worn whole: Palladium's set bonus heals after every hit landed.</summary>
+    /// <summary>
+    /// Armor sets (head, body, legs) worn whole, the first owned one: Hallowed (ranged helmet; 34 defense,
+    /// a dodge after a hit) once the mech bars make it, else Palladium (heals after every hit landed).
+    /// </summary>
     private static readonly int[][] Sets =
     [
+        [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
         [ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings],
     ];
 

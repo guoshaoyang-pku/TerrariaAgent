@@ -1,0 +1,212 @@
+{
+ "_doc": "Milestone 6: Plantera. Hallowed armor from the mech bars, Holy Arrows for the Marrow, then a 121x30 hall dug by hand at the nearest Plantera's Bulb (platform rows 12 and 24 above the floor; harness pl_hall_60x30 2/3 with this kit), the bulb broken and Plantera fought in the hall. A lost fight spends the bulb: wait for the next one and dig again. A solar eclipse is waited out underground below the spawn.",
+ "include": "campaign_twins.json",
+ "goal": "plantera",
+ "max_game_hours": 1000,
+ "max_deaths": 3000,
+ "segments": [
+  {
+   "name": "pl_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "pl_hide",
+   "type": "goto_arena",
+   "target": "underground",
+   "only": "eclipse",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_calm",
+   "type": "wait",
+   "until": "calm",
+   "only": "eclipse",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_bulbwait",
+   "type": "wait",
+   "until": "bulb",
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_home1",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "pl_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 30,
+    "WoodenArrow": 1500
+   },
+   "sell": [
+    "IronOre",
+    "RottenChunk",
+    "Grenade",
+    "Ebonwood",
+    "EbonsandBlock",
+    "HellstoneBar",
+    "MythrilOre",
+    "Mushroom",
+    "Pearlwood",
+    "CopperAxe",
+    "BloodyMachete",
+    "ArmorPolish",
+    "Vitamins",
+    "Bezoar",
+    "UnholyArrow",
+    "CursedFlame",
+    "SoulofFlight",
+    "SoulofFright",
+    "SoulofNight",
+    "Feather"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "pl_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "pl_armor_body",
+   "type": "craft",
+   "item": "HallowedPlateMail",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_armor_legs",
+   "type": "craft",
+   "item": "HallowedGreaves",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_armor_head",
+   "type": "craft",
+   "item": "HallowedHelmet",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_equip",
+   "type": "equip",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_plat",
+   "type": "craft",
+   "item": "StonePlatform",
+   "count": 240,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_plat2",
+   "type": "craft",
+   "item": "WoodPlatform",
+   "count": 240,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "StonePlatform": 240
+   }
+  },
+  {
+   "name": "pl_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1800,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_go",
+   "type": "goto_arena",
+   "target": "bulb",
+   "max_seconds": 2400,
+   "attempts": 2,
+   "on_death": "pl_go",
+   "on_fail": "pl_wait"
+  },
+  {
+   "name": "pl_hall",
+   "type": "hall",
+   "max_seconds": 3600,
+   "attempts": 2,
+   "on_death": "pl_go",
+   "on_fail": "pl_wait",
+   "checkpoint": true
+  },
+  {
+   "name": "pl_buffs",
+   "type": "buffs",
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "pl_bulb",
+   "type": "bulb",
+   "max_seconds": 300,
+   "attempts": 1,
+   "on_fail": "pl_wait",
+   "on_death": "pl_wait"
+  },
+  {
+   "name": "pl_fight",
+   "type": "fight",
+   "boss": "plantera",
+   "arena": "hall",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "pl_wait",
+   "on_death": "pl_wait"
+  },
+  {
+   "name": "pl_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "pl_end",
+   "type": "end"
+  },
+  {
+   "name": "pl_wait",
+   "type": "jump",
+   "target": "pl_home"
+  }
+ ]
+}
