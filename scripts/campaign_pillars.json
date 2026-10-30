@@ -1,0 +1,114 @@
+{
+ "_doc": "Milestone 10: the four celestial pillars. Harness (Stardust, 20-kill shield): the campaign's Marrow 0/10, its Tactical Shotgun with Cursed Bullets 6/10 on a level 191-wide floor with two platform rows (ground as it is 0/5, sky bridges 1/8, the floor floating 0/10). Walking and digging in a pillar's zone dies within a minute (pc2: Star Cells and Milkyway Weavers, 32 deaths, nothing dug), the fight plan lives on: so the shield is broken by fighting where the pilot stands just inside the zone on the home side (every kill counts wherever it dies), and only then does the route go where the pillar can be shot from: a floor in its sight (PillarArena, the hall builder). Deaths walk back and fight on (the shield's kills and the pillar's life stay).",
+ "include": "campaign_cultist.json",
+ "goal": "moon_lord",
+ "segments": [
+  {
+   "name": "lu_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "lu_s_edge",
+   "type": "goto_arena",
+   "target": "edge_pillar_stardust",
+   "only": "shield:pillar_stardust",
+   "max_seconds": 1800,
+   "attempts": 3,
+   "on_death": "lu_s_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_s_shield",
+   "type": "fight",
+   "boss": "pillar_stardust",
+   "arena": "here",
+   "until": "shield",
+   "only": "shield:pillar_stardust",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_s_edge",
+   "on_death": "lu_s_edge",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_s_perch",
+   "type": "goto_arena",
+   "target": "perch_pillar_stardust",
+   "only": "pillar:pillar_stardust",
+   "max_seconds": 1800,
+   "attempts": 3,
+   "on_death": "lu_s_perch",
+   "max_visits": 200,
+   "_why": "the pillar floats over the Twins' old sky bridge, which hides it from the valley under it: shot from the deck"
+  },
+  {
+   "name": "lu_s_kill",
+   "type": "fight",
+   "boss": "pillar_stardust",
+   "arena": "here",
+   "only": "pillar:pillar_stardust",
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "lu_s_perch",
+   "on_death": "lu_s_perch",
+   "max_visits": 200
+  },
+  {
+   "name": "lu_s_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "lu_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "lu_shop",
+   "type": "shop",
+   "target": "ArmsDealer",
+   "items": {
+    "MusketBall": 6000
+   },
+   "optional": true,
+   "attempts": 1,
+   "max_visits": 30,
+   "skip_if": {
+    "CursedBullet": 3000
+   },
+   "_why": "after the Stardust pillar: the town is in its zone (pc4: seven deaths on the way)"
+  },
+  {
+   "name": "lu_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "lu_bullets",
+   "type": "craft",
+   "item": "CursedBullet",
+   "count": 6000,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "CursedBullet": 3000
+   }
+  },
+  {
+   "name": "lu_end",
+   "type": "end"
+  }
+ ]
+}

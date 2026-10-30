@@ -600,6 +600,9 @@ internal sealed class ShopTask(int npcType, Dictionary<int, int> items, HashSet<
             Bag.StowMouseItem(p);
             return;
         }
+        // ItemSlot.LeftClick ignores clicks while an item is in use (in a pillar's zone the combat layer shoots
+        // on the way in: pc3 "could not buy MusketBall" at the Arms Dealer).
+        if (p.itemAnimation > 0 || p.itemTime > 0) return;
         int before = Main.mouseItem.type == want ? Main.mouseItem.stack : 0;
         // A left click on the shop slot (stackSplit is the UI's click-repeat timer).
         Main.stackSplit = 0;

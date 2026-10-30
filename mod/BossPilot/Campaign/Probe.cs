@@ -46,7 +46,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             spawn = new[] { Main.spawnTileX, Main.spawnTileY },
             world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText,
                 invasion = new { type = Main.invasionType, size = Main.invasionSize, start = Main.invasionSizeStart, x = (int)Main.invasionX, NPC.downedPirates, NPC.downedGoblins },
-                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple(), life_fruit = LifeFruit(), dungeon = Dungeon(), towers = Towers() },
+                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple(), life_fruit = LifeFruit(), dungeon = Dungeon(), towers = Towers(), pillar_sites = PillarArena.Describe() },
             time = new { Main.dayTime, Main.time },
             town = Main.npc.Where(n => n.active && n.townNPC).Select(n => new { n.type, name = Lang.GetNPCNameValue(n.type), x = (int)(n.Center.X / 16), y = (int)(n.Center.Y / 16), home = new[] { n.homeTileX, n.homeTileY } }).ToArray(),
             altars,

@@ -767,17 +767,35 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
 /// <summary>Mines the solid ones of the given cells with the pickaxe, from wherever the navigator stands in reach.</summary>
 internal sealed class ClearTask(List<Point> cells) : Step
 {
-    private int swings, cleared;
+    private int swings, cleared, cellTicks;
+    private Point current = new(-1, -1);
+    private readonly HashSet<Point> skipped = [];
 
     public override void Start(Player p) { }
 
     public override void Control(Player p)
     {
         Tick++;
-        Point c = cells.FirstOrDefault(t => Navigator.SolidTile(t.X, t.Y), new Point(-1, -1));
+        // The nearest cell left (a window cut through a sky bridge is mined from the deck on either side of
+        // it); one that cannot be reached in 30 s is left for the others.
+        if (current.X < 0 || !Navigator.SolidTile(current.X, current.Y))
+        {
+            Vector2 at = p.Center / 16f;
+            current = cells.Where(t => Navigator.SolidTile(t.X, t.Y) && !skipped.Contains(t))
+                .OrderBy(t => Vector2.DistanceSquared(at, new Vector2(t.X, t.Y))).FirstOrDefault(new Point(-1, -1));
+            cellTicks = 0;
+            swings = 0;
+        }
+        Point c = current;
         if (c.X < 0)
         {
-            Result = "success";
+            Result = skipped.Count == 0 ? "success" : $"fail: {skipped.Count} cells out of reach";
+            return;
+        }
+        if (++cellTicks > 1800)
+        {
+            skipped.Add(c);
+            current = new Point(-1, -1);
             return;
         }
         int boost = p.inventory[Kit.PickSlot].tileBoost;
@@ -790,13 +808,12 @@ internal sealed class ClearTask(List<Point> cells) : Step
             return;
         }
         // Node (x, y): center column x + 1, floor row y + 1; anywhere a few tiles around the cell.
-        if (Nav.Goal is not BoxGoal || Nav.Failure != null) Nav.SetGoal(new BoxGoal(c.X - 4, c.Y - 3, c.X + 3, c.Y + 4));
+        if (Nav.Goal is not BoxGoal box || box.X0 != c.X - 4 || box.Y0 != c.Y - 3 || Nav.Failure != null) Nav.SetGoal(new BoxGoal(c.X - 4, c.Y - 3, c.X + 3, c.Y + 4));
         Nav.Control(p);
-        if (Tick > 3600) Result = $"fail: cannot get near {c}: {Nav.Failure ?? "timeout"}";
     }
 
     public override bool UsesItem => true;
-    public override object Detail => new { cells = cells.Count, cleared, swings };
+    public override object Detail => new { cells = cells.Count, cleared, skipped = skipped.Count };
 }
 
 /// <summary>Uses a consumable (life crystal...) up to `count` times; it is the item's own use code that applies it.</summary>
@@ -1412,7 +1429,7 @@ internal sealed class SummonTask(int item, int boss) : Step
 /// loadout, buffs or spawn of its own) and the boss plan's Control drives the pilot until the fight ends.
 /// The campaign runner does not touch the controls meanwhile.
 /// </summary>
-internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds, string arena = "natural") : Step
+internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds, string arena = "natural", string until = null) : Step
 {
     public string Outcome;
     private bool adopted;
@@ -1442,7 +1459,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         wings = boss == "skeletron" ? null : Bag.WearWings(p);
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
         p.selectedItem = slot;
-        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds };
+        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds, Until = until };
         parts = [e.NpcId, .. e.ExtraPartIds];
         string msg = TrialRunner.Instance.Adopt(s, site());
         adopted = msg.StartsWith("adopted");
@@ -1470,7 +1487,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         Seconds = t.FightTicks / 60.0;
         BossHp = t.BossHpFraction;
         t.Abort();
-        Result = Outcome == "victory" ? "success" : "fail: " + Outcome;
+        Result = Outcome is "victory" or "shield_down" ? "success" : "fail: " + Outcome;
     }
 
     public int Hits, Damage;

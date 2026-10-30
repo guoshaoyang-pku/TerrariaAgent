@@ -60,6 +60,9 @@ public abstract class BossPlan
     /// </summary>
     public virtual void Adopted(Player p, FightContext ctx) { }
 
+    /// <summary>A result that ends the fight before the boss is gone (the scenario's `until`), or null to fight on.</summary>
+    public virtual string EarlyEnd(Player p, ScenarioConfig s) => null;
+
     /// <summary>The part to hit now when another controller (a tactic) fights this boss; null = its choice.</summary>
     public virtual NPC Focus(Player p) => null;
     /// <summary>

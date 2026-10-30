@@ -110,11 +110,20 @@ public abstract class PillarPlan : PilotPlan
         Kits.Apply(p, KitFor(s.Loadout), s);
     }
 
-    /// <summary>A surface site 300 tiles out from the spawn (the pillars stand spread over the surface).</summary>
+    private const int BridgeHalf = 60, BridgeRise = 30, PillarOverBridge = 18;
+    private int bridgeRow = -1;
+
+    /// <summary>
+    /// A surface site 300 tiles out from the spawn (the pillars stand spread over the surface); "bridge": the
+    /// row 30 over the highest ground under a 121-wide span there.
+    /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
         int x = Main.spawnTileX + 300;
-        return new Point(x, Arenas.Surface(x));
+        if (!s.Arena.StartsWith("bridge") && !s.Arena.StartsWith("sky")) return new Point(x, Arenas.Surface(x));
+        int high = int.MaxValue, half = s.Arena.StartsWith("sky") ? HalfWidth : BridgeHalf;
+        for (int c = x - half; c <= x + half; c++) high = Math.Min(high, Arenas.Surface(c));
+        return new Point(x, high - BridgeRise);
     }
 
     /// <summary>"flat": a cleared box over a dirt floor with platform rows 11 and 22; else the ground as it is.</summary>
@@ -130,16 +139,68 @@ public abstract class PillarPlan : PilotPlan
             Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y);
             foreach (int r in rows) Arena.Platforms.Add(r * 16f);
         }
+        else if (s.Arena.StartsWith("bridge"))
+        {
+            // The campaign's sky bridges (the Stardust pillar floats over the Twins' old one): a platform row
+            // over open air ("bridge2": a second row 11 over it), the pillar over its middle.
+            var rows = new List<int> { site.Y };
+            if (s.Arena == "bridge2") rows.Add(site.Y - 11);
+            Arenas.PlatformRows(site.X - BridgeHalf, site.X + BridgeHalf, rows);
+            Arena = ArenaInfo.FromTiles(site.X - BridgeHalf, site.X + BridgeHalf, site.Y - Height, site.Y);
+            foreach (int r in rows) Arena.Platforms.Add(r * 16f);
+        }
+        else if (s.Arena.StartsWith("sky"))
+        {
+            // The flat floor floated: one row of dirt 191 wide over open air, platform rows 11 and 22 over it
+            // (a campaign floor under a pillar that stands in the air).
+            for (int x = site.X - HalfWidth; x <= site.X + HalfWidth; x++)
+            {
+                Main.tile[x, site.Y].ResetToType(TileID.Dirt);
+                for (int y = site.Y - Height; y < site.Y; y++) Main.tile[x, y].ClearTile();
+            }
+            var rows = new List<int>();
+            foreach (int r in PlatformRows) rows.Add(site.Y - r);
+            Arenas.PlatformRows(site.X - HalfWidth + 3, site.X + HalfWidth - 3, rows);
+            Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y);
+            foreach (int r in rows) Arena.Platforms.Add(r * 16f);
+        }
         else Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y + 20);
+        bridgeRow = s.Arena.StartsWith("bridge") || s.Arena == "sky" ? site.Y : -1;
+        blindFor = null;
+        blindTick = -100000;
         Arena.ScanGround();
         PilotLog.Line($"pillar arena {s.Arena} at {site}");
     }
 
+    /// <summary>
+    /// The campaign's floor (Campaign.PillarArena: the hall builder's 191-wide floor with platform rows 12 and 24),
+    /// found again from the tiles.
+    /// </summary>
     public override void Adopted(Player p, FightContext ctx)
     {
         Point site = ctx.Site;
         Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y + 20);
+        // Standing on a shelf over open air (a sky bridge's deck): the arena is the shelf.
+        static bool Deck(int x, int y) => Main.tile[x, y].HasTile && (Main.tileSolid[Main.tile[x, y].TileType] || TileID.Sets.Platforms[Main.tile[x, y].TileType]);
+        int fy = site.Y;
+        if (Deck(site.X, fy) && !Deck(site.X, fy + 1) && !Deck(site.X, fy + 4) && !Deck(site.X, fy + 8))
+        {
+            int l = site.X, r = site.X;
+            while (l > site.X - HalfWidth && Deck(l - 1, fy)) l--;
+            while (r < site.X + HalfWidth && Deck(r + 1, fy)) r++;
+            Arena = ArenaInfo.FromTiles(l, r, fy - Height, fy);
+            PilotLog.Line($"pillar arena: a deck {l}..{r} at row {fy}");
+        }
+        foreach (int r in new[] { 12, 24 })
+        {
+            int y = site.Y - r, on = 0;
+            for (int x = site.X - HalfWidth; x <= site.X + HalfWidth; x++)
+                if (Main.tile[x, y].HasTile && TileID.Sets.Platforms[Main.tile[x, y].TileType]) on++;
+            if (on > HalfWidth) Arena.Platforms.Add(y * 16f);
+        }
         Arena.ScanGround();
+        blindFor = null;
+        blindTick = -100000;
     }
 
     /// <summary>
@@ -154,8 +215,9 @@ public abstract class PillarPlan : PilotPlan
         NPC.TowerActiveNebula = Tower == NPCID.LunarTowerNebula;
         NPC.TowerActiveStardust = Tower == NPCID.LunarTowerStardust;
         Shield = s.Shield > 0 ? s.Shield : NPC.ShieldStrengthTowerMax;
-        int x = (int)(p.Center.X / 16) + 70;
-        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), x * 16, Arenas.GroundBelow(x, (int)(p.Center.Y / 16) - 20) * 16, Tower);
+        int x = (int)(p.Center.X / 16) + (bridgeRow >= 0 ? 10 : 70);
+        int y = bridgeRow >= 0 ? bridgeRow - PillarOverBridge : Arenas.GroundBelow(x, (int)(p.Center.Y / 16) - 20);
+        int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), x * 16, y * 16, Tower);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
     }
 
@@ -178,21 +240,40 @@ public abstract class PillarPlan : PilotPlan
             }
         }
         AddFactionThreats(p);
+        if (Shield == 0) RefreshSight(pillar);
         Planner.Objective = (k, st, b) => Objective(st);
     }
 
     // Faction attacks the straight-line model got wrong (pq1-pq3, campaign kits on Stardust: the Milkyway Weaver's
     // head a quarter of the damage, then the Flow Invader's stars and the Twinkles).
     private static readonly HashSet<int> OwnNpcs = [NPCID.StardustWormHead, NPCID.StardustCellBig, NPCID.NebulaHeadcrab];
-    private static readonly HashSet<int> OwnProjectiles = [ProjectileID.StardustJellyfishSmall, ProjectileID.Twinkle, ProjectileID.StardustSoldierLaser];
+    private static readonly HashSet<int> OwnProjectiles = [ProjectileID.StardustJellyfishSmall, ProjectileID.Twinkle, ProjectileID.StardustSoldierLaser, ProjectileID.NebulaBolt];
     private readonly List<BeamThreat> beams = [];
     protected override ISet<int> ModelledNpcs => OwnNpcs;
     protected override ISet<int> ModelledProjectiles => OwnProjectiles;
 
+    private readonly List<LeadShot> leads = [];
+
     private void AddFactionThreats(Player p)
     {
+        int lead = 0;
         foreach (NPC n in Main.npc)
         {
+            // A Storm Diver's charge (NPC.AI ai[3] 0-30, counting up while the player is within 800 px, in sight
+            // and more beside than above or below it) fires four lasers from its gun at 30 px/tick, aimed ahead
+            // (pq11: nine tenths of the damage on Vortex).
+            if (n.active && n.type == NPCID.VortexRifleman && n.ai[3] >= 0f && n.ai[3] < 30f)
+            {
+                // Utils.GetChaseResults with half the player's velocity: aimed ahead; four lasers jittered
+                // 0.8 px a step over three steps a tick, a fan ~30 px wide by the time it arrives.
+                int left = 30 - (int)n.ai[3];
+                if (lead == leads.Count) leads.Add(new LeadShot());
+                LeadShot t = leads[lead++];
+                t.Origin = n.Center + new Vector2(n.direction * 30, 2f) + n.velocity * left;
+                t.Speed = 30f; t.Half = 20f; t.Lead = 0.5f; t.Delay = left;
+                t.Tag = "diver_shot"; t.Margin = 4f; t.Grow = 0.1f; t.Weight = 1f;
+                Planner.Threats.Add(t);
+            }
             if (!n.active || !OwnNpcs.Contains(n.type) || Vector2.DistanceSquared(n.Center, p.Center) > 1600f * 1600f) continue;
             NPC npc = n;
             if (n.type == NPCID.StardustWormHead)
@@ -224,6 +305,25 @@ public abstract class PillarPlan : PilotPlan
                 continue;
             }
             if (Vector2.DistanceSquared(pr.Center, p.Center) > 1600f * 1600f) continue;
+            if (pr.type == ProjectileID.NebulaEye)
+            {
+                // The Nebula Floater's eye (aiStyle 102 too) fires a laser every 180 ticks it sees the player: 8 px a
+                // step, three steps a tick (extraUpdates 2).
+                int left = 180 - (int)pr.ai[0];
+                if (left > 0 && left < Planner.H) Virtual("eye_laser", pr.Center, 24f, 8f, 1f, left);
+            }
+            if (pr.type == ProjectileID.NebulaBolt)
+            {
+                // A Predictor's bolt hangs where it was dropped for 90 ticks, then flies at the player at 20 px/tick.
+                int left = 90 - (int)pr.ai[0];
+                if (left <= 0) Linear("bolt", pr.Center, pr.velocity, hw, hh, pr.timeLeft, 1 + pr.extraUpdates, 3f, 0.12f);
+                else
+                {
+                    Linear("bolt_held", pr.Center, pr.velocity, hw, hh, left, 1, 3f, 0.12f);
+                    if (left < Planner.H) Virtual("bolt_launch", pr.Center + pr.velocity * left, 20f, hw + 6f, 1f, left);
+                }
+                continue;
+            }
             if (pr.type == ProjectileID.StardustJellyfishSmall)
             {
                 // Projectile.AI aiStyle 102: rides along with its Flow Invader until ai[0] reaches 210, then
@@ -256,6 +356,35 @@ public abstract class PillarPlan : PilotPlan
             if (len > 1f) vel = (vel * 49f + d / len * (speed + len / 100f)) / 50f;
             pos += vel;
             boxes[k] = Box.Around(pos, hw, hh);
+        }
+    }
+
+    /// <summary>
+    /// A shot fired at tick Delay from Origin toward where the candidate path is then plus Lead times its velocity
+    /// over the flight (a shooter that leads its aim), straight on at Speed.
+    /// </summary>
+    private sealed class LeadShot : Threat
+    {
+        public Vector2 Origin;
+        public float Speed, Half, Lead;
+        public int Delay;
+        public override bool Reactive => true;
+
+        public override void Predict(Vector2[] centers)
+        {
+            Vector2 p = Origin, v = Vector2.Zero;
+            for (int k = 0; k < Planner.H; k++)
+            {
+                if (k < Delay || centers == null) { Boxes[k] = Box.None; continue; }
+                if (k == Delay)
+                {
+                    Vector2 at = centers[k], vel = k > 0 ? centers[k] - centers[k - 1] : Vector2.Zero;
+                    Vector2 aim = at + vel * Lead * (Vector2.Distance(at, Origin) / Speed) - Origin;
+                    v = aim * (Speed / Math.Max(1f, aim.Length()));
+                }
+                p += v;
+                Boxes[k] = Box.Around(p, Half, Half);
+            }
         }
     }
 
@@ -336,9 +465,44 @@ public abstract class PillarPlan : PilotPlan
         cost += Math.Abs(c.X - Arena.Mid.X) / 300f;
         // Under the arena's ground (a hollow past its ends): back up (pq7: chased off the left end into one,
         // the pilot spent nine minutes there out of the pillar's sight, its shield already down).
+        // A floor laid over a valley has open air under it, reached past its ends (pq8: in there for 850 s, 87 tiles
+        // in): toward the nearer end too.
         float under = c.Y - Arena.GroundUnder(c.X - 8f, c.X + 8f);
-        if (under > 0f) cost += 2f + under / 12f;
+        if (under > 0f) cost += 2f + under / 12f + Math.Max(0f, Math.Min(c.X - Arena.Left, Arena.Right - c.X)) / 48f;
+        // Shield down: toward the floor that sees the pillar (the campaign's floors see it from half their width).
+        if (Shield == 0 && blindFor != null)
+        {
+            int i = Math.Clamp((int)(c.X / 16) - blindX0, 0, blindFor.Length - 1);
+            if (blindFor[i] > 0) cost += 1f + blindFor[i] * 0.15f;
+        }
         return cost;
+    }
+
+    // Per arena column: tiles to the nearest column whose floor or platform spots see the pillar (0: this one does).
+    private int[] blindFor;
+    private int blindX0, blindTick = -100000;
+
+    private void RefreshSight(NPC tower)
+    {
+        if (tower == null || Ctx.Tick - blindTick < 300) return;
+        blindTick = Ctx.Tick;
+        blindX0 = (int)(Arena.Left / 16);
+        int n = (int)(Arena.Right / 16) - blindX0 + 1;
+        blindFor ??= new int[n];
+        var levels = new List<float>();
+        for (int i = 0; i < n; i++)
+        {
+            float x = (blindX0 + i) * 16 + 8;
+            levels.Clear();
+            levels.Add(Arena.GroundUnder(x - 8f, x + 8f) - 24f);
+            foreach (float row in Arena.Platforms) levels.Add(row - 24f);
+            bool sees = false;
+            foreach (float y in levels) sees |= Collision.CanHitLine(new Vector2(x, y), 1, 1, tower.Center, 1, 1);
+            blindFor[i] = sees ? 0 : int.MaxValue;
+        }
+        for (int i = 1; i < n; i++) if (blindFor[i - 1] != int.MaxValue) blindFor[i] = Math.Min(blindFor[i], blindFor[i - 1] + 1);
+        for (int i = n - 2; i >= 0; i--) if (blindFor[i + 1] != int.MaxValue) blindFor[i] = Math.Min(blindFor[i], blindFor[i + 1] + 1);
+        for (int i = 0; i < n; i++) if (blindFor[i] == int.MaxValue) blindFor[i] = 0;
     }
 
     protected override Vector2? AimTarget(Player p, out Vector2 v)
@@ -354,6 +518,9 @@ public abstract class PillarPlan : PilotPlan
     }
 
     protected override NPC BossNpc() => pillar;
+
+    /// <summary>until "shield": done once the shield is down (the campaign then goes where it can shoot the pillar).</summary>
+    public override string EarlyEnd(Player p, ScenarioConfig s) => s.Until == "shield" && Shield == 0 ? "shield_down" : null;
 }
 
 public sealed class PillarVortex : PillarPlan

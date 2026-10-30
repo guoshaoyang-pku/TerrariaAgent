@@ -440,7 +440,8 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
-            if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime || s.Only == "eclipse" && !Main.eclipse)
+            if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime || s.Only == "eclipse" && !Main.eclipse
+                || s.Only?.Contains(':') == true && !PillarArena.Holds(s.Only))
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (not {s.Only})" });
                 segIndex++;
@@ -492,6 +493,20 @@ public sealed class CampaignRunner
     /// </summary>
     private Point CultistSite() => arenaSite.X >= 0 && Math.Abs(arenaSite.X - Main.dungeonX) < 400 ? arenaSite
         : CultistArena.Site() ?? throw new InvalidOperationException("no site for the Cultist's floor");
+
+    /// <summary>
+    /// A pillar's floor: the arena site while it is in that pillar's zone (a death mid-dig picks the same one
+    /// again), else a new pick (PillarArena.Site), kept as the arena site from then on.
+    /// </summary>
+    private Point PillarSite(string boss)
+    {
+        int type = PillarArena.Tower(boss);
+        NPC pillar = PillarArena.Find(type) ?? throw new InvalidOperationException("no " + boss);
+        if (arenaSite.X >= 0 && Vector2.Distance(new Vector2(arenaSite.X, arenaSite.Y), pillar.Center / 16f) < 245f) return arenaSite;
+        Point site = PillarArena.Site(type, out string why) ?? throw new InvalidOperationException($"no floor for {boss}: {why}");
+        global::BossPilot.Bosses.JungleTempleOcean.PilotLog.Line($"{boss} floor at {site}: {why}");
+        return arenaSite = site;
+    }
 
     private TaskExec Create(CampaignSegment s, Player p)
     {
@@ -586,6 +601,25 @@ public sealed class CampaignRunner
                 }
                 // target "cultist": the site of the Cultist's floor (its hall levels it from there); "cultist_wait":
                 // the floor's far end from the dungeon door, out of the ritual's sight; "cultist_near": its near end.
+                // target "edge_pillar_<name>": just inside that pillar's zone on the home side (its enemies come
+                // there; a short walk back after a death).
+                if (s.Target?.StartsWith("edge_pillar_") == true)
+                {
+                    Point e = PillarArena.Edge(PillarArena.Tower(s.Target[5..])) ?? throw new InvalidOperationException("no " + s.Target[5..]);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = e.X, Y = e.Y - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
+                // target "perch_pillar_<name>": a spot near that pillar in its sight (PillarArena.Perch).
+                if (s.Target?.StartsWith("perch_pillar_") == true)
+                {
+                    Point e = PillarArena.Perch(PillarArena.Tower(s.Target[6..])) ?? throw new InvalidOperationException("no perch for " + s.Target[6..]);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = e.X, Y = e.Y - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
+                // target "pillar_<name>": the floor for that celestial pillar (PillarSite).
+                if (s.Target?.StartsWith("pillar_") == true)
+                {
+                    Point ps = PillarSite(s.Target);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = ps.X, Y = ps.Y - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 if (s.Target == "cultist")
                 {
                     Point cs = CultistSite();
@@ -656,7 +690,7 @@ public sealed class CampaignRunner
             case "fight":
                 return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point((hellRow.X0 + hellRow.X1) / 2, hellRow.Row)
                     : arenaSite.X >= 0 && s.Arena != "here" ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
-                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena);
+                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena, s.Until);
             case "hellbridge":
                 return new HellBridgeTask(s.Length, hellRow, s.PastCenter);
             case "doll":
@@ -699,6 +733,9 @@ public sealed class CampaignRunner
                 // target "cultist": the level floor beside the dungeon door (CultistArena).
                 if (s.Target == "cultist")
                     return new HallTask(at: CultistSite(), half: CultistArena.Half);
+                // target "pillar_<name>": the floor for that celestial pillar.
+                if (s.Target?.StartsWith("pillar_") == true)
+                    return new HallTask(at: PillarSite(s.Target), half: PillarArena.Half);
                 return new HallTask();
             case "ritual":
                 return new RitualTask(waitOnly: s.Target == "wait");
@@ -716,6 +753,9 @@ public sealed class CampaignRunner
                 return new GolemAltarTask();
             case "bulb":
                 return new BulbTask();
+            case "clear" when s.Target?.StartsWith("pillar_") == true:
+                // A window through whatever hides the pillar from its floor (PillarArena.Window).
+                return new ClearTask(PillarArena.Window(PillarArena.Tower(s.Target), PillarSite(s.Target)));
             case "clear":
                 // "tower": the cells over the sky bridge tower's top (blocks a farm tower left there wall the
                 // rungs off from the row).

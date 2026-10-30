@@ -1286,6 +1286,41 @@
           "loadout": "campaign_tacs",
           "arena": "flat",
           "time": "day"
+        },
+        {
+          "name": "pv_vortex_s20_tacn",
+          "loadout": "campaign_tac",
+          "arena": "natural",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacb1",
+          "loadout": "campaign_tac",
+          "arena": "bridge",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacb2",
+          "loadout": "campaign_tac",
+          "arena": "bridge2",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacsky",
+          "loadout": "campaign_tac",
+          "arena": "sky",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_vortex_s20_tacsky70",
+          "loadout": "campaign_tac",
+          "arena": "sky70",
+          "time": "day",
+          "shield": 20
         }
       ]
     },
@@ -1497,6 +1532,41 @@
           "loadout": "campaign_tacs",
           "arena": "flat",
           "time": "day"
+        },
+        {
+          "name": "pv_stardust_s20_tacn",
+          "loadout": "campaign_tac",
+          "arena": "natural",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacb1",
+          "loadout": "campaign_tac",
+          "arena": "bridge",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacb2",
+          "loadout": "campaign_tac",
+          "arena": "bridge2",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacsky",
+          "loadout": "campaign_tac",
+          "arena": "sky",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_stardust_s20_tacsky70",
+          "loadout": "campaign_tac",
+          "arena": "sky70",
+          "time": "day",
+          "shield": 20
         }
       ]
     },
@@ -1708,6 +1778,41 @@
           "loadout": "campaign_tacs",
           "arena": "flat",
           "time": "day"
+        },
+        {
+          "name": "pv_nebula_s20_tacn",
+          "loadout": "campaign_tac",
+          "arena": "natural",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacb1",
+          "loadout": "campaign_tac",
+          "arena": "bridge",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacb2",
+          "loadout": "campaign_tac",
+          "arena": "bridge2",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacsky",
+          "loadout": "campaign_tac",
+          "arena": "sky",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_nebula_s20_tacsky70",
+          "loadout": "campaign_tac",
+          "arena": "sky70",
+          "time": "day",
+          "shield": 20
         }
       ]
     },
@@ -1919,6 +2024,41 @@
           "loadout": "campaign_tacs",
           "arena": "flat",
           "time": "day"
+        },
+        {
+          "name": "pv_solar_s20_tacn",
+          "loadout": "campaign_tac",
+          "arena": "natural",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacb1",
+          "loadout": "campaign_tac",
+          "arena": "bridge",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacb2",
+          "loadout": "campaign_tac",
+          "arena": "bridge2",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacsky",
+          "loadout": "campaign_tac",
+          "arena": "sky",
+          "time": "day",
+          "shield": 20
+        },
+        {
+          "name": "pv_solar_s20_tacsky70",
+          "loadout": "campaign_tac",
+          "arena": "sky70",
+          "time": "day",
+          "shield": 20
         }
       ]
     }

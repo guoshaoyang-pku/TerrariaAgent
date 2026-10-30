@@ -43,6 +43,8 @@ public sealed class ScenarioConfig
     [JsonPropertyName("temple_regen")] public bool TempleRegen { get; init; }
     /// <summary>Celestial pillar fights: the shield's kills to start from (0: the game's own, 100 in Classic).</summary>
     [JsonPropertyName("shield")] public int Shield { get; init; }
+    /// <summary>A fight's own end before the boss dies ("shield": a pillar's shield down), else null.</summary>
+    [JsonPropertyName("until")] public string Until { get; init; }
     /// <summary>False: no Peace Candles at the stand (a campaign arena has none).</summary>
     [JsonPropertyName("candles")] public bool Candles { get; init; } = true;
 
