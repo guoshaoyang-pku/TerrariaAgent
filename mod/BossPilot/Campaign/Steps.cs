@@ -114,6 +114,25 @@ internal sealed class ChopTask(int count) : Step
     /// <summary>The nearest tree within 160 columns, else (the near forest felled) within 900.</summary>
     private Point? Nearest(Player p) => Nearest(p, 160) ?? Nearest(p, 900);
 
+    /// <summary>
+    /// A tree on a floating island: 20 rows of open air under its ground within 40 rows (cr3a_wof: the pilot
+    /// pillared 100 rows up to one, a harpy knocked it off, and it fell to death twice).
+    /// </summary>
+    private static bool Floating(int x, int y)
+    {
+        for (int cx = x - 1; cx <= x + 1; cx++)
+        {
+            int run = 0, best = 0;
+            for (int k = 1; k <= 60 && best < 20; k++)
+            {
+                run = Navigator.SolidTile(cx, y + k) ? 0 : run + 1;
+                best = Math.Max(best, k <= 40 + run ? run : 0);
+            }
+            if (best < 20) return false;
+        }
+        return true;
+    }
+
     private Point? Nearest(Player p, int reach)
     {
         Point at = Navigator.NodeOf(p);
@@ -124,7 +143,7 @@ internal sealed class ChopTask(int count) : Step
         // Trees grow on the surface: search it from wherever the pilot is (a stone dig can end deep down).
         for (int y = top; y < (int)Main.worldSurface + 30; y++)
         {
-            if (!IsTrunk(x, y) || skip.Contains(new Point(x, y))) continue;
+            if (!IsTrunk(x, y) || skip.Contains(new Point(x, y)) || Floating(x, y)) continue;
             float d = Resources.TravelEstimate(at, new Point(x, y)) + Math.Abs(y - at.Y) * 20f;
             if (d < bestD)
             {

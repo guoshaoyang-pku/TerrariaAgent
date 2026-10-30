@@ -22,6 +22,7 @@ segments.jsonl rows get the stage, the branch and whether it was chosen ("chosen
 import argparse
 import json
 import os
+import signal
 import shutil
 import statistics
 import subprocess
@@ -56,6 +57,17 @@ def stage_time(run_dir, start_s, start_deaths=0):
     return c["result"], round(c["game_seconds"] - start_s, 1), c["deaths"] - start_deaths, c["cheat_audit"]["total"], cp
 
 
+def progress(run_dir, start_s):
+    """Game seconds a running branch has spent in the stage so far (its last segment row's end)."""
+    f = run_dir / "w0" / "out" / "segments.jsonl"
+    try:
+        last = f.read_text().strip().splitlines()[-1]
+        r = json.loads(last)
+        return r["start_s"] + r["seconds"] - start_s
+    except (OSError, IndexError, ValueError, KeyError):
+        return 0.0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--route", required=True)
@@ -70,6 +82,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=7200, help="wall seconds per branch")
     ap.add_argument("--record", action="store_true", help="BOSSPILOT_RECORD per branch")
     ap.add_argument("--save-as", help="copy the chosen checkpoint to .runs/_milestones/<name>")
+    ap.add_argument("--no-cut", action="store_true", help="let branches already slower than the best finished one run on")
     a = ap.parse_args()
 
     variants = json.loads(Path(a.variants).read_text()) if a.variants else [{"name": "same"}]
@@ -103,13 +116,22 @@ def main():
         while jobs and len(running) < a.parallel:
             j = jobs.pop(0)
             j["log"] = open(run_root / f"b{j['i']}.out", "w")
-            j["p"] = subprocess.Popen(j["cmd"], cwd=ROOT, env=j["env"], stdout=j["log"], stderr=subprocess.STDOUT)
+            # Own process group: a cut takes the branch's server with it.
+            j["p"] = subprocess.Popen(j["cmd"], cwd=ROOT, env=j["env"], stdout=j["log"], stderr=subprocess.STDOUT, start_new_session=True)
             j["t"] = time.time()
             running.append(j)
             # Staggered starts: the servers share one machine's disk at load.
             time.sleep(2)
+        best = min((r[1] for r in (stage_time(rt.RUNS / d["name"], start_s, start_deaths) for d in done)
+                    if str(r[0]).startswith("stopped after") and r[3] == 0 and r[1] is not None), default=None)
         for j in list(running):
             if j["p"].poll() is None:
+                # A branch already past the best finished time cannot be chosen (cr3a_wof: one ran on for
+                # ten minutes of wall time after two had finished). The first runs on: it is the one-try time.
+                if best is not None and not a.no_cut and j["i"] > 0 and not j.get("cut") and progress(rt.RUNS / j["name"], start_s) > best:
+                    j["cut"] = True
+                    print(f"  b{j['i']}: past the best ({best} s), cut", flush=True)
+                    os.killpg(j["p"].pid, signal.SIGTERM)
                 continue
             j["log"].close()
             j["wall"] = round(time.time() - j["t"])
