@@ -116,6 +116,11 @@ public sealed class Destroyer : MechPlan
     private bool wingless;
     /// <summary>A/B switch (BP_WYVERN_MODEL=0 turns it off).</summary>
     private static readonly bool WyvernModel = Environment.GetEnvironmentVariable("BP_WYVERN_MODEL") != "0";
+    /// <summary>
+    /// A/B switch (BP_STAY_UP=0 turns it off): no drops through the row even with wings, and a steep cost
+    /// below it (mfi: dives 10-30 rows under the deck met the body's lasers).
+    /// </summary>
+    private static readonly bool StayUp = Environment.GetEnvironmentVariable("BP_STAY_UP") != "0";
     /// <summary>A/B switch (BP_HEAD_FIRST=0 turns it off).</summary>
     private static readonly bool HeadFirst = Environment.GetEnvironmentVariable("BP_HEAD_FIRST") != "0";
     private const int RowGap = 5;
@@ -156,7 +161,7 @@ public sealed class Destroyer : MechPlan
         RefreshBiomes(p, ctx);
         // Without wings a pilot off the row falls the whole way down: no drops, hard ends.
         wingless = p.wingTimeMax <= 0;
-        planner.AllowDrop = !wingless || p.position.Y + p.height < floorY - 8f;
+        planner.AllowDrop = !StayUp && (!wingless || p.position.Y + p.height < floorY - 8f);
         Threats th = planner.Threats;
         th.Clear();
         nearCount = 0;
@@ -285,7 +290,7 @@ public sealed class Destroyer : MechPlan
         bool box = ctx.Scenario.Arena == "enclosed";
         float lo = box ? EncHigh - 0.5f : -0.5f, hi = box ? EncHigh + 4f : 8f;
         // Below the stand (bridge or the box's high row) is where the body and its lasers are.
-        if (alt < lo) cost += (lo - alt) * (box ? 0.8f : 3f);
+        if (alt < lo) cost += (lo - alt) * (box ? 0.8f : StayUp ? 15f : 3f);
         if (alt > hi) cost += (alt - hi) * 0.8f;
         if (!s.Ground && s.Wing < 30f) cost += (30f - s.Wing) * 0.05f * Math.Max(0f, alt - lo);
         // Keep running along the bridge so aimed lasers trail behind.

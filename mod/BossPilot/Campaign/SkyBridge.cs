@@ -121,9 +121,12 @@ internal sealed class SkyBridgeTask(string biome, int rise, int half, int offset
             int row = highest - rise;
             // Hardmode: a spawn cell above worldSurface*0.35 is a sky spawn (Harpies, a Wyvern one in ten,
             // NPC.SpawnNPC), and spawn cells reach spawnRangeY (47) rows above the head. The mech bridge stays
-            // under that band, at least 20 rows over the ground.
+            // under that band.
             if (any) row = Math.Max(row, (int)(Main.worldSurface * 0.35) + 52);
-            if (any && row > highest - 20) row = -1;
+            // ...and the head has to stay out of reach: 70 rows over the span's highest ground (mfi's bridge
+            // was capped at 162 over ground at 195-205 and the body reached the deck; the harness at 40-45
+            // rows: 0/8).
+            if (any && row > highest - 70) row = -1;
             for (int x = Math.Min(tx, c - half); x <= Math.Max(tx, c + half); x++)
                 if (Landmarks.GroundY(x) - 8 < row) row = -1;
             if (row < 0)
