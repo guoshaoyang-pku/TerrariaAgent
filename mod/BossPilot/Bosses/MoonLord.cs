@@ -51,6 +51,16 @@ public sealed class MoonLord : EndgamePlan
                 Kit.Wear(p, ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
                     [.. RouteGear.Winged, ItemID.AvengerEmblem, ItemID.RangerEmblem]);
                 break;
+            case "summoner":
+                // limityou250's Master route: the UFO and the Stardust Dragon (18 Stardust Fragments).
+                // The dragon chases on its own, so the pilot only dodges. Hallowed Hood (12 bars), the
+                // Wall's Summoner Emblem, the Witch Doctor's Pygmy Necklace (at night), and the
+                // Summoning potion and a dungeon Bewitching Table for two more minion slots.
+                Kit.Hotbar(p, 0, ItemID.StardustDragonStaff);
+                Kit.Wear(p, ItemID.HallowedHood, ItemID.HallowedPlateMail, ItemID.HallowedGreaves,
+                    [.. RouteGear.Winged, ItemID.SummonerEmblem, ItemID.PygmyNecklace]);
+                Kit.Buffs(p, s, BuffID.Summoning, BuffID.Bewitched);
+                break;
             default:
                 // Vortex Beater measured ~30% faster and with fewer hits than Phantasm + Holy Arrows.
                 Kit.Hotbar(p, 0, ItemID.VortexBeater);

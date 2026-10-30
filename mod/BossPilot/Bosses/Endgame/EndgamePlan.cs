@@ -83,7 +83,19 @@ public abstract class EndgamePlan : BossPlan
         p.controlDown = uy > 0;
 
         Vector2? aim = AimPoint(p, ctx);
-        if (aim.HasValue)
+        if (IsMinionStaff(p.HeldItem))
+        {
+            // A minion staff: cast into free minion slots only (by the pilot, where the cursor
+            // spawns them), and point the minions at the plan's target, as a right-click with a
+            // summon weapon does (Player.MinionAttackTargetNPC).
+            if (p.slotsMinions + 1f <= p.maxMinions)
+            {
+                FightContext.Aim(p.Center + new Vector2(p.direction * 40f, -40f));
+                Common.Combat.Ballistics.Trigger(p);
+            }
+            if (aim.HasValue && NearestPart(aim.Value) is NPC t) p.MinionAttackTargetNPC = t.whoAmI;
+        }
+        else if (aim.HasValue)
         {
             FightContext.Aim(aim.Value);
             Common.Combat.Ballistics.Trigger(p);
@@ -92,6 +104,23 @@ public abstract class EndgamePlan : BossPlan
         if (p.statLife < p.statLifeMax2 * 0.55f && p.potionDelay <= 0) p.QuickHeal();
         DebugLog.Tick(p, ctx, ux, uy, Planner, Hazards.Count);
         return true;
+    }
+
+    /// <summary>A summon staff whose projectile is a minion (it grants the minion's buff).</summary>
+    private static bool IsMinionStaff(Item it) => it.DamageType == Terraria.ModLoader.DamageClass.Summon && it.buffType > 0 && !it.sentry;
+
+    /// <summary>The damageable hostile NPC nearest an aim point (within 240 px).</summary>
+    private static NPC NearestPart(Vector2 at)
+    {
+        NPC best = null;
+        float bestD = 240f;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || n.friendly || n.dontTakeDamage || n.lifeMax <= 5) continue;
+            float d = Vector2.Distance(n.Center, at);
+            if (d < bestD) { bestD = d; best = n; }
+        }
+        return best;
     }
 
     /// <summary>Leads a moving target for a straight shot from the pilot.</summary>
