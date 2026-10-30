@@ -26,6 +26,10 @@ public sealed class ScenarioConfig
     [JsonPropertyName("bridge_height")] public int BridgeHeight { get; init; } = 80;
     /// <summary>Platform rows of that bridge, 5 rows apart downward (a wingless pilot drops and jumps back up).</summary>
     [JsonPropertyName("bridge_rows")] public int BridgeRows { get; init; } = 1;
+    /// <summary>Plantera's hall: half width, height (tiles) and platform rows above the floor (harness 95/60/12,24,36,48).</summary>
+    [JsonPropertyName("hall_half")] public int HallHalf { get; init; } = 95;
+    [JsonPropertyName("hall_height")] public int HallHeight { get; init; } = 60;
+    [JsonPropertyName("hall_rows")] public int[] HallRows { get; init; } = [12, 24, 36, 48];
     /// <summary>False: no Peace Candles at the stand (a campaign arena has none).</summary>
     [JsonPropertyName("candles")] public bool Candles { get; init; } = true;
 

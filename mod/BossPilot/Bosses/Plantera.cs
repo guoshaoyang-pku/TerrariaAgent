@@ -33,6 +33,11 @@ public sealed class Plantera : PilotPlan
     // post-Plantera ranger kit (Venus Magnum, Shroomite), min_preboss is the bare minimum.
     private static Kit KitFor(string tier) => tier switch
     {
+        // What the campaign carries out of milestone 5: Marrow + Holy Arrows, Hallowed armor from the mech bars.
+        "campaign" => new Kit(ItemID.Marrow, ItemID.HolyArrow,
+            [ItemID.HallowedHelmet, ItemID.HallowedPlateMail, ItemID.HallowedGreaves],
+            [ItemID.HermesBoots, ItemID.DemonWings, ItemID.SharkToothNecklace],
+            [BuffID.Archery], 400),
         "min_preboss" => new Kit(ItemID.Megashark, ItemID.MusketBall,
             [ItemID.AdamantiteMask, ItemID.AdamantiteBreastplate, ItemID.AdamantiteLeggings],
             [ItemID.HermesBoots, ItemID.AngelWings, ItemID.RangerEmblem],
@@ -62,11 +67,10 @@ public sealed class Plantera : PilotPlan
 
     /// <summary>Arena half width / height in tiles: a long jungle hall, so the pilot can open the
     /// distance past the 500 px hook leash and Plantera stalls until its hooks re-anchor.</summary>
-    private const int HalfWidth = 95, Height = 60;
-    private static readonly int[] PlatformRows = [12, 24, 36, 48];
-
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
+        int HalfWidth = s.HallHalf, Height = s.HallHeight;
+        int[] PlatformRows = s.HallRows;
         int x0 = site.X - HalfWidth, x1 = site.X + HalfWidth;
         // Widen ArenaBuilder's room (enclosed) or dig the hall into the mud (natural).
         Arenas.Carve(site, 2 * HalfWidth + 1, Height, TileID.Mud, TileID.JungleGrass, 4);

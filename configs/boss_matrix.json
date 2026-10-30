@@ -387,6 +387,62 @@
           "biome": "underground_jungle",
           "time": "day",
           "buffs": "standard"
+        },
+        {
+          "name": "pl_campaign_enclosed",
+          "arena": "enclosed",
+          "biome": "underground_jungle",
+          "time": "day",
+          "loadout": "campaign",
+          "buffs": "none"
+        },
+        {
+          "name": "pl_campaign_natural",
+          "arena": "natural",
+          "biome": "underground_jungle",
+          "time": "day",
+          "loadout": "campaign",
+          "buffs": "none"
+        },
+        {
+          "arena": "natural",
+          "biome": "underground_jungle",
+          "time": "day",
+          "loadout": "campaign",
+          "buffs": "none",
+          "name": "pl_hall_60x30",
+          "hall_half": 60,
+          "hall_height": 30,
+          "hall_rows": [
+            12,
+            24
+          ]
+        },
+        {
+          "arena": "natural",
+          "biome": "underground_jungle",
+          "time": "day",
+          "loadout": "campaign",
+          "buffs": "none",
+          "name": "pl_hall_95x14",
+          "hall_half": 95,
+          "hall_height": 14,
+          "hall_rows": [
+            7
+          ]
+        },
+        {
+          "arena": "natural",
+          "biome": "underground_jungle",
+          "time": "day",
+          "loadout": "campaign",
+          "buffs": "none",
+          "name": "pl_hall_40x24",
+          "hall_half": 40,
+          "hall_height": 24,
+          "hall_rows": [
+            12
+          ]
         }
       ]
     },
