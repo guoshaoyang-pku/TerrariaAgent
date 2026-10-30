@@ -42,6 +42,36 @@ import run_campaign as rc  # noqa: E402
 import run_trials as rt  # noqa: E402
 
 CATALOG = json.loads((ROOT / "configs" / "director.json").read_text())
+# The game-data dump (work/speedrun-kb worktree, docs/kb/data): drops, shops, recipes by item.
+KB_DIRS = [ROOT.parent / "kb" / "docs" / "kb" / "data", ROOT / ".worktrees" / "kb" / "docs" / "kb" / "data",
+           ROOT.parents[2] / ".worktrees" / "kb" / "docs" / "kb" / "data"]
+_kb = None
+
+
+def kb():
+    global _kb
+    if _kb is None:
+        d = next((p for p in KB_DIRS if (p / "items.jsonl").exists()), None)
+        _kb = {"items": {}, "drops": [], "shops": [], "recipes": set()}
+        if d:
+            for it in map(json.loads, open(d / "items.jsonl")):
+                _kb["items"][it["key"]] = it["name"]
+            _kb["drops"] = [json.loads(x) for x in open(d / "drops.jsonl")]
+            _kb["shops"] = [json.loads(x) for x in open(d / "shops.jsonl")]
+            _kb["recipes"] = {json.loads(x)["result_name"] for x in open(d / "recipes.jsonl")}
+    return _kb
+
+
+def kb_sources(key):
+    """What the game data says about where an item comes from (for a hand-back the model reads)."""
+    k = kb()
+    name = k["items"].get(key, key)
+    drops = [f"{d['name']} ({x['rate']:.2g})" for d in k["drops"] for x in d["drops"] or []
+             if x["name"] == name and not any("Expert" in c for c in x["conditions"] or [])]
+    shops = [f"{s['npc_name']} ({e['price']} copper)" for s in k["shops"] for e in s["entries"] if e["name"] == name]
+    parts = [f"dropped by {', '.join(drops[:6])}" if drops else "", f"sold by {', '.join(shops)}" if shops else "",
+             "craftable" if name in k["recipes"] else ""]
+    return f"{name}: " + ("; ".join(p for p in parts if p) or "no drop, shop or recipe in the game data (mined, a plant, or a biome drop)")
 REMOTE = "/data/terraria_agent/campaign"
 # Game seconds a decision gets at least (the first Codex runs gave hm1 180 s at a time: a model call per three minutes).
 MIN_BUDGET = 1800
@@ -169,7 +199,7 @@ class Executor:
             if self.budget_s and self.spent_s >= self.budget_s:
                 self.outcome = f"budget spent ({self.spent_s:.0f} s)"
                 return None
-        if script in ("slice", "fight", "wait"):
+        if script in ("slice", "fight", "wait", "buy"):
             if self.batches > 0:
                 self.outcome = "done"
                 return None
@@ -182,6 +212,8 @@ class Executor:
                 segs = [x for x in full if x["name"] not in skip] or full
             elif script == "fight":
                 segs = route_slice("fight")
+            elif script == "buy":
+                segs = [{"type": "shop", "target": self.d.get("npc", "Merchant"), "items": self.d.get("items", {}), "max_seconds": 900, "attempts": 2}]
             else:
                 segs = [{"type": "wait", "until": self.d.get("until", "night"), "max_seconds": 1500, "optional": True, "attempts": 1}]
             self.batches += 1
@@ -195,7 +227,7 @@ class Executor:
                     return None
                 segs = source_segments(item, count)
                 if segs is None:
-                    self.outcome = f"no known source for {item}"
+                    self.outcome = f"no known source for {item} ({kb_sources(item)})"
                     return None
                 self.batches += 1
                 return self.cmd(prefixed(segs, tag), checkpoint=self.batches == 1)
@@ -225,7 +257,7 @@ class Executor:
             for name, n in leaves.items():
                 src = source_segments(name, n + inv.get(name, 0))
                 if src is None:
-                    self.outcome = f"no known source for {name} (missing {n})"
+                    self.outcome = f"no known source for {name} (missing {n}; {kb_sources(name)})"
                     return None
                 segs += src
             self.batches += 1
@@ -283,6 +315,7 @@ def prompt(objective, report, history):
         "  Item sources: " + "; ".join(f"{k}: {v['desc']}" for k, v in CATALOG["sources"].items()),
         '- {"script": "fight"}: the boss fight slice once (needs a Mechanical Worm and the bridge).',
         '- {"script": "wait", "until": "day"|"night"}',
+        '- {"script": "buy", "npc": "Merchant"|"ArmsDealer"|..., "items": {ITEM: N}}: walk to the town NPC and buy (coins in the state).',
         "Every call also takes \"budget_seconds\" (game seconds, at least 1800: smaller budgets are raised) and \"budget_deaths\";",
         "the script hands back when either runs out, after 3 deaths in a row to the same cause, when an event starts, or when a",
         "step fails. Each of your calls costs about 20 s of wall time and no game time; give a script a budget it can finish in.",
