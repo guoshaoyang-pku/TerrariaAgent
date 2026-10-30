@@ -851,6 +851,28 @@
           ],
           "temple_clear": true,
           "temple_seal": true
+        },
+        {
+          "name": "gl_sn_optic",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_optic",
+          "temple_rows": [],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_sn_optic_brew",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_optic_brew",
+          "temple_rows": [],
+          "temple_clear": true,
+          "temple_seal": true
         }
       ]
     },

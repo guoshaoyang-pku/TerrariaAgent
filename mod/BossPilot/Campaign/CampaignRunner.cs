@@ -503,6 +503,12 @@ public sealed class CampaignRunner
                 return new HuntTask(s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Until ?? "night", null);
             case "goto_arena":
                 // target "bulb": beside the nearest Plantera's Bulb, on the row under it (the hall's floor).
+                // target "bridge": the sky bridge's deck (the arena again: a later hall or room moved the site).
+                if (s.Target == "bridge" && bridge != null)
+                {
+                    arenaSite = new Point(bridge.Center, bridge.Row);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = bridge.Center, Y = bridge.Row - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 // target "old_man": beside the Old Man at the dungeon door.
                 if (s.Target == "old_man")
                 {
@@ -583,6 +589,8 @@ public sealed class CampaignRunner
                 return new DollTask(() => hellRow);
             case "loot":
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
+            case "souls":
+                return new SoulTask(lastFightAt ?? p.Center, s.Radius > 0 ? s.Radius : 120);
             case "plants":
                 return new PlantTask(Item(), s.Count);
             case "sow":

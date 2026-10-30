@@ -53,6 +53,9 @@ public sealed class Golem : PilotPlan
         "campaign_endur" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Endurance], 400),
         "campaign_455" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 455),
         "campaign_irs" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration, BuffID.Swiftness], 400),
+        // Twins again for Souls of Sight: Optic Staff (18 Hallowed Bars + 20 souls), its two minions summoned before the fight.
+        "campaign_optic" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
+        "campaign_optic_brew" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration], 400),
         "campaign_brew" => new Kit(ItemID.Marrow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery, BuffID.Ironskin, BuffID.Regeneration], 400),
         "campaign_dae" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
         "campaign_dae_buffs" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, CampaignPotions, 400),
@@ -73,6 +76,18 @@ public sealed class Golem : PilotPlan
     {
         Kits.Hardmode(plantDown: true, golemDown: false);
         Kits.Apply(p, KitFor(s.Loadout), s);
+        if (s.Loadout.StartsWith("campaign_optic"))
+        {
+            // The Optic Staff's pair as its use makes them (Player.ItemCheck_Shoot: buff 134, then 387 and 388).
+            var staff = new Item(ItemID.OpticStaff);
+            int dmg = p.GetWeaponDamage(staff);
+            p.AddBuff(BuffID.TwinEyesMinion, 3600 * 60);
+            foreach (int proj in new[] { ProjectileID.Spazmamini, ProjectileID.Retanimini })
+            {
+                int i = Projectile.NewProjectile(p.GetSource_ItemUse(staff), p.Center - new Vector2(0f, 40f), Vector2.Zero, proj, dmg, staff.knockBack, p.whoAmI);
+                if (i < Main.maxProjectiles) Main.projectile[i].originalDamage = staff.damage;
+            }
+        }
     }
 
     private const int HalfWidth = 95, Height = 44;

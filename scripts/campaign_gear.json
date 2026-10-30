@@ -1,0 +1,241 @@
+{
+ "_doc": "Gear for Golem, step 1: the Twins again for Souls of Sight (and Hallowed Bars), on the mech sky bridge, Marrow + Holy Arrows + Hallowed armor. Souls of Might, Sight and Fright make a 200-power pickaxe (Drax/Pickaxe Axe) for Chlorophyte.",
+ "include": "campaign_skeletron.json",
+ "goal": "twins",
+ "segments": [
+  {
+   "name": "x_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "x_iron",
+   "type": "ore",
+   "ores": [
+    "iron",
+    "lead"
+   ],
+   "count": 20,
+   "max_seconds": 1800,
+   "attempts": 1,
+   "optional": true,
+   "skip_if": {
+    "MechanicalEye": 1
+   }
+  },
+  {
+   "name": "x_home1",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500,
+   "skip_if": {
+    "MechanicalEye": 1
+   }
+  },
+  {
+   "name": "x_eye",
+   "type": "craft",
+   "item": "MechanicalEye",
+   "count": 1,
+   "attempts": 2,
+   "on_fail": "x_iron"
+  },
+  {
+   "name": "x_bloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 3,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
+   "name": "x_water",
+   "type": "water",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
+   "name": "x_bwater",
+   "type": "craft",
+   "item": "BottledWater",
+   "count": 3,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   },
+   "skip_if": {
+    "ArcheryPotion": 2
+   }
+  },
+  {
+   "name": "x_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 20,
+    "WoodenArrow": 2500
+   },
+   "sell": [
+    "BladedGlove",
+    "Blindfold",
+    "Cutlass",
+    "DemoniteBar",
+    "FastClock",
+    "GoldRing",
+    "GoldenBookcase",
+    "GoldenChair",
+    "GoldenTable",
+    "GoldenToilet",
+    "GoldenWorkbench",
+    "GoodieBag",
+    "Hellstone",
+    "MeatGrinder",
+    "Meteorite",
+    "ObsidianRose",
+    "PalladiumOre",
+    "PlatinumBar",
+    "PlatinumOre",
+    "Shackle",
+    "SilverBullet",
+    "StarCloak",
+    "TitanGlove",
+    "TrifoldMap",
+    "Bookcase",
+    "BatBat",
+    "GillsPotion",
+    "DestroyerMask"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "x_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "x_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1600,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_archery",
+   "type": "craft",
+   "item": "ArcheryPotion",
+   "count": 2,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_up0",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 900,
+   "attempts": 3,
+   "on_death": "x_up0",
+   "on_fail": "x_wait_day"
+  },
+  {
+   "name": "x_wait_night",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "attempts": 2,
+   "on_death": "x_wait_day",
+   "on_fail": "x_wait_day"
+  },
+  {
+   "name": "x_buffs",
+   "type": "buffs",
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_summon",
+   "type": "summon",
+   "item": "MechanicalEye",
+   "boss": "twins",
+   "max_seconds": 300,
+   "attempts": 2,
+   "on_fail": "x_wait_day"
+  },
+  {
+   "name": "x_fight",
+   "type": "fight",
+   "boss": "twins",
+   "arena": "flat_platforms",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "x_wait_day",
+   "on_death": "x_wait_day"
+  },
+  {
+   "name": "x_souls",
+   "type": "souls",
+   "radius": 150,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "x_end",
+   "type": "end"
+  },
+  {
+   "name": "x_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_fail": "x_home",
+   "on_death": "x_home"
+  },
+  {
+   "name": "x_again",
+   "type": "jump",
+   "target": "x_home"
+  }
+ ]
+}
