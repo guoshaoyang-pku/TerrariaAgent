@@ -1,0 +1,169 @@
+{
+ "_doc": "Milestone 5a: Skeletron Prime with the Mechanical Skull that dropped during milestone 4 (Daedalus Stormbow from the Destroyer's Hallowed Bars, Holy Arrows from pixie dust and unicorn horns), on the mech sky bridge.",
+ "include": "campaign_mech.json",
+ "segments": [
+  {
+   "name": "p_home5",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "p_dae",
+   "type": "craft",
+   "item": "DaedalusStormbow",
+   "count": 1,
+   "optional": true,
+   "attempts": 2
+  },
+  {
+   "name": "p_shop5",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 20,
+    "WoodenArrow": 2500
+   },
+   "sell": [
+    "BladedGlove",
+    "Blindfold",
+    "Cutlass",
+    "DemoniteBar",
+    "FastClock",
+    "GoldRing",
+    "GoldenBookcase",
+    "GoldenChair",
+    "GoldenTable",
+    "GoldenToilet",
+    "GoldenWorkbench",
+    "GoodieBag",
+    "Hellstone",
+    "MeatGrinder",
+    "Meteorite",
+    "ObsidianRose",
+    "PalladiumOre",
+    "PlatinumBar",
+    "PlatinumOre",
+    "Shackle",
+    "SilverBullet",
+    "StarCloak",
+    "TitanGlove",
+    "TrifoldMap",
+    "Bookcase",
+    "BatBat",
+    "GillsPotion",
+    "DestroyerMask"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "p_home6",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "p_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1600,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "p_up0",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 900,
+   "attempts": 3,
+   "on_death": "p_up0",
+   "on_fail": "p_wait_day"
+  },
+  {
+   "name": "p_wait_night",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "p_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "attempts": 2,
+   "on_death": "p_wait_day",
+   "on_fail": "p_wait_day"
+  },
+  {
+   "name": "p_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "p_summon",
+   "type": "summon",
+   "item": "MechanicalSkull",
+   "boss": "skeletron_prime",
+   "max_seconds": 300,
+   "attempts": 2
+  },
+  {
+   "name": "p_fight",
+   "type": "fight",
+   "boss": "skeletron_prime",
+   "arena": "flat_platforms",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "p_wait_day",
+   "on_death": "p_wait_day"
+  },
+  {
+   "name": "p_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "p_end",
+   "type": "end"
+  },
+  {
+   "name": "p_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "p_retry",
+   "type": "craft",
+   "item": "MechanicalSkull",
+   "count": 1,
+   "attempts": 1,
+   "on_fail": "p_end"
+  },
+  {
+   "name": "p_back",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500,
+   "on_fail": "p_home5",
+   "on_death": "p_home5"
+  }
+ ]
+}

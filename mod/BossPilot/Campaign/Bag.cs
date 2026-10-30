@@ -92,7 +92,8 @@ internal static class Bag
         if (it.damage <= 0 || it.useAmmo != AmmoID.Arrow || !it.CountsAsClass(DamageClass.Ranged)) return -1f;
         Item ammo = p.ChooseAmmo(it);
         if (ammo == null) return 0.01f * it.damage;
-        return (it.damage + ammo.damage) * 60f / Math.Max(1, it.useTime);
+        // The Daedalus Stormbow drops 3-4 arrows a use (Player.ItemCheck_Shoot, type 3029).
+        return (it.damage + ammo.damage) * 60f / Math.Max(1, it.useTime) * (it.type == ItemID.DaedalusStormbow ? 3.3f : 1f);
     }
 
     /// <summary>A boss fight is on: the best arrows go first.</summary>

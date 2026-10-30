@@ -178,7 +178,7 @@
       ]
     },
     "twins": {
-      "max_duration_seconds": 480,
+      "max_duration_seconds": 540,
       "scenarios": [
         {
           "name": "tw_sky_night",
@@ -194,6 +194,16 @@
           "arena": "open_sky",
           "biome": "space",
           "buffs": "standard"
+        },
+        {
+          "name": "tw_campaign_marrow_night",
+          "loadout": "campaign_marrow",
+          "buffs": "archery"
+        },
+        {
+          "name": "tw_campaign_dae_night",
+          "loadout": "campaign_dae",
+          "buffs": "archery"
         }
       ]
     },
@@ -322,7 +332,7 @@
       ]
     },
     "skeletron_prime": {
-      "max_duration_seconds": 480,
+      "max_duration_seconds": 540,
       "scenarios": [
         {
           "name": "sp_flat_night",
@@ -338,6 +348,16 @@
           "biome": "desert",
           "weather": "sandstorm",
           "buffs": "standard"
+        },
+        {
+          "name": "sp_campaign_marrow_night",
+          "loadout": "campaign_marrow",
+          "buffs": "archery"
+        },
+        {
+          "name": "sp_campaign_dae_night",
+          "loadout": "campaign_dae",
+          "buffs": "archery"
         }
       ]
     },
