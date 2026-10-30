@@ -43,11 +43,11 @@ public abstract class EndgamePlan : BossPlan
     protected Vector2 LeadModel(Player p, Hazard model, Func<Vector2> center)
     {
         model.Rewind();
-        Planner.Model.Capture(p, out Mechs.PState s);
+        Planner.Capture(p, out Mechs.PState s);
         modelPath[0] = center();
         for (int t = 1; t < modelPath.Length; t++)
         {
-            Foot.Step(Planner.Model, ref s, Planner.LastUx, Planner.LastUy);
+            Planner.Step(ref s, Planner.LastUx, Planner.LastUy);
             model.Step(new Vector2(s.X, s.Y));
             modelPath[t] = center();
         }
@@ -77,7 +77,8 @@ public abstract class EndgamePlan : BossPlan
 
         p.controlLeft = ux < 0;
         p.controlRight = ux > 0;
-        p.controlUp = false;
+        // Mount.Hover climbs on up or jump; on foot only the jump key (Foot.Jump) matters.
+        p.controlUp = Planner.Hovering && uy < 0;
         p.controlJump = Planner.LastJump;
         p.controlDown = uy > 0;
 

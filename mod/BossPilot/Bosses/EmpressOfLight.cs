@@ -57,6 +57,7 @@ public sealed class EmpressOfLight : EndgamePlan
                 GiveHealing(p, super: false);
                 break;
         }
+        Kit.Ufo(p, Entry);
         Kit.Buffs(p, s, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance, BuffID.Lifeforce,
             BuffID.Wrath, BuffID.Rage, BuffID.AmmoReservation);
         LoadoutGiver.SetMaxStats(p, life: 500, mana: 200);
@@ -105,7 +106,7 @@ public sealed class EmpressOfLight : EndgamePlan
     protected override void ChooseGoal(Player p, FightContext ctx)
     {
         Point site = ctx.Site;
-        Planner.Box = Arenas.FlightBox(site, ArenaWidth, 14, 0, 95);
+        Planner.Box = Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 24 : 0, 95);
         NPC boss = FindNpc(Entry.NpcId);
         Vector2 home = new(site.X * 16, (site.Y - 45) * 16);
         if (boss == null) { Planner.Goal = home; return; }

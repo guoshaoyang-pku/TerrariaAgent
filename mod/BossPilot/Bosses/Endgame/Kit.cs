@@ -41,6 +41,20 @@ public static class Kit
         p.armor[slot].SetDefaults(type);
     }
 
+    /// <summary>
+    /// Mounts the UFO (Cosmic Car Key, Martian Saucer drop) when the route has it (RouteGear.Ufo:
+    /// Master, after Golem): a hover mount that never tires (Mount.DoesHoverIgnoresFatigue), 8 px/tick,
+    /// hitbox 16 px taller. The endgame planner switches to its hover model (Hover).
+    /// </summary>
+    public static void Ufo(Player p, BossCatalog.BossEntry entry)
+    {
+        if (!RouteGear.Ufo(entry)) return;
+        p.miscEquips[3] = new Item();
+        p.miscEquips[3].SetDefaults(ItemID.CosmicCarKey);
+        if (p.mount.Active) p.mount.Dismount(p);
+        p.mount.SetMount(MountID.UFO, p);
+    }
+
     /// <summary>Pre-fight potions, applied as if drunk; lasts the whole attempt.</summary>
     public static void Buffs(Player p, ScenarioConfig s, params int[] buffs)
     {

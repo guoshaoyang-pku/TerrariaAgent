@@ -23,7 +23,47 @@ public static class Foot
 }
 
 /// <summary>
-/// Receding-horizon planner over the on-foot pilot model (Foot). Candidates are input plans
+/// Pilot dynamics on a hover mount that never tires (Mount.DoesHoverIgnoresFatigue: the UFO, the
+/// Witch's Broom): Player.HorizontalMovement mounted (maxRunSpeed = accRunSpeed = the mount's
+/// run speed, runAcceleration 0.16, airborne coast slowdown runSlowdown/2) and Mount.Hover
+/// (vertical 0.16 accel towards -8 / +8 / 0, doubled while reversing). Tiles are not modelled;
+/// the planner penalizes overlapping them. Positions are centers in world px.
+/// </summary>
+public static class Hover
+{
+    public const float Accel = 0.16f, MaxY = 8f, Slowdown = 0.2f;
+
+    /// <summary>The pilot rides a mount this model covers.</summary>
+    public static bool Rides(Player p) => p.mount.Active && p.mount.Type is Terraria.ID.MountID.UFO or Terraria.ID.MountID.WitchBroom;
+
+    public static void Step(ref Mechs.PState s, int ux, int uy, float maxX)
+    {
+        float vx = s.VX;
+        if (ux != 0)
+        {
+            if (vx * ux < maxX)
+            {
+                if (vx * ux < -Slowdown) vx += ux * Slowdown;
+                vx += ux * Accel;
+            }
+        }
+        else if (vx > Slowdown * 0.5f) vx -= Slowdown * 0.5f;
+        else if (vx < -Slowdown * 0.5f) vx += Slowdown * 0.5f;
+        else vx = 0f;
+
+        float vy = s.VY, lo = -0.001f, hi = -0.001f;
+        if (uy < 0) { vy -= Accel; lo = -MaxY; }
+        else if (uy > 0) { vy += Accel; hi = MaxY; }
+        if (vy < lo) vy = lo - vy < Accel ? lo : vy + Accel;
+        else if (vy > hi) vy = vy - hi < Accel ? hi : vy - Accel;
+
+        s.VX = vx; s.VY = vy;
+        s.X += vx; s.Y += vy;
+    }
+}
+
+/// <summary>
+/// Receding-horizon planner over the pilot's dynamics: on foot (Foot) or on a hover mount (Hover). Candidates are input plans
 /// of one or two segments (left/none/right x up/none/down, switching after 12
 /// ticks) plus the previous best plan shifted by a tick. Each is rolled
 /// forward and scored on predicted clearance to every hazard, distance to the
@@ -49,6 +89,30 @@ public sealed class Planner
     /// <summary>The jump key for this tick's input (Foot.Jump on the captured state).</summary>
     public bool LastJump { get; private set; }
     public readonly Mechs.PilotModel Model = new();
+    /// <summary>The pilot rides a hover mount (Hover) this tick, else it is on foot (Foot).</summary>
+    public bool Hovering { get; private set; }
+    private float hoverMax = 8f;
+    private Vector2 half = Foot.Half;
+
+    /// <summary>The pilot's state and which dynamics apply (Hovering, its hitbox and top speed).</summary>
+    public void Capture(Player p, out Mechs.PState s)
+    {
+        Model.Capture(p, out s);
+        Hovering = Hover.Rides(p);
+        if (Hovering)
+        {
+            hoverMax = p.mount.RunSpeed;
+            half = new Vector2(p.width / 2f, p.height / 2f);
+        }
+        else half = Foot.Half;
+    }
+
+    /// <summary>One tick of the captured dynamics under input (ux, uy).</summary>
+    public void Step(ref Mechs.PState s, int ux, int uy)
+    {
+        if (Hovering) Hover.Step(ref s, ux, uy, hoverMax);
+        else Foot.Step(Model, ref s, ux, uy);
+    }
     public float LastCost { get; private set; }
     public float LastMinClearance { get; private set; }
 
@@ -72,7 +136,7 @@ public sealed class Planner
 
     public (int ux, int uy) Plan(Player p, List<Hazard> hazards)
     {
-        Model.Capture(p, out Mechs.PState s0);
+        Capture(p, out Mechs.PState s0);
         Vector2 pos = new(s0.X, s0.Y);
         if (evalTicks.Length == 0 || evalTicks[^1] != Horizon)
         {
@@ -103,7 +167,7 @@ public sealed class Planner
                 if (h.Dead) break;
                 h.Emit(scratch);
                 // Keep only shapes the pilot (running, falling or flying) could reach by then.
-                float reach = Math.Max(Model.AccRun, Model.MaxFall) * tick + Soft + Margin + 30f;
+                float reach = (Hovering ? Math.Max(hoverMax, Hover.MaxY) : Math.Max(Model.AccRun, Model.MaxFall)) * tick + Soft + Margin + 30f;
                 foreach (Shape sh in scratch) if (sh.Reach(pos) <= reach) fixedShapes[k].Add(sh);
                 scratch.Clear();
             }
@@ -132,7 +196,7 @@ public sealed class Planner
         }
         previous = bestPlan;
         (LastUx, LastUy) = bestPlan.At(1);
-        LastJump = Foot.Jump(Model, s0, LastUy);
+        LastJump = Hovering ? LastUy < 0 && p.velocity.Y == 0f : Foot.Jump(Model, s0, LastUy);
         LastCost = best; LastMinClearance = bestMin;
         return (LastUx, LastUy);
     }
@@ -149,7 +213,7 @@ public sealed class Planner
             while (t < evalTicks[k - 1])
             {
                 (int ux, int uy) = plan.At(++t);
-                Foot.Step(Model, ref s, ux, uy);
+                Step(ref s, ux, uy);
                 pos = new Vector2(s.X, s.Y);
                 foreach (Hazard h in reactive) if (!h.Dead) h.Step(pos);
             }
@@ -157,8 +221,8 @@ public sealed class Planner
             foreach (Hazard h in reactive) if (!h.Dead) h.Emit(scratch);
 
             float c = float.MaxValue;
-            foreach (Shape sh in fixedShapes[k]) c = Math.Min(c, sh.Clearance(pos, Foot.Half));
-            foreach (Shape sh in scratch) c = Math.Min(c, sh.Clearance(pos, Foot.Half));
+            foreach (Shape sh in fixedShapes[k]) c = Math.Min(c, sh.Clearance(pos, half));
+            foreach (Shape sh in scratch) c = Math.Min(c, sh.Clearance(pos, half));
             c -= Margin;
             minClear = Math.Min(minClear, c);
             // Weight per tick of horizon covered by this sample.
@@ -172,6 +236,8 @@ public sealed class Planner
             float oy = Math.Max(Box.Top - pos.Y, pos.Y - Box.Bottom);
             if (ox > 0) bounds += ox;
             if (oy > 0) bounds += oy;
+            // The hover model ignores tiles: keep its path out of them.
+            if (Hovering && k % 3 == 0 && Collision.SolidCollision(pos - half, (int)(half.X * 2), (int)(half.Y * 2))) bounds += 400f;
         }
         return danger + goal * GoalWeight / steps * 10f + bounds * 0.05f;
     }

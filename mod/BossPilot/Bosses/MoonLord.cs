@@ -60,6 +60,7 @@ public sealed class MoonLord : EndgamePlan
                 break;
         }
         GiveHealing(p, super: true);
+        Kit.Ufo(p, Entry);
         Kit.Buffs(p, s, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance, BuffID.Lifeforce,
             BuffID.Wrath, BuffID.Rage, BuffID.AmmoReservation);
         LoadoutGiver.SetMaxStats(p, life: 500, mana: 200);
@@ -205,8 +206,8 @@ public sealed class MoonLord : EndgamePlan
         Point site = ctx.Site;
         // Space leaves only the band between the world-top clamp and a little below the sky-layer edge.
         Planner.Box = ctx.Scenario.Biome == "space"
-            ? Arenas.FlightBox(site, ArenaWidth, 14, 0, 120)
-            : Arenas.FlightBox(site, ArenaWidth, 14, 0, 90);
+            ? Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 3 : 0, 120)
+            : Arenas.FlightBox(site, ArenaWidth, 14, Planner.Hovering ? 18 : 0, 90);
         NPC core = FindNpc(NPCID.MoonLordCore);
         Vector2 mid = Planner.Box.Center.ToVector2();
         // The space band is thin: sit in its lower part so a diagonal climb away from a ray has room.

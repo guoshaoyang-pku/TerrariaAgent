@@ -57,6 +57,7 @@ public sealed class LunaticCultist : EndgamePlan
                 GiveHealing(p, super: false);
                 break;
         }
+        Kit.Ufo(p, Entry);
         Kit.Buffs(p, s, BuffID.Ironskin, BuffID.Regeneration, BuffID.Endurance, BuffID.Lifeforce,
             BuffID.Wrath, BuffID.Rage, BuffID.AmmoReservation);
         LoadoutGiver.SetMaxStats(p, life: 500, mana: 200);
@@ -105,7 +106,7 @@ public sealed class LunaticCultist : EndgamePlan
     protected override void ChooseGoal(Player p, FightContext ctx)
     {
         Point site = ctx.Site;
-        Planner.Box = Arenas.FlightBox(site, ArenaWidth, 12, 0, 80);
+        Planner.Box = Arenas.FlightBox(site, ArenaWidth, 12, Planner.Hovering ? 20 : 0, 80);
         Vector2 home = new(site.X * 16, (site.Y - 40) * 16);
         NPC boss = FindNpc(Entry.NpcId);
         if (boss == null) { Planner.Goal = home; return; }

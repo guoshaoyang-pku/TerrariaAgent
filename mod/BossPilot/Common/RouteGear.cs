@@ -13,6 +13,9 @@ namespace BossPilot.Common;
 /// - No Witch's Broom (Pumpkin Moon) and no wings before Golem: the route reaches flight with
 ///   Golem's Beetle Husks. Until then the pilot runs and jumps on boots and bottles.
 /// - Ammo is the world evil's: Crimson gives Ichor (-15 defense) from hardmode Crimson monsters.
+/// - Master's endgame (after Golem) may ride the UFO (Cosmic Car Key, Martian Madness, which
+///   starts after Golem): Master runs fly it there (limityou250's route), and on foot the Moon
+///   Lord's deathray sweeps are not escapable. Classic stays on foot. (User decision, 2026-10-30.)
 /// </summary>
 public static class RouteGear
 {
@@ -30,6 +33,9 @@ public static class RouteGear
 
     private static readonly HashSet<int> Banned = [ItemID.ChlorophyteBullet, ItemID.ChlorophyteArrow, ItemID.WitchBroom];
 
+    /// <summary>The UFO is on the route for this boss: Master, after Golem.</summary>
+    public static bool Ufo(BossCatalog.BossEntry entry) => Main.masterMode && entry.ProgressionOrder > WingsAfter;
+
     /// <summary>Mobility accessories for a boss at this progression order.</summary>
     public static int[] Mobility(int order) => order > WingsAfter ? Winged : Foot;
 
@@ -44,13 +50,14 @@ public static class RouteGear
         {
             if (it.IsAir) return;
             bool wings = it.wingSlot > 0;
-            if (!Banned.Contains(it.type) && (wingsOk || !wings)) return;
+            bool ufo = it.type == ItemID.CosmicCarKey;
+            if (!Banned.Contains(it.type) && (wingsOk || !wings) && (!ufo || Ufo(entry))) return;
             mod.Logger.Warn($"[BossPilot] kit rule: removed {Lang.GetItemNameValue(it.type)} ({where}) for {entry.Name}");
             it.TurnToAir();
         }
         for (int i = 0; i < 58; i++) Check(p.inventory[i], $"inventory {i}");
         for (int i = 0; i < p.armor.Length; i++) Check(p.armor[i], $"armor {i}");
         for (int i = 0; i < p.miscEquips.Length; i++) Check(p.miscEquips[i], $"misc {i}");
-        if (p.mount.Active && p.mount.Type == MountID.WitchBroom) p.mount.Dismount(p);
+        if (p.mount.Active && (p.mount.Type == MountID.WitchBroom || p.mount.Type == MountID.UFO && !Ufo(entry))) p.mount.Dismount(p);
     }
 }
