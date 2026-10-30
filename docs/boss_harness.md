@@ -86,3 +86,13 @@ GUI 自动运行（`scripts/run_trial.sh`）在进入世界约 1 秒后才准备
 - 只用无头服务器跑试炼，不启动游戏客户端窗口。
 - 世界规则、Boss AI 以 `third_party/kernel/tModLoader-v2026.08.3.0/`（运行时内核，Terraria 1.4.4.9）为准。
 - 目标：标准平台场地、对应群落/时间，尽量无伤（`hits == 0`）且用时最短；配装要符合该 Boss 的流程阶段。
+
+## 远程 worker（pro5k 服务器）
+
+agent、源码和编译都留在本机，只把无头服务器放到服务器上跑（`scripts/remote.py`）。
+
+- 每台 pro5k（`pro5kvrdma1`–`6`，各 384 核、1.5 TB 内存，Ubuntu 22.04）上有 `/data/terraria_agent/`：`tml/`（本机 tModLoader 的拷贝，去掉日志和 macOS 自带的 dotnet）、`dotnet/`（官方 dotnet-install.sh 装的 .NET 8 运行时，8.0.33）、`repo/`（scripts、configs、`.runs/_world_*` 模板世界）、`build/Mods/BossPilot.tmod`。只装在这个目录下，不动机器上的其他东西。
+- `remote.py push HOSTS [--build DIR]`：同步脚本、配置、编译好的模组和模板世界（rsync，只传改动）。
+- `remote.py run HOSTS RUN -- <run_trials 参数>`：按场景分到几台机器，在那边跑 `run_trials.py`（`BOSSPILOT_TML`、`BOSSPILOT_DOTNET_ROOT`、`BOSSPILOT_BUILD` 指向那边的拷贝），跑完把结果行拉回 `.runs/RUN/<host>/`。连接建立时失败（ssh 255）会重试。
+- `run_trials.py` 在服务器数多于场景数时，把每次尝试拆成单独的任务，所以一台机器能同时开几十上百个服务器。
+- 实测：全量大师 47 场景 × 3 次（141 次）六台机器 2 分 42 秒跑完（本机每场景 2 次要 25–30 分钟）；单个服务器中位 14.3 倍速。本机到服务器 ssh 往返 0.6–1 秒，传 155 MB 约 11 秒。
