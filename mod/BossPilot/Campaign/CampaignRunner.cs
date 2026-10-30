@@ -576,6 +576,19 @@ public sealed class CampaignRunner
                     Point g = s.Target == "temple" ? d : new Point(d.X - 4, d.Y + 1);
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = g.X, Y = g.Y, MaxSeconds = s.MaxSeconds, Start = "continue" });
                 }
+                // target "cultist": the site of the Cultist's floor (its hall levels it from there); "cultist_wait":
+                // the floor's far end from the dungeon door, out of the ritual's sight.
+                if (s.Target == "cultist")
+                {
+                    Point cs = CultistArena.Site() ?? throw new InvalidOperationException("no site for the Cultist's floor");
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = cs.X, Y = cs.Y - 1, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
+                if (s.Target == "cultist_wait")
+                {
+                    if (arenaSite.X < 0) throw new InvalidOperationException("no arena built yet");
+                    Point w = CultistArena.FarEnd(arenaSite);
+                    return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = w.X, Y = w.Y, MaxSeconds = s.MaxSeconds, Start = "continue" });
+                }
                 // target "underground": 30 rows under the cavern line below the spawn (out of a solar eclipse's reach).
                 if (s.Target == "underground")
                     return TaskExec.Create(new ExploreTask { Name = s.Label, Type = "goto", X = Main.spawnTileX, Y = (int)Main.rockLayer + 30, MaxSeconds = s.MaxSeconds, Start = "continue" });
@@ -675,7 +688,12 @@ public sealed class CampaignRunner
                 }
                 return new SkyBridgeTask(s.Target ?? "evil", s.Rise, s.Half, s.Offset, bridge);
             case "hall":
+                // target "cultist": the level floor beside the dungeon door (CultistArena).
+                if (s.Target == "cultist")
+                    return new HallTask(at: CultistArena.Site() ?? throw new InvalidOperationException("no site for the Cultist's floor"), half: CultistArena.Half);
                 return new HallTask();
+            case "ritual":
+                return new RitualTask();
             case "temple_room":
                 return new HallTask(temple: true);
             case "old_man":

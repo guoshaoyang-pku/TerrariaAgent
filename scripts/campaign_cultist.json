@@ -1,0 +1,223 @@
+{
+ "_doc": "Milestone 9: the Lunatic Cultist. A level floor is dug beside the dungeon door (the hall builder at a surface row), the pilot waits at its far end until the ritual appears, shoots the archers and devotees, and fights the Cultist on foot on the floor (CultistGround: harness 7/8 flat).",
+ "include": "campaign_golem.json",
+ "goal": "lunatic_cultist",
+ "segments": [
+  {
+   "name": "c_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "c_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "WoodenArrow": 1800,
+    "LesserHealingPotion": 30
+   },
+   "sell": [
+    "Granite",
+    "GoodieBag",
+    "AncientGoldHelmet",
+    "NightVisionHelmet",
+    "BatBat",
+    "Yelets",
+    "MythrilOre",
+    "PalladiumHelmet",
+    "PalladiumBreastplate",
+    "PalladiumLeggings",
+    "HallowedHelmet",
+    "HallowedPlateMail",
+    "HallowedGreaves",
+    "AdamantiteOre",
+    "PalladiumOre",
+    "PlatinumOre"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "_why": "Chlorophyte armor replaces the Hallowed set (sold to pay for the arrows)"
+  },
+  {
+   "name": "c_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "c_bars",
+   "type": "craft",
+   "item": "ChlorophyteBar",
+   "count": 12,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_arrows",
+   "type": "craft",
+   "item": "ChlorophyteArrow",
+   "count": 3500,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_bloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 3,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "ArcheryPotion": 1,
+    "IronskinPotion": 1,
+    "RegenerationPotion": 1
+   }
+  },
+  {
+   "name": "c_mush",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 1,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "RegenerationPotion": 1
+   }
+  },
+  {
+   "name": "c_home3",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "c_arch",
+   "type": "craft",
+   "item": "ArcheryPotion",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_iron",
+   "type": "craft",
+   "item": "IronskinPotion",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_regen",
+   "type": "craft",
+   "item": "RegenerationPotion",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_go",
+   "type": "goto_arena",
+   "target": "cultist",
+   "max_seconds": 2400,
+   "attempts": 3,
+   "on_death": "c_go",
+   "_why": "the dungeon door is ~1600 tiles west of home"
+  },
+  {
+   "name": "c_hall",
+   "type": "hall",
+   "target": "cultist",
+   "max_seconds": 3600,
+   "attempts": 2,
+   "on_death": "c_go",
+   "checkpoint": true,
+   "_why": "harness on foot: flat 190-wide floor 7/8, the hilly ground by the door 0/8, an underground hall 0/10"
+  },
+  {
+   "name": "c_away",
+   "type": "goto_arena",
+   "target": "cultist_wait",
+   "max_seconds": 900,
+   "attempts": 2,
+   "on_death": "c_go"
+  },
+  {
+   "name": "c_ready",
+   "type": "wait",
+   "until": "ritual",
+   "max_seconds": 1800,
+   "attempts": 1,
+   "on_death": "c_go",
+   "_why": "the ritual spawns only while no player is within ~72x40 tiles of the door; 12 game minutes after the last Cultist"
+  },
+  {
+   "name": "c_buffs",
+   "type": "buffs",
+   "max_seconds": 150,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_ritual",
+   "type": "ritual",
+   "max_seconds": 900,
+   "attempts": 2,
+   "on_death": "c_go"
+  },
+  {
+   "name": "c_back",
+   "type": "goto_arena",
+   "max_seconds": 300,
+   "attempts": 1,
+   "optional": true,
+   "on_death": "c_go"
+  },
+  {
+   "name": "c_fight",
+   "type": "fight",
+   "boss": "lunatic_cultist",
+   "site_dy": 0,
+   "max_seconds": 600,
+   "attempts": 1,
+   "on_fail": "c_go",
+   "on_death": "c_go"
+  },
+  {
+   "name": "c_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "c_home4",
+   "type": "home",
+   "optional": true,
+   "attempts": 2,
+   "max_seconds": 2400,
+   "checkpoint": true
+  },
+  {
+   "name": "c_end",
+   "type": "end"
+  },
+  {
+   "name": "c_again",
+   "type": "jump",
+   "target": "c_home"
+  }
+ ]
+}

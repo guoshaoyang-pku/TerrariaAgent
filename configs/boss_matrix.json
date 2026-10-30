@@ -962,6 +962,73 @@
           "biome": "dungeon",
           "weather": "rain",
           "buffs": "standard"
+        },
+        {
+          "name": "lc_campaign_flat",
+          "loadout": "campaign",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_natural",
+          "loadout": "campaign",
+          "arena": "natural",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_tsg",
+          "loadout": "campaign_tsg",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_holy",
+          "loadout": "campaign_holy",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_regen",
+          "loadout": "campaign_regen",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_sky_regen",
+          "loadout": "campaign_regen",
+          "arena": "sky",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_sky2_regen",
+          "loadout": "campaign_regen",
+          "arena": "sky2",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_hall_regen",
+          "loadout": "campaign_regen",
+          "arena": "hall",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_wide_regen",
+          "loadout": "campaign_regen",
+          "arena": "flat_wide",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_regen500",
+          "loadout": "campaign_regen500",
+          "arena": "flat",
+          "time": "day"
+        },
+        {
+          "name": "lc_campaign_flat_regen_lantern",
+          "loadout": "campaign_regen",
+          "arena": "flat",
+          "time": "day",
+          "temple_regen": true
         }
       ]
     },

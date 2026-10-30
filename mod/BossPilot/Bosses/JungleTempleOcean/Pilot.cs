@@ -216,6 +216,9 @@ public abstract class Threat
 
     /// <summary>Fill Boxes[k] = danger box k+1 ticks ahead. centers[k] = pilot center at the same tick (reactive only).</summary>
     public abstract void Predict(Vector2[] centers);
+
+    /// <summary>Separation in px between the pilot's box and this threat k+1 ticks ahead (negative: overlap).</summary>
+    public virtual float Gap(int k, in Box pilot) => Box.Gap(pilot, Boxes[k]);
 }
 
 /// <summary>Constant-velocity body (most projectiles), optionally with gravity.</summary>
@@ -429,7 +432,7 @@ public sealed class Planner
                 for (int k = 0; k < H; k++)
                 {
                     if (!bx[k].Valid) continue;
-                    float gap = Box.Gap(path[k].Box, bx[k]) - (t.Margin + t.Grow * k);
+                    float gap = t.Gap(k, path[k].Box) - (t.Margin + t.Grow * k);
                     if (gap < 0f)
                     {
                         cost += HitCost * decay[k] * t.Weight;

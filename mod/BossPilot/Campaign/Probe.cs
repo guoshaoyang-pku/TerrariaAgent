@@ -46,7 +46,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             spawn = new[] { Main.spawnTileX, Main.spawnTileY },
             world = new { Main.maxTilesX, Main.maxTilesY, surface = (int)Main.worldSurface, rock = (int)Main.rockLayer, WorldGen.crimson, Main.GameMode, seed = Main.ActiveWorldFileData?.SeedText,
                 invasion = new { type = Main.invasionType, size = Main.invasionSize, start = Main.invasionSizeStart, x = (int)Main.invasionX, NPC.downedPirates, NPC.downedGoblins },
-                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple(), life_fruit = LifeFruit() },
+                mechs = new { NPC.downedMechBoss1, NPC.downedMechBoss2, NPC.downedMechBoss3 }, bulbs = Bulbs(), temple = Temple(), life_fruit = LifeFruit(), dungeon = Dungeon() },
             time = new { Main.dayTime, Main.time },
             altars,
             altar_list = altarList.OrderBy(a => System.Math.Abs(a[0] - Main.spawnTileX)).ToArray(),
@@ -59,6 +59,7 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
         File.WriteAllText(Path.Combine(outDir, "probe.json"), JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
         File.WriteAllText(Path.Combine(outDir, "orb_maps.txt"), OrbMaps());
         if (templeMap != null) File.WriteAllText(Path.Combine(outDir, "temple_map.txt"), templeMap);
+        if (dungeonMap != null) File.WriteAllText(Path.Combine(outDir, "dungeon_map.txt"), dungeonMap);
         File.WriteAllText(Path.Combine(outDir, "evil_grid.txt"), Grid(Landmarks.Spans().Where(s => s.Biome is "corruption" or "crimson")));
         File.WriteAllText(Path.Combine(outDir, "hell_grid.txt"), HellGrid());
         File.WriteAllText(Path.Combine(outDir, "world_map.txt"), WorldMap());
@@ -204,6 +205,44 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
             templeMap = sb.ToString();
         }
         return new { altar, doors, bricks = new[] { bx0, by0, bx1, by1 }, cell_chests = cells, room = roomInfo };
+    }
+
+    private static string dungeonMap;
+
+    /// <summary>
+    /// The dungeon door where the Cultist ritual chants (CultistRitual.TrySpawning at Main.dungeonX/Y): its
+    /// timers, the NPCs there, and a map around it (# solid, B dungeon brick, = platform, w wall only, O the
+    /// ritual's anchor tile).
+    /// </summary>
+    private static object Dungeon()
+    {
+        int dx = Main.dungeonX, dy = Main.dungeonY;
+        var sb = new System.Text.StringBuilder();
+        for (int y = dy - 45; y <= dy + 12; y++)
+        {
+            sb.Append($"{y,5} ");
+            for (int x = dx - 100; x <= dx + 100; x++)
+            {
+                if (!WorldGen.InWorld(x, y, 2)) { sb.Append(' '); continue; }
+                Tile t = Main.tile[x, y];
+                char c = '.';
+                if (x == dx && y == dy) c = 'O';
+                else if (t.HasTile && TileID.Sets.Platforms[t.TileType]) c = '=';
+                else if (t.HasTile && Main.tileDungeon[t.TileType]) c = 'B';
+                else if (t.HasTile && Main.tileSolid[t.TileType]) c = '#';
+                else if (t.WallType > 0) c = 'w';
+                sb.Append(c);
+            }
+            sb.AppendLine();
+        }
+        dungeonMap = sb.ToString();
+        var npcs = Main.npc.Where(n => n.active && System.Math.Abs(n.Center.X / 16 - dx) < 150 && System.Math.Abs(n.Center.Y / 16 - dy) < 80)
+            .Select(n => new { n.type, name = Lang.GetNPCNameValue(n.type), x = (int)(n.Center.X / 16), y = (int)(n.Center.Y / 16) }).ToArray();
+        var surface = new List<int>();
+        for (int x = System.Math.Max(50, dx - 400); x <= System.Math.Min(Main.maxTilesX - 50, dx + 400); x++)
+            surface.Add(Bosses.JungleTempleOcean.Arenas.Surface(x));
+        return new { x = dx, y = dy, surface_x0 = System.Math.Max(50, dx - 400), surface, Terraria.GameContent.Events.CultistRitual.delay, Terraria.GameContent.Events.CultistRitual.recheck,
+            NPC.downedGolemBoss, NPC.downedBoss3, NPC.downedAncientCultist, npcs };
     }
 
     /// <summary>Life Fruit (tile 236, top-left frame) in the world.</summary>

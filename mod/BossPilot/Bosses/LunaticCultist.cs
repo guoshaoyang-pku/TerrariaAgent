@@ -30,8 +30,25 @@ public sealed class LunaticCultist : EndgamePlan
     // - stage_plus = post-Cultist: Vortex Beater + Vortex armor, Celestial Shell, Super Healing.
     // - min_preboss: Megashark + Crystal Bullets, Hallowed armor.
     // Witch's Broom for infinite hover in all tiers (Pumpkin Moon, post-Plantera).
+    // The campaign's fights (and the harness's "campaign" loadouts) are on foot: see CultistGround.
+    private readonly JungleTempleOcean.CultistGround ground = new();
+    private static bool OnFoot(ScenarioConfig s) => s.Loadout.StartsWith("campaign") || s.Name.StartsWith("campaign_");
+
+    public override bool Control(Player p, NPC boss, FightContext ctx) =>
+        OnFoot(ctx.Scenario) ? ground.Control(p, boss, ctx) : base.Control(p, boss, ctx);
+
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        if (OnFoot(ctx.Scenario)) ground.Adopted(p, ctx);
+    }
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
+        if (OnFoot(s))
+        {
+            ground.GrantLoadout(p, s);
+            return;
+        }
         Kit.Reset(p);
         Kit.Progress(Entry.ProgressionOrder);
         switch (s.Loadout)
@@ -68,14 +85,23 @@ public sealed class LunaticCultist : EndgamePlan
     /// <summary>The fight happens in front of the dungeon entrance, where the devotees chant.</summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
+        if (OnFoot(s)) return ground.ArenaSite(s);
         int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
         return new Point(x, Arenas.SurfaceAt(x));
     }
 
-    public override void DecorateArena(Point site, ScenarioConfig s) => Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 2, gap: 8);
+    public override void DecorateArena(Point site, ScenarioConfig s)
+    {
+        if (OnFoot(s)) ground.DecorateArena(site, s);
+        else Arenas.Platforms(site, ArenaWidth, ArenaHeight, rows: 2, gap: 8);
+    }
 
     /// <summary>The Cultist rises from the devotees' tablet just ahead of the pilot.</summary>
-    public override void SpawnBoss(Player p, ScenarioConfig s) => SpawnAbove(p, Entry.NpcId, 14);
+    public override void SpawnBoss(Player p, ScenarioConfig s)
+    {
+        if (OnFoot(s)) ground.SpawnBoss(p, s);
+        else SpawnAbove(p, Entry.NpcId, 14);
+    }
 
     protected override void CollectHazards(Player p, FightContext ctx)
     {
@@ -131,7 +157,7 @@ public sealed class LunaticCultist : EndgamePlan
         Planner.Goal = Vector2.Clamp(goal, Planner.Box.TopLeft(), Planner.Box.BottomRight());
     }
 
-    private static Vector2? RitualCenter(NPC boss)
+    internal static Vector2? RitualCenter(NPC boss)
     {
         int i = (int)boss.ai[2];
         if (i >= 0 && i < Main.maxProjectiles && Main.projectile[i].active && Main.projectile[i].type == ProjectileID.CultistRitual)
@@ -153,7 +179,7 @@ public sealed class LunaticCultist : EndgamePlan
         return Lead(p, boss.Center, boss.ai[0] == 1f ? boss.velocity * 0.5f : boss.velocity);
     }
 
-    private static bool ClearShot(Vector2 from, NPC target)
+    internal static bool ClearShot(Vector2 from, NPC target)
     {
         Shape line = Shape.Segment(from, target.Center, 6f);
         foreach (NPC n in Main.npc)

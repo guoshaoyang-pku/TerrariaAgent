@@ -673,6 +673,8 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         // No solar eclipse or blood moon; a Plantera's Bulb has grown somewhere.
         "calm" => !Main.eclipse && !Main.bloodMoon,
         "bulb" => HallTask.AnyBulb(),
+        // The Cultist's ritual has appeared at the dungeon door (CultistRitual.TrySpawning).
+        "ritual" => NPC.AnyNPCs(NPCID.CultistTablet) || NPC.AnyNPCs(NPCID.CultistBoss),
         _ => false,
     };
 

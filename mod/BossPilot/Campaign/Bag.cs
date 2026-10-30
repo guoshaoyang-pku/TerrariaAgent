@@ -279,9 +279,16 @@ internal static class Bag
         or ItemID.PlatinumWatch or ItemID.MetalDetector or ItemID.Radar or ItemID.FishermansGuide or ItemID.WeatherRadio
         or ItemID.Sextant or ItemID.LifeformAnalyzer or ItemID.DPSMeter or ItemID.Stopwatch or ItemID.TallyCounter
         or ItemID.MagmaStone ? 0
-        // A ranged boss pilot: damage and armor penetration first, debuff immunities nobody inflicts last.
+        // A ranged boss pilot: damage first, then running speed (every plan dodges on foot; the harness kits
+        // all wear boots, the campaign's stayed in the bag behind a Titan Glove and a Lucky Coin), the potion
+        // cooldown, then armor penetration and longer immunity; the necklace worn least goes for the wings.
+        // Debuff immunities nobody inflicts last.
         : it.type is ItemID.MagicQuiver or ItemID.RangerEmblem or ItemID.AvengerEmblem or ItemID.DestroyerEmblem ? 20
-        : it.type is ItemID.SharkToothNecklace or ItemID.CrossNecklace or ItemID.StarVeil ? 15
+        : it.type is ItemID.HermesBoots or ItemID.FlurryBoots or ItemID.SailfishBoots or ItemID.SandBoots or ItemID.SpectreBoots
+            or ItemID.LightningBoots or ItemID.FrostsparkBoots or ItemID.AmphibianBoots or ItemID.TerrasparkBoots ? 18
+        : it.type is ItemID.PhilosophersStone or ItemID.CharmofMyths ? 16
+        : it.type is ItemID.CrossNecklace or ItemID.StarVeil ? 15
+        : it.type is ItemID.SharkToothNecklace ? 14
         : it.type is ItemID.Blindfold or ItemID.Megaphone or ItemID.Vitamins or ItemID.ArmorPolish or ItemID.Bezoar
             or ItemID.AdhesiveBandage or ItemID.FastClock or ItemID.TrifoldMap or ItemID.Nazar ? 1
         : it.rare + 1 + it.defense;

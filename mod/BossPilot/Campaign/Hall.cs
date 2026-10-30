@@ -31,8 +31,10 @@ internal static class HallPlan
 /// rows 11/22/33, 2/3 without rows; unprepared 0/9): its Wooden Spikes and any block that is not Lihzahrd
 /// brick mined, then the corridor neck walled up from the room side so Lihzahrds and Flying Snakes stay out.
 /// The navigator places nothing in the room (gc8: its bridge across the room boxed the pilot in).
+/// With `at` (the Cultist's floor beside the dungeon, CultistArena) the same digging levels a given row of the
+/// surface: hills in the box above it cut away, its holes over valleys filled, `half` tiles either side.
 /// </summary>
-internal sealed class HallTask(bool temple = false) : Step
+internal sealed class HallTask(bool temple = false, Point? at = null, int half = HallPlan.Half) : Step
 {
     public Point Site { get; private set; } = new(-1, -1);
     private enum Op { Band, Platforms, Floor, Seal, Clean }
@@ -64,18 +66,26 @@ internal sealed class HallTask(bool temple = false) : Step
             Begin(p);
             return;
         }
-        Point? b = NearestBulb(Navigator.NodeOf(p));
-        if (b == null)
+        if (at is Point site)
         {
-            Result = "fail: no Plantera's Bulb in the world";
-            return;
+            bulb = new Point(-10, -10);
+            Site = site;
         }
-        bulb = b.Value;
-        floor = bulb.Y + 2;
+        else
+        {
+            Point? b = NearestBulb(Navigator.NodeOf(p));
+            if (b == null)
+            {
+                Result = "fail: no Plantera's Bulb in the world";
+                return;
+            }
+            bulb = b.Value;
+            Site = new Point(bulb.X, bulb.Y + 2);
+        }
+        floor = Site.Y;
         top = floor - HallPlan.Height;
-        x0 = bulb.X - HallPlan.Half;
-        x1 = bulb.X + HallPlan.Half;
-        Site = new Point(bulb.X, floor);
+        x0 = Site.X - half;
+        x1 = Site.X + half;
         int[] plat = HallPlan.Rows.Select(r => floor - r).ToArray();
         int dir = 1;
         // Sections between the platform rows, top-down; each in bands of three rows standing on the row below.
