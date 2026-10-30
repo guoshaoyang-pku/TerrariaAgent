@@ -505,6 +505,8 @@ internal sealed class BiomeGotoTask(string biome) : Step
                 // Room for spawns: enemies come on open cells near the pilot (cr5_dst: 26 of 30 Soul of Night hunts
                 // in pockets of a hardmode crimson stripe ended "quiet spot").
                 if (!Surface && OpenCells(x, y) < 250) continue;
+                // Not in a spider cave: Black Recluses on its walls killed 44 Soul of Night hunts in cr5_dst.
+                if (SpiderWalls(x, y) > 30) continue;
                 float score = Resources.TravelEstimate(at, new Point(x, y)) - n * 2f;
                 if (score < bestScore)
                 {
@@ -528,6 +530,15 @@ internal sealed class BiomeGotoTask(string biome) : Step
         spot = best.Value;
         Tried.Add(spot);
         Nav.SetGoal(new BoxGoal(spot.X - 2, spot.Y - 4, spot.X + 1, spot.Y - 1));
+    }
+
+    private static int SpiderWalls(int x, int y)
+    {
+        int n = 0;
+        for (int cx = x - 30; cx <= x + 30; cx++)
+        for (int cy = y - 24; cy <= y + 12; cy++)
+            if (WorldGen.InWorld(cx, cy, 1) && Main.tile[cx, cy].WallType == WallID.SpiderUnsafe) n++;
+        return n;
     }
 
     /// <summary>Free cells (no solid tile, no liquid) in the 40 x 24 box around a standing spot.</summary>

@@ -483,6 +483,10 @@
    "optional": true,
    "on_death": "g_home0",
    "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "skip_any": {
     "DemonWings": 1
    }
   },
@@ -496,6 +500,10 @@
    "optional": true,
    "attempts": 1,
    "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "skip_any": {
     "DemonWings": 1
    }
   },
@@ -512,6 +520,10 @@
    "attempts": 1,
    "on_death": "g_home0",
    "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "skip_any": {
     "DemonWings": 1
    }
   },
@@ -523,6 +535,10 @@
    "optional": true,
    "attempts": 1,
    "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "skip_any": {
     "DemonWings": 1
    }
   },
@@ -538,6 +554,10 @@
    "on_fail": "g_home0",
    "on_death": "g_home0",
    "skip_if": {
+    "Feather": 10,
+    "SoulofFlight": 20
+   },
+   "skip_any": {
     "DemonWings": 1
    }
   },
