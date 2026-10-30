@@ -416,9 +416,9 @@ public sealed class CampaignRunner
                 job.Segments.Insert(segIndex, s);
             }
             // on_fail loops (a craft failing back to its gathering step) must not spin forever.
-            if (visits.GetValueOrDefault(s.Label) > 30)
+            if (visits.GetValueOrDefault(s.Label) > s.MaxVisits)
             {
-                Finish($"failed: {s.Label} started more than 30 times");
+                Finish($"failed: {s.Label} started more than {s.MaxVisits} times");
                 return;
             }
             visits[s.Label] = visits.GetValueOrDefault(s.Label) + 1;
@@ -485,6 +485,18 @@ public sealed class CampaignRunner
         int Item() => Bag.Id(s.Item);
         switch (s.Type)
         {
+            case "ore" when s.Total:
+            {
+                // The total to hold: what is already in the bag counts (vg5/vg6: each death asked for 300 more).
+                int held = (s.Ores ?? []).Where(o => Resources.OreTiles.ContainsKey(o) && Resources.TileDrop.ContainsKey(Resources.OreTiles[o]))
+                    .Sum(o => Bag.Count(p, Resources.TileDrop[Resources.OreTiles[o]]));
+                if (held >= s.Count) return new FailedStep("success");
+                return TaskExec.Create(new ExploreTask
+                {
+                    Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count - held, X = s.X, Y = s.Y,
+                    MaxSeconds = s.MaxSeconds, Start = "continue",
+                });
+            }
             case "landmark":
             case "goto":
             case "ore":

@@ -873,6 +873,28 @@
           "temple_rows": [],
           "temple_clear": true,
           "temple_seal": true
+        },
+        {
+          "name": "gl_sn_chloro",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_chloro",
+          "temple_rows": [],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_sn_chloro_holy",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_chloro_holy",
+          "temple_rows": [],
+          "temple_clear": true,
+          "temple_seal": true
         }
       ]
     },

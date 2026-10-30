@@ -45,7 +45,7 @@ public sealed class ScenarioConfig
     public static readonly string[] Biomes = ["forest", "corruption", "crimson", "jungle", "underground_jungle", "ocean", "underworld", "dungeon", "hallow", "desert", "snow", "space"];
     public static readonly string[] Times = ["day", "night"];
     public static readonly string[] Weathers = ["clear", "rain", "sandstorm", "blizzard", "wind"];
-    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", "campaign", "campaign_wings", "campaign_pal", "campaign_pal0", "campaign_marrow", "campaign_marrow0", "campaign_dae", "campaign_marrowh", "campaign_rep", "campaign_buffs", "campaign_gl", "campaign_chloro", "campaign_dae_buffs", "campaign_brew", "campaign_swift", "campaign_endur", "campaign_455", "campaign_irs", "campaign_optic", "campaign_optic_brew"];
+    public static readonly string[] Loadouts = ["stage_default", "min_preboss", "stage_plus", "campaign", "campaign_wings", "campaign_pal", "campaign_pal0", "campaign_marrow", "campaign_marrow0", "campaign_dae", "campaign_marrowh", "campaign_rep", "campaign_buffs", "campaign_gl", "campaign_chloro", "campaign_dae_buffs", "campaign_brew", "campaign_swift", "campaign_endur", "campaign_455", "campaign_irs", "campaign_optic", "campaign_optic_brew", "campaign_chloro_holy"];
     public static readonly string[] BuffsOptions = ["none", "standard", "archery"];
 
     public static ScenarioConfig Parse(string json) =>

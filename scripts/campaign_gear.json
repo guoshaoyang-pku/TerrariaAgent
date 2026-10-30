@@ -747,12 +747,14 @@
    ],
    "count": 30,
    "max_seconds": 3600,
-   "attempts": 3,
+   "attempts": 20,
    "on_death": "v_adam",
    "skip_any": {
     "AdamantiteForge": 1,
     "AdamantiteOre": 30
-   }
+   },
+   "total": true,
+   "max_visits": 100
   },
   {
    "name": "v_home2",
@@ -774,19 +776,58 @@
    }
   },
   {
-   "name": "v_chloro",
+   "name": "v_chloro1",
    "type": "ore",
    "ores": [
     "chlorophyte"
    ],
-   "count": 300,
+   "count": 100,
+   "total": true,
    "max_seconds": 3600,
-   "attempts": 6,
-   "on_death": "v_chloro",
-   "skip_if": {
-    "ChlorophyteBar": 54
+   "attempts": 40,
+   "max_visits": 200,
+   "on_death": "v_chloro1",
+   "skip_any": {
+    "ChlorophyteBar": 54,
+    "ChlorophytePlateMail": 1
    },
-   "partial": true
+   "checkpoint": true
+  },
+  {
+   "name": "v_chloro2",
+   "type": "ore",
+   "ores": [
+    "chlorophyte"
+   ],
+   "count": 200,
+   "total": true,
+   "max_seconds": 3600,
+   "attempts": 40,
+   "max_visits": 200,
+   "on_death": "v_chloro2",
+   "skip_any": {
+    "ChlorophyteBar": 54,
+    "ChlorophytePlateMail": 1
+   },
+   "checkpoint": true
+  },
+  {
+   "name": "v_chloro3",
+   "type": "ore",
+   "ores": [
+    "chlorophyte"
+   ],
+   "count": 340,
+   "total": true,
+   "max_seconds": 3600,
+   "attempts": 40,
+   "max_visits": 200,
+   "on_death": "v_chloro3",
+   "skip_any": {
+    "ChlorophyteBar": 54,
+    "ChlorophytePlateMail": 1
+   },
+   "checkpoint": true
   },
   {
    "name": "v_home3",
@@ -799,7 +840,7 @@
    "name": "v_bars",
    "type": "craft",
    "item": "ChlorophyteBar",
-   "count": 60,
+   "count": 66,
    "partial": true,
    "attempts": 1,
    "optional": true
@@ -827,6 +868,34 @@
    "count": 1,
    "attempts": 1,
    "optional": true
+  },
+  {
+   "name": "v_shop2",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "WoodenArrow": 1500,
+    "LesserHealingPotion": 30
+   },
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "v_home4",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "v_arrows",
+   "type": "craft",
+   "item": "ChlorophyteArrow",
+   "count": 1500,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
   },
   {
    "name": "v_equip",

@@ -93,6 +93,10 @@ public sealed class CampaignSegment
     [JsonPropertyName("skip_if")] public Dictionary<string, int> SkipIf { get; init; } = [];
     /// <summary>Skipped when any one of these is held (a summon already made: no more of its materials).</summary>
     [JsonPropertyName("skip_any")] public Dictionary<string, int> SkipAny { get; init; } = [];
+    /// <summary>An ore step's count is the total to hold, not more to mine (a death restarts the step).</summary>
+    [JsonPropertyName("total")] public bool Total { get; init; }
+    /// <summary>Starts allowed before the run gives up on a loop (deaths restart a step; default 30).</summary>
+    [JsonPropertyName("max_visits")] public int MaxVisits { get; init; } = 30;
     /// <summary>craft: item name -> count the craft must leave in the bag (kept for a later step).</summary>
     [JsonPropertyName("reserve")] public Dictionary<string, int> Reserve { get; init; } = [];
     [JsonPropertyName("until")] public string Until { get; init; }

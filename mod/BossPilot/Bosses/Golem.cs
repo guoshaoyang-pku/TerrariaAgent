@@ -60,6 +60,8 @@ public sealed class Golem : PilotPlan
         "campaign_dae" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, [BuffID.Archery], 400),
         "campaign_dae_buffs" => new Kit(ItemID.DaedalusStormbow, ItemID.HolyArrow, HallowedRanger, CampaignAccessories, CampaignPotions, 400),
         "campaign_gl" => new Kit(ItemID.GrenadeLauncher, ItemID.RocketI, HallowedRanger, CampaignAccessories, [], 400),
+        "campaign_chloro_holy" => new Kit(ItemID.Marrow, ItemID.HolyArrow,
+            [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves], CampaignAccessories, [BuffID.Archery], 400),
         "campaign_chloro" => new Kit(ItemID.Marrow, ItemID.ChlorophyteArrow,
             [ItemID.ChlorophyteHelmet, ItemID.ChlorophytePlateMail, ItemID.ChlorophyteGreaves], CampaignAccessories, [BuffID.Archery], 400),
         _ => new Kit(ItemID.VenusMagnum, ItemID.ChlorophyteBullet,
