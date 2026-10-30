@@ -42,19 +42,27 @@ internal static class Temple
         return null;
     }
 
+    private static (int left, int right, int top, int floor)? room;
+
+    /// <summary>Lihzahrd brick (or the altar): what the room is made of and the pilot can never change.</summary>
+    public static bool Brick(int x, int y) => Main.tile[x, y] is { HasTile: true } t && t.TileType is TileID.LihzahrdBrick or TileID.LihzahrdAltar;
+
     /// <summary>
     /// The altar room as Golem's plan measures it (walls 6 tiles above the floor, ceiling over the altar):
-    /// left..right, top..floor (the floor row is the altar's base + 1).
+    /// left..right, top..floor (the floor row is the altar's base + 1). Measured on the bricks alone and
+    /// cached (gc8: a navigator bridge across the room became its ceiling, the room shrank to 13 rows, its
+    /// gaps were walled up and the pilot was boxed in with Golem).
     /// </summary>
     public static (int left, int right, int top, int floor)? Room()
     {
+        if (room != null) return room;
         if (Altar() is not Point a) return null;
         int floor = a.Y + 2, probe = floor - 6;
         int left = a.X, right = a.X + 2, top = probe;
-        while (left > a.X - 120 && !Bosses.JungleTempleOcean.Arenas.Solid(left - 1, probe)) left--;
-        while (right < a.X + 120 && !Bosses.JungleTempleOcean.Arenas.Solid(right + 1, probe)) right++;
-        while (top > floor - 120 && !Bosses.JungleTempleOcean.Arenas.Solid(a.X + 1, top - 1)) top--;
-        return (left, right, top, floor);
+        while (left > a.X - 120 && !Brick(left - 1, probe)) left--;
+        while (right < a.X + 120 && !Brick(right + 1, probe)) right++;
+        while (top > floor - 120 && !Brick(a.X + 1, top - 1)) top--;
+        return room = (left, right, top, floor);
     }
 
     /// <summary>
@@ -67,7 +75,7 @@ internal static class Temple
         List<Point> best = null;
         for (int m = 1; m <= 12; m++)
         {
-            List<Point> rim = Bosses.JungleTempleOcean.Arenas.RoomOpenings(r.left - m + 1, r.right + m - 1, r.top - m + 1, r.floor);
+            List<Point> rim = Bosses.JungleTempleOcean.Arenas.RoomOpenings(r.left - m + 1, r.right + m - 1, r.top - m + 1, r.floor, Brick);
             if (best == null || rim.Count < best.Count) best = rim;
         }
         return best ?? [];
@@ -80,8 +88,10 @@ internal static class Temple
     /// </summary>
     public static List<Point> Route(Point from, Point to)
     {
-        int x0 = Math.Min(from.X, to.X) - 120, x1 = Math.Max(from.X, to.X) + 120;
-        int y0 = Math.Min(from.Y, to.Y) - 80, y1 = Math.Max(from.Y, to.Y) + 80;
+        // The whole temple and 40 tiles around it (gc7: a box round the two ends cut off the maze's far loop).
+        Rectangle box = Bounds();
+        int x0 = Math.Min(Math.Min(from.X, to.X) - 10, box.Left - 40), x1 = Math.Max(Math.Max(from.X, to.X) + 10, box.Right + 40);
+        int y0 = Math.Min(Math.Min(from.Y, to.Y) - 10, box.Top - 40), y1 = Math.Max(Math.Max(from.Y, to.Y) + 10, box.Bottom + 40);
         x0 = Math.Max(x0, 20); y0 = Math.Max(y0, 20); x1 = Math.Min(x1, Main.maxTilesX - 20); y1 = Math.Min(y1, Main.maxTilesY - 20);
         int w = x1 - x0 + 1, h = y1 - y0 + 1;
         var cost = new int[w * h];
@@ -134,6 +144,24 @@ internal static class Temple
         for (int i = goal; i >= 0; i = prev[i]) path.Add(new Point(i % w + x0, i / w + y0));
         path.Reverse();
         return path;
+    }
+
+    private static Rectangle? bounds;
+
+    /// <summary>The Lihzahrd bricks' extent (cached; the bricks never change).</summary>
+    public static Rectangle Bounds()
+    {
+        if (bounds != null) return bounds.Value;
+        int bx0 = int.MaxValue, bx1 = -1, by0 = int.MaxValue, by1 = -1;
+        for (int x = 60; x < Main.maxTilesX - 60; x++)
+        for (int y = (int)Main.worldSurface; y < Main.UnderworldLayer; y++)
+            if (Main.tile[x, y] is { HasTile: true, TileType: TileID.LihzahrdBrick })
+            {
+                bx0 = Math.Min(bx0, x); bx1 = Math.Max(bx1, x);
+                by0 = Math.Min(by0, y); by1 = Math.Max(by1, y);
+            }
+        bounds = bx1 < 0 ? new Rectangle(0, 0, 0, 0) : new Rectangle(bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
+        return bounds.Value;
     }
 
     private static Point? entrance;

@@ -27,10 +27,10 @@ internal static class HallPlan
 /// place a platform, step on); then the floor's holes are filled and what the bands left is mined. The
 /// navigator places no blocks in the rows already swept (pl2c: its bridges and pillars split the hall).
 /// Site: (bulb column, floor row).
-/// Temple mode readies Golem's altar room instead (harness gl_campb_seal3 3/3, unprepared 0/9): its Wooden
-/// Spikes mined, platform rows 11/22/33 laid across the open room (the Lihzahrd wall behind takes them; the
-/// navigator pillars up to a row's first cell), the corridor mouths walled up so Lihzahrds and Flying Snakes
-/// stay out, and the pilot's own blocks mined again. Lihzahrd bricks and the altar are never touched.
+/// Temple mode readies Golem's altar room instead (harness: sealed, spikes mined and potions 4/6 with platform
+/// rows 11/22/33, 2/3 without rows; unprepared 0/9): its Wooden Spikes and any block that is not Lihzahrd
+/// brick mined, then the corridor neck walled up from the room side so Lihzahrds and Flying Snakes stay out.
+/// The navigator places nothing in the room (gc8: its bridge across the room boxed the pilot in).
 /// </summary>
 internal sealed class HallTask(bool temple = false) : Step
 {
@@ -56,11 +56,11 @@ internal sealed class HallTask(bool temple = false) : Step
             bulb = new Point(-10, -10);
             Site = new Point(a.X, floor);
             seals = Temple.Openings(room);
+            for (int x = x0 - 12; x <= x1 + 12; x++)
+            for (int y = top - 12; y <= floor; y++)
+                NavGrid.NoPlace.Add(NavGrid.Key(x, y));
             ops.Add((Op.Clean, 0, 0));
-            foreach (int r in new[] { 11, 22, 33 })
-                if (floor - r > top + 3) ops.Add((Op.Platforms, floor - r, 1));
             ops.Add((Op.Seal, 0, 0));
-            ops.Add((Op.Clean, 0, 0));
             Begin(p);
             return;
         }
@@ -152,8 +152,7 @@ internal sealed class HallTask(bool temple = false) : Step
     {
         if (!Navigator.SolidTile(x, y) || InBulb(x, y)) return false;
         if (!temple) return true;
-        ushort t = Main.tile[x, y].TileType;
-        return t is not (TileID.LihzahrdBrick or TileID.LihzahrdAltar) && !seals.Contains(new Point(x, y));
+        return !Temple.Brick(x, y) && !seals.Contains(new Point(x, y));
     }
 
     private void Begin(Player p)
@@ -264,7 +263,10 @@ internal sealed class HallTask(bool temple = false) : Step
             }
             return;
         }
-        if (Nav.Goal is not ReachGoal || Nav.Failure != null)
+        // From the room's side of the neck (the pilot must end up inside with Golem, not walled out).
+        int side = (x0 + x1) / 2 > c.X ? 1 : -1;
+        BoxGoal want = new(Math.Min(c.X + side, c.X + 4 * side) - 1, c.Y - 2, Math.Max(c.X + side, c.X + 4 * side) - 1, c.Y + 4);
+        if (Nav.Goal is not BoxGoal g || g.X0 != want.X0 || g.Y0 != want.Y0 || Nav.Failure != null)
         {
             if (Nav.Failure != null && ++navTries > 3)
             {
@@ -272,7 +274,7 @@ internal sealed class HallTask(bool temple = false) : Step
                 skip.Add(c);
                 return;
             }
-            Nav.SetGoal(new ReachGoal([c], 0));
+            Nav.SetGoal(want);
         }
         Nav.Control(p);
     }

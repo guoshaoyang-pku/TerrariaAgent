@@ -107,6 +107,65 @@
    }
   },
   {
+   "name": "g_bloom",
+   "type": "plants",
+   "item": "Daybloom",
+   "count": 3,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "ArcheryPotion": 1,
+    "IronskinPotion": 1,
+    "RegenerationPotion": 1
+   }
+  },
+  {
+   "name": "g_mush",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 1,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "skip_if": {
+    "RegenerationPotion": 1
+   }
+  },
+  {
+   "name": "g_home5",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "g_arch",
+   "type": "craft",
+   "item": "ArcheryPotion",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_iron",
+   "type": "craft",
+   "item": "IronskinPotion",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "g_regen",
+   "type": "craft",
+   "item": "RegenerationPotion",
+   "count": 1,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "g_go",
    "type": "goto_arena",
    "target": "temple",
@@ -138,6 +197,13 @@
    "attempts": 2,
    "on_death": "g_go",
    "on_fail": "g_go"
+  },
+  {
+   "name": "g_rest",
+   "type": "buffs",
+   "max_seconds": 150,
+   "optional": true,
+   "attempts": 1
   },
   {
    "name": "g_room",

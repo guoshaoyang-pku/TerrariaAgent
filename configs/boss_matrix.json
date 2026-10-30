@@ -668,6 +668,49 @@
           ],
           "temple_clear": true,
           "temple_seal": true
+        },
+        {
+          "name": "gl_campb_seal6",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs",
+          "temple_rows": [
+            6,
+            12,
+            18,
+            24,
+            30
+          ],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_campb_seal_norows",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs",
+          "temple_rows": [],
+          "temple_clear": true,
+          "temple_seal": true
+        },
+        {
+          "name": "gl_campb_seal6b",
+          "arena": "natural",
+          "biome": "jungle",
+          "time": "day",
+          "buffs": "archery",
+          "loadout": "campaign_buffs",
+          "temple_rows": [
+            6,
+            12,
+            18
+          ],
+          "temple_clear": true,
+          "temple_seal": true
         }
       ]
     },
