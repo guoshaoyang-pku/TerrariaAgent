@@ -543,6 +543,34 @@
    "checkpoint": true
   },
   {
+   "name": "z_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 30,
+    "WoodenArrow": 2500
+   },
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "z_home4",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "z_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1800,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "z_up0",
    "type": "goto_arena",
    "target": "bridge",
