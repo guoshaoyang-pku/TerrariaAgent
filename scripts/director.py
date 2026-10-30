@@ -43,6 +43,8 @@ import run_trials as rt  # noqa: E402
 
 CATALOG = json.loads((ROOT / "configs" / "director.json").read_text())
 REMOTE = "/data/terraria_agent/campaign"
+# Game seconds a decision gets at least (the first Codex runs gave hm1 180 s at a time: a model call per three minutes).
+MIN_BUDGET = 1800
 REMOTE_ENV = (f"BOSSPILOT_TML=/data/terraria_agent/tml BOSSPILOT_DOTNET_ROOT=/data/terraria_agent/dotnet "
               f"BOSSPILOT_BUILD={REMOTE}/build")
 
@@ -277,8 +279,9 @@ def prompt(objective, report, history):
         "  Item sources: " + "; ".join(f"{k}: {v['desc']}" for k, v in CATALOG["sources"].items()),
         '- {"script": "fight"}: the boss fight slice once (needs a Mechanical Worm and the bridge).',
         '- {"script": "wait", "until": "day"|"night"}',
-        "Every call also takes \"budget_seconds\" (game seconds) and \"budget_deaths\"; the script hands back when either runs out,",
-        "after 3 deaths in a row to the same cause, when an event starts, or when a step fails.",
+        "Every call also takes \"budget_seconds\" (game seconds, at least 1800: smaller budgets are raised) and \"budget_deaths\";",
+        "the script hands back when either runs out, after 3 deaths in a row to the same cause, when an event starts, or when a",
+        "step fails. Each of your calls costs about 20 s of wall time and no game time; give a script a budget it can finish in.",
         "Evidence:",
     ]
     lines += [f"- {e}" for e in CATALOG["evidence"].get(objective, [])]
@@ -417,7 +420,7 @@ def run(args):
             decisions.flush()
             history.append({"decision": {k: v for k, v in dec.items() if k not in ("reason", "raw", "budget_seconds", "budget_deaths")}})
             # The rule decider runs each script to its end, like the fixed route (no budget).
-            budget = 0.0 if args.decider == "rule" else float(dec.get("budget_seconds") or args.budget)
+            budget = 0.0 if args.decider == "rule" else max(MIN_BUDGET, float(dec.get("budget_seconds") or args.budget))
             ex = Executor(dec, budget, int(dec.get("budget_deaths") or 0))
             cmd = ex.next(r, f"x{n}")
         mb.send(n, cmd)
