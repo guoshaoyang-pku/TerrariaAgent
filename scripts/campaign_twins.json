@@ -1,0 +1,185 @@
+{
+ "_doc": "Milestone 5b: the Twins (Mechanical Eye = 3 lenses + 5 iron bars + 6 souls of light), Marrow + Holy Arrows on the mech sky bridge (harness with the campaign kit: 4/4).",
+ "include": "campaign_prime.json",
+ "segments": [
+  {
+   "name": "t_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "t_iron",
+   "type": "ore",
+   "ores": [
+    "iron",
+    "lead"
+   ],
+   "count": 20,
+   "max_seconds": 1800,
+   "attempts": 1,
+   "optional": true,
+   "skip_if": {
+    "MechanicalEye": 1
+   }
+  },
+  {
+   "name": "t_home1",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500,
+   "skip_if": {
+    "MechanicalEye": 1
+   }
+  },
+  {
+   "name": "t_eye",
+   "type": "craft",
+   "item": "MechanicalEye",
+   "count": 1,
+   "attempts": 2,
+   "on_fail": "t_iron"
+  },
+  {
+   "name": "t_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 20,
+    "WoodenArrow": 2500
+   },
+   "sell": [
+    "BladedGlove",
+    "Blindfold",
+    "Cutlass",
+    "DemoniteBar",
+    "FastClock",
+    "GoldRing",
+    "GoldenBookcase",
+    "GoldenChair",
+    "GoldenTable",
+    "GoldenToilet",
+    "GoldenWorkbench",
+    "GoodieBag",
+    "Hellstone",
+    "MeatGrinder",
+    "Meteorite",
+    "ObsidianRose",
+    "PalladiumOre",
+    "PlatinumBar",
+    "PlatinumOre",
+    "Shackle",
+    "SilverBullet",
+    "StarCloak",
+    "TitanGlove",
+    "TrifoldMap",
+    "Bookcase",
+    "BatBat",
+    "GillsPotion",
+    "DestroyerMask"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "t_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "t_holy",
+   "type": "craft",
+   "item": "HolyArrow",
+   "count": 1600,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "t_up0",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 900,
+   "attempts": 3,
+   "on_death": "t_up0",
+   "on_fail": "t_wait_day"
+  },
+  {
+   "name": "t_wait_night",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "t_up",
+   "type": "goto_arena",
+   "target": "bridge",
+   "max_seconds": 600,
+   "attempts": 2,
+   "on_death": "t_wait_day",
+   "on_fail": "t_wait_day"
+  },
+  {
+   "name": "t_buffs",
+   "type": "buffs",
+   "max_seconds": 30,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "t_summon",
+   "type": "summon",
+   "item": "MechanicalEye",
+   "boss": "twins",
+   "max_seconds": 300,
+   "attempts": 2,
+   "on_fail": "t_wait_day"
+  },
+  {
+   "name": "t_fight",
+   "type": "fight",
+   "boss": "twins",
+   "arena": "flat_platforms",
+   "site_dy": 0,
+   "max_seconds": 900,
+   "attempts": 1,
+   "on_fail": "t_wait_day",
+   "on_death": "t_wait_day"
+  },
+  {
+   "name": "t_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "t_end",
+   "type": "end"
+  },
+  {
+   "name": "t_wait_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_fail": "t_home",
+   "on_death": "t_home"
+  },
+  {
+   "name": "t_again",
+   "type": "jump",
+   "target": "t_home"
+  }
+ ]
+}
