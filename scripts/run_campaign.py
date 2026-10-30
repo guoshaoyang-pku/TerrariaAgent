@@ -213,6 +213,14 @@ def main():
         if c and c["result"] != "running":
             break
         cp = latest_checkpoint(d)
+        logf = d / ("server.log" if retry == 0 else f"server.retry{retry}.log")
+        if c is None and retry < 2 and logf.exists() and "Address already in use" in logf.read_text(errors="replace"):
+            # Two servers started at once took the same free port (rt.free_port): start this one again.
+            retry += 1
+            print(f"server lost its port at start; starting again (retry {retry})", flush=True)
+            time.sleep(3)
+            p, log, d = stage(run_dir, job, tmod, wld, cp or a.resume, retry, at=a.at)
+            continue
         if retry >= 2 or cp is None:
             print(f"server exited {p.returncode} mid-campaign, see {d / 'server.log'}")
             break

@@ -174,8 +174,12 @@ class Executor:
                 self.outcome = "done"
                 return None
             if script == "slice":
-                skip = SLICE_DONE.get(self.d["name"], set())
-                segs = [x for x in route_slice(self.d["name"]) if x["name"] not in skip] or route_slice(self.d["name"])
+                full = route_slice(self.d["name"])
+                # Finished segments are skipped, but not the ones a death or a failure loops back to (h_smash's
+                # on_death h_wait_day: without it two deaths failed the slice, and the decider called it again forever).
+                loops = {x.get(k) for x in full for k in ("on_fail", "on_death")}
+                skip = SLICE_DONE.get(self.d["name"], set()) - loops
+                segs = [x for x in full if x["name"] not in skip] or full
             elif script == "fight":
                 segs = route_slice("fight")
             else:
@@ -371,7 +375,7 @@ def launch(args, job_path):
 def run(args):
     out = rt.RUNS / args.name / "director"
     out.mkdir(parents=True, exist_ok=True)
-    job = {"director": True, "goal": args.goal, "spawns": True, "max_deaths": 100000, "max_game_hours": 2000,
+    job = {"director": True, "goal": args.goal, "spawns": True, "max_deaths": 100000, "max_game_hours": args.max_game_hours,
            "director_timeout": 4 * 3600, "segments": []}
     job_path = out / "job.json"
     job_path.write_text(json.dumps(job, indent=1))
@@ -380,29 +384,38 @@ def run(args):
     batches = open(out / "batches.jsonl", "a")
     history, ex, n = [], None, 1
     t0, model_s, calls = time.time(), 0.0, 0
-    first = None
+    first = last = None
+    end = None
     while True:
         r = mb.wait(n, alive)
         if r is None:
-            print("no report: the server stopped", flush=True)
+            end = "no report: the server stopped"
+            print(end, flush=True)
             break
         n = r["n"]
-        first = first or r
+        first, last = first or r, r
         batches.write(json.dumps({"n": n, "reason": r["reason"], "game_seconds": r["game_seconds"], "batch": r.get("batch"),
                                   "deaths": r.get("deaths_batch")}) + "\n")
         batches.flush()
         if r.get("goal_defeated"):
-            mb.send(n, {"finish": f"goal {args.goal} defeated"})
+            end = f"goal {args.goal} defeated"
+            mb.send(n, {"finish": end})
             if history:
                 history[-1]["outcome"] = "goal defeated"
             break
         cmd = ex.next(r, f"x{n}") if ex else None
-        while cmd is None:
+        while cmd is None and end is None:
             if ex:
                 h = history[-1]
                 h.update(outcome=ex.outcome, game_seconds=ex.spent_s, deaths=ex.deaths)
                 decisions.write(json.dumps({"n": n, "outcome": ex.outcome, "game_seconds": ex.spent_s, "deaths": ex.deaths}) + "\n")
                 print(f"  -> {ex.outcome} ({ex.spent_s:.0f} game s, {ex.deaths} deaths)", flush=True)
+                tail = [str(x.get("outcome")) for x in history[-args.max_fails:]]
+                if len(tail) == args.max_fails and len(set(re.sub(r"x\d+_", "", t) for t in tail)) == 1 and not tail[0].startswith("done"):
+                    end = f"director: stuck, {args.max_fails} decisions in a row ended {tail[0]}"
+                    print(end, flush=True)
+                    mb.send(n, {"finish": end})
+                    break
             text = prompt(args.goal, r, history)
             t1 = time.time()
             if args.decider == "codex":
@@ -423,14 +436,19 @@ def run(args):
             budget = 0.0 if args.decider == "rule" else max(MIN_BUDGET, float(dec.get("budget_seconds") or args.budget))
             ex = Executor(dec, budget, int(dec.get("budget_deaths") or 0))
             cmd = ex.next(r, f"x{n}")
+        if end:
+            break
         mb.send(n, cmd)
         n += 1
-    summary = {"name": args.name, "decider": args.decider, "from": args.resume, "goal": args.goal,
-               "goal_defeated": bool(r and r.get("goal_defeated")),
-               "game_seconds": round((r or first or {}).get("game_seconds", 0) - (first or {}).get("game_seconds", 0), 1),
-               "deaths": (r or first or {}).get("deaths_total", 0) - (first or {}).get("deaths_total", 0),
+    last, first = last or {}, first or {}
+    summary = {"name": args.name, "decider": args.decider, "from": args.resume, "goal": args.goal, "end": end,
+               "goal_defeated": bool(last.get("goal_defeated")),
+               "game_seconds": round(last.get("game_seconds", 0) - first.get("game_seconds", 0), 1),
+               "game_hours_at_end": round(last.get("game_seconds", 0) / 3600, 2),
+               "deaths": last.get("deaths_total", 0) - first.get("deaths_total", 0),
                "decisions": len(history), "model_calls": calls, "model_seconds": round(model_s, 1),
-               "wall_seconds": round(time.time() - t0, 1), "cheat_counters": (r or {}).get("cheat_counters")}
+               "director_wait_seconds": last.get("director_wait_seconds"),
+               "wall_seconds": round(time.time() - t0, 1), "cheat_counters": last.get("cheat_counters")}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary), flush=True)
     if args.host:
@@ -450,6 +468,8 @@ def main():
     r.add_argument("--budget", type=float, default=7200, help="game seconds when a decision names none")
     r.add_argument("--timeout", type=int, default=7 * 24 * 3600, help="wall seconds for the whole run")
     r.add_argument("--record", action="store_true")
+    r.add_argument("--max-game-hours", type=float, default=250, help="the run's whole game clock (the save's included) before it stops")
+    r.add_argument("--max-fails", type=int, default=8, help="stop after this many decisions in a row with the same failed outcome")
     rp = sub.add_parser("report")
     rp.add_argument("run_dir")
     a = ap.parse_args()
