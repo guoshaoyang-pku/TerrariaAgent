@@ -743,15 +743,15 @@
    "name": "v_adam",
    "type": "ore",
    "ores": [
-    "adamantite",
-    "titanium"
+    "adamantite"
    ],
    "count": 30,
    "max_seconds": 3600,
    "attempts": 3,
    "on_death": "v_adam",
-   "skip_if": {
-    "AdamantiteForge": 1
+   "skip_any": {
+    "AdamantiteForge": 1,
+    "AdamantiteOre": 30
    }
   },
   {
@@ -765,7 +765,7 @@
   {
    "name": "v_forge",
    "type": "craft",
-   "item": "AdamantiteForge|TitaniumForge",
+   "item": "AdamantiteForge",
    "count": 1,
    "attempts": 2,
    "on_fail": "v_adam",
