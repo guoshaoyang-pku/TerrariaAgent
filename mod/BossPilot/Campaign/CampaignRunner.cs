@@ -41,6 +41,7 @@ public sealed class CampaignRunner
     private int segIndex, attempt, runs;
     private Run cur;
     private Point arenaSite = new(-1, -1);
+    private readonly Dictionary<Point, int> deathsAt = [];
     private BridgePlan bridge;
     private RowPlan hellRow;
     private string freshFor;
@@ -230,6 +231,10 @@ public sealed class CampaignRunner
             if (cur.Exec is GatherTask g && g.Target is Point t) GatherTask.Avoid.Add(t);
         }
         if (result == null) return;
+        // A vein the pilot keeps dying on the way to is given up after two deaths (vg7: forty deaths heading
+        // for one Chlorophyte tile across the desert).
+        if (result == "death" && cur.Exec is GatherTask gd && gd.Target is Point dt && (deathsAt[dt] = deathsAt.GetValueOrDefault(dt) + 1) >= 2)
+            GatherTask.Avoid.Add(dt);
         EndSegment(result);
         bool ok = result == "success";
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
