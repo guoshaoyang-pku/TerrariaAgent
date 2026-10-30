@@ -37,6 +37,10 @@ public sealed class TrialRunner : ModSystem
     public float BossHpFraction { get; private set; } = 1f;
     /// <summary>Damage the pilot dealt this attempt, per NPC internal name: shows damage spent on parts and minions that do not end the fight.</summary>
     public Dictionary<string, int> Dealt { get; } = [];
+    /// <summary>Hits the pilot landed this attempt, per NPC internal name (a piercing shot counts once per NPC it hits).</summary>
+    public Dictionary<string, int> Struck { get; } = [];
+    /// <summary>Projectiles the pilot's weapon fired this attempt (each Daedalus Stormbow arrow counts).</summary>
+    public int Fired { get; internal set; }
     public int FightTicks => Context?.Tick ?? 0;
 
     private HashSet<int> trackedTypes = [];
@@ -56,6 +60,8 @@ public sealed class TrialRunner : ModSystem
         Result = null;
         Hits = DamageTaken = Kills = 0;
         Dealt.Clear();
+        Struck.Clear();
+        Fired = 0;
         BossHpFraction = 1f;
         bossSeen = bossDefeated = false;
         trackedTypes = [entry.NpcId, .. entry.ExtraPartIds];
@@ -611,5 +617,16 @@ public sealed class TrialMetricsNPC : GlobalNPC
         if (t.Current != TrialRunner.Phase.Fighting) return;
         string name = Terraria.ID.NPCID.Search.GetName(npc.type);
         t.Dealt[name] = (t.Dealt.TryGetValue(name, out int d) ? d : 0) + damage;
+        t.Struck[name] = (t.Struck.TryGetValue(name, out int k) ? k : 0) + 1;
+    }
+}
+
+public sealed class TrialMetricsProjectile : GlobalProjectile
+{
+    public override void OnSpawn(Projectile projectile, Terraria.DataStructures.IEntitySource source)
+    {
+        TrialRunner t = TrialRunner.Instance;
+        if (t.Current == TrialRunner.Phase.Fighting && projectile.owner == Main.myPlayer && source is Terraria.DataStructures.EntitySource_ItemUse)
+            t.Fired++;
     }
 }

@@ -31,7 +31,12 @@ namespace BossPilot.Bosses;
 /// Control: the WormPredictor rolls the head forward with AI_037's own rules and slides
 /// the body along its trail; the MPC planner dodges that chain, Probes, their scheduled
 /// lasers and death lasers. The goal keeps the pilot on the bridge, moving, and far from
-/// the body; arrows are led onto the nearest segment, or onto a nearby Probe.
+/// the body. Shots go at the body (Probes only within ProbeReach, wyverns and harpies first): each
+/// shot is either a Stormbow volley on the cursor where most segments will be, or a straight
+/// Repeater shot along the body, whichever VolleyAim expects to deal more per tick. A piercing
+/// hit makes that segment immune for 10 ticks and Jester's Arrows lose 10% per hit, so damage
+/// follows distinct segments per shot (Master: 1.0-1.4 per Stormbow arrow aimed at the nearest
+/// segment, 2.4-2.5 aimed by VolleyAim, 7-10 per Repeater rake).
 /// </summary>
 public sealed class Destroyer : MechPlan
 {
@@ -42,6 +47,9 @@ public sealed class Destroyer : MechPlan
     // three rows at 12/24/36; standing on the floor was worst - the head homes underground).
     private const int EncHigh = 44;
     private readonly WormPredictor worm = new();
+    private readonly VolleyAim volley = new();
+    private Vector2 volleyAim;
+    private int wantSlot;
     private float standY;      // world Y of the surface the pilot fights on
     private float spanL, spanR;
     private int nearCount;
@@ -139,17 +147,33 @@ public sealed class Destroyer : MechPlan
         if (ctx.Scenario.Arena == "enclosed" && p.inventory[1].type == ItemID.AdamantiteRepeater)
         {
             p.selectedItem = 1;
+            bool part = target != null && target.type >= NPCID.TheDestroyer && target.type <= NPCID.TheDestroyerTail;
+            if (part && (p.itemAnimation <= 2 || volleyAim == Vector2.Zero))
+                volleyAim = volley.Load(p, worm) ? volley.BestRay(p, RepeaterSpeed) ?? Vector2.Zero : Vector2.Zero;
             if (target == null) p.controlUseItem = false;
             else
             {
-                FightContext.Aim(Aiming.DirectLead(p, target.Center, target.position - target.oldPosition, 27.7f));
+                // Along the body when a ray finds several segments, else straight at the target.
+                FightContext.Aim(part && volleyAim != Vector2.Zero && volley.RayExpected >= 1.5f ? volleyAim
+                    : Aiming.DirectLead(p, target.Center, target.position - target.oldPosition, RepeaterSpeed));
                 Common.Combat.Ballistics.Trigger(p);
             }
         }
         else
         {
-            p.selectedItem = 0;
-            Shoot(p, target);
+            bool part = target != null && target.type >= NPCID.TheDestroyer && target.type <= NPCID.TheDestroyerTail;
+            if (part && p.inventory[0].type == ItemID.DaedalusStormbow) ShootSegments(p, target);
+            else if (target != null && p.HeldItem.type == ItemID.AdamantiteRepeater)
+            {
+                // A close Probe or an intruder: the Repeater in hand shoots it straight, no switch.
+                FightContext.Aim(Aiming.DirectLead(p, target.Center, target.position - target.oldPosition, RepeaterSpeed));
+                Common.Combat.Ballistics.Trigger(p);
+            }
+            else
+            {
+                if (p.itemAnimation == 0) p.selectedItem = 0;
+                Shoot(p, target);
+            }
         }
         Finish(p);
         return true;
@@ -186,6 +210,54 @@ public sealed class Destroyer : MechPlan
         return cost;
     }
 
+    /// <summary>
+    /// Shots at the body: as each shot is about to leave, compares a Stormbow volley (VolleyAim,
+    /// scaled by the hits it actually lands) with a straight Repeater shot along the body, and
+    /// fires whichever deals more per tick. Switching waits for the current use to end.
+    /// </summary>
+    private void ShootSegments(Player p, NPC target)
+    {
+        bool repeater = p.inventory[1].type == ItemID.AdamantiteRepeater;
+        if (p.itemAnimation <= 2 || volleyAim == Vector2.Zero)
+        {
+            volleyAim = Vector2.Zero;
+            if (volley.Load(p, worm))
+            {
+                bool fewer = ProjectileID.Sets.FiresFewerFromDaedalusStormbow[Ammo(p)];
+                Vector2? storm = volley.Best(p, Aiming.ArrowSpeed(p), fewer);
+                Vector2? ray = repeater ? volley.BestRay(p, RepeaterSpeed) : null;
+                // Per tick: Stormbow 38 + 10 damage every 19 ticks, Repeater 42 + 10 every 18.
+                float eStorm = volley.Expected * StormTrust * 48f / 19f, eRay = volley.RayExpected * 52f / 18f;
+                wantSlot = ray != null && eRay > eStorm ? 1 : 0;
+                volleyAim = (wantSlot == 1 ? ray : storm) ?? Vector2.Zero;
+            }
+        }
+        if (p.selectedItem != wantSlot)
+        {
+            if (p.itemAnimation == 0) p.selectedItem = wantSlot;
+            else { p.controlUseItem = false; return; }
+        }
+        if (volleyAim == Vector2.Zero) { Shoot(p, target); return; }
+        FightContext.Aim(volleyAim);
+        Common.Combat.Ballistics.Trigger(p);
+    }
+
+    // Measured: volleys land about 0.8 of the segment hits VolleyAim expects (dst_body2_m; Repeater
+    // shots land what BestRay expects).
+    private const float StormTrust = 0.8f;
+    // Probes are shot only this close: farther ones still take incidental hits from piercing arrows.
+    private const float ProbeReach = 320f;
+    // Jester's Arrow from the Adamantite Repeater: (10 + 0.5) * 1.1 * 1.2 per update, two updates a tick.
+    private const float RepeaterSpeed = 27.7f;
+
+    /// <summary>Projectile of the first arrow stack (the one the Stormbow fires).</summary>
+    private static int Ammo(Player p)
+    {
+        for (int i = 54; i < 58; i++)
+            if (p.inventory[i].ammo == AmmoID.Arrow && p.inventory[i].stack > 0) return p.inventory[i].shoot;
+        return ProjectileID.WoodenArrowFriendly;
+    }
+
     private static NPC PickTarget(Player p)
     {
         NPC target = null;
@@ -197,10 +269,12 @@ public sealed class Destroyer : MechPlan
             bool probe = n.type == NPCID.Probe;
             if (!part && !probe) continue;
             float d = Vector2.Distance(n.Center, p.Center);
-            if (probe) d -= 300f;                            // probes shoot; clear the close ones first
+            if (probe && d > ProbeReach) continue;           // the body is the target; probes only up close
+            if (probe) d -= 300f;
             if (n.Center.Y < p.Center.Y - 560f) d += 2000f;  // above the Daedalus spawn line
             if (d < best) { best = d; target = n; }
         }
         return target;
     }
 }
+

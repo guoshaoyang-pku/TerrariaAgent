@@ -157,6 +157,8 @@ public sealed class JobRunner
             difficulty = s.Difficulty,
             gear = t.Gear,
             dealt = t.Dealt,
+            struck = t.Struck,
+            fired = t.Fired,
             speedup = wall > 0 ? Math.Round(t.FightTicks / 60.0 / wall, 1) : 0,
             state = StateExport.Instance.RunPath,
         };
