@@ -25,8 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / ".runs"
-TML = Path.home() / "Library/Application Support/Steam/steamapps/common/tModLoader"
-DOTNET_ROOT = Path.home() / ".dotnet"  # tModLoader stable needs .NET 8; Homebrew dotnet is .NET 10 only
+# BOSSPILOT_TML / BOSSPILOT_DOTNET_ROOT point a remote worker node (scripts/remote.py) at its own copies.
+TML = Path(os.environ.get("BOSSPILOT_TML") or Path.home() / "Library/Application Support/Steam/steamapps/common/tModLoader")
+DOTNET_ROOT = Path(os.environ.get("BOSSPILOT_DOTNET_ROOT") or Path.home() / ".dotnet")  # tModLoader stable needs .NET 8; Homebrew dotnet is .NET 10 only
 DOTNET = DOTNET_ROOT / "dotnet"
 # Workers copy the .tmod when they (re)launch: a run started while another is going builds elsewhere.
 BUILD = Path(os.environ["BOSSPILOT_BUILD"]) if os.environ.get("BOSSPILOT_BUILD") else RUNS / "_build"
@@ -230,12 +231,18 @@ def main():
     run_dir = RUNS / a.run
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    n = min(a.parallel, len(scenarios))
-    chunks = [scenarios[k::n] for k in range(n)]
+    # More servers than scenarios (a worker node has hundreds of cores): every attempt is its own job,
+    # spread over the servers, instead of one server running a scenario's attempts back to back.
+    # (A random_stage loadout then draws attempt 0's gear on each server.)
+    per_attempt = a.parallel > len(scenarios)
+    jobs = [s for s in scenarios for _ in range(a.attempts)] if per_attempt else scenarios
+    job_attempts = 1 if per_attempt else a.attempts
+    n = min(a.parallel, len(jobs))
+    chunks = [jobs[k::n] for k in range(n)]
     print(f"run {run_dir.name}: {len(scenarios)} scenarios x {a.attempts} attempts on {n} servers", flush=True)
     workers = []
     for k, chunk in enumerate(chunks):
-        workers.append(launch(k, run_dir, chunk, a.attempts, tmod, wld))
+        workers.append(launch(k, run_dir, chunk, job_attempts, tmod, wld))
         time.sleep(3)  # stagger startup so two servers never race for the same log file name
 
     deadline = time.time() + a.timeout
@@ -247,7 +254,7 @@ def main():
             # may kill tModLoader processes. Relaunch it on a fresh world copy with what it still owes.
             if p.poll() is None or retries[k] >= 3:
                 continue
-            todo = remaining(d, chunks[k], a.attempts)
+            todo = remaining(d, chunks[k], job_attempts)
             if not todo:
                 continue
             log.close()
