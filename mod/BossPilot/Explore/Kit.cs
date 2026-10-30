@@ -8,7 +8,7 @@ namespace BossPilot.Explore;
 public static class Kit
 {
     public const int PickSlot = 0, BlockSlot = 1, PlatformSlot = 2, TorchSlot = 3, RopeSlot = 4, MirrorSlot = 5,
-        PotionSlot = 6, WeaponSlot = 7, TrackSlot = 8, AxeSlot = 9;
+        PotionSlot = 6, WeaponSlot = 7, TrackSlot = 8, AxeSlot = 9, HammerSlot = 10, UmbrellaSlot = 11;
 
     public static void Grant(Player p, KitSpec k)
     {
@@ -25,10 +25,16 @@ public static class Kit
         Set(p.inventory, PotionSlot, ItemID.LesserHealingPotion, k.Potions);
         if (!string.IsNullOrEmpty(k.Weapon)) Set(p.inventory, WeaponSlot, Id(k.Weapon, ItemID.CopperShortsword), 1);
         // Minecart travel: track (Iron Bar + Wood at an anvil makes 50), an axe for trees on the
-        // route, and the cart in the mount slot (15 Iron Bars + 10 Wood, or the Merchant).
+        // route, and the cart in the minecart slot (15 Iron Bars + 10 Wood, or the Merchant). The
+        // track hook mounts miscEquips[2] and falls back to the free Wooden Minecart (10 px/tick,
+        // 0.03 acceleration against the Minecart's 13 and 0.04) when that slot is empty.
         if (k.Tracks > 0) Set(p.inventory, TrackSlot, ItemID.MinecartTrack, k.Tracks);
         if (!string.IsNullOrEmpty(k.Axe)) Set(p.inventory, AxeSlot, Id(k.Axe, ItemID.CopperAxe), 1);
-        if (k.Minecart) Set(p.miscEquips, 3, ItemID.Minecart, 1);
+        if (k.Minecart) Set(p.miscEquips, 2, ItemID.Minecart, 1);
+        // Flying minecart: a hammer turns a track end into a launch ramp; an Umbrella (surface chest
+        // loot) held in flight caps the fall at 2 px/tick.
+        if (!string.IsNullOrEmpty(k.Hammer)) Set(p.inventory, HammerSlot, Id(k.Hammer, ItemID.WoodenHammer), 1);
+        if (k.Umbrella) Set(p.inventory, UmbrellaSlot, ItemID.Umbrella, 1);
         if (k.Boots) Set(p.armor, 3, ItemID.HermesBoots, 1);
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);

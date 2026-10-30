@@ -29,11 +29,11 @@ internal sealed class RailTask : TaskExec
     private const int Lead = 4;
 
     private readonly int targetX;
-    private readonly bool ride;
+    private readonly bool ride, planned;
     private int x0, dir, n;
     private int[] rows;
     private int frontier = -1, phase, workTicks, stuckTicks, lastK = int.MinValue, offTrack, workSlot;
-    private int placed, mined, chopped, mountTries, derails;
+    private int placed, mined, chopped, mountTries, derails, mountTicks;
     private double layStart, rideStart;
     private Point workCell = new(-1, -1);
     private bool workWasTile;
@@ -48,9 +48,25 @@ internal sealed class RailTask : TaskExec
         this.ride = ride;
     }
 
+    /// <summary>Lays a planned track: one row per column from column x0 in direction dir (the flying route's run-up and pads).</summary>
+    public RailTask(int x0, int dir, int[] rows)
+    {
+        planned = true;
+        this.x0 = x0;
+        this.dir = dir;
+        this.rows = rows;
+        n = rows.Length;
+        targetX = x0 + dir * (n - 1);
+    }
+
     public override void Start(Player p)
     {
-        Point node = Navigator.NodeOf(p);
+        if (rows != null)
+        {
+            miner = new Miner(p, p.inventory[Kit.PickSlot]);
+            Common.Recording.StateRecorder.Mark($"rail lay {x0}->{targetX} planned");
+            return;
+        }
         x0 = (int)(p.Center.X / 16f);
         dir = targetX >= x0 ? 1 : -1;
         n = Math.Abs(targetX - x0) + 1;
@@ -71,7 +87,7 @@ internal sealed class RailTask : TaskExec
     /// wall), plus a little per tile of height above the ground (a bridge) and per slope change;
     /// consecutive rows differ by at most one.
     /// </summary>
-    private static int[] Profile(int x0, int dir, int n, int startRow, Miner miner)
+    internal static int[] Profile(int x0, int dir, int n, int startRow, Miner miner)
     {
         const int Span = 80;
         int lo = startRow - Span, hi = startRow + Span, H = hi - lo + 1;
@@ -84,14 +100,7 @@ internal sealed class RailTask : TaskExec
             for (int j = 0; j < H; j++)
             {
                 int r = lo + j;
-                float c = 0f;
-                for (int y = r - Headroom; y <= r; y++)
-                {
-                    if (Blocks(x, y)) c += Main.tileAxe[Main.tile[x, y].TileType] || miner.Ticks(x, y) >= 0 ? 1f : 1000f;
-                    // The cart crawls through water and burns in lava: run over liquid, not in it.
-                    Tile lt = Main.tile[x, y];
-                    if (lt.LiquidAmount > 0) c += lt.LiquidType == LiquidID.Lava ? 50f : 3f;
-                }
+                float c = CellCost(x, r, miner);
                 if (ground > r + 1) c += 0.15f * Math.Min(ground - r - 1, 30);
                 if (k == 0) { cost[0, j] = r == startRow ? c : float.MaxValue; continue; }
                 float best = float.MaxValue;
@@ -115,23 +124,47 @@ internal sealed class RailTask : TaskExec
             rows[k] = lo + bj;
             bj += from[k, bj];
         }
-        // A one-tile hump or dip (row up then straight back down) cannot frame as two slopes: the
-        // tile becomes a bumper end and the cart stops there. Level them with their neighbors.
+        Level(rows);
+        return rows;
+    }
+
+    /// <summary>
+    /// A one-tile hump or dip (row up then straight back down) cannot frame as two slopes: the tile
+    /// becomes a bumper end and the cart stops there. Levels them with their neighbors.
+    /// </summary>
+    internal static void Level(int[] rows)
+    {
         for (bool changed = true; changed;)
         {
             changed = false;
-            for (int k = 1; k < n - 1; k++)
+            for (int k = 1; k < rows.Length - 1; k++)
                 if (rows[k - 1] == rows[k + 1] && rows[k] != rows[k - 1])
                 {
                     rows[k] = rows[k - 1];
                     changed = true;
                 }
         }
-        return rows;
+    }
+
+    /// <summary>
+    /// Work to clear the track cell (x, r) and the cart's headroom: one per block to cut, 1000 for a
+    /// block this pickaxe cannot break (a wall); liquid costs too, as the cart crawls through water
+    /// and burns in lava (run over liquid, not in it).
+    /// </summary>
+    internal static float CellCost(int x, int r, Miner miner)
+    {
+        float c = 0f;
+        for (int y = r - Headroom; y <= r; y++)
+        {
+            if (Blocks(x, y)) c += Main.tileAxe[Main.tile[x, y].TileType] || miner.Ticks(x, y) >= 0 ? 1f : 1000f;
+            Tile lt = Main.tile[x, y];
+            if (lt.LiquidAmount > 0) c += lt.LiquidType == LiquidID.Lava ? 50f : 3f;
+        }
+        return c;
     }
 
     /// <summary>The first solid block or liquid in column x (a lake's surface is the ground the track hugs).</summary>
-    private static int Ground(int x, int y0, int y1)
+    internal static int Ground(int x, int y0, int y1)
     {
         for (int y = y0; y <= y1; y++)
             if (Navigator.SolidTile(x, y) || Main.tile[x, y].LiquidAmount > 0) return y;
@@ -144,6 +177,12 @@ internal sealed class RailTask : TaskExec
         if (!WorldGen.InWorld(x, y, 5)) return true;
         Tile t = Main.tile[x, y];
         return t.HasTile && t.TileType != TileID.MinecartTrack && (Main.tileSolid[t.TileType] || Main.tileAxe[t.TileType] || !Main.tileCut[t.TileType]);
+    }
+
+    private static string Describe(int x, int y)
+    {
+        Tile t = Main.tile[x, y];
+        return t.HasTile ? $"{TileID.Search.GetName(t.TileType)} {t.TileFrameX}/{t.TileFrameY}{(WorldGen.CanKillTile(x, y) ? "" : " (cannot kill)")}" : "air";
     }
 
     private static bool Track(int x, int y) => Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.MinecartTrack;
@@ -170,7 +209,22 @@ internal sealed class RailTask : TaskExec
         int r = rows[0];
         if (frontier < 0 && !Track(x0, r))
         {
-            if (!Use(p, Kit.TrackSlot, new Point(x0, r))) Fail(p, "first track tile not placed");
+            // Cut what stands in the first cell or the cart's headroom over it, then place. A first
+            // tile that stays out of reach or unplaced is a stall: fail with a dump, do not wait.
+            Point at = new(x0, r);
+            for (int y = r - Headroom; y <= r; y++)
+                if (Blocks(x0, y)) { at = new Point(x0, y); break; }
+            bool cut = at.Y != r || Blocks(x0, r);
+            int slot = !cut ? Kit.TrackSlot : Main.tileAxe[Main.tile[at.X, at.Y].TileType] ? Kit.AxeSlot : Kit.PickSlot;
+            if (++mountTicks > 600 || !Navigator.InReach(p, at, p.inventory[slot].tileBoost) && mountTicks > 60)
+            {
+                Fail(p, $"first track tile {new Point(x0, r)} not placed in {mountTicks} ticks (pilot at {Navigator.NodeOf(p)}, " +
+                        $"{(cut ? $"cutting {Describe(at.X, at.Y)} at {at}, below it {Describe(at.X, at.Y + 1)}, above {Describe(at.X, at.Y - 1)}" : "placing")}, " +
+                        $"in reach {Navigator.InReach(p, at, p.inventory[slot].tileBoost)}, holding {p.inventory[p.selectedItem].Name} anim {p.itemAnimation})\n{Navigator.Dump(x0, r)}");
+                return;
+            }
+            if (cut) Work(p, at, slot);
+            else if (!Use(p, Kit.TrackSlot, at)) Fail(p, "no track left");
             return;
         }
         if (Common.Movement.Cart.Riding(p) && p.onTrack)
@@ -246,7 +300,8 @@ internal sealed class RailTask : TaskExec
         {
             Settle();
             Common.Recording.StateRecorder.Mark($"rail laid {n} columns in {Tick / 60.0 - layStart:F1} s");
-            GetOut(p);
+            // A planned segment leaves the pilot in the cart: the caller has more to do from it (hammer a ramp end).
+            if (!planned) GetOut(p);
             Result = "success";
             return;
         }
@@ -314,7 +369,7 @@ internal sealed class RailTask : TaskExec
                 if (WorldGen.InWorld(i, j, 2) && Track(i, j)) tracks++;
             foreach (Projectile pr in Main.projectile)
                 if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.TrackHook) hooks++;
-            Fail(p, $"could not mount the cart: {tracks} track tiles near {c}, {hooks} hooks out, mount {p.mount.Type} active {p.mount.Active}, cart item {p.miscEquips[3].Name}");
+            Fail(p, $"could not mount the cart: {tracks} track tiles near {c}, {hooks} hooks out, mount {p.mount.Type} active {p.mount.Active}, cart item {p.miscEquips[2].Name}");
             return;
         }
         if (Tick % 30 == 0) Common.Movement.Cart.TryMount(p);

@@ -34,6 +34,8 @@ internal abstract class TaskExec
         "rail" => new RailTask(RailTarget(t), ride: false),
         "rail_ride" => new RailTask(RailTarget(t), ride: true),
         "recall" => new RecallTask(),
+        "cart_fly" => new FlyTask(RailTarget(t)),
+        "cart_lab" => new CartLabTask(),
         _ => throw new ArgumentException($"unknown task type {t.Type}"),
     };
 

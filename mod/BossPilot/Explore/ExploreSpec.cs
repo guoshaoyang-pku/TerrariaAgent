@@ -38,7 +38,9 @@ public sealed class ExploreJob
 /// silver, tungsten, gold, platinum, demonite, crimtane, meteorite, hellstone, obsidian; count: ore items),
 /// chests (count: chests looted; biome: only chests in that biome, e.g. jungle), life_crystal (count),
 /// recall (magic mirror home), rail (lay minecart track by hand toward target or x and ride along it as it
-/// grows; kit needs tracks and minecart), rail_ride (ride existing track toward target or x).
+/// grows; kit needs tracks and minecart), rail_ride (ride existing track toward target or x), cart_fly (flying minecart toward target or x: hand-laid run-up and ramp, relay pads where
+/// each predicted arc comes down, then one ride; kit needs tracks, minecart and hammer), cart_lab
+/// (flying-minecart calibration rig in the sky).
 /// </summary>
 public sealed class ExploreTask
 {
@@ -85,4 +87,8 @@ public sealed class KitSpec
     [JsonPropertyName("tracks")] public int Tracks { get; init; }
     [JsonPropertyName("minecart")] public bool Minecart { get; init; }
     [JsonPropertyName("axe")] public string Axe { get; init; } = "GoldAxe";
+    /// <summary>Hammer for cart_fly: one hit turns a track end into a launch ramp (8 Wood makes a Wooden Hammer).</summary>
+    [JsonPropertyName("hammer")] public string Hammer { get; init; }
+    /// <summary>Umbrella (surface chest loot): held in a flying cart it caps the fall at 2 px/tick.</summary>
+    [JsonPropertyName("umbrella")] public bool Umbrella { get; init; }
 }
