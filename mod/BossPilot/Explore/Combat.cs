@@ -77,11 +77,38 @@ internal sealed class Combat
         Heal(p);
         target = Choose(p);
         bool pre = Preempt(p, task);
+        // The whole streak, evasive jumps included (an evade that keeps restarting on landing returns before
+        // Preempt's own count): 15 s that cost no life and hit nothing give the task 30 s (mfh: 30 min of
+        // jumping at a Giant Bat behind the rock).
+        if (pre)
+        {
+            if (streak++ == 0)
+            {
+                streakLife = p.statLife;
+                streakDealt = MeleeDealt + Dealt.Values.Sum();
+            }
+            if (streak > 900)
+            {
+                bool idle = p.statLife >= streakLife && MeleeDealt + Dealt.Values.Sum() == streakDealt;
+                streak = 0;
+                if (idle)
+                {
+                    evadeT = -1;
+                    preemptRun = 0;
+                    cooldownUntil = tick + 1800;
+                    pre = false;
+                    Log?.Invoke("fight: 15 s of evading with nothing happening, letting the task run for 30 s");
+                }
+            }
+        }
+        else streak = 0;
         if (pre != wasPreempting) Log?.Invoke(pre ? $"fight: {Describe(target)} contact {Threats.Contact}{(target == null ? Untargetable(p) : "")}" : "fight over");
         wasPreempting = pre;
         if (pre) PreemptTicks++;
         return pre;
     }
+
+    private int streak, streakLife, streakDealt;
 
     private bool Preempt(Player p, TaskExec task)
     {
