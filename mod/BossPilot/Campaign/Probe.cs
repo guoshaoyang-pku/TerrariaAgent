@@ -239,9 +239,23 @@ internal sealed class ProbeTask(List<string> items, string outDir) : Step
         var npcs = Main.npc.Where(n => n.active && System.Math.Abs(n.Center.X / 16 - dx) < 150 && System.Math.Abs(n.Center.Y / 16 - dy) < 80)
             .Select(n => new { n.type, name = Lang.GetNPCNameValue(n.type), x = (int)(n.Center.X / 16), y = (int)(n.Center.Y / 16) }).ToArray();
         var surface = new List<int>();
+        var evil = new List<int>();
+        var water = new List<int>();
         for (int x = System.Math.Max(50, dx - 400); x <= System.Math.Min(Main.maxTilesX - 50, dx + 400); x++)
-            surface.Add(Bosses.JungleTempleOcean.Arenas.Surface(x));
-        return new { x = dx, y = dy, surface_x0 = System.Math.Max(50, dx - 400), surface, Terraria.GameContent.Events.CultistRitual.delay, Terraria.GameContent.Events.CultistRitual.recheck,
+        {
+            int sy = Bosses.JungleTempleOcean.Arenas.Surface(x);
+            surface.Add(sy);
+            int e = 0, w = 0;
+            for (int y = sy - 40; y < sy + 60; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.HasTile && (TileID.Sets.Corrupt[t.TileType] || TileID.Sets.Crimson[t.TileType])) e++;
+                if (y < sy && t.LiquidAmount > 0) w++;
+            }
+            evil.Add(e);
+            water.Add(w);
+        }
+        return new { x = dx, y = dy, surface_x0 = System.Math.Max(50, dx - 400), surface, evil, water, Terraria.GameContent.Events.CultistRitual.delay, Terraria.GameContent.Events.CultistRitual.recheck,
             NPC.downedGolemBoss, NPC.downedBoss3, NPC.downedAncientCultist, npcs };
     }
 

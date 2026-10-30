@@ -135,6 +135,51 @@
    "_why": "the dungeon door is ~1600 tiles west of home"
   },
   {
+   "name": "c_wood",
+   "type": "chop",
+   "count": 200,
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "skip_if": {
+    "WoodPlatform": 360
+   },
+   "_why": "the forest round home is felled (cu3: no tree within 900 columns); chopped by the dungeon. the floor's two platform rows (harness: flat floor alone 2/8, with rows 11/22 7/8)",
+   "on_death": "c_go"
+  },
+  {
+   "name": "c_plat",
+   "type": "craft",
+   "item": "WoodPlatform",
+   "count": 400,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "c_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 380,
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "c_go",
+   "skip_if": {
+    "StonePlatform": 380
+   },
+   "_why": "no trees left within reach of home or the dungeon (cu5/cu6: 12 wood); stone makes platforms too"
+  },
+  {
+   "name": "c_splat",
+   "type": "craft",
+   "item": "StonePlatform",
+   "count": 400,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
    "name": "c_hall",
    "type": "hall",
    "target": "cultist",
@@ -154,12 +199,13 @@
   },
   {
    "name": "c_ready",
-   "type": "wait",
+   "type": "ritual",
    "until": "ritual",
-   "max_seconds": 1800,
+   "max_seconds": 2400,
    "attempts": 1,
    "on_death": "c_go",
-   "_why": "the ritual spawns only while no player is within ~72x40 tiles of the door; 12 game minutes after the last Cultist"
+   "_why": "waits for the tablet, reporting the ritual's conditions (cu4: none came in 1800 s after a death)",
+   "target": "wait"
   },
   {
    "name": "c_buffs",
@@ -181,7 +227,8 @@
    "max_seconds": 300,
    "attempts": 1,
    "optional": true,
-   "on_death": "c_go"
+   "on_death": "c_go",
+   "target": "cultist_near"
   },
   {
    "name": "c_fight",

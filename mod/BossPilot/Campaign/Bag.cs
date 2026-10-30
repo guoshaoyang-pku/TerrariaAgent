@@ -114,9 +114,11 @@ internal static class Bag
         Place(p, AxeSlot, it => it.axe > 0 && it.pick == 0 ? it.axe * 100 - it.useTime : -1);
         // Arrows into the ammo slots (ChooseAmmo reads those first): in a boss fight the best first (Chlorophyte
         // ahead of its damage: they home and bounce; harness Golem 3/4 against Holy's 1/4), else the cheapest
-        // (the good ones are kept for the boss).
+        // but homing ones last (the good ones are kept for the boss; cu3: Chlorophyte arrows shot at the
+        // Cultist's devotees all turned off to Wraiths and Possessed Armor).
         var arrows = Enumerable.Range(0, 54).Where(i => p.inventory[i].ammo == AmmoID.Arrow && !p.inventory[i].IsAir)
-            .OrderByDescending(i => BossAmmo ? p.inventory[i].damage + (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100 : 0) : -p.inventory[i].value).ToList();
+            .OrderByDescending(i => BossAmmo ? p.inventory[i].damage + (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100 : 0)
+                : -p.inventory[i].value - (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100000 : 0)).ToList();
         int slot = Kit.AmmoSlot;
         foreach (int i in arrows)
         {

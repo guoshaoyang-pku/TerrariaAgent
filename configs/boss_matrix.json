@@ -1029,6 +1029,12 @@
           "arena": "flat",
           "time": "day",
           "temple_regen": true
+        },
+        {
+          "name": "lc_campaign_flat0",
+          "loadout": "campaign",
+          "arena": "flat0",
+          "time": "day"
         }
       ]
     },

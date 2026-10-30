@@ -62,10 +62,12 @@ internal sealed class ThreatSet
 
     /// <summary>
     /// Enemies that hurt on contact. Tiny ones count only as spells (AI_009: Burning Sphere, Chaos Ball, Water
-    /// Sphere, Vile Spit: 1 life, launched straight at the player), the rest of them are critters' kin.
+    /// Sphere, Vile Spit: 1 life, launched straight at the player), the rest of them are critters' kin. And the
+    /// Martian Probe, harmless itself: once it has scanned the pilot and flown off, Martian Madness starts, and
+    /// any invasion stops the Cultist's ritual (NPC.AnyDanger; cu1/cu5 never saw it come back).
     /// </summary>
     public static bool Hostile(NPC n) =>
-        n.active && !n.friendly && !n.townNPC && n.damage > 0 && (n.lifeMax > 5 || n.aiStyle == 9) && !(n.dontTakeDamage && n.hide);
+        n.active && !n.friendly && !n.townNPC && (n.damage > 0 || n.type == NPCID.MartianProbe) && (n.lifeMax > 5 || n.aiStyle == 9) && !(n.dontTakeDamage && n.hide);
 
     public void Build(Player p)
     {

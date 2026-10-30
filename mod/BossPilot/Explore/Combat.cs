@@ -158,7 +158,10 @@ internal sealed class Combat
         if (target != null && !target.Turret)
         {
             bool stationary = Math.Abs(p.velocity.X) < 1.2f || nav.ItemBusy || task.UsesItem;
-            engage = stationary && (target.Contact <= Threat.Horizon || Dist(p, target) < 12f * 16f);
+            engage = stationary && (target.Contact <= Threat.Horizon || Dist(p, target) < 12f * 16f)
+                // A Martian Probe is stopped for wherever it is in reach: 500 life, and 4 s after it comes within
+                // 22 tiles over the pilot it has flown off and started Martian Madness (NPC.AI aiStyle 80).
+                || Main.npc[target.Npc].type == NPCID.MartianProbe;
         }
         if (!imminent && !engage)
         {
@@ -308,7 +311,7 @@ internal sealed class Combat
                 if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
             }
             else continue;
-            float score = Math.Min(t.Contact, 200) * 8f + d;
+            float score = Math.Min(t.Contact, 200) * 8f + d - (n.type == NPCID.MartianProbe ? 5000f : 0f);
             if (score < bestScore)
             {
                 bestScore = score;

@@ -112,8 +112,10 @@ public sealed class CultistGround : PilotPlan
         if (s.Arena.StartsWith("flat"))
         {
             Arenas.Carve(site, 2 * HalfWidth + 1, Height, TileID.Dirt, TileID.Grass, 4);
+            // "flat0": the floor alone.
             var rows = new List<int>();
-            foreach (int r in PlatformRows) rows.Add(site.Y - r);
+            if (s.Arena != "flat0")
+                foreach (int r in PlatformRows) rows.Add(site.Y - r);
             Arenas.PlatformRows(site.X - HalfWidth + 3, site.X + HalfWidth - 3, rows);
             Arena = ArenaInfo.FromTiles(site.X - HalfWidth, site.X + HalfWidth, site.Y - Height, site.Y);
             foreach (int r in rows) Arena.Platforms.Add(r * 16f);
