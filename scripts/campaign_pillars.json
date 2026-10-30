@@ -182,7 +182,7 @@
    "only": "shield:pillar_nebula",
    "max_seconds": 900,
    "attempts": 1,
-   "on_fail": "lu_n_step2",
+   "on_fail": "lu_n_edge",
    "on_death": "lu_n_edge",
    "max_visits": 200
   },
@@ -273,7 +273,7 @@
    "only": "shield:pillar_solar",
    "max_seconds": 900,
    "attempts": 1,
-   "on_fail": "lu_o_step2",
+   "on_fail": "lu_o_edge",
    "on_death": "lu_o_edge",
    "max_visits": 200
   },
@@ -364,9 +364,18 @@
    "only": "shield:pillar_vortex",
    "max_seconds": 900,
    "attempts": 1,
-   "on_fail": "lu_v_step2",
+   "on_fail": "lu_v_edge",
    "on_death": "lu_v_edge",
    "max_visits": 200
+  },
+  {
+   "name": "lu_v_save",
+   "type": "probe",
+   "items": {
+    "Torch": 1
+   },
+   "checkpoint": true,
+   "_why": "a checkpoint with the Vortex shield down and the pillar standing"
   },
   {
    "name": "lu_v_hold",

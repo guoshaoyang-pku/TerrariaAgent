@@ -608,6 +608,9 @@ public abstract class PillarPlan : PilotPlan
     {
         if (s.Until == "shield" && Shield == 0) return "shield_down";
         if (!campaign || Ctx == null) return null;
+        // Out of the pillar's zone (its enemies spawn within 4000 px): nothing here counts (pc16: a fight begun 400
+        // tiles from the Vortex pillar after a death chased slimes).
+        if (pillar != null && Vector2.Distance(p.Center, pillar.Center) > 235f * 16f) return "out_of_zone";
         if (Ctx.Tick % 60 == 0)
         {
             // Wanting to move: after an enemy out of sight, or outside the arena (moved to the perch).
