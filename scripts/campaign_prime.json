@@ -1,5 +1,5 @@
 {
- "_doc": "Milestone 5a: Skeletron Prime with the Mechanical Skull that dropped during milestone 4 (Daedalus Stormbow from the Destroyer's Hallowed Bars, Holy Arrows from pixie dust and unicorn horns), on the mech sky bridge.",
+ "_doc": "Milestone 5a: Skeletron Prime with the Mechanical Skull that dropped during milestone 4, Marrow + Holy Arrows (pixie dust and unicorn horns), on the mech sky bridge. (The Daedalus Stormbow has no recipe: it is a Hallowed Mimic drop, Key of Light = 15 Souls of Light.)",
  "include": "campaign_mech.json",
  "segments": [
   {
@@ -8,14 +8,6 @@
    "optional": true,
    "attempts": 1,
    "max_seconds": 1500
-  },
-  {
-   "name": "p_dae",
-   "type": "craft",
-   "item": "DaedalusStormbow",
-   "count": 1,
-   "optional": true,
-   "attempts": 2
   },
   {
    "name": "p_shop5",
