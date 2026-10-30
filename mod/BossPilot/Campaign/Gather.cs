@@ -159,7 +159,9 @@ internal sealed class PlantTask(int item, int count) : Step
                 break;
             case Phase.Collect:
                 if (phaseTicks < 20) break;
-                if (!Collect(p, [item], new Vector2(plant.X * 16 + 8, plant.Y * 16 + 8), 8f) || phaseTicks > 600) Set(Phase.Select);
+                // The herb and, from a blooming one, its 1-3 seeds (WorldGen.KillTile_GetItemDrops).
+                int seed = SeedOf(item);
+                if (!Collect(p, seed > 0 ? [item, seed] : [item], new Vector2(plant.X * 16 + 8, plant.Y * 16 + 8), 8f) || phaseTicks > 600) Set(Phase.Select);
                 break;
         }
     }
@@ -172,6 +174,76 @@ internal sealed class PlantTask(int item, int count) : Step
 
     public override bool UsesItem => phase == Phase.Cut;
     public override object Detail => new { item = Bag.Name(item), cut, skipped = skip.Count, in_world = seen };
+
+    /// <summary>Seeds of a herb (Daybloom 313 -> 307 ... Fireblossom 318 -> 312, Shiverthorn), else -1.</summary>
+    public static int SeedOf(int herb) => herb >= ItemID.Daybloom && herb <= ItemID.Fireblossom ? herb - 6
+        : herb == ItemID.Shiverthorn ? ItemID.ShiverthornSeeds : -1;
+}
+
+/// <summary>
+/// Plants the carried seeds on open grass within `radius` tiles of the start (the item's own placement code
+/// decides what takes): an immature herb matures in a few days of random tile updates (WorldGen.GrowAlch,
+/// 1 in 50), and the herb step harvests it later.
+/// </summary>
+internal sealed class SowTask(int seed, int radius) : Step
+{
+    private readonly List<Point> spots = [];
+    private readonly HashSet<Point> skip = [];
+    private Point target = new(-1, -1);
+    private int planted, tries;
+
+    public override void Start(Player p)
+    {
+        Point at = Navigator.NodeOf(p);
+        for (int x = at.X - radius; x <= at.X + radius; x++)
+        for (int y = at.Y - 20; y <= at.Y + 20; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 10)) continue;
+            Tile t = Main.tile[x, y], under = Main.tile[x, y + 1];
+            if (t.HasTile || t.LiquidAmount > 0 || t.WallType > 0) continue;
+            if (!under.HasTile || under.TileType is not (TileID.Grass or TileID.HallowedGrass) || under.Slope != SlopeType.Solid || under.IsHalfBlock) continue;
+            if (Main.tile[x, y - 1].HasTile) continue;
+            spots.Add(new Point(x, y));
+        }
+        spots.Sort((a, b) => (Math.Abs(a.X - at.X) + Math.Abs(a.Y - at.Y)).CompareTo(Math.Abs(b.X - at.X) + Math.Abs(b.Y - at.Y)));
+        if (Bag.Count(p, seed) == 0) Result = "fail: no seeds";
+        else if (spots.Count == 0) Result = "fail: no open grass";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        int slot = Bag.Find(p, it => it.type == seed);
+        if (slot < 0)
+        {
+            Result = planted > 0 ? "success" : "fail: seeds gone";
+            return;
+        }
+        if (target.X < 0 || skip.Contains(target) || Main.tile[target.X, target.Y].HasTile)
+        {
+            if (target.X >= 0 && Main.tile[target.X, target.Y].HasTile && Main.tile[target.X, target.Y].TileType == TileID.ImmatureHerbs) planted++;
+            target = spots.FirstOrDefault(c => !skip.Contains(c) && !Main.tile[c.X, c.Y].HasTile, new Point(-1, -1));
+            tries = 0;
+            if (target.X < 0)
+            {
+                Result = planted > 0 ? "success" : "fail: nothing took";
+                return;
+            }
+            Nav.SetGoal(new BoxGoal(target.X - 3, target.Y - 4, target.X + 2, target.Y));
+        }
+        if (Navigator.Grounded(p) && Navigator.InReach(p, target))
+        {
+            Brake(p);
+            UseAt(p, slot, target);
+            if (++tries > 60) skip.Add(target);
+            return;
+        }
+        Nav.Control(p);
+        if (Nav.Failure != null || ++tries > 1200) skip.Add(target);
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { seed = Bag.Name(seed), planted, spots = spots.Count, skipped = skip.Count };
 }
 
 /// <summary>

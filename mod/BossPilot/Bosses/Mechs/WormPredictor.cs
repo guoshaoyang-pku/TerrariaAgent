@@ -34,8 +34,15 @@ public sealed class WormPredictor
     public bool Build(Player p, int headType = NPCID.TheDestroyer)
     {
         Head = -1;
+        bool wyvern = headType == NPCID.WyvernHead;
+        int last = wyvern ? NPCID.WyvernTail : NPCID.TheDestroyerTail;
+        float nearest = float.MaxValue;
         foreach (NPC n in Main.npc)
-            if (n.active && n.type == headType) { Head = n.whoAmI; break; }
+            if (n.active && n.type == headType && Vector2.DistanceSquared(n.Center, p.Center) < nearest)
+            {
+                Head = n.whoAmI;
+                nearest = Vector2.DistanceSquared(n.Center, p.Center);
+            }
         if (Head < 0) return false;
         NPC head = Main.npc[Head];
 
@@ -46,9 +53,9 @@ public sealed class WormPredictor
         while (idx > 0 && idx < Main.maxNPCs && guard++ < 120)
         {
             NPC s = Main.npc[idx];
-            if (!s.active || s.type < NPCID.TheDestroyer || s.type > NPCID.TheDestroyerTail) break;
+            if (!s.active || s.type < headType || s.type > last) break;
             Push(s.Center, idx);
-            if (s.type == NPCID.TheDestroyerTail) break;
+            if (s.type == last) break;
             idx = (int)s.ai[0];
         }
 
@@ -62,7 +69,8 @@ public sealed class WormPredictor
         for (int t = 1; t <= H; t++)
         {
             bool homing = InTiles(c, head.width, head.height) || (c.Y > target.Y && !NearPlayerBox(c, head.width, head.height, target));
-            if (homing) v = HomingStep(c, v, target);
+            if (wyvern) v = WyvernStep(c, v, target, c.Y - head.height * 0.5f > target.Y - p.height * 0.5f);
+            else if (homing) v = HomingStep(c, v, target);
             else v = FallStep(c, v, target);
             c += v;
             fwd[t] = c;
@@ -172,6 +180,56 @@ public sealed class WormPredictor
         if (Math.Abs(v.X) + Math.Abs(v.Y) < max * 0.4f) v.X += v.X < 0f ? -a * 1.1f : a * 1.1f;
         else if (v.Y == max) v.X += v.X < target.X - c.X ? a : -a;
         else if (v.Y > 4f) v.X += v.X < 0f ? a * 0.9f : -a * 0.9f;
+        return v;
+    }
+
+    /// <summary>
+    /// A Wyvern head (AI_006, type 87: always flying, speed 11, accel 0.25): past the pilot within 300 px it
+    /// speeds up straight on (the overshoot), below the pilot it climbs; otherwise the worm steering.
+    /// </summary>
+    private static Vector2 WyvernStep(Vector2 c, Vector2 v, Vector2 target, bool below)
+    {
+        const float max = 11f, a = 0.25f;
+        float dx = (int)(target.X / 16f) * 16 - (int)(c.X / 16f) * 16;
+        float dy = (int)(target.Y / 16f) * 16 - (int)(c.Y / 16f) * 16;
+        float len = (float)Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1f) return v;
+        float ax = Math.Abs(dx), ay = Math.Abs(dy);
+        float k = max / len;
+        dx *= k; dy *= k;
+        float speed = Math.Abs(v.X) + Math.Abs(v.Y);
+        bool away = (v.X > 0f && dx < 0f) || (v.X < 0f && dx > 0f) || (v.Y > 0f && dy < 0f) || (v.Y < 0f && dy > 0f);
+        bool special = false;
+        if (away && speed > a / 2f && len < 300f)
+        {
+            special = true;
+            if (speed < max) v *= 1.1f;
+        }
+        if (below)
+        {
+            special = true;
+            if (Math.Abs(v.X) < max / 2f) v.X = (v.X == 0f ? -1f : v.X) * 1.1f;
+            else if (v.Y > -max) v.Y -= a;
+        }
+        if (special) return v;
+        bool same = (v.X > 0f && dx > 0f) || (v.X < 0f && dx < 0f) || (v.Y > 0f && dy > 0f) || (v.Y < 0f && dy < 0f);
+        if (same)
+        {
+            v.X += v.X < dx ? a : v.X > dx ? -a : 0f;
+            v.Y += v.Y < dy ? a : v.Y > dy ? -a : 0f;
+            if (Math.Abs(dy) < max * 0.2f && ((v.X > 0f && dx < 0f) || (v.X < 0f && dx > 0f))) v.Y += v.Y > 0f ? a * 2f : -a * 2f;
+            if (Math.Abs(dx) < max * 0.2f && ((v.Y > 0f && dy < 0f) || (v.Y < 0f && dy > 0f))) v.X += v.X > 0f ? a * 2f : -a * 2f;
+        }
+        else if (ax > ay)
+        {
+            v.X += v.X < dx ? a * 1.1f : v.X > dx ? -a * 1.1f : 0f;
+            if (Math.Abs(v.X) + Math.Abs(v.Y) < max * 0.5f) v.Y += v.Y > 0f ? a : -a;
+        }
+        else
+        {
+            v.Y += v.Y < dy ? a * 1.1f : v.Y > dy ? -a * 1.1f : 0f;
+            if (Math.Abs(v.X) + Math.Abs(v.Y) < max * 0.5f) v.X += v.X > 0f ? a : -a;
+        }
         return v;
     }
 

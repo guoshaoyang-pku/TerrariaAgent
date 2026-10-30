@@ -225,13 +225,13 @@
    "name": "p_bloom",
    "type": "plants",
    "item": "Daybloom",
-   "count": 6,
+   "count": 8,
    "max_seconds": 1200,
    "optional": true,
    "attempts": 1,
    "where": "surface",
    "skip_if": {
-    "ArcheryPotion": 2
+    "ArcheryPotion": 4
    }
   },
   {
@@ -252,6 +252,15 @@
    "optional": true,
    "attempts": 1,
    "max_seconds": 1500
+  },
+  {
+   "name": "p_sow",
+   "type": "sow",
+   "item": "DaybloomSeeds",
+   "count": 30,
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 600
   },
   {
    "name": "p_heal",

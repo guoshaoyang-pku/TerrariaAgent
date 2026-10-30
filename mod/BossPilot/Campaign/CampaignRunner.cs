@@ -554,6 +554,8 @@ public sealed class CampaignRunner
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
             case "plants":
                 return new PlantTask(Item(), s.Count);
+            case "sow":
+                return new SowTask(Item(), s.Count > 0 ? s.Count : 30);
             case "dig":
                 return new DigTask(Item(), s.Count);
             case "shop":

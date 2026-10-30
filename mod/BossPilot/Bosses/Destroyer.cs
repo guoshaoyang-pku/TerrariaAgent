@@ -40,7 +40,7 @@ public sealed class Destroyer : MechPlan
     // The enclosed box's stand row: 6 tiles under its ceiling (best of rows at 24/34/44 and
     // three rows at 12/24/36; standing on the floor was worst - the head homes underground).
     private const int EncHigh = 44;
-    private readonly WormPredictor worm = new();
+    private readonly WormPredictor worm = new(), wyvern = new();
     private float standY;      // world Y of the surface the pilot fights on
     private float spanL, spanR;
     private int nearCount;
@@ -114,6 +114,10 @@ public sealed class Destroyer : MechPlan
     /// <summary>The weapon slot to fire from: the kit's slot 0, or the one the campaign selected.</summary>
     private int weaponSlot;
     private bool wingless;
+    /// <summary>A/B switch (BP_WYVERN_MODEL=0 turns it off).</summary>
+    private static readonly bool WyvernModel = Environment.GetEnvironmentVariable("BP_WYVERN_MODEL") != "0";
+    /// <summary>A/B switch (BP_HEAD_FIRST=0 turns it off).</summary>
+    private static readonly bool HeadFirst = Environment.GetEnvironmentVariable("BP_HEAD_FIRST") != "0";
     private const int RowGap = 5;
     /// <summary>World Y of the lowest platform row (the stand row itself on a one-row bridge).</summary>
     private float floorY;
@@ -165,7 +169,11 @@ public sealed class Destroyer : MechPlan
                 if (Vector2.DistanceSquared(q, p.Center) < 700f * 700f) near[nearCount++] = q;
             }
         }
-        CollectThreats(p, n => n.type >= NPCID.TheDestroyer && n.type <= NPCID.TheDestroyerTail);
+        // A wyvern homes on the pilot (AI_006) and its body follows the head's path: rolled forward like the worm.
+        bool wy = WyvernModel && wyvern.Build(p, NPCID.WyvernHead) && Vector2.Distance(Main.npc[wyvern.Head].Center, p.Center) < 1600f;
+        if (wy) wyvern.AddThreats(th, p, 1400f, margin: 8f, grow: 0.4f);
+        CollectThreats(p, n => n.type >= NPCID.TheDestroyer && n.type <= NPCID.TheDestroyerTail
+            || wy && n.type >= NPCID.WyvernHead && n.type <= NPCID.WyvernTail);
         foreach (NPC n in Main.npc)
             if (n.active && n.type == NPCID.Probe && Vector2.DistanceSquared(n.Center, p.Center) < 900f * 900f)
                 ShotSchedule.Probe(n, th);
@@ -195,6 +203,12 @@ public sealed class Destroyer : MechPlan
             // an intruder or a probe about to touch the pilot goes first.
             bool close = intruder != null || target != null && target.type == NPCID.Probe && Vector2.Distance(target.Center, p.Center) < 200f;
             bool pierced = !close && PierceShot(p);
+            // A shot that stops at the first segment: the head (defense 0, the body 30) when it is not much
+            // farther than the nearest segment.
+            bool part = target != null && target.type >= NPCID.TheDestroyer && target.type <= NPCID.TheDestroyerTail;
+            if (!pierced && part && HeadFirst && worm.Head >= 0 && !Aiming.ShotPierces(p)
+                && Vector2.Distance(Main.npc[worm.Head].Center, p.Center) < Vector2.Distance(target.Center, p.Center) + 400f)
+                target = Main.npc[worm.Head];
             if (!pierced) Shoot(p, target);
             if (ctx.Tick % 120 == 0)
                 global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer t{ctx.Tick}: pierce {pierceCount}{(pierced ? " shot" : "")}, target {(target == null ? "none" : Lang.GetNPCNameValue(target.type))} at {(target == null ? 0 : (int)Vector2.Distance(target.Center, p.Center))} px, speed {Aiming.ShotSpeed(p):0.0}, wings {p.wingTimeMax}");

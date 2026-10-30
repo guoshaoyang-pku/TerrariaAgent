@@ -318,7 +318,8 @@ internal static class Bag
         if (it.wingSlot > 0 || it.type is ItemID.SoulofNight or ItemID.SoulofLight or ItemID.SoulofFlight or ItemID.SoulofMight
             or ItemID.SoulofSight or ItemID.SoulofFright or ItemID.Feather or ItemID.PixieDust or ItemID.UnicornHorn
             or ItemID.CrystalShard or ItemID.CursedFlame or ItemID.Ichor or ItemID.HallowedBar or ItemID.RottenChunk
-            or ItemID.Vertebrae or ItemID.Bone or ItemID.MechanicalWorm or ItemID.MechanicalEye or ItemID.MechanicalSkull)
+            or ItemID.Vertebrae or ItemID.Bone or ItemID.MechanicalWorm or ItemID.MechanicalEye or ItemID.MechanicalSkull
+            or ItemID.Daybloom or ItemID.DaybloomSeeds)
             return true;
         if (ItemID.Sets.IsFood[it.type] || Unmodeled(it)) return false;
         if (it.type is ItemID.Wood or ItemID.Gel or ItemID.Lens or ItemID.LifeCrystal or ItemID.FallenStar or ItemID.StoneBlock or ItemID.DirtBlock

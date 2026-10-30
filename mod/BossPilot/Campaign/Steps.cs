@@ -612,7 +612,7 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
 {
     private Vector2 home;
     private bool active;
-    private int idleThreatTicks, chaseTicks, chases, moves;
+    private int idleThreatTicks, chaseTicks, chases, moves, quietTicks, lastKills, lastHeld;
 
     private bool onRow, sky;
     private int rowY, rowL, rowR;
@@ -673,6 +673,17 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
             return;
         }
         var types = want.Keys.Where(t => Bag.Count(p, t) < want[t]).ToList();
+        // A spot where nothing comes for 4 minutes (a cramped tunnel: few spawn cells, nothing to kill): give
+        // it up; the route's on_fail goes to another one.
+        int held = want.Keys.Sum(t => Bag.Count(p, t)), kills = Combat?.Kills ?? 0;
+        if (held != lastHeld || kills != lastKills) quietTicks = 0;
+        lastHeld = held;
+        lastKills = kills;
+        if (active && want.Count > 0 && until == null && ++quietTicks > 14400)
+        {
+            Result = "fail: quiet spot";
+            return;
+        }
         if (types.Count > 0 && Collect(p, types, p.Center, 40f, sky ? OnBridge : null)) return;
         // Hostiles nearby that never come into line of fire (stuck behind terrain) fill the spawn cap, so
         // nothing new spawns: go after the nearest one, and when that fails move the spot.
