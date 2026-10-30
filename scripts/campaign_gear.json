@@ -671,12 +671,57 @@
    "max_seconds": 3600
   },
   {
+   "name": "v_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 30
+   },
+   "sell": [
+    "HamBat",
+    "Blindfold",
+    "TrifoldMap",
+    "Megaphone",
+    "IronAnvil",
+    "Furnace",
+    "RichMahoganyWorkBench",
+    "GlassKiln",
+    "PalladiumOre",
+    "PlatinumOre",
+    "EbonsandBlock",
+    "Feather",
+    "SoulofFlight",
+    "Granite",
+    "GoodieBag",
+    "BatBat",
+    "NightVisionHelmet",
+    "AncientGoldHelmet",
+    "Yelets",
+    "PalladiumHelmet",
+    "PalladiumBreastplate",
+    "PalladiumLeggings",
+    "Vitamins",
+    "Bezoar",
+    "ArmorPolish"
+   ],
+   "optional": true,
+   "attempts": 1,
+   "where": "surface"
+  },
+  {
+   "name": "v_home1",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
    "name": "v_drax",
    "type": "craft",
    "item": "Drax|PickaxeAxe",
    "count": 1,
-   "attempts": 2,
-   "on_fail": "z_home",
+   "attempts": 3,
+   "on_fail": "v_home",
    "skip_if": {
     "Drax": 1
    }
