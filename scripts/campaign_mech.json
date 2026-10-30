@@ -236,7 +236,9 @@
    "fresh": true,
    "max_seconds": 2400,
    "attempts": 3,
-   "checkpoint": true
+   "checkpoint": true,
+   "on_death": "d_bridge",
+   "on_fail": "d_wait_day"
   },
   {
    "name": "g_home0",
