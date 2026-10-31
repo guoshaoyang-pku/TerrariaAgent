@@ -35,9 +35,15 @@ public static class TacticCatalog
         "joust_pin" when plan != null => new CartJoust(plan, 6, "CartJoustPin"),
         "cart_gun" when plan != null => new CartGun(plan, 40),
         "nurse" when plan != null => new NurseCall(plan),
-        // The Destroyer's runner kill: Dynamite into a pit at the surface, where the worm rises in a column (DynamiteShaft).
-        "dynamite" when plan != null => new DynamiteShaft(plan, 4),
+        // The Destroyer's runner kill (DynamiteShaft): Dynamite onto a Cobalt pad 65 tiles under a sky
+        // perch, then the real summon, which can only put the worm on the pad (11/12 kills, 0 hits).
+        "dynamite" when plan != null => new DynamiteShaft(plan, 10, perch: 110, preThrow: 300, spawnDx: -1, pad: 65),
+        // The WR's look-alike: a shaft under an 18-tile perch; the summon usually lands 70-140 tiles away.
+        "dynamite_shaft" when plan != null => new DynamiteShaft(plan, 10),
+        "dynamite_late" when plan != null => new DynamiteShaft(plan, 10, preThrow: 1),
         "dynamite_deep" when plan != null => new DynamiteShaft(plan, 60),
+        // Sweep form: dynamite:d<depth>:h<perch>:p<preThrow ticks>:s<spawn tiles to the side>.
+        _ when plan != null && tactic.StartsWith("dynamite:") => DynamiteShaft.Parse(tactic, plan),
         _ => throw new ArgumentException($"unknown tactic '{tactic}' for {plan?.Boss ?? "a plan-less boss"}"),
     };
 }
