@@ -33,7 +33,7 @@ public sealed class StateRecorder : ModSystem
 {
     public const int Version = 1;
     private const int DiffEvery = 30, DiffHalfW = 140, DiffHalfH = 85;
-    private const float RangeX = 1400f, RangeY = 900f;
+    private const float RangeX = 1400f, RangeY = 1400f;
 
     private static StateRecorder instance;
     private BinaryWriter w;
