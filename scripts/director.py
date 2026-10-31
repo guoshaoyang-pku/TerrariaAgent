@@ -235,6 +235,10 @@ class Executor:
             # A plan answer repeats the last batch's figures: counted once, with that batch.
             if reason != "plan":
                 self.account(report)
+                if reason == "batch done" and not report.get("batch"):
+                    # Every segment skipped itself (round 4's dA1: a chop underground, 73000 empty batches).
+                    self.outcome = "nothing ran: every segment of the batch skipped itself"
+                    return None
             if script == "slice":
                 done = SLICE_DONE.setdefault(self.d["name"], set())
                 done.update(b["segment"].split("_", 1)[1] for b in report.get("batch") or [] if b["result"] == "success")

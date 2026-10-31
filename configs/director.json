@@ -175,8 +175,14 @@
    "slice": "sky_farm"
   },
   "Wood": {
-   "desc": "trees",
+   "desc": "trees on the surface (walks home first: a chop underground skips itself)",
    "segments": [
+    {
+     "type": "home",
+     "max_seconds": 900,
+     "optional": true,
+     "attempts": 1
+    },
     {
      "type": "chop",
      "count": "{n}",
