@@ -4,6 +4,7 @@ using Terraria;
 using Terraria.ID;
 using BossPilot.Common;
 using BossPilot.Bosses.BeeSkelWof;
+using Grenades = BossPilot.Bosses.EvilDeer.Grenades;
 
 namespace BossPilot.Bosses;
 
@@ -55,10 +56,38 @@ public sealed class Skeletron : PilotPlan
         [ItemID.HermesBoots, ItemID.MagicQuiver, ItemID.SharkToothNecklace, ItemID.CrossNecklace],
         [], Life: 400, Potion: ItemID.GreaterHealingPotion);
 
+    // The Classic WR order fights Skeletron before the Wall of Flesh, after a short opening: what the campaign's
+    // opening (scripts/campaign_eoc.json up to 'equip') leaves on new seeds. With Flaming or Jester's Arrows.
+    private static readonly Kit.Tier WrEarly = new(
+        ItemID.PlatinumBow, ItemID.FlamingArrow, 999,
+        ItemID.PumpkinHelmet, ItemID.PumpkinBreastplate, ItemID.PumpkinLeggings,
+        [ItemID.HermesBoots], [], Life: 200);
+
+    private static readonly Kit.Tier WrEarlyJester = WrEarly with { Ammo = ItemID.JestersArrow, Buffs = [BuffID.Ironskin] };
+
+    // What seeds 3 and 11 carried out of the opening: no armor, no accessories, 160 life.
+    private static readonly Kit.Tier WrBare = WrEarly with { Head = ItemID.None, Body = ItemID.None, Legs = ItemID.None, Accessories = [], Life = 160 };
+
+    private static readonly Kit.Tier WrBareJester = WrBare with { Ammo = ItemID.JestersArrow };
+
+    // One upgrade each over the bare kit: iron armor (from the ore the opening mines), or 4 more life crystals.
+    private static readonly Kit.Tier WrIron = WrBare with { Head = ItemID.IronHelmet, Body = ItemID.IronChainmail, Legs = ItemID.IronGreaves };
+
+    private static readonly Kit.Tier WrLife = WrBare with { Life = 240 };
+
+    // The WR's own kit at 12:45 (video frame): 95 Grenades from the Demolitionist, 180 life, no armor seen.
+    private static readonly Kit.Tier WrGrenade = new(
+        ItemID.Grenade, 0, 0, ItemID.None, ItemID.None, ItemID.None, [ItemID.HermesBoots], [], Life: 180);
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Main.hardMode = s.Loadout == "campaign"; // pre-hardmode boss; JobRunner never resets world progression
-        Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, "campaign" => Campaign, _ => StageDefault };
+        Kit.Tier tier = s.Loadout switch
+        {
+            "min_preboss" => MinPreboss, "stage_plus" => StagePlus, "campaign" => Campaign, "wr_early" => WrEarly,
+            "wr_early_jester" => WrEarlyJester, "wr_grenade" => WrGrenade, "wr_bare" => WrBare,
+            "wr_bare_jester" => WrBareJester, "wr_iron" => WrIron, "wr_life" => WrLife, _ => StageDefault,
+        };
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
     }
 
@@ -175,13 +204,77 @@ public sealed class Skeletron : PilotPlan
             float side = boss.Center.X < cx ? 1f : -1f;
             if (Math.Abs(p.Center.X - boss.Center.X) > 12 * 16) side = Math.Sign(p.Center.X - boss.Center.X);
             if (runway) side = runSide;
-            goal.X = boss.Center.X + side * 22 * 16;
+            // Grenades reach ~250 px sideways: kite the Classic spin (1.5 px/tick) at 14 tiles to throw at it.
+            goal.X = boss.Center.X + side * (p.HeldItem.type == ItemID.Grenade && !Main.expertMode ? 14 : 22) * 16;
             goal.Tol = 3 * 16;
             goal.WX = 1f;
+        }
+        if (p.HeldItem.type == ItemID.Grenade)
+        {
+            // The WR's weapon (12:45 frame, 95 Grenades). The hovering head keeps its top 250 px over the pilot's top:
+            // its lower edge ~170 px over the pilot's center, out of a standing throw's reach (5.5 px/tick, gravity
+            // after 10 ticks: ~130 px) but not of one from a jump's apex. So: under the head and a little to one
+            // side, wanting to be a jump's height up, throwing when an arc meets the head. A grenade explodes on an
+            // NPC or after its 3 s fuse, and its 128 px blast hurts the thrower: the misses are hazards.
+            if (boss.ai[1] == 0f)
+            {
+                float side = p.Center.X >= boss.Center.X ? 1f : -1f;
+                if (Math.Abs(boss.Center.X + side * 40f - cx) > halfWidth - 3 * 16) side = -side;
+                goal.X = boss.Center.X + side * 40f;
+                goal.Tol = 2 * 16;
+                goal.WX = 1f;
+                goal.PreferY = boss.Center.Y + 130f;
+                goal.WY = 0.6f;
+            }
+            AddOwnGrenades(p);
+            shoot = GrenadeAim(p, boss, out aim);
+            return goal;
         }
         // Expert/Master: each living hand gives the head +25 defense, so the hands go first.
         aim = LeadAt(p, Main.expertMode ? NearestHand(p, boss) ?? boss : boss);
         return goal;
+    }
+
+    /// <summary>
+    /// A throw whose arc meets the head's lower part where the head will be on arrival (Grenades.Solve against
+    /// the head led by its velocity, twice), the blast point more than 180 px from the pilot; aim is
+    /// a point along the throw direction (the cursor sets the direction).
+    /// </summary>
+    private static bool GrenadeAim(Player p, NPC head, out Vector2 aim)
+    {
+        Vector2 c = p.Center, part = new(0f, head.height / 2f - 20f), target = head.Center + part;
+        aim = target;
+        float speed = p.HeldItem.shootSpeed;
+        Vector2 dir = Vector2.Zero;
+        int ticks = 0;
+        for (int k = 0; k < 2; k++)
+        {
+            if (!Grenades.Solve(c, target, speed, 28f, out dir, out ticks)) return false;
+            target = head.Center + part + head.velocity * ticks;
+        }
+        Vector2 hit = Grenades.At(c, dir * speed, ticks);
+        // The blast is a 128 px box where the shell meets the head (sooner than predicted on a head coming
+        // closer): its own grenades dealt ~60% of the damage the pilot took at 140 px.
+        if (Vector2.Distance(hit, c) < 180f) return false;
+        if (!Collision.CanHitLine(c, 1, 1, target, 1, 1)) return false;
+        aim = c + dir * 160f;
+        return true;
+    }
+
+    /// <summary>
+    /// The pilot's own grenades once they come down or lie on the floor (rising ones only explode on an NPC):
+    /// a 64 px margin for the 128 px blast around the 14 px shell.
+    /// </summary>
+    private void AddOwnGrenades(Player p)
+    {
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || pr.type != ProjectileID.Grenade || pr.owner != p.whoAmI || pr.velocity.Y < 0f) continue;
+            if (pr.velocity.Length() < 1f)
+                Planner.AddProjectile(pr, 58f);
+            else
+                Planner.AddProjectile(pr, 58f, 0.2f, 0, 16f);
+        }
     }
 
     private static NPC NearestHand(Player p, NPC head)

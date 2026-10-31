@@ -40,6 +40,7 @@ public static class Kit
         for (int i = 0; i < p.miscEquips.Length; i++) p.miscEquips[i].TurnToAir();
 
         p.inventory[0].SetDefaults(t.Weapon);
+        if (p.inventory[0].consumable) p.inventory[0].stack = 99; // thrown weapons (Grenades): a shop's worth
         if (t.Ammo > 0)
         {
             // Ammo slots (54-57) are drawn from first; two full stacks cover any fight length.

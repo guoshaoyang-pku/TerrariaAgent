@@ -1,0 +1,120 @@
+{
+ "_doc": "The Classic WR's order (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb) replicated on new seeds (3, 7, 11, Crimson) with the campaign's own tools, then shortened segment by segment: the opening (campaign_eoc.json up to 'equip', no Eye of Cthulhu), Skeletron at the dungeon door at night (the Old Man's curse), then the Wall of Flesh, hardmode, and the dynamite Destroyer (later stages). Harness check of this Skeletron with the opening's gear: Platinum Bow + Flaming Arrows + pumpkin armor, 200 life, 3/4 (sk_wr_early_dungeon), with Jester's Arrows 4/4. A lost fight takes the Old Man with it; Main.UpdateTime_SpawnTownNPCs puts him back at the dungeon door only in the daytime (every 7200 ticks), so a retry goes home and waits for day first (k_regroup, k_day).",
+ "include": "campaign_eoc.json",
+ "include_to": "equip",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "skeletron",
+ "segments": [
+  {
+   "name": "k_jester",
+   "type": "craft",
+   "item": "JestersArrow",
+   "count": 200,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "k_go",
+   "type": "goto_arena",
+   "target": "old_man",
+   "max_seconds": 3600,
+   "attempts": 3,
+   "on_death": "k_go",
+   "on_fail": "k_regroup"
+  },
+  {
+   "name": "k_wait",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "k_go"
+  },
+  {
+   "name": "k_back",
+   "type": "goto_arena",
+   "target": "old_man",
+   "max_seconds": 900,
+   "attempts": 2,
+   "on_death": "k_go",
+   "on_fail": "k_go"
+  },
+  {
+   "name": "k_buffs",
+   "type": "buffs",
+   "max_seconds": 120,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_summon",
+   "type": "old_man",
+   "max_seconds": 300,
+   "attempts": 1,
+   "on_fail": "k_wait",
+   "on_death": "k_regroup"
+  },
+  {
+   "name": "k_fight",
+   "type": "fight",
+   "boss": "skeletron",
+   "arena": "here",
+   "site_dy": 0,
+   "max_seconds": 600,
+   "attempts": 1,
+   "on_fail": "k_regroup",
+   "on_death": "k_regroup"
+  },
+  {
+   "name": "k_loot",
+   "type": "loot",
+   "radius": 80,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_home2",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600,
+   "checkpoint": true
+  },
+  {
+   "name": "k_end",
+   "type": "end"
+  },
+  {
+   "name": "k_regroup",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600
+  },
+  {
+   "name": "k_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_again",
+   "type": "jump",
+   "target": "k_go"
+  }
+ ]
+}

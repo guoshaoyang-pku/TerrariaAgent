@@ -671,6 +671,9 @@ public sealed class TrialMetricsPlayer : ModPlayer
         if (t.Current != TrialRunner.Phase.Fighting || Player.whoAmI != Main.myPlayer) return;
         t.Hits++;
         t.DamageTaken += info.Damage;
+        // What hit the pilot (a thrown weapon's own blast shows as its projectile type).
+        var src = info.DamageSource;
+        System.Console.WriteLine($"[BossPilot] hurt {info.Damage} at tick {t.FightTicks}: npc {(src.SourceNPCIndex >= 0 ? Main.npc[src.SourceNPCIndex].type : -1)} proj {src.SourceProjectileType} other {src.SourceOtherIndex}");
     }
 }
 

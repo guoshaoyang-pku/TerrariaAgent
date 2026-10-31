@@ -63,12 +63,16 @@ def campaign_world(tmod, seed, difficulty, evil=rt.DEFAULT_EVIL):
 
 def load_route(path):
     """A route JSON; "include": "other.json" (same directory) puts that route's segments first, so each
-    milestone's route extends the previous one (the job keys of the including file win)."""
+    milestone's route extends the previous one (the job keys of the including file win). "include_to": a label
+    takes the other route only up to that segment (the WR-order route reuses the opening, not the Eye fight)."""
     job = json.loads(path.read_text(encoding="utf-8"))
     inc = job.pop("include", None)
+    upto = job.pop("include_to", None)
     if inc:
         base = load_route(path.parent / inc)
         own = job.get("segments", [])
+        if upto:
+            base["segments"] = base["segments"][:[s.get("name") for s in base["segments"]].index(upto) + 1]
         # The base route's "end" (its milestone reached) now continues with this route's first segment.
         segs = [{"name": s.get("name", "end"), "type": "jump", "target": own[0]["name"]} if s.get("type") == "end" and own else s
                 for s in base["segments"]]

@@ -26,6 +26,12 @@ public static class Ballistics
             grav = proj == ProjectileID.HolyArrow ? 0.07f : 0.1f;
             delay = proj == ProjectileID.HolyArrow ? 20f : 15f;
         }
+        else if (proj == ProjectileID.Grenade)
+        {
+            // AI_016: no gravity for 10 ticks, then 0.2 px/tick² (Bosses/EvilDeer/Grenades.cs).
+            grav = 0.2f;
+            delay = 10f;
+        }
         return (speed, grav * updates, delay / updates);
     }
 

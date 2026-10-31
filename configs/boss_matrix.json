@@ -154,6 +154,41 @@
           "name": "sk_campaign_surface",
           "loadout": "campaign",
           "biome": "forest"
+        },
+        {
+          "name": "sk_wr_early_dungeon",
+          "loadout": "wr_early",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_early_jester_dungeon",
+          "loadout": "wr_early_jester",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_grenade_dungeon",
+          "loadout": "wr_grenade",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_bare_dungeon",
+          "loadout": "wr_bare",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_bare_jester_dungeon",
+          "loadout": "wr_bare_jester",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_iron_dungeon",
+          "loadout": "wr_iron",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_life_dungeon",
+          "loadout": "wr_life",
+          "biome": "dungeon"
         }
       ]
     },
