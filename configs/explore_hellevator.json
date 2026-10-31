@@ -1,0 +1,15 @@
+{
+  "kit": {
+    "dynamite": 300
+  },
+  "kind": "explore",
+  "attempts": 2,
+  "spawns": false,
+  "tasks": [
+    {
+      "name": "dyn_hellevator",
+      "type": "dyn_hellevator",
+      "max_seconds": 900
+    }
+  ]
+}

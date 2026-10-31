@@ -8,7 +8,7 @@ namespace BossPilot.Explore;
 public static class Kit
 {
     public const int PickSlot = 0, BlockSlot = 1, PlatformSlot = 2, TorchSlot = 3, RopeSlot = 4, MirrorSlot = 5,
-        PotionSlot = 6, WeaponSlot = 7, TrackSlot = 8, AxeSlot = 9, HammerSlot = 10, UmbrellaSlot = 11;
+        PotionSlot = 6, WeaponSlot = 7, TrackSlot = 8, AxeSlot = 9, HammerSlot = 10, UmbrellaSlot = 11, DynamiteSlot = 12;
 
     public static void Grant(Player p, KitSpec k)
     {
@@ -35,6 +35,7 @@ public static class Kit
         // loot) held in flight caps the fall at 2 px/tick.
         if (!string.IsNullOrEmpty(k.Hammer)) Set(p.inventory, HammerSlot, Id(k.Hammer, ItemID.WoodenHammer), 1);
         if (k.Umbrella) Set(p.inventory, UmbrellaSlot, ItemID.Umbrella, 1);
+        if (k.Dynamite > 0) Set(p.inventory, DynamiteSlot, ItemID.Dynamite, k.Dynamite);
         if (k.Boots) Set(p.armor, 3, ItemID.HermesBoots, 1);
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);

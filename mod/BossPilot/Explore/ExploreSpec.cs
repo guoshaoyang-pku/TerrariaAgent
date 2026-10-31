@@ -91,4 +91,6 @@ public sealed class KitSpec
     [JsonPropertyName("hammer")] public string Hammer { get; init; }
     /// <summary>Umbrella (surface chest loot): held in a flying cart it caps the fall at 2 px/tick.</summary>
     [JsonPropertyName("umbrella")] public bool Umbrella { get; init; }
+    /// <summary>Dynamite for the hellevator (dungeon/Demolitionist, 20 silver each).</summary>
+    [JsonPropertyName("dynamite")] public int Dynamite { get; init; }
 }
