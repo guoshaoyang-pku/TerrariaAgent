@@ -8,7 +8,8 @@ the "evidence" condition the harness record of every option (wins, median time, 
 with one option id.
 
   rule    best evidence record (most wins, then fastest median): what scripts/route.py does
-  codex   the local Codex CLI (codex exec), model from ~/.codex/config.toml
+  codex   the local Codex CLI (codex exec) on its own ChatGPT login (provider "openai", never a relay
+          such as phybench), model gpt-6-astra; both pinned on the command line (CODEX_ARGS)
   claude  the local Claude Code CLI (claude -p)
 
 Stages (each writes JSON under .runs/router_exp/):
@@ -23,6 +24,7 @@ Prompts and answers are kept (decisions_*.json) so a decision can be read back.
 import argparse
 import concurrent.futures as cf
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -132,12 +134,17 @@ def prompt(pt, ev):
     return "\n".join(lines)
 
 
+# The user's local Codex, not a third-party relay profile: pinned so ~/.codex/config.toml or CODEX_HOME cannot switch it.
+CODEX_ARGS = ["-c", 'model_provider="openai"', "-m", "gpt-6-astra"]
+
+
 def ask(decider, text):
     with tempfile.TemporaryDirectory() as d:
         if decider == "codex":
             out = Path(d) / "answer.txt"
-            subprocess.run(["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-o", str(out), "-"],
-                           input=text, text=True, cwd=d, capture_output=True, timeout=600)
+            env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"}
+            subprocess.run(["codex", "exec", *CODEX_ARGS, "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-o", str(out), "-"],
+                           input=text, text=True, cwd=d, capture_output=True, timeout=600, env=env)
             answer = out.read_text() if out.exists() else ""
         elif decider == "claude":
             r = subprocess.run(["claude", "-p", "--output-format", "text"], input=text, text=True, cwd=d,

@@ -155,8 +155,7 @@ internal sealed class NavGrid
                 if (ticks < 0) f |= NoDig;
                 else dig[idx] = (ushort)Math.Min(ticks, 60000);
             }
-            // Tables and the like stand only on their top frame row; a platform's frame row is its style.
-            else if (Main.tileSolidTop[type] && (t.TileFrameY == 0 || TileID.Sets.Platforms[type])) f |= Top;
+            else if (TopTile(t)) f |= Top;
             // Furniture, pots, torches... block placing a block here (cuttable plants do not).
             if (!Main.tileSolid[type] && !Main.tileCut[type]) f |= Occupied;
             // Touch damage exactly as Player.Update applies it (Collision.CanTileHurt: spikes, thorns, hot
@@ -166,6 +165,14 @@ internal sealed class NavGrid
         }
         flags[idx] = f;
     }
+
+    /// <summary>
+    /// A one-way floor the body stands on, as Collision.TileCollision decides it: platforms (solid and
+    /// solid-top, any style; the style lives in TileFrameY) and the top row (TileFrameY 0) of solid-top
+    /// furniture such as tables and work benches.
+    /// </summary>
+    public static bool TopTile(Tile t) =>
+        t.HasTile && !t.IsActuated && Main.tileSolidTop[t.TileType] && (Main.tileSolid[t.TileType] || t.TileFrameY == 0);
 
     public bool In(int x, int y) => x >= X0 && y >= Y0 && x < X0 + W && y < Y0 + H;
     public int Index(int x, int y) => x - X0 + (y - Y0) * W;

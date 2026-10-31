@@ -30,6 +30,9 @@ internal abstract class TaskExec
     /// <summary>The pilot stands where a step would drop it (a pillar top in the sky): fights hold still, no evasive moves.</summary>
     public virtual bool HoldStill => false;
 
+    /// <summary>What the pilot is doing, for the trace: the navigator's mode unless the task works on its own.</summary>
+    public virtual string Mode => Nav.Mode;
+
     public static TaskExec Create(ExploreTask t) => t.Type switch
     {
         "landmark" => new LandmarkTask(t.Target),
@@ -40,6 +43,8 @@ internal abstract class TaskExec
         "rail" => new RailTask(RailTarget(t), ride: false),
         "rail_ride" => new RailTask(RailTarget(t), ride: true),
         "recall" => new RecallTask(),
+        "cart_fly" => new FlyTask(RailTarget(t)),
+        "cart_lab" => new CartLabTask(),
         _ => throw new ArgumentException($"unknown task type {t.Type}"),
     };
 
@@ -271,6 +276,8 @@ internal sealed class GatherTask(HashSet<int> types, int count) : TaskExec
         phaseTicks = 0;
     }
 
+    public override string Mode => phase == Phase.Mine ? "gather" : Nav.Mode;
+
     private void Approach()
     {
         List<Point> left = Remaining().Where(t => miner.Ticks(t.X, t.Y) >= 0).ToList();
@@ -476,6 +483,7 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
             return;
         }
         Chest ch = Main.chest[chest];
+        Nav.Log?.Invoke($"chest {chest} at {ch.x},{ch.y}: target (travel estimate {best:F0})");
         Nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
         openTicks = 0;
         chestTicks = 0;
@@ -496,7 +504,9 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
             if (Nav.Failure != null || ++chestTicks > ChestBudget)
             {
                 skipped.Add(chest);
-                log.Add(new { chest, at = new[] { c.x, c.y }, result = Nav.Failure != null ? "unreachable: " + Nav.Failure : $"not reached in {ChestBudget / 60} s" });
+                string why = Nav.Failure != null ? "unreachable: " + Nav.Failure : $"not reached in {ChestBudget / 60} s";
+                log.Add(new { chest, at = new[] { c.x, c.y }, result = why });
+                Nav.Log?.Invoke($"chest {chest} at {c.x},{c.y}: skipped, {why}");
                 Next(p);
             }
             return;
@@ -527,6 +537,7 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
         done.Add(chest);
         looted++;
         log.Add(new { chest, at = new[] { c.x, c.y }, stacks = before - after, open_ticks = openTicks });
+        Nav.Log?.Invoke($"chest {chest} at {c.x},{c.y}: looted {before - after} stacks");
         if (looted < count) Next(p);
     }
 

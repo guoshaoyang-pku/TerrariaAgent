@@ -5,7 +5,8 @@ Same harness as run_trials.py (one `-server -nosteam` process per worker, own sa
 free port; BossPilot's HeadlessSim drives the game loop), but the job is {"kind": "explore", ...}:
 ExploreRunner navigates the natural world to landmarks and gathers resources. Results land in
 .runs/<run>/w<k>/out/results.jsonl (one row per task attempt), traces in trace-*.jsonl, the
-world summary in world_info.json, and a summary table at the end.
+world summary in world_info.json, and a summary table at the end, followed by the stalls
+(scripts/stall_report.py: stretches where the pilot navigated but stayed in place).
 
 Usage:
     python3 scripts/run_explore.py --tasks ocean_left dungeon copper chests3 --attempts 2
@@ -26,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_trials as rt  # noqa: E402  (build, world template, server command, env)
+import stall_report  # noqa: E402
 
 CATALOG = Path(__file__).resolve().parent / "explore_tasks.json"
 MAX_PARALLEL = 2  # shared machine
@@ -193,6 +195,7 @@ def main():
         if not log.closed:
             log.close()
     summarise(run_dir)
+    stall_report.report(run_dir)
     print(f"\nresults: {run_dir}")
 
 

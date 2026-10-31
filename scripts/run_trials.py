@@ -40,6 +40,9 @@ def env(**extra):
     e = dict(os.environ, DOTNET_ROOT=str(DOTNET_ROOT), DOTNET_CLI_TELEMETRY_OPTOUT="1")
     e["PATH"] = f"{DOTNET_ROOT}:{e['PATH']}"
     e.update({k: str(v) for k, v in extra.items()})
+    # Servers run in the tModLoader folder: a relative recording folder would land inside the install.
+    if e.get("BOSSPILOT_RECORD"):
+        e["BOSSPILOT_RECORD"] = str(Path(e["BOSSPILOT_RECORD"]).resolve())
     return e
 
 
