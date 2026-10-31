@@ -129,10 +129,11 @@
     "mythril",
     "orichalcum"
    ],
-   "count": 40,
+   "count": 48,
    "max_seconds": 3600,
    "attempts": 2,
-   "on_death": "h_wait_day"
+   "on_death": "h_wait_day",
+   "_why": "an Orichalcum Anvil takes 12 bars (48 ore), a Mythril Anvil 10 (40); the ore step mines whichever the world has (director round 3: 40 orichalcum, no anvil)"
   },
   {
    "name": "h_home2",

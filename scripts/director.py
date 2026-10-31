@@ -247,7 +247,9 @@ class Executor:
                 # on_death h_wait_day: without it two deaths failed the slice, and the decider called it again forever).
                 loops = {x.get(k) for x in full for k in ("on_fail", "on_death")}
                 skip = SLICE_DONE.get(self.d["name"], set()) - loops
-                segs = [x for x in full if x["name"] not in skip] or full
+                # ... nor the ones that check for themselves whether they are needed (skip_if: restocking arrows
+                # and potions after deaths; without them round 3's altar loop ran dry and died 590 times).
+                segs = [x for x in full if x["name"] not in skip or x.get("skip_if") or x.get("skip_any")] or full
             elif script == "fight" and self.d.get("here"):
                 # A boss already in the world (a mech boss that came on its own): fought where the pilot is.
                 segs = [{"type": "fight", "boss": CATALOG.get("bosses", {}).get(self.d.get("boss"), "destroyer"), "arena": "here",
@@ -335,11 +337,17 @@ def summarize(r):
     deaths = {}
     for d in r.get("deaths_batch") or []:
         deaths[d.get("cause")] = deaths.get(d.get("cause"), 0) + 1
+    arrows = sum(v for k, v in inv.items() if k.endswith("Arrow"))
+    heals = sum(v for k, v in inv.items() if k.endswith("HealingPotion"))
+    coins = (r.get("player") or {}).get("coins_copper", 0)
+    warnings = [w for w, bad in (("no arrows: the bow cannot shoot", arrows == 0), ("under 300 arrows", 0 < arrows < 300),
+                                 ("no healing potions", heals == 0), ("under 1 gold: cannot buy much", coins < 10000)) if bad]
     return {
         "game_hours": round(r["game_seconds"] / 3600, 2), "boundary": r["reason"], "deaths_total": r["deaths_total"],
         "last_batch": [{k: b[k] for k in ("segment", "result", "seconds", "deaths")} for b in (r.get("batch") or [])][-12:],
         "deaths_last_batch_by_cause": deaths,
         "player": r["player"], "bows": bows,
+        "supplies": {"arrows": arrows, "healing_potions": heals, "coins_gold": round(coins / 10000, 1)}, "warnings": warnings,
         "inventory": {k: inv[k] for k in keys if k in inv},
         "world": r["world"],
     }
