@@ -599,12 +599,42 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
         {
             int x = n.X + dx;
             int g = Arena.Ground(x, n.Y - 20, n.Y + 20);
-            if (g < 0 || !Arena.Flat(x - width / 2, x + width / 2, g, 3)) continue;
-            Nav.SetGoal(new BoxGoal(x - 1, g - 1, x + 1, g - 1));
-            phaseTicks = 0;
-            return true;
+            if (g >= 0 && Arena.Flat(x - width / 2, x + width / 2, g, 3)
+                || (g = Floor(x, n.Y - 10, n.Y + 20)) >= 0 && FlatFloor(x - width / 2, x + width / 2, g))
+            {
+                Nav.SetGoal(new BoxGoal(x - 1, g - 1, x + 1, g - 1));
+                phaseTicks = 0;
+                return true;
+            }
         }
         return false;
+    }
+
+    /// <summary>
+    /// A block with three clear rows over it, searched down from y0; also under a rock ceiling, where Arena.Ground
+    /// (which starts in the open air) finds nothing (seed 7: the anvil crafted in a tunnel dug for iron).
+    /// </summary>
+    private static int Floor(int x, int y0, int y1)
+    {
+        for (int y = Math.Max(y0, 13); y < y1; y++)
+        {
+            if (!Navigator.SolidTile(x, y)) continue;
+            bool clear = true;
+            for (int k = 1; k <= 3 && clear; k++)
+            {
+                Tile a = Main.tile[x, y - k];
+                clear = a.LiquidAmount == 0 && !(a.HasTile && Main.tileSolid[a.TileType]);
+            }
+            if (clear) return y;
+        }
+        return -1;
+    }
+
+    private static bool FlatFloor(int x0, int x1, int g)
+    {
+        for (int x = x0; x <= x1; x++)
+            if (Floor(x, g - 1, g + 2) is int gy && (gy < 0 || Math.Abs(gy - g) > 1)) return false;
+        return true;
     }
 
     private void Fail(Player p, string reason)

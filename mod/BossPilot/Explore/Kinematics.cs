@@ -207,23 +207,21 @@ public static class Kinematics
             s.Jump = 0;
         }
 
-        // Fall damage as Player.Update applies it on landing (25 tiles free, 10 HP per tile beyond).
+        // Fall damage as Player.Update applies it on landing (25 tiles free, 10 HP per tile beyond). Its landing check
+        // comes before the reset that water makes, and that reset reads the wet flag of the step before: water forgives
+        // a fall only when the body was in it two steps before touching the floor (seed 3: a 2-deep pool, 100 HP lost).
         int row = (int)(s.Pos.Y / 16f);
         if (s.Vel.Y == 0f)
         {
             int dist = row - s.FallStart;
-            if (dist > 25 && !s.Wet) s.Damage += (dist - 25) * 10;
+            if (dist > 25) s.Damage += (dist - 25) * 10;
             s.FallStart = row;
             s.CloudAvail = m.Cloud;
         }
-        if (s.Jump > 0) s.FallStart = row;
+        if (s.Jump > 0 || s.Wet) s.FallStart = row;
         if (s.Vel.Y != 0f) s.Airborne = true;
         s.Wet = Collision.WetCollision(s.Pos, w, h) && !Collision.honey && !Collision.shimmer;
-        if (s.Wet)
-        {
-            s.WasWet = true;
-            s.FallStart = row;
-        }
+        if (s.Wet) s.WasWet = true;
         if (Collision.LavaCollision(s.Pos, w, h)) s.Lava = true;
     }
 }

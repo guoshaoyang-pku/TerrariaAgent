@@ -251,5 +251,9 @@ internal sealed class NavGrid
         return p + Danger(x, y);
     }
 
-    public bool WetBody(int x, int y) => (F(x, y - 1) & Water) != 0 || (F(x + 1, y - 1) & Water) != 0;
+    /// <summary>
+    /// Water deep enough to land a long fall in: three rows over the floor. Water forgives the fall only when the body
+    /// was in it two ticks before touching the floor (Kinematics.Step); a 2-deep pool killed seed 3's pilot.
+    /// </summary>
+    public bool WetBody(int x, int y) => (F(x, y - 2) & Water) != 0 || (F(x + 1, y - 2) & Water) != 0;
 }

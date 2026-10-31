@@ -264,8 +264,11 @@ internal static class Placing
             for (int x = x0; x < x0 + w && ok; x++)
             {
                 // Furniture anchors need a full block (no slope or half block) under every column.
+                // A block or a platform: the tops of benches, tables and anvils are floors to walk on (NavGrid.TopTile)
+                // but no anchor for a station (seed 11: a furnace aimed at a bench, seed 7: a bench at an anvil).
                 Tile f = Main.tile[x, floor];
-                if (!Navigator.SupportTile(x, floor) || f.IsHalfBlock || f.Slope != Terraria.ID.SlopeType.Solid) ok = false;
+                if (!(Navigator.SolidTile(x, floor) || f.HasTile && TileID.Sets.Platforms[f.TileType]) || f.IsHalfBlock
+                    || f.Slope != Terraria.ID.SlopeType.Solid) ok = false;
                 for (int y = y0; y < floor && ok; y++)
                 {
                     Tile t = Main.tile[x, y];

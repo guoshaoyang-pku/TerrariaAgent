@@ -55,7 +55,7 @@
     "IronBar": 14
    },
    "max_seconds": 1200,
-   "attempts": 2
+   "attempts": 4
   },
   {
    "name": "anvil",

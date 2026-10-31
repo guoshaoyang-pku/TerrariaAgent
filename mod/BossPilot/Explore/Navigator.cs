@@ -112,10 +112,17 @@ internal sealed class Navigator
 
     public static Point NodeOf(Player p) => Kinematics.NodeOf(p.position, p.width, p.height);
 
-    /// <summary>Standing: no vertical speed, or the small speeds of walking down slopes with floor right below.</summary>
+    /// <summary>In still water and hardly moving up or down: standing in the shallows or floating, never Grounded.</summary>
+    public static bool Wading(Player p) => p.wet && !p.lavaWet && !p.honeyWet && Math.Abs(p.velocity.Y) < 1f;
+
+    /// <summary>
+    /// Standing: no vertical speed, or the small speeds of walking down slopes with floor right below, or of bobbing
+    /// in the shallows over a floor (seed 3: at a lake's edge every move waited for a landing that never came).
+    /// </summary>
     public static bool Grounded(Player p) =>
         p.velocity.Y == 0f || p.velocity.Y > 0f && p.velocity.Y <= 1f && p.jump == 0
-        && Collision.SolidCollision(new Vector2(p.position.X, p.position.Y + p.height), p.width, 3, true);
+        && Collision.SolidCollision(new Vector2(p.position.X, p.position.Y + p.height), p.width, 3, true)
+        || Wading(p) && p.jump == 0 && Collision.SolidCollision(new Vector2(p.position.X, p.position.Y + p.height), p.width, 6, true);
 
     public static bool SolidTile(int x, int y)
     {
@@ -142,7 +149,10 @@ internal sealed class Navigator
         }
         Point node = NodeOf(p);
         bool grounded = Grounded(p);
-        if (grounded && Goal.Contains(node.X, node.Y))
+        // Wading at the goal counts too (seed 3: bobbing at a pool's edge beside the iron, "end without arrival"
+        // for 60 s); the steps that need footing (placing, crafting) check Grounded themselves.
+        bool wading = Wading(p);
+        if ((grounded || wading) && Goal.Contains(node.X, node.Y))
         {
             Arrived = true;
             Mode = "arrived";
@@ -176,8 +186,10 @@ internal sealed class Navigator
 
         if (committed)
         {
-            if (grounded && runT >= 2)
-                committed = false; // landed
+            // Landed; or wading, where Grounded never holds; or a second past the prediction (seed 3: "air" for 60 s
+            // in a lake's shallows).
+            if ((grounded || wading) && runT >= 2 || runT > predLen + 60)
+                committed = false;
             else if (runT < predLen && Vector2.Distance(p.position, pred[runT]) > 6f)
             {
                 Deviations++;
@@ -537,7 +549,9 @@ internal sealed class Navigator
             DoAct(p, node, grounded);
             return;
         }
-        if (!grounded) return;
+        // Not grounded but not moving either: resting on a slope at a pool's edge, which Grounded misses (seed 3,
+        // 2205,356: "air" for 60 s, then given up). Standing still counts as standing.
+        if (!grounded && !Wading(p) && p.position != p.oldPosition) return;
         bool down = dy > 1 && dy * 2 >= Math.Abs(dx);
         int dir = Math.Sign(dx);
         if (!down && dir == 0)
