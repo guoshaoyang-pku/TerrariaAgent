@@ -39,6 +39,8 @@ public static class TacticCatalog
         // perch, then the real summon, which can only put the worm on the pad (11/12 kills, 0 hits).
         "dynamite" when plan != null => new DynamiteShaft(plan, 10, perch: 110, preThrow: 300, spawnDx: -1, pad: 65),
         // The WR's look-alike: a shaft under an 18-tile perch; the summon usually lands 70-140 tiles away.
+        // The Wall of Flesh's runner kill: lit Dynamite left on the hellbridge for the wall to walk into.
+        "dynamite_wall" when plan != null => new DynamiteWall(plan),
         "dynamite_shaft" when plan != null => new DynamiteShaft(plan, 10),
         "dynamite_late" when plan != null => new DynamiteShaft(plan, 10, preThrow: 1),
         "dynamite_deep" when plan != null => new DynamiteShaft(plan, 60),
