@@ -33,7 +33,7 @@ public sealed class DynamiteWall : BossPlan
     private bool moved;
     private const int Fuse = 295, Slot = 9;
 
-    public DynamiteWall(BossPlan inner, int length = 260, int behind = 60)
+    public DynamiteWall(BossPlan inner, int length = 160, int behind = 40)
     {
         Inner = inner as WallOfFlesh ?? throw new ArgumentException("dynamite_wall wraps the Wall of Flesh plan");
         this.length = length;
@@ -42,7 +42,7 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 260, b = 60;
+        int l = 160, b = 40;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
@@ -308,7 +308,9 @@ public sealed class DynamiteWall : BossPlan
         if (press)
         {
             throws++;
-            pending.Add((ticks + Fuse, true, bestAt.X));
+            // Counted as a hit in WallX only when it lands close: a miss counted as 490 off its life
+            // made the model run ahead of the wall by 5-7 tiles and the next sticks miss too.
+            pending.Add((ticks + Fuse, bestErr < 6 * 16f, bestAt.X));
             if (throws % 5 == 1)
                 JoustLog.Line($"dynamite_wall throw {throws} angle {MathHelper.ToDegrees(best):F0} lands {bestAt / 16f} mouth then {mouthAt / 16f:F1} (err {bestErr / 16f:F1} tiles)");
         }
