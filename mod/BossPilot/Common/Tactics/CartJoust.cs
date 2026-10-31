@@ -35,8 +35,9 @@ public static class TacticCatalog
         "joust_pin" when plan != null => new CartJoust(plan, 6, "CartJoustPin"),
         "cart_gun" when plan != null => new CartGun(plan, 40),
         "nurse" when plan != null => new NurseCall(plan),
-        // The Destroyer's runner kill: Dynamite down a 60-tile shaft from the surface (DynamiteShaft).
-        "dynamite" when plan != null => new DynamiteShaft(plan, 60),
+        // The Destroyer's runner kill: Dynamite into a pit at the surface, where the worm rises in a column (DynamiteShaft).
+        "dynamite" when plan != null => new DynamiteShaft(plan, 4),
+        "dynamite_deep" when plan != null => new DynamiteShaft(plan, 60),
         _ => throw new ArgumentException($"unknown tactic '{tactic}' for {plan?.Boss ?? "a plan-less boss"}"),
     };
 }

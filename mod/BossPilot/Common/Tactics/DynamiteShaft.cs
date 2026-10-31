@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -27,7 +28,7 @@ public sealed class DynamiteShaft : BossPlan
     private readonly int depth;
     private Point lip;
     private bool dug;
-    private const int Perch = 12;
+    private const int Perch = 10, Dodge = 7;
     private int ticks, throws, lastLife = -1;
 
     public DynamiteShaft(BossPlan inner, int depth)
@@ -46,6 +47,13 @@ public sealed class DynamiteShaft : BossPlan
         Inner.GrantLoadout(p, s);
         p.inventory[9].SetDefaults(ItemID.Dynamite);
         p.inventory[9].stack = 999;
+        // No knockback (a dungeon chest item on the route): one hit used to throw the pilot off its
+        // one-wide pillar, into its own blasts and the worm's path.
+        // Classic has accessory slots 3-7 (8 needs the Demon Heart, 9 is Master-only).
+        int slot = 7;
+        for (int i = 3; i <= 7; i++)
+            if (p.armor[i].IsAir) { slot = i; break; }
+        p.armor[slot].SetDefaults(ItemID.CobaltShield);
     }
 
     /// <summary>The surface only: the shaft is the arena (no sky bridge for this fight).</summary>
@@ -62,9 +70,11 @@ public sealed class DynamiteShaft : BossPlan
             t.ClearTile();
             t.LiquidAmount = 0;
         }
-        // A perch: platforms over the left lip, a gap over the shaft, platforms past it.
-        for (int x = site.X - 3; x <= site.X + 5; x++)
-            if (x < site.X + 1 || x > site.X + 2) WorldGen.PlaceTile(x, ground - Perch, TileID.Platforms, mute: true, forced: true);
+        // The WR's perch: a one-wide pillar of blocks beside the opening, the pilot on top, out of
+        // the blast box (a platform row was smashed by the rising worm and dropped the pilot).
+        for (int y = ground - Perch; y < ground; y++) WorldGen.PlaceTile(site.X, y, TileID.Stone, mute: true, forced: true);
+        // A ledge to step onto while the head shoots up past the perch column.
+        for (int x = site.X - Dodge; x < site.X; x++) WorldGen.PlaceTile(x, ground - Perch, TileID.Stone, mute: true, forced: true);
         lip = new Point(site.X, ground);
         dug = true;
         ticks = throws = 0;
@@ -76,7 +86,7 @@ public sealed class DynamiteShaft : BossPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         // The pilot stands on the ground at the shaft's left lip; the worm comes from 80 tiles below.
-        p.position = new Vector2(lip.X * 16f + 8f - p.width / 2f, (lip.Y - Perch) * 16f - p.height);
+        p.position = new Vector2((lip.X - 2) * 16f + 8f - p.width / 2f, (lip.Y - Perch) * 16f - p.height);
         p.velocity = Vector2.Zero;
         p.fallStart = lip.Y - Perch - 3;
         int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), lip.X * 16, (lip.Y + 80) * 16, NPCID.TheDestroyer, Start: 1);
@@ -90,13 +100,26 @@ public sealed class DynamiteShaft : BossPlan
         int life = boss?.realLife >= 0 ? Main.npc[boss.realLife].life : boss?.life ?? 0;
         if (ticks % 60 == 0)
         {
-            JoustLog.Line($"dynamite t {ticks / 60}s life {life} (-{(lastLife < 0 ? 0 : lastLife - life)}/s) throws {throws} pilot {p.statLife}/{p.statLifeMax2} at {p.Center / 16f}");
+            JoustLog.Line($"dynamite t {ticks / 60}s life {life} (-{(lastLife < 0 ? 0 : lastLife - life)}/s) throws {throws} pilot {p.statLife}/{p.statLifeMax2} at {p.Center / 16f} noKB {p.noKnockback} acc {string.Join(",", System.Linq.Enumerable.Range(3, 5).Select(i => p.armor[i].Name))}");
             lastLife = life;
         }
         if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
-        // Hold still on the perch; drop each stick through the gap, straight down the shaft.
+        // The head homes up the pilot's own column: step to the far end of the ledge while it is close
+        // below or above, back over the pit once it has passed.
+        NPC head = null;
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type == NPCID.TheDestroyer) { head = n; break; }
+        // Home is two tiles in from the edge over the pit (running back at boot speed overshot a one-tile edge).
+        float homeX = (lip.X - 2) * 16f + 8f, awayX = (lip.X - Dodge + 1) * 16f + 8f;
+        bool near = head != null && Math.Abs(head.Center.X - homeX) < 120f && head.Center.Y > p.Center.Y - 400f && head.Center.Y < p.Center.Y + 420f;
+        float wantX = near ? awayX : homeX;
+        float dx = wantX - p.Center.X;
+        // Walk toward it; inside 12 px let go, and brake against any speed left near the edge side.
+        p.controlRight = dx > 12f || Math.Abs(dx) <= 12f && p.velocity.X < -0.5f;
+        p.controlLeft = dx < -12f || Math.Abs(dx) <= 12f && p.velocity.X > 0.5f;
+        // Drop each stick at the pit mouth.
         if (p.itemAnimation == 0) p.selectedItem = 9;
-        FightContext.Aim(new Vector2((lip.X + 2) * 16f, (lip.Y + 6) * 16f));
+        FightContext.Aim(new Vector2((lip.X + 2) * 16f, (lip.Y + 2) * 16f));
         bool press = p.selectedItem == 9 && p.inventory[9].stack > 0 && p.itemAnimation == 0 && (ticks & 1) == 0;
         p.controlUseItem = press;
         if (press) throws++;
