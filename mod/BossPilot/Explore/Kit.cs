@@ -40,6 +40,8 @@ public static class Kit
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);
         LoadoutGiver.SetMaxStats(p, k.Life);
+        if (k.Featherfall) p.AddBuff(BuffID.Featherfall, 60 * 60 * 30);
+        if (k.ObsidianSkin) p.AddBuff(BuffID.ObsidianSkin, 60 * 60 * 30);
         p.selectedItem = PickSlot;
     }
 

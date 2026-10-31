@@ -93,4 +93,8 @@ public sealed class KitSpec
     [JsonPropertyName("umbrella")] public bool Umbrella { get; init; }
     /// <summary>Dynamite for the hellevator (dungeon/Demolitionist, 20 silver each).</summary>
     [JsonPropertyName("dynamite")] public int Dynamite { get; init; }
+    /// <summary>Featherfall potion (Blinkroot + Daybloom + Bottled Water; chest loot): slow fall, no fall damage.</summary>
+    [JsonPropertyName("featherfall")] public bool Featherfall { get; init; }
+    /// <summary>Obsidian Skin potion (lava immunity; runners drink it for the underworld).</summary>
+    [JsonPropertyName("obsidian_skin")] public bool ObsidianSkin { get; init; }
 }

@@ -3,48 +3,51 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
+using BossPilot.Common.Tactics;
 
 namespace BossPilot.Explore;
 
 /// <summary>
-/// The runners' dynamite hellevator (Classic WR, Sn0wMak3r 48:12, video 7:00-9:10: surface to
-/// the underworld in ~2 minutes, picking up the blasted ore on the way). Dynamite (one per 40-tick
-/// swing) lies where it lands and goes off ~295 ticks later, breaking every tile in radius 7 that
-/// an explosion can break; the broken tiles drop their items. The pilot leapfrogs down the crater:
-///   Climb:   pillar up `Perch` rows with Dirt (each jump puts a block on the last one; a tile
-///            needs a neighbor, so a platform cannot be placed in mid-air at a jump's top).
-///   Blast:   drop the sticks 3 columns aside onto the floor and wait until they have gone off.
-///            The 250 px box and the radius-7 tile break reach ~7 rows up: the pillar's foot
-///            goes, its top and the pilot on it stay.
-///   Drop:    step off into the crater; a Cloud in a Bottle jump just over the floor resets the
-///            fall (no fall damage).
-///   Collect: walk to the dropped items within reach of the crater floor, then climb again there.
-/// Done on reaching the underworld. Detail counts sticks, blasts, depth and the items picked up.
+/// The runners' dynamite hellevator (Classic WR, Sn0wMak3r 48:12, video 7:00-9:10: surface to the
+/// underworld in ~2 minutes). A stick lies where it lands and goes off ~297 ticks later, breaking
+/// the tiles around it; every live stick lying on the floor then falls to the new floor, so a
+/// stick thrown every 40 ticks keeps a chain going down ~6 rows a blast (~2.4 px/tick).
+///
+/// The pilot rides the chain down under Featherfall (Player.cs: max fall 10/3 px/tick, 1 px/tick
+/// holding up, full speed holding down, and no fall damage): it falls at the potion's pace while
+/// the live sticks are well below, hovers (holding up) when it gets within `Near` rows of them, and
+/// latches the grappling hook onto the shaft wall when even hovering would bring it into a blast
+/// box (a stalled chain). Each stick's aim is searched with StickSim: the angle whose stick goes
+/// off deepest, at least `Clear` rows under the pilot. To start a chain, or restart a dead one
+/// from the floor, it throws at its feet and jumps holding up: under Featherfall a hover jump
+/// rises ~20 rows, out of the box, and sinks back at 1 px/tick.
+/// Done on entering the underworld. Detail counts sticks, blasts, depth and items picked up.
 /// </summary>
 internal sealed class HellevatorTask : TaskExec
 {
-    private enum Phase { Blast, Drop, Collect, Climb }
-    private Phase phase = Phase.Climb;
-    private int column, phaseTick, thrown, blasts, startY, cycles;
-    private bool cloudUsed, jumpHeld;
+    private int startY, thrown, blasts, hooks, restarts;
+    private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
     private Dictionary<int, int> before;
-    private const int SticksPerCycle = 5;
-    private int cycleThrown, side = 1, pillarTop = -1, baseFloor, walkTicks;
-    private const int Perch = 12;
+    private const int Near = 13, Clear = 10, MaxLive = 8;
+    private string state = "start";
+    private float holeX, deepest;
+    private int stuck, shift, blocked;
+    private bool noHook;
+    private int exposedTicks, idle;
+    private readonly Dictionary<int, (Vector2 at, int fuse)> predicted = new();
 
-    public override string Mode => phase.ToString();
+    public override string Mode => state;
 
     public override object Detail => new
     {
-        thrown, blasts, cycles, depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY,
-        picked,
+        thrown, blasts, hooks, restarts, depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, picked,
     };
 
     public override void Start(Player p)
     {
-        column = (int)(p.Center.X / 16f);
         startY = (int)(p.Bottom.Y / 16f);
+        holeX = p.Center.X;
         before = Inventory(p);
     }
 
@@ -66,244 +69,303 @@ internal sealed class HellevatorTask : TaskExec
         }
     }
 
-    private int LiveSticks(Player p)
-    {
-        int n = 0;
-        foreach (Projectile pr in Main.projectile)
-            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI)
-            {
-                n++;
-                if (pr.timeLeft == 3) blasts++;
-            }
-        return n;
-    }
-
-    /// <summary>First solid row at or below `from` in the columns under the pilot.</summary>
-    private static int Floor(Player p, int from)
-    {
-        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
-        for (int y = from; y < Main.maxTilesY - 10; y++)
-            for (int x = x0; x <= x1; x++)
-            {
-                Tile t = Main.tile[x, y];
-                if (t.HasTile && (Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType])) return y;
-            }
-        return Main.maxTilesY - 10;
-    }
-
-    /// <summary>First solid row at or below `from` in column x.</summary>
-    private static int FloorAt(int x, int from)
-    {
-        for (int y = from; y < Main.maxTilesY - 10; y++)
-            if (Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) return y;
-        return Main.maxTilesY - 10;
-    }
-
     /// <summary>
-    /// The nearest column (within 8) whose floor is solid and whose `Perch` + 3 cells above it are
-    /// air or cuttable plants: a tree trunk in the way stops a pillar (a block cannot replace it).
+    /// The aim (radians) whose stick goes off deepest, within 4 columns of the hole, while its blast
+    /// box stays `Clear` rows under the pilot; NaN when no angle is. Straight down is tried first
+    /// and kept on ties. (Unanchored, "deepest" rolled sticks down a hillside 40 tiles away.)
     /// </summary>
-    private static int PillarColumn(int x, int floor)
+    private static float BestAim(Player p, float holeX, out Vector2 at)
     {
-        for (int k = 0; k <= 16; k++)
+        float best = float.NaN, bestY = float.MinValue;
+        at = Vector2.Zero;
+        float floorY = p.Bottom.Y + Clear * 16f;
+        // The throw leaves a tick later from where the pilot has moved by then, and near a ledge's
+        // edge a few pixels decide between falling past it and resting on it beside the pilot: an
+        // angle scores by its worst outcome over small shifts of the start and the angle.
+        Vector2 from = p.Center + p.velocity;
+        for (int k = 0; k < 48; k++)
         {
-            int c = x + (k % 2 == 0 ? k / 2 : -(k + 1) / 2);
-            Tile f = Main.tile[c, floor];
-            if (!f.HasTile || !Main.tileSolid[f.TileType]) continue;
-            bool clear = true;
-            for (int y = floor - Perch - 3; y < floor && clear; y++)
+            float a = MathHelper.PiOver2 + (k % 2 == 0 ? 1 : -1) * (k + 1) / 2 * (MathHelper.TwoPi / 48f);
+            Vector2 worst = new(0, float.MaxValue);
+            foreach (var (dx, da) in Jitter)
             {
-                Tile t = Main.tile[c, y];
-                clear = !t.HasTile || Main.tileCut[t.TileType];
+                var r = StickSim.Throw(from + new Vector2(dx, 0), a + da);
+                if (r.At.Y < worst.Y) worst = r.At;
             }
-            if (clear) return c;
+            if (worst.Y - 125f < floorY || Math.Abs(worst.X - holeX) > 5 * 16f) continue;
+            if (worst.Y > bestY + 8f) { bestY = worst.Y; best = a; at = worst; }
         }
-        return x;
+        return best;
     }
 
-    private void Go(Phase next)
-    {
-        Nav.Log?.Invoke($"hellevator {phase} -> {next} at tick {Tick}, thrown {thrown}, blasts {blasts}");
-        phase = next;
-        phaseTick = 0;
-    }
+    private static readonly (float dx, float da)[] Jitter = [(0f, 0f), (-4f, -0.035f), (4f, 0.035f)];
 
     public override void Control(Player p)
     {
         Tick++;
-        phaseTick++;
-        int live = LiveSticks(p);
         if (Tick % 60 == 0) Tally(p);
         int feet = (int)(p.Bottom.Y / 16f);
-        if (feet > Main.UnderworldLayer + 2 && Navigator.Grounded(p))
+        if (feet > Main.UnderworldLayer + 2)
         {
             Tally(p);
             Result = "success";
             return;
         }
+        if (p.inventory[Kit.DynamiteSlot].stack <= 0) { Result = "fail: out of dynamite"; return; }
         if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
-        // Stay over the shaft's column.
-        float dx = column * 16f + 8f - p.Center.X;
-        bool hold = phase is Phase.Blast or Phase.Climb;
-        if (hold)
+
+        // The live sticks, by where each will go off (StickSim from its position, velocity and fuse;
+        // refreshed every 5 ticks): the pilot keeps `Clear` rows over every predicted blast within
+        // 9 columns of it. Going by where sticks were, it dived onto the floor a falling stick was
+        // about to reach.
+        int live = 0;
+        foreach (Projectile pr in Main.projectile)
         {
-            p.controlRight = dx > 4f || Math.Abs(dx) <= 4f && p.velocity.X < -0.3f;
-            p.controlLeft = dx < -4f || Math.Abs(dx) <= 4f && p.velocity.X > 0.3f;
+            if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI) continue;
+            live++;
+            if (pr.timeLeft == 3)
+            {
+                blasts++;
+                // The hole follows the blasts that stay near it (not a stick that bounced away).
+                if (Math.Abs(pr.Center.X - holeX) < 6 * 16f) holeX = pr.Center.X;
+                // A floor the blasts cannot break (a chest, a stuck stick): dig around it.
+                if (pr.Center.Y > deepest + 16f) { deepest = pr.Center.Y; stuck = 0; }
+                else if (++stuck >= 6)
+                {
+                    stuck = 0;
+                    shift = shift <= 0 ? 6 : -6;
+                    holeX += shift * 16f;
+                    Nav.Log?.Invoke($"chain stalled at row {deepest / 16f:F0}: hole moves to column {holeX / 16f:F0}");
+                }
+                if (blasts % 10 == 0) Nav.Log?.Invoke($"blast {blasts} at {pr.Center / 16f} pilot {p.Center / 16f} {state}");
+            }
+            if (Tick % 5 == 0 || !predicted.ContainsKey(pr.identity))
+                predicted[pr.identity] = (StickSim.Run(pr.Center, pr.velocity, Math.Max(1, pr.timeLeft - 3), flying: true).At, pr.timeLeft);
         }
-        // Any long fall (a cave under the crater): the cloud jump a few rows over the floor resets it.
-        if (p.velocity.Y > 6f && p.Bottom.Y / 16f - p.fallStart > 20f && Floor(p, feet) - feet <= 4)
+        foreach (int id in new List<int>(predicted.Keys))
         {
-            p.controlJump = !jumpHeld;
-            jumpHeld = p.controlJump;
+            Projectile q = null;
+            foreach (Projectile pr in Main.projectile) if (pr.active && pr.identity == id && pr.type == ProjectileID.Dynamite) { q = pr; break; }
+            if (q == null) predicted.Remove(id);
         }
-        // Low on breath under water: swim up.
-        if (p.wet && p.breath < p.breathMax / 3)
+        float gap = float.MaxValue;
+        Vector2? threat = null;
+        foreach (var (blastAt, _) in predicted.Values)
         {
-            p.controlJump = !jumpHeld;
-            jumpHeld = p.controlJump;
-            if (Tick % 60 == 0) Nav.Log?.Invoke($"breath {p.breath}/{p.breathMax}: swim up");
+            if (Math.Abs(blastAt.X - p.Center.X) > 9.5f * 16f) continue;
+            // Only blasts below (or level) set the descent gap; one above is a box to leave, not a floor.
+            float g = (blastAt.Y - p.Bottom.Y) / 16f;
+            if (g > -3f && g < gap) { gap = g; threat = blastAt; }
+        }
+        bool grounded = Navigator.Grounded(p), hooked = p.grapCount > 0;
+
+        // Vertical: fall at the potion's pace, hover near the sticks, hook the wall when even
+        // hovering is too close, jump-hover off the floor when a blast is coming.
+        p.controlUp = p.controlDown = false;
+        // A stick stranded on a ledge above, about to go off over the pilot: dive (holding down,
+        // full speed under Featherfall) and slide away from it, instead of jumping up into it.
+        Vector2? above = null;
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI || pr.timeLeft > 150 || !predicted.TryGetValue(pr.identity, out var e)) continue;
+            if (e.at.Y >= p.Center.Y - 8f) continue;
+            Rectangle hb = p.Hitbox;
+            hb.Inflate(24, 24);
+            if (StickSim.Hurts(e.at, hb)) above = e.at;
+        }
+        if (above is Vector2 ab)
+        {
+            p.controlUp = false;
+            p.controlDown = true;
+            p.controlJump = false;
+            jumpHeld = false;
+            int away = Math.Sign(p.Center.X - ab.X);
+            if (away == 0) away = OpenSide(p);
+            p.controlRight = away > 0;
+            p.controlLeft = away < 0;
+            if (p.grapCount > 0) { p.controlJump = true; jumpHeld = true; }
+            state = "duck";
             return;
         }
-        // A stick that came to rest within its blast box of the pilot (it caught the pillar's edge):
-        // one blast does ~240 to its owner, so step off away from it before the fuse ends.
-        foreach (Projectile pr in Main.projectile)
-            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 120
-                && Math.Abs(pr.Center.X - p.Center.X) < 9 * 16f && Math.Abs(pr.Center.Y - p.Center.Y) < 9 * 16f)
+        bool danger = threat is Vector2 tv && gap < Clear;
+        if (grounded && (danger || live > 0 && gap < Clear))
+        {
+            p.controlJump = !jumpHeld;
+            p.controlUp = true;
+            state = "jump";
+        }
+        else if (!grounded)
+        {
+            // Too close to a blast to come: latch a wall where hanging is outside every predicted
+            // blast box (re-latch if the current hang is not), preferring the hole's column.
+            // Exposed: where the pilot will be when a stick goes off (sinking at its current rate,
+            // hover's ~1.5 px/tick at least) is inside that stick's box. Checking only where it is
+            // now let a hover sink into a blast in the last ticks of the fuse.
+            bool exposed = gap < Clear && !Safe(p.Hitbox) || FutureHit(p);
+            if (exposed && Tick % 12 == 0)
             {
-                bool right = pr.Center.X < p.Center.X;
-                p.controlRight = right;
-                p.controlLeft = !right;
-                p.controlUseItem = false;
-                // Against the crater wall: jump (pulsed, a jump needs a fresh press) to get over it.
-                if (Math.Abs(p.velocity.X) < 0.5f) p.controlJump = !jumpHeld;
+                Point? hp = HookPoint(p);
+                noHook = hp == null;
+                if (hp is Point h)
+                {
+                    Navigator.Aim(h);
+                    p.controlHook = true;
+                    hooks++;
+                }
+            }
+            if (!exposed) noHook = false;
+            // The hang estimate can be off (a latch that still leaves the pilot in the box): after
+            // 20 exposed ticks, escape anyway.
+            exposedTicks = exposed ? exposedTicks + 1 : 0;
+            if (exposedTicks > 20) noHook = true;
+            // Nowhere safe to hang: jump (off the hook, or the Cloud in a Bottle in the air) holding
+            // up; the hover jump rises ~13 rows, out of the box.
+            if (exposed && noHook && !p.controlHook)
+            {
+                p.controlJump = !jumpHeld;
+                p.controlUp = true;
+                state = "escape";
                 jumpHeld = p.controlJump;
-                if (Tick % 30 == 0) Nav.Log?.Invoke($"dodge stick at {pr.Center / 16f} fuse {pr.timeLeft}");
+                goto Horizontal;
+            }
+            if (hooked)
+            {
+                state = "hang";
+                if ((gap > Near + 4 || live == 0) && Safe(p.Hitbox)) { p.controlJump = !jumpHeld; state = "release"; }
+            }
+            else if (gap < Near) { p.controlUp = true; state = "hover"; }
+            else if (gap > 3 * Near) { p.controlDown = true; state = "dive"; }
+            else state = "fall";
+            if (!p.controlHook && !(hooked && p.controlJump)) p.controlJump = p.controlUp && jumpHeld && p.velocity.Y < 0f;
+        }
+        else
+        {
+            // Standing clear of every blast: go to the hole and drop in. A ledge step stops the walk,
+            // so pulse a jump when pressing toward the hole gets nowhere.
+            state = live > 0 ? "walk" : "floor";
+            bool pressing = Math.Abs(holeX - p.Center.X) > 16f;
+            blocked = pressing && Math.Abs(p.velocity.X) < 0.2f ? blocked + 1 : 0;
+            if (blocked > 15) { p.controlJump = !jumpHeld; state = "step"; }
+            // Standing still on a ledge while the chain digs on elsewhere: step off toward it.
+            idle = Math.Abs(p.velocity.X) < 0.1f ? idle + 1 : 0;
+            if (idle > 120 && live > 0)
+            {
+                int dir = Math.Sign(holeX - p.Center.X);
+                if (dir == 0) dir = OpenSide(p);
+                p.controlRight = dir > 0;
+                p.controlLeft = dir < 0;
+                state = "unstick";
+                if (idle > 200) { p.controlJump = !jumpHeld; idle = 0; }
+                jumpHeld = p.controlJump;
                 return;
             }
-        switch (phase)
-        {
-            case Phase.Blast:
-            {
-                if (p.inventory[Kit.DynamiteSlot].stack <= 0) { Result = "fail: out of dynamite"; return; }
-                // Drop the sticks beside the perch, onto the crater floor.
-                if (cycleThrown < SticksPerCycle)
-                {
-                    if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
-                    // Level with the pillar top, 3 columns aside: the stick arcs off the side and drops
-                    // to the crater floor (aimed at the floor itself, it hit the pillar top by the pilot).
-                    Navigator.Aim(new Point(column + 3 * side, feet));
-                    bool press = p.selectedItem == Kit.DynamiteSlot && p.itemAnimation == 0 && Navigator.Grounded(p) && (Tick & 1) == 0;
-                    p.controlUseItem = press;
-                    if (press) { thrown++; cycleThrown++; }
-                }
-                else if (live == 0 && p.itemAnimation == 0)
-                {
-                    cycleThrown = 0;
-                    cycles++;
-                    cloudUsed = false;
-                    Go(Phase.Drop);
-                }
-                if (phaseTick > 900) { Result = "fail: blast stalled"; return; }
-                break;
-            }
-            case Phase.Drop:
-            {
-                // Off the pillar toward the crater; cloud-jump a few rows over the floor to cancel the fall.
-                if (phaseTick < 30 && Navigator.Grounded(p))
-                {
-                    p.controlRight = side > 0;
-                    p.controlLeft = side < 0;
-                }
-                int floor = Floor(p, feet);
-                if (!cloudUsed && p.velocity.Y > 4f && floor - feet <= 4 && floor - feet >= 1 && (p.Bottom.Y / 16f - p.fallStart) > 15f)
-                {
-                    p.controlJump = true;
-                    cloudUsed = true;
-                }
-                // Standing after 1.5 s without getting lower: those blasts left this side; carry on from here.
-                if (phaseTick > 20 && Navigator.Grounded(p) && (p.Bottom.Y / 16f > pillarTop + 2 || phaseTick > 90))
-                {
-                    column = (int)(p.Center.X / 16f);
-                    side = -side;
-                    Go(Phase.Collect);
-                }
-                if (phaseTick > 600) { Result = "fail: drop stalled"; return; }
-                break;
-            }
-            case Phase.Collect:
-            {
-                Item best = null;
-                float bd = 11 * 16f;
-                foreach (Item it in Main.item)
-                    if (it.active && it.stack > 0 && Math.Abs(it.Center.Y - p.Center.Y) < 6 * 16f
-                        && FloorAt((int)(it.Center.X / 16f), feet - 3) - feet <= 3)
-                    {
-                        float d = Math.Abs(it.Center.X - p.Center.X);
-                        if (d < bd) { bd = d; best = it; }
-                    }
-                if (best != null && phaseTick < 150)
-                {
-                    p.controlRight = best.Center.X > p.Center.X + 8f;
-                    p.controlLeft = best.Center.X < p.Center.X - 8f;
-                }
-                else
-                {
-                    // Back over the column to climb.
-                    p.controlRight = dx > 4f;
-                    p.controlLeft = dx < -4f;
-                    if (Math.Abs(dx) <= 6f && Navigator.Grounded(p)) Go(Phase.Climb);
-                    if (phaseTick > 400) Go(Phase.Climb);
-                }
-                break;
-            }
-            case Phase.Climb:
-            {
-                // Pillar: jump, and once the feet clear the top block put the next one on it. The
-                // floor is the pillar column's own (the pilot's two columns can disagree, and a block
-                // over the other one has no neighbor to attach to).
-                int floor = FloorAt(column, feet - 1);
-                // Standing on a ledge (or an old pillar's top) over a pit at least a perch deep: that is
-                // a perch already, blast from here.
-                if (Navigator.Grounded(p) && FloorAt((int)(p.Center.X / 16f), feet) - feet >= Perch)
-                {
-                    column = (int)(p.Center.X / 16f);
-                    Go(Phase.Blast);
-                    break;
-                }
-                if (phaseTick == 1)
-                {
-                    baseFloor = pillarTop = floor;
-                    int c = PillarColumn(column, floor);
-                    if (c != column) { column = c; phaseTick = 0; return; }
-                }
-                // Walk over to the chosen column first.
-                if (Math.Abs(dx) > 6f && Navigator.Grounded(p))
-                {
-                    // Cannot get there (a wall, water): pillar where it stands.
-                    if (++walkTicks > 120) { column = (int)(p.Center.X / 16f); walkTicks = 0; }
-                    phaseTick = 0;
-                    break;
-                }
-                walkTicks = 0;
-                // A jump needs a fresh press (releaseJump): press on alternate grounded ticks.
-                if (Navigator.Grounded(p))
-                {
-                    pillarTop = floor;
-                    if (baseFloor - pillarTop >= Perch) { Go(Phase.Blast); break; }
-                    p.controlJump = !jumpHeld;
-                }
-                // In water a fresh press jumps again in the air (swimming): pulse to rise.
-                else p.controlJump = p.wet ? !jumpHeld : jumpHeld && p.velocity.Y < 0f;
-                jumpHeld = p.controlJump;
-                if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
-                var cell = new Point(column, pillarTop - 1);
-                Navigator.Aim(cell);
-                p.controlUseItem = p.selectedItem == Kit.BlockSlot && p.Bottom.Y < cell.Y * 16f - 1f && !(Main.tile[cell.X, cell.Y].HasTile && Main.tileSolid[Main.tile[cell.X, cell.Y].TileType]);
-                if (phaseTick % 30 == 0)
-                    Nav.Log?.Invoke($"climb t{phaseTick} feet {feet} floor {floor} base {baseFloor} top {pillarTop} cell {cell} has {Main.tile[cell.X, cell.Y].HasTile} sel {p.selectedItem} {p.inventory[p.selectedItem].Name}x{p.inventory[p.selectedItem].stack} anim {p.itemAnimation} use {p.controlUseItem} target {Player.tileTargetX},{Player.tileTargetY} vy {p.velocity.Y:F2} bottom {p.Bottom.Y / 16f:F2}");
-                if (phaseTick > 1800) { Result = "fail: pillar stalled"; return; }
-                break;
-            }
         }
+        jumpHeld = p.controlJump;
+
+        if (Tick % 15 == 0)
+            Nav.Log?.Invoke($"dbg t{Tick} {state} pilot {p.Center.X / 16f:F1},{p.Bottom.Y / 16f:F1} v {p.velocity.X:F1},{p.velocity.Y:F1} live {live} gap {(gap > 999 ? -1 : gap):F1} threat {(threat is Vector2 tq ? $"{tq.X / 16f:F1},{tq.Y / 16f:F1}" : "-")} hole {holeX / 16f:F1} hooked {hooked} grounded {grounded}");
+        Horizontal:
+        // Horizontal: over the hole; out of the box sideways (11+ columns) when a stick is about to
+        // blow beside the pilot (a restart on open ground, where the hover jump sinks back in time).
+        float tx = holeX;
+        if (threat is Vector2 th && gap < Clear && !hooked)
+        {
+            int away = Math.Sign(p.Center.X - th.X);
+            if (away == 0) away = OpenSide(p);
+            tx = th.X + away * 11 * 16f;
+            state += "+dodge";
+        }
+        if (!hooked)
+        {
+            p.controlRight = tx > p.Center.X + 6f;
+            p.controlLeft = tx < p.Center.X - 6f;
+        }
+
+        // Throw: keep the chain fed; on the floor with nothing live, throw at the feet and jump.
+        if (p.controlHook || live >= MaxLive || p.itemAnimation > 0 && p.selectedItem == Kit.DynamiteSlot) return;
+        if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
+        if (p.selectedItem != Kit.DynamiteSlot) return;
+        if (grounded && live == 0)
+        {
+            // Start / restart: down at the feet, then the hover jump above takes it clear.
+            Navigator.Aim(new Point((int)(p.Center.X / 16f), feet + 2));
+            p.controlUseItem = (Tick & 1) == 0;
+            if (p.controlUseItem) { thrown++; if (Tick > 10) restarts++; state = "restart"; }
+            return;
+        }
+        float a = BestAim(p, holeX, out Vector2 at);
+        if (float.IsNaN(a)) return;
+        Vector2 aim = StickSim.AimPoint(p.Center, a);
+        Main.mouseX = (int)(aim.X - Main.screenPosition.X);
+        Main.mouseY = (int)(aim.Y - Main.screenPosition.Y);
+        p.controlUseItem = (Tick & 1) == 0;
+        if (p.controlUseItem)
+        {
+            thrown++;
+            Nav.Log?.Invoke($"dbg throw {thrown} angle {MathHelper.ToDegrees(a):F0} predicted {at / 16f} from {p.Center / 16f}");
+        }
+    }
+
+    /// <summary>The side with more open air at the pilot's height (for a sideways dodge).</summary>
+    private static int OpenSide(Player p)
+    {
+        int cx = (int)(p.Center.X / 16f), cy = (int)(p.Center.Y / 16f), l = 0, r = 0;
+        while (l < 14 && !WorldGen.SolidTile(cx - l - 1, cy)) l++;
+        while (r < 14 && !WorldGen.SolidTile(cx + r + 1, cy)) r++;
+        return r >= l ? 1 : -1;
+    }
+
+    /// <summary>Whether a stick about to go off reaches the pilot sinking at hover pace until then.</summary>
+    private bool FutureHit(Player p)
+    {
+        // Only blasts too close to react to (within 90 ticks), at hover's sink rate: the controller
+        // hovers or hooks before the others come near. Extrapolating a whole fuse flagged every
+        // stick and the pilot did nothing but hook and jump.
+        const float sink = 1.6f;
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI || pr.timeLeft > 90 || !predicted.TryGetValue(pr.identity, out var e)) continue;
+            if (e.at.Y < p.Center.Y - 8f) continue;
+            Rectangle hb = p.Hitbox;
+            hb.Offset(0, (int)(sink * Math.Max(0, pr.timeLeft - 3)));
+            hb.Inflate(16, 16);
+            if (StickSim.Hurts(e.at, hb)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a hitbox (with a 1.5-tile margin) is outside every predicted blast box.</summary>
+    private bool Safe(Rectangle hb)
+    {
+        hb.Inflate(24, 24);
+        foreach (var (at, _) in predicted.Values)
+            if (StickSim.Hurts(at, hb)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// A solid tile with air beside it, within hook reach (15 tiles), where the pilot would hang
+    /// outside every predicted blast box; nearest the hole's column, then the pilot.
+    /// </summary>
+    private Point? HookPoint(Player p)
+    {
+        int cx = (int)(p.Center.X / 16f), cy = (int)(p.Center.Y / 16f);
+        Point? best = null;
+        float bestCost = float.MaxValue;
+        for (int dx = -15; dx <= 15; dx++)
+        for (int dy = -15; dy <= 6; dy++)
+        {
+            if (dx * dx + dy * dy > 225) continue;
+            int x = cx + dx, y = cy + dy;
+            if (!WorldGen.SolidTile(x, y)) continue;
+            int side = !WorldGen.SolidTile(x - 1, y) ? -1 : !WorldGen.SolidTile(x + 1, y) ? 1 : !WorldGen.SolidTile(x, y + 1) ? 0 : 2;
+            if (side == 2) continue;
+            // Hanging spot: the pilot's hitbox beside (or under) the tile.
+            var hang = new Rectangle(x * 16 + 8 + side * 18 - p.width / 2, y * 16 + (side == 0 ? 16 : 0) - p.height / 2 + 8, p.width, p.height);
+            if (!Safe(hang)) continue;
+            float cost = Math.Abs(hang.Center.X - holeX) / 16f + 0.5f * MathF.Sqrt(dx * dx + dy * dy);
+            if (cost < bestCost) { bestCost = cost; best = new Point(x, y); }
+        }
+        return best;
     }
 }

@@ -1,9 +1,11 @@
 {
   "kit": {
-    "dynamite": 300
+    "dynamite": 300,
+    "featherfall": true,
+    "obsidian_skin": true
   },
   "kind": "explore",
-  "attempts": 2,
+  "attempts": 3,
   "spawns": false,
   "tasks": [
     {
