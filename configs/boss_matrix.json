@@ -372,6 +372,12 @@
           "buffs": "none",
           "bridge_height": 72,
           "candles": false
+        },
+        {
+          "name": "dst_shaft_dyn_night",
+          "arena": "shaft",
+          "loadout": "campaign_dyn",
+          "time": "night"
         }
       ]
     },
