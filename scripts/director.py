@@ -29,6 +29,7 @@ what came of it), batches.jsonl (each batch sent and the report it ended with), 
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -381,12 +382,27 @@ def prompt(objective, report, history):
     return "\n".join(lines)
 
 
+# The user's local Codex on its own login, not a relay profile: pinned so ~/.codex/config.toml or CODEX_HOME cannot
+# switch it (the same pin as scripts/llm_router.py). Recorded in every decision row and the summary.
+CODEX_MODEL = "gpt-6-astra"
+CODEX_ARGS = ["-c", 'model_provider="openai"', "-m", CODEX_MODEL]
+
+
 def ask_codex(text):
+    env = {k: v for k, v in os.environ.items() if k != "CODEX_HOME"}
+    answer = ""
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "answer.txt"
-        subprocess.run(["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-o", str(out), "-"],
-                       input=text, text=True, cwd=d, capture_output=True, timeout=900)
-        answer = out.read_text() if out.exists() else ""
+        # A call that hangs is retried once; then the decision falls back to the rule (dA1's director died on a
+        # 900 s timeout).
+        for timeout in (600, 600):
+            try:
+                subprocess.run(["codex", "exec", *CODEX_ARGS, "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-o", str(out), "-"],
+                               input=text, text=True, cwd=d, capture_output=True, timeout=timeout, env=env)
+            except subprocess.TimeoutExpired:
+                continue
+            answer = out.read_text() if out.exists() else ""
+            break
     m = re.search(r"\{.*\}", answer, re.S)
     try:
         return json.loads(m.group(0)) if m else {"script": None, "raw": answer[-500:]}
@@ -510,7 +526,8 @@ def run(args):
             if not dec.get("script"):
                 dec = decide_rule(r, history) | {"reason": "model gave no script: rule fallback", "raw": dec.get("raw")}
             print(f"[{r['game_seconds'] / 3600:.2f} h] decide ({args.decider}, {lat:.0f} s): {json.dumps(dec, ensure_ascii=False)}", flush=True)
-            decisions.write(json.dumps({"n": n, "game_seconds": r["game_seconds"], "decider": args.decider, "latency_s": round(lat, 1),
+            decisions.write(json.dumps({"n": n, "game_seconds": r["game_seconds"], "decider": args.decider,
+                                        "model": CODEX_MODEL if args.decider == "codex" else None, "latency_s": round(lat, 1),
                                         "prompt_chars": len(text), "decision": dec}, ensure_ascii=False) + "\n")
             decisions.flush()
             history.append({"decision": {k: v for k, v in dec.items() if k not in ("reason", "raw", "budget_seconds", "budget_deaths")}})
@@ -524,7 +541,8 @@ def run(args):
         mb.send(n, cmd)
         n += 1
     last, first = last or {}, first or {}
-    summary = {"name": args.name, "decider": args.decider, "from": args.resume, "goal": args.goal, "end": end,
+    summary = {"name": args.name, "decider": args.decider, "model": CODEX_MODEL if args.decider == "codex" else None,
+               "provider": "openai" if args.decider == "codex" else None, "from": args.resume, "goal": args.goal, "end": end,
                "goal_defeated": bool(last.get("goal_defeated")),
                "game_seconds": round(last.get("game_seconds", 0) - first.get("game_seconds", 0), 1),
                "game_hours_at_end": round(last.get("game_seconds", 0) / 3600, 2),
