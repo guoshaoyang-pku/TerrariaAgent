@@ -65,6 +65,7 @@ public sealed class WallOfFlesh : PilotPlan
     /// <summary>Bridge span in tiles: (left end, right end).</summary>
     private static (int x0, int x1) BridgeSpan(Point site, int aheadTiles = 0)
     {
+        if (RunSpan is (int rx0, int rx1)) return (rx0, rx1);
         int ahead = Math.Max(Main.masterMode ? MasterAhead : BridgeHalf, aheadTiles);
         int dir = FleeDir(site);
         int x0 = site.X - (dir > 0 ? BridgeHalf : ahead), x1 = site.X + (dir > 0 ? ahead : BridgeHalf);
@@ -147,6 +148,7 @@ public sealed class WallOfFlesh : PilotPlan
         // The plan instance is shared across scenarios: a wrapping tactic sets these again after this.
         KeepCap = null;
         AheadTiles = 0;
+        RunSpan = null;
         // One row above the track: a cart placed with its feet at the track cell's bottom is already
         // under the rail and falls through it (the rail is not solid); from above it lands and snaps on.
         if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y); }
@@ -234,6 +236,8 @@ public sealed class WallOfFlesh : PilotPlan
 
     /// <summary>A tactic's cap on how far ahead of the wall the pilot runs (DynamiteWall: one fuse of wall travel).</summary>
     public Func<NPC, float> KeepCap;
+    /// <summary>A tactic's own runway span (tiles, left..right) in place of the 840-tile bridge: DynamiteWall's short dirt row.</summary>
+    public static (int x0, int x1)? RunSpan;
     /// <summary>A tactic's longer run ahead of the start (DynamiteWall keeps a fuse of distance at the late wall speeds).</summary>
     public int AheadTiles;
 

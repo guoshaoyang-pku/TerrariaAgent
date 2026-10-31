@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -29,12 +30,13 @@ internal sealed class HellevatorTask : TaskExec
     private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
     private Dictionary<int, int> before;
-    private const int Near = 13, Clear = 10, MaxLive = 8;
+    private const int Near = 16, Clear = 10, MaxLive = 8;
     private string state = "start";
     private float holeX, deepest;
     private int stuck, shift, blocked;
     private bool noHook;
-    private int exposedTicks, idle;
+    private int exposedTicks, idle, pocket;
+    private Vector2 idleFrom;
     private readonly Dictionary<int, (Vector2 at, int fuse)> predicted = new();
 
     public override string Mode => state;
@@ -184,15 +186,27 @@ internal sealed class HellevatorTask : TaskExec
             p.controlRight = away > 0;
             p.controlLeft = away < 0;
             if (p.grapCount > 0) { p.controlJump = true; jumpHeld = true; }
+            // Walled in on that side (seed 5 died pressed against a wall for 160 ticks): hook a
+            // hang spot outside the box, or go the other way.
+            blocked = Math.Abs(p.velocity.X) < 0.2f ? blocked + 1 : 0;
+            if (blocked > 10)
+            {
+                if (blocked % 12 == 0 && HookPoint(p) is Point h) { Navigator.Aim(h); p.controlHook = true; hooks++; }
+                p.controlRight = away < 0;
+                p.controlLeft = away > 0;
+            }
             state = "duck";
             return;
         }
         bool danger = threat is Vector2 tv && gap < Clear;
         if (grounded && (danger || live > 0 && gap < Clear))
         {
-            p.controlJump = !jumpHeld;
-            p.controlUp = true;
-            state = "jump";
+            // Under an overhang the hover jump only lands the pilot in a nook over its stick (seed
+            // 7 died there every time): with no headroom, leave sideways instead.
+            bool room = Headroom(p) >= 12;
+            p.controlJump = room && !jumpHeld;
+            p.controlUp = room;
+            state = room ? "jump" : "jump-low";
         }
         else if (!grounded)
         {
@@ -226,8 +240,25 @@ internal sealed class HellevatorTask : TaskExec
                 p.controlUp = true;
                 state = "escape";
                 jumpHeld = p.controlJump;
+                // Boxed in (a pocket: walled on the dodge side, a ceiling over the head, nothing to
+                // hook; seed 5 died standing still for 250 ticks): dig out with the pickaxe, up
+                // when the ceiling is what stops the jump, else through the wall on the open side.
+                pocket = Math.Abs(p.velocity.X) < 0.3f && p.velocity.Y > -0.5f ? pocket + 1 : 0;
+                if (pocket > 12)
+                {
+                    int cx = (int)(p.Center.X / 16f), top = (int)(p.position.Y / 16f);
+                    Point dig = Headroom(p) < 12 ? new Point(cx, top - 1) : new Point(cx + OpenSide(p) * 2, (int)(p.Center.Y / 16f));
+                    while (!WorldGen.SolidTile(dig.X, dig.Y) && dig.Y > top - 12 && Headroom(p) < 12) dig.Y--;
+                    p.selectedItem = Kit.PickSlot;
+                    Navigator.Aim(dig);
+                    p.controlUseItem = true;
+                    state = "dig";
+                    if (pocket % 60 == 13) Nav.Log?.Invoke($"boxed in at {p.Center / 16f}: digging at {dig}");
+                    goto Horizontal;
+                }
                 goto Horizontal;
             }
+            pocket = 0;
             if (hooked)
             {
                 state = "hang";
@@ -247,7 +278,18 @@ internal sealed class HellevatorTask : TaskExec
             blocked = pressing && Math.Abs(p.velocity.X) < 0.2f ? blocked + 1 : 0;
             if (blocked > 15) { p.controlJump = !jumpHeld; state = "step"; }
             // Standing still on a ledge while the chain digs on elsewhere: step off toward it.
-            idle = Math.Abs(p.velocity.X) < 0.1f ? idle + 1 : 0;
+            // Idle is time without going anywhere (2+ tiles): the nudges below gave the pilot a
+            // 0.16 px/tick twitch every 120 ticks that kept resetting a velocity-based count.
+            if (idle == 0 || Vector2.Distance(p.Center, idleFrom) > 32f) { idle = 1; idleFrom = p.Center; }
+            else idle++;
+            // On a solid plug over the chain (the sticks found a side path down; the pilot's floor
+            // did not go): blast it now rather than after the whole unstick sequence.
+            bool plugged = live > 0 && gap > 15f && Math.Abs(holeX - p.Center.X) < 2 * 16f && WorldGen.SolidTile((int)(holeX / 16f), feet) && WorldGen.SolidTile((int)(holeX / 16f), feet + 1);
+            if ((idle > 240 || plugged && idle > 30) && p.itemAnimation == 0)
+            {
+                FloorBlast(p, feet, plugged ? "plug" : "ledge");
+                return;
+            }
             if (idle > 120 && live > 0)
             {
                 int dir = Math.Sign(holeX - p.Center.X);
@@ -257,27 +299,13 @@ internal sealed class HellevatorTask : TaskExec
                 state = "unstick";
                 if (idle > 200) { p.controlJump = !jumpHeld; }
                 jumpHeld = p.controlJump;
-                // Still stuck: the hole runs under this ledge with no way in; blast the floor at
-                // the feet (the threat logic then takes the pilot clear of it, as at the start).
-                if (idle > 240 && p.itemAnimation == 0)
-                {
-                    p.selectedItem = Kit.DynamiteSlot;
-                    Navigator.Aim(new Point((int)(p.Center.X / 16f), feet + 2));
-                    p.controlUseItem = true;
-                    p.controlJump = false;
-                    jumpHeld = false;
-                    thrown++;
-                    restarts++;
-                    idle = 0;
-                    Nav.Log?.Invoke($"stuck on a ledge at {p.Center / 16f}: blasting the floor");
-                }
                 return;
             }
         }
         jumpHeld = p.controlJump;
 
-        if (Tick % 60 == 0)
-            Nav.Log?.Invoke($"dbg t{Tick} {state} pilot {p.Center.X / 16f:F1},{p.Bottom.Y / 16f:F1} v {p.velocity.X:F1},{p.velocity.Y:F1} live {live} gap {(gap > 999 ? -1 : gap):F1} threat {(threat is Vector2 tq ? $"{tq.X / 16f:F1},{tq.Y / 16f:F1}" : "-")} hole {holeX / 16f:F1} hooked {hooked} grounded {grounded}");
+        if (Tick % 30 == 0)
+            Nav.Log?.Invoke($"dbg t{Tick} {state} pilot {p.Center.X / 16f:F1},{p.Bottom.Y / 16f:F1} v {p.velocity.X:F1},{p.velocity.Y:F1} live {live} gap {(gap > 999 ? -1 : gap):F1} threat {(threat is Vector2 tq ? $"{tq.X / 16f:F1},{tq.Y / 16f:F1}" : "-")} hole {holeX / 16f:F1} hooked {hooked} grounded {grounded} pred {string.Join(" ", predicted.Select(e => $"{e.Value.at.X / 16f:F0},{e.Value.at.Y / 16f:F0}@{e.Value.fuse}"))}");
         Horizontal:
         // Horizontal: over the hole; out of the box sideways (11+ columns) when a stick is about to
         // blow beside the pilot (a restart on open ground, where the hover jump sinks back in time).
@@ -296,15 +324,17 @@ internal sealed class HellevatorTask : TaskExec
         }
 
         // Throw: keep the chain fed; on the floor with nothing live, throw at the feet and jump.
-        if (p.controlHook || live >= MaxLive || p.itemAnimation > 0 && p.selectedItem == Kit.DynamiteSlot) return;
+        if (p.controlHook || live >= MaxLive || state == "dig" || p.itemAnimation > 0 && p.selectedItem == Kit.DynamiteSlot) return;
         if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
         if (p.selectedItem != Kit.DynamiteSlot) return;
         if (grounded && live == 0)
         {
-            // Start / restart: down at the feet, then the hover jump above takes it clear.
-            Navigator.Aim(new Point((int)(p.Center.X / 16f), feet + 2));
-            p.controlUseItem = (Tick & 1) == 0;
-            if (p.controlUseItem) { thrown++; if (Tick > 10) restarts++; state = "restart"; }
+            // Start / restart: down at the feet, then the hover jump above takes it clear. Only
+            // from the hole's own floor: at a crater's rim the stick dug a new crater beside it
+            // every time (seed 3: 6 restarts drifting 30 columns before the chain took).
+            int hc = (int)(holeX / 16f);
+            bool atHole = Tick <= 10 || Math.Abs(holeX - p.Center.X) < 2.5f * 16f && FloorAt(hc, feet - 2) <= feet + 1;
+            if (atHole && (Tick & 1) == 0) FloorBlast(p, feet, Tick <= 10 ? "start" : "restart");
             return;
         }
         // Throw only what the chain needs: none while open air (a cave) lies 20+ rows under the
@@ -326,6 +356,96 @@ internal sealed class HellevatorTask : TaskExec
             thrown++;
             Nav.Log?.Invoke($"dbg throw {thrown} angle {MathHelper.ToDegrees(a):F0} predicted {at / 16f} from {p.Center / 16f}");
         }
+    }
+
+    /// <summary>
+    /// Opens the floor: a stick at the feet when the hover jump can take the pilot clear, else (a
+    /// ceiling within 8 rows) 9 columns to the open side, where the pilot stands just outside the
+    /// blast box and the hole opens beside it.
+    /// </summary>
+    private void FloorBlast(Player p, int feet, string why)
+    {
+        int col = (int)(p.Center.X / 16f);
+        // On a platform or minecart track (seed 5: 30 sticks dropped through one over the shaft, the
+        // pilot never did): drop through it, or mine it when the drop does nothing.
+        if (OnSolidTop(p, feet))
+        {
+            if (idle < 120) { p.controlDown = true; state = "drop"; idle += 30; return; }
+            p.selectedItem = Kit.PickSlot;
+            Navigator.Aim(new Point(col, feet));
+            p.controlUseItem = true;
+            state = "mine";
+            if (idle % 60 == 0) Nav.Log?.Invoke($"{why} at {p.Center / 16f}: mining the platform/track under the feet");
+            idle = 60;
+            return;
+        }
+        // A gap under the feet too narrow for the pilot (20 px) but not for a stick (10 px): every
+        // stick dropped through to the chain and the pilot stayed (seed 5, 190 s). Widen it.
+        if (NarrowGap(p, feet) is Point neck)
+        {
+            p.selectedItem = Kit.PickSlot;
+            Navigator.Aim(neck);
+            p.controlUseItem = true;
+            state = "widen";
+            if (idle % 60 == 0) Nav.Log?.Invoke($"{why} at {p.Center / 16f}: widening the gap at {neck}");
+            idle = 60;
+            return;
+        }
+        bool room = Headroom(p) >= 12;
+        if (!room) col += 9 * OpenSide(p);
+        p.selectedItem = Kit.DynamiteSlot;
+        Navigator.Aim(new Point(col, feet + 2));
+        p.controlUseItem = true;
+        p.controlJump = false;
+        jumpHeld = false;
+        thrown++;
+        if (why != "start") restarts++;
+        idle = 0;
+        holeX = col * 16f + 8f;
+        state = why;
+        Nav.Log?.Invoke($"{why} at {p.Center / 16f}: floor blast at column {col} ({(room ? "headroom" : "low ceiling, beside")})");
+    }
+
+    /// <summary>
+    /// An open column at the feet row under the pilot with solid tiles both sides (a 1-wide shaft):
+    /// the solid tile beside it to mine, or null.
+    /// </summary>
+    private static Point? NarrowGap(Player p, int feet)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int x = x0 - 1; x <= x1 + 1; x++)
+        {
+            if (WorldGen.SolidTile(x, feet) || !WorldGen.SolidTile(x - 1, feet) || !WorldGen.SolidTile(x + 1, feet)) continue;
+            // Open below as well (a shaft, not a dent).
+            if (WorldGen.SolidTile(x, feet + 1) || WorldGen.SolidTile(x, feet + 2)) continue;
+            return new Point(x >= x0 && x <= x1 ? (x + 1 <= x1 + 1 ? x + 1 : x - 1) : x < x0 ? x + 1 : x - 1, feet);
+        }
+        return null;
+    }
+
+    /// <summary>Whether the pilot stands on platform-like tiles only (solid-top: platforms, tracks).</summary>
+    private static bool OnSolidTop(Player p, int feet)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        bool any = false;
+        for (int x = x0; x <= x1; x++)
+        {
+            Tile t = Main.tile[x, feet];
+            if (!t.HasTile) continue;
+            if (Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType]) return false;
+            if (Main.tileSolidTop[t.TileType]) any = true;
+        }
+        return any;
+    }
+
+    /// <summary>Rows of air over the pilot's head across its columns (up to 12).</summary>
+    private static int Headroom(Player p)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), top = (int)(p.position.Y / 16f);
+        for (int n = 0; n < 12; n++)
+        for (int x = x0; x <= x1; x++)
+            if (WorldGen.SolidTile(x, top - 1 - n)) return n;
+        return 12;
     }
 
     /// <summary>First solid row at or below `from` in column x.</summary>
@@ -373,6 +493,20 @@ internal sealed class HellevatorTask : TaskExec
         return true;
     }
 
+    /// <summary>Whether (tx,ty) is the first solid tile the line from `from` to `to` meets (within one tile).</summary>
+    private static bool FirstSolidOnLine(Vector2 from, Vector2 to, int tx, int ty)
+    {
+        Vector2 d = to - from;
+        int n = (int)(d.Length() / 6f) + 1;
+        for (int i = 1; i <= n; i++)
+        {
+            Vector2 q = from + d * (i / (float)n);
+            int x = (int)(q.X / 16f), y = (int)(q.Y / 16f);
+            if (WorldGen.SolidTile(x, y)) return Math.Abs(x - tx) <= 1 && Math.Abs(y - ty) <= 1;
+        }
+        return true;
+    }
+
     /// <summary>
     /// A solid tile with air beside it, within hook reach (15 tiles), where the pilot would hang
     /// outside every predicted blast box; nearest the hole's column, then the pilot.
@@ -393,6 +527,7 @@ internal sealed class HellevatorTask : TaskExec
             // Hanging spot: the pilot's hitbox beside (or under) the tile.
             var hang = new Rectangle(x * 16 + 8 + side * 18 - p.width / 2, y * 16 + (side == 0 ? 16 : 0) - p.height / 2 + 8, p.width, p.height);
             if (!Safe(hang)) continue;
+            if (!FirstSolidOnLine(p.Center, new Vector2(x * 16 + 8, y * 16 + 8), x, y)) continue;
             float cost = Math.Abs(hang.Center.X - holeX) / 16f + 0.5f * MathF.Sqrt(dx * dx + dy * dy);
             if (cost < bestCost) { bestCost = cost; best = new Point(x, y); }
         }
