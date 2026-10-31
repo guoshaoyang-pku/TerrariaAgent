@@ -255,14 +255,28 @@ internal sealed class HellevatorTask : TaskExec
                 p.controlRight = dir > 0;
                 p.controlLeft = dir < 0;
                 state = "unstick";
-                if (idle > 200) { p.controlJump = !jumpHeld; idle = 0; }
+                if (idle > 200) { p.controlJump = !jumpHeld; }
                 jumpHeld = p.controlJump;
+                // Still stuck: the hole runs under this ledge with no way in; blast the floor at
+                // the feet (the threat logic then takes the pilot clear of it, as at the start).
+                if (idle > 240 && p.itemAnimation == 0)
+                {
+                    p.selectedItem = Kit.DynamiteSlot;
+                    Navigator.Aim(new Point((int)(p.Center.X / 16f), feet + 2));
+                    p.controlUseItem = true;
+                    p.controlJump = false;
+                    jumpHeld = false;
+                    thrown++;
+                    restarts++;
+                    idle = 0;
+                    Nav.Log?.Invoke($"stuck on a ledge at {p.Center / 16f}: blasting the floor");
+                }
                 return;
             }
         }
         jumpHeld = p.controlJump;
 
-        if (Tick % 15 == 0)
+        if (Tick % 60 == 0)
             Nav.Log?.Invoke($"dbg t{Tick} {state} pilot {p.Center.X / 16f:F1},{p.Bottom.Y / 16f:F1} v {p.velocity.X:F1},{p.velocity.Y:F1} live {live} gap {(gap > 999 ? -1 : gap):F1} threat {(threat is Vector2 tq ? $"{tq.X / 16f:F1},{tq.Y / 16f:F1}" : "-")} hole {holeX / 16f:F1} hooked {hooked} grounded {grounded}");
         Horizontal:
         // Horizontal: over the hole; out of the box sideways (11+ columns) when a stick is about to
@@ -293,6 +307,14 @@ internal sealed class HellevatorTask : TaskExec
             if (p.controlUseItem) { thrown++; if (Tick > 10) restarts++; state = "restart"; }
             return;
         }
+        // Throw only what the chain needs: none while open air (a cave) lies 20+ rows under the
+        // hole (the pilot just falls through it), and no more while the queued sticks already go off
+        // 30+ rows ahead. Throwing on every swing used 150-300 sticks (20 silver each).
+        float front = float.MinValue;
+        foreach (var (blastAt, _) in predicted.Values)
+            if (Math.Abs(blastAt.X - holeX) < 6 * 16f) front = Math.Max(front, blastAt.Y);
+        if (live > 0 && (front - p.Bottom.Y) / 16f > 30f) return;
+        if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) return;
         float a = BestAim(p, holeX, out Vector2 at);
         if (float.IsNaN(a)) return;
         Vector2 aim = StickSim.AimPoint(p.Center, a);
@@ -304,6 +326,14 @@ internal sealed class HellevatorTask : TaskExec
             thrown++;
             Nav.Log?.Invoke($"dbg throw {thrown} angle {MathHelper.ToDegrees(a):F0} predicted {at / 16f} from {p.Center / 16f}");
         }
+    }
+
+    /// <summary>First solid row at or below `from` in column x.</summary>
+    private static int FloorAt(int x, int from)
+    {
+        for (int y = from; y < Main.maxTilesY - 10; y++)
+            if (WorldGen.SolidTile(x, y)) return y;
+        return Main.maxTilesY - 10;
     }
 
     /// <summary>The side with more open air at the pilot's height (for a sideways dodge).</summary>
