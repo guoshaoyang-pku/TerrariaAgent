@@ -97,6 +97,31 @@ public sealed class DynamiteWall : BossPlan
         p.inventory[Slot].stack = 999;
     }
 
+    /// <summary>The sticks thrown and when they go off: each expected hit takes ~490 (mouth + an eye) then.</summary>
+    private readonly System.Collections.Generic.List<(int tick, bool hit)> pending = new();
+
+    /// <summary>
+    /// The mouth's center x `t` ticks from now: |vx| = 1.5, +0.25 under 75% life, +0.4 under 50%,
+    /// +0.5 under 25%, +0.6 under 10% (Classic, AI_027), with the pending sticks' hits taken off
+    /// its life as they land.
+    /// </summary>
+    private float WallX(NPC wof, int t)
+    {
+        float x = wof.Center.X, life = wof.life;
+        int dir = wof.velocity.X >= 0 ? 1 : -1;
+        for (int i = 1; i <= t; i++)
+        {
+            foreach (var e in pending) if (e.hit && e.tick == ticks + i) life -= 490f;
+            float f = life / wof.lifeMax, v = 1.5f;
+            if (f < 0.75f) v += 0.25f;
+            if (f < 0.5f) v += 0.4f;
+            if (f < 0.25f) v += 0.5f;
+            if (f < 0.1f) v += 0.6f;
+            x += dir * v;
+        }
+        return x;
+    }
+
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         ticks++;
@@ -118,21 +143,42 @@ public sealed class DynamiteWall : BossPlan
                         parts += $" {(n.type == NPCID.WallofFlesh ? "mouth" : "eye")}({(n.Center.X - pr.Center.X) / 16f:F0},{(n.Center.Y - pr.Center.Y) / 16f:F0}){(n.Hitbox.Intersects(new Rectangle((int)pr.Center.X - 125, (int)pr.Center.Y - 125, 250, 250)) ? "HIT" : "")}";
                 JoustLog.Line($"dynamite_wall blast t {ticks} pilot dx {(p.Center.X - pr.Center.X) / 16f:F0} dy {(p.Center.Y - pr.Center.Y) / 16f:F0}:{parts}");
             }
-        // Where a stick dropped now lies when it goes off, against where the wall will be then.
-        float gap = (p.Center.X - wof.Center.X) * wof.direction;
-        float travel = Math.Abs(wof.velocity.X) * Fuse;
-        // The stick rests ~Toss behind the pilot; the wall should reach it as the fuse ends (the
-        // mouth and box overlap from ~10 tiles before to ~10 after).
-        float meet = gap - Toss - travel;
-        bool inReach = meet > -80f && meet < 200f;
-        // Out of the window the plan's gun (slot 0) takes over: it finishes a wall the late sticks
-        // keep missing (at 3.25 px/tick the window is ~70 tiles ahead, more than the pilot keeps).
-        if (p.itemAnimation == 0) p.selectedItem = inReach ? Slot : 0;
+        // Planned throws: for each angle, where the stick goes off (StickSim) against where the mouth
+        // will be then (WallX: its speed steps with its life, and the sticks already thrown take
+        // ~490 each when they land). Throw the angle that lands nearest the mouth's center, if any
+        // lands within reach of it; otherwise the plan's gun (slot 0) fires.
+        pending.RemoveAll(e => e.tick <= ticks);
+        float best = float.NaN, bestErr = float.MaxValue;
+        Vector2 bestAt = Vector2.Zero;
+        float mouthAt = WallX(wof, Fuse);
+        if (p.inventory[Slot].stack > 0)
+            for (int k = 0; k < 36; k++)
+            {
+                float a = k * MathHelper.TwoPi / 36f;
+                var res = StickSim.Throw(p.Center + p.velocity, a);
+                float err = Math.Abs(res.At.X - mouthAt);
+                // The 250 px box must also reach the mouth's 100 px hitbox in height.
+                if (Math.Abs(res.At.Y - wof.Center.Y) > 125f + wof.height / 2f - 8f) continue;
+                // And never the pilot, wherever it runs meanwhile (it keeps ahead of the wall).
+                if (err < bestErr) { bestErr = err; best = a; bestAt = res.At; }
+            }
+        bool planned = !float.IsNaN(best) && bestErr < 125f + wof.width / 2f - 30f;
+        if (p.itemAnimation == 0) p.selectedItem = planned ? Slot : 0;
         if (p.selectedItem != Slot) return r;
-        FightContext.Aim(p.Center + new Vector2(-wof.direction * 120f, 40f));
-        bool press = inReach && p.inventory[Slot].stack > 0 && p.itemAnimation == 0 && (ticks & 1) == 0;
+        if (planned)
+        {
+            Vector2 aim = StickSim.AimPoint(p.Center, best);
+            FightContext.Aim(aim);
+        }
+        bool press = planned && p.itemAnimation == 0 && (ticks & 1) == 0;
         p.controlUseItem = press;
-        if (press) throws++;
+        if (press)
+        {
+            throws++;
+            pending.Add((ticks + Fuse, true));
+            if (throws % 5 == 1)
+                JoustLog.Line($"dynamite_wall throw {throws} angle {MathHelper.ToDegrees(best):F0} lands {bestAt.X / 16f:F1} mouth then {mouthAt / 16f:F1} (err {bestErr / 16f:F1} tiles)");
+        }
         return true;
     }
 }
