@@ -63,6 +63,25 @@ def kb():
     return _kb
 
 
+# A world has one ore of each pair; an item named after one has its twin from the other (round 4: Codex asked for
+# a Mythril Anvil and Palladium armor pieces in worlds with the other ore, and gathering made no progress).
+ORE_TWINS = [("Copper", "Tin"), ("Iron", "Lead"), ("Silver", "Tungsten"), ("Gold", "Platinum"), ("Demonite", "Crimtane"),
+             ("Cobalt", "Palladium"), ("Mythril", "Orichalcum"), ("Adamantite", "Titanium")]
+
+
+def twins(item):
+    """The item and its other-ore twins that exist in the game data, e.g. MythrilAnvil -> MythrilAnvil|OrichalcumAnvil."""
+    names = item.split("|")
+    known = kb()["items"]
+    for n in list(names):
+        for a, b in ORE_TWINS:
+            for x, y in ((a, b), (b, a)):
+                t = n.replace(x, y) if n.startswith(x) else None
+                if t and t not in names and (t in known or not known):
+                    names.append(t)
+    return names
+
+
 def kb_sources(key):
     """What the game data says about where an item comes from (for a hand-back the model reads)."""
     k = kb()
@@ -277,7 +296,7 @@ class Executor:
                 return self.cmd(prefixed(segs, tag), checkpoint=self.batches == 1)
             # craft: ask the runner for the plan first (answered at once, no game time). "A|B": either item, the one
             # whose plan lacks least (dA1 asked for a Mythril Anvil in a world with orichalcum).
-            alts = item.split("|")
+            alts = twins(item)
             held = next((a for a in alts if inv.get(a, 0) >= count), None)
             if held:
                 self.outcome = f"done: {inv.get(held)} {held} held"
