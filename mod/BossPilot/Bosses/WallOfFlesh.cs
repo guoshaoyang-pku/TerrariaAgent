@@ -63,9 +63,9 @@ public sealed class WallOfFlesh : PilotPlan
     private static int FleeDir(Point site) => site.X >= Main.maxTilesX / 2 ? -1 : 1;
 
     /// <summary>Bridge span in tiles: (left end, right end).</summary>
-    private static (int x0, int x1) BridgeSpan(Point site)
+    private static (int x0, int x1) BridgeSpan(Point site, int aheadTiles = 0)
     {
-        int ahead = Main.masterMode ? MasterAhead : BridgeHalf;
+        int ahead = Math.Max(Main.masterMode ? MasterAhead : BridgeHalf, aheadTiles);
         int dir = FleeDir(site);
         int x0 = site.X - (dir > 0 ? BridgeHalf : ahead), x1 = site.X + (dir > 0 ? ahead : BridgeHalf);
         return (Math.Max(x0, 60), Math.Min(x1, Main.maxTilesX - 60));
@@ -144,6 +144,9 @@ public sealed class WallOfFlesh : PilotPlan
     /// </summary>
     public override Point ArenaSite(ScenarioConfig s)
     {
+        // The plan instance is shared across scenarios: a wrapping tactic sets these again after this.
+        KeepCap = null;
+        AheadTiles = 0;
         // One row above the track: a cart placed with its feet at the track cell's bottom is already
         // under the rail and falls through it (the rail is not solid); from above it lands and snaps on.
         if (Rides(s)) { var t = TrackSpan(); return new Point(Route().start.X, t.y); }
@@ -186,7 +189,7 @@ public sealed class WallOfFlesh : PilotPlan
             Trace.Line($"track {tx0}..{tx1} row {ty}");
         }
         if (s.Arena != "bridge") return;
-        (int x0, int x1) = BridgeSpan(site);
+        (int x0, int x1) = BridgeSpan(site, AheadTiles);
         // 8 rows over the bridge: a full jump. Runners blast the ash pillars on the line with
         // dynamite, which leaves more than the 3 rows a hand-dug tunnel would.
         Terrain.Bridge(x0, x1, site.Y - 6, headroom: 8);
@@ -220,7 +223,7 @@ public sealed class WallOfFlesh : PilotPlan
             // Spawn at the bridge end farther from the world center so the run uses the whole bridge.
             fleeDir = FleeDir(site);
             behind = BridgeHalf - 20;
-            (int x0, int x1) = BridgeSpan(site);
+            (int x0, int x1) = BridgeSpan(site, AheadTiles);
             minX = (x0 + 3) * 16f;
             maxX = (x1 - 3) * 16f;
         }
@@ -252,6 +255,11 @@ public sealed class WallOfFlesh : PilotPlan
     }
 
     protected override bool TakesErrands => false;
+
+    /// <summary>A tactic's cap on how far ahead of the wall the pilot runs (DynamiteWall: one fuse of wall travel).</summary>
+    public Func<NPC, float> KeepCap;
+    /// <summary>A tactic's longer run ahead of the start (DynamiteWall keeps a fuse of distance at the late wall speeds).</summary>
+    public int AheadTiles;
 
     /// <summary>
     /// In the cart but not yet on the rails (the first ticks after mounting): no input at all. A
@@ -304,6 +312,7 @@ public sealed class WallOfFlesh : PilotPlan
         // Expert/Master: below 5% the wall outruns the 6 px/tick pilot (up to ~8), so bank a big lead
         // while it is still slower (Meteor Shot has no gravity and ~9600 px of range).
         if (Main.expertMode && hpFrac < 0.25f && !riding) keep = 2400f;
+        if (KeepCap != null) keep = Math.Min(keep, KeepCap(wof));
         goal.X = wof.Center.X + wof.direction * keep;
         goal.Tol = 48f;
         goal.WX = 1.5f;

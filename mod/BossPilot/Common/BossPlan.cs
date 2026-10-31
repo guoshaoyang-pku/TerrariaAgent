@@ -37,6 +37,9 @@ public abstract class BossPlan
     /// </summary>
     public virtual void SpawnBoss(Player p, ScenarioConfig s) => SpawnAbove(p, Entry.NpcId, 25);
 
+    /// <summary>True while the plan is still setting up before it summons the boss itself (no boss is not a spawn failure yet).</summary>
+    public virtual bool Pending => false;
+
     /// <remarks>
     /// Boss spawns start at npc slot 1, as vanilla NPC.SpawnBoss does (Start: 1): in slot 0 a
     /// Destroyer head loses its whole body on the first tick (AI_037 kills segments with ai[1] &lt;= 0).

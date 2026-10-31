@@ -1,0 +1,17 @@
+{
+  "kit": {
+    "dynamite": 300,
+    "featherfall": true,
+    "obsidian_skin": true
+  },
+  "kind": "explore",
+  "attempts": 3,
+  "spawns": false,
+  "tasks": [
+    {
+      "name": "dyn_hellevator",
+      "type": "dyn_hellevator",
+      "max_seconds": 900
+    }
+  ]
+}

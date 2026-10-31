@@ -8,7 +8,7 @@ namespace BossPilot.Explore;
 public static class Kit
 {
     public const int PickSlot = 0, BlockSlot = 1, PlatformSlot = 2, TorchSlot = 3, RopeSlot = 4, MirrorSlot = 5,
-        PotionSlot = 6, WeaponSlot = 7, TrackSlot = 8, AxeSlot = 9, HammerSlot = 10, UmbrellaSlot = 11, AmmoSlot = 54,
+        PotionSlot = 6, WeaponSlot = 7, TrackSlot = 8, AxeSlot = 9, HammerSlot = 10, UmbrellaSlot = 11, AmmoSlot = 54, DynamiteSlot = 12,
         // The campaign's bag (Campaign.Bag) keeps its bow in 8, its work slot in 9 and its axe in 10 (Bag.AxeSlot): campaign
         // steps never lay track or fly a cart, so these explore slots and the bag's do not meet.
         BowSlot = 8;
@@ -44,10 +44,13 @@ public static class Kit
         // loot) held in flight caps the fall at 2 px/tick.
         if (!string.IsNullOrEmpty(k.Hammer)) Set(p.inventory, HammerSlot, Id(k.Hammer, ItemID.WoodenHammer), 1);
         if (k.Umbrella) Set(p.inventory, UmbrellaSlot, ItemID.Umbrella, 1);
+        if (k.Dynamite > 0) Set(p.inventory, DynamiteSlot, ItemID.Dynamite, k.Dynamite);
         if (k.Boots) Set(p.armor, 3, ItemID.HermesBoots, 1);
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);
         LoadoutGiver.SetMaxStats(p, k.Life);
+        if (k.Featherfall) p.AddBuff(BuffID.Featherfall, 60 * 60 * 30);
+        if (k.ObsidianSkin) p.AddBuff(BuffID.ObsidianSkin, 60 * 60 * 30);
         p.selectedItem = PickSlot;
     }
 

@@ -374,10 +374,10 @@
           "candles": false
         },
         {
-          "name": "dst_shaft_dyn_night",
-          "arena": "shaft",
-          "loadout": "campaign_dyn",
-          "time": "night"
+          "name": "dst_dynamite_night",
+          "arena": "natural",
+          "tactic": "dynamite",
+          "buffs": "standard"
         }
       ]
     },

@@ -46,21 +46,17 @@ public static class MechKit
             case "campaign_dae":
             case "campaign_marrowh":
             case "campaign_rep":
-            case "campaign_dyn":
                 // What the campaign pilot carries into its first mech fight (milestone 4), with or without wings.
                 Put(p, 0, s.Loadout.StartsWith("campaign_marrow") ? ItemID.Marrow : s.Loadout == "campaign_dae" ? ItemID.DaedalusStormbow
                     : s.Loadout == "campaign_rep" ? ItemID.HallowedRepeater : ItemID.HellwingBow);
                 bool holy = s.Loadout is "campaign_dae" or "campaign_marrowh" or "campaign_rep";
                 Put(p, 54, holy ? ItemID.HolyArrow : ItemID.WoodenArrow, 999);
                 Put(p, 55, holy ? ItemID.HolyArrow : ItemID.WoodenArrow, 999);
-                if (s.Loadout.StartsWith("campaign_pal") || s.Loadout.StartsWith("campaign_marrow") || s.Loadout is "campaign_dae" or "campaign_rep" or "campaign_dyn") Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
+                if (s.Loadout.StartsWith("campaign_pal") || s.Loadout.StartsWith("campaign_marrow") || s.Loadout is "campaign_dae" or "campaign_rep") Armor(p, ItemID.PalladiumHelmet, ItemID.PalladiumBreastplate, ItemID.PalladiumLeggings);
                 else Armor(p, ItemID.MoltenHelmet, ItemID.MoltenBreastplate, ItemID.AncientShadowGreaves);
-                Accessories(p, s.Loadout is "campaign" or "campaign_pal0" or "campaign_marrow0" or "campaign_dyn" ? ItemID.DepthMeter : ItemID.DemonWings, ItemID.HermesBoots,
+                Accessories(p, s.Loadout is "campaign" or "campaign_pal0" or "campaign_marrow0" ? ItemID.DepthMeter : ItemID.DemonWings, ItemID.HermesBoots,
                     ItemID.SharkToothNecklace, ItemID.MagmaStone, ItemID.CordageGuide);
                 Put(p, 10, ItemID.LesserHealingPotion, 20);
-                // No wings, a rope shaft and the Demolitionist's Dynamite (20 silver each): the Destroyer as the Classic
-                // WR kills it, dropped on as it burrows past (Destroyer.ShaftControl).
-                if (s.Loadout == "campaign_dyn") Put(p, 2, ItemID.Dynamite, 99);
                 // The campaign carries the Destroyer's 8 Greater Healing Potions into the next mech fights.
                 if (s.Loadout is "campaign_dae" or "campaign_marrow" or "campaign_marrowh" or "campaign_rep") Put(p, 11, ItemID.GreaterHealingPotion, 8);
                 LoadoutGiver.SetMaxStats(p, 400);

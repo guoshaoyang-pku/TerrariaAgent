@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -70,15 +69,6 @@ public sealed class Destroyer : MechPlan
 
     private static bool Bridge(ScenarioConfig s) => s.Arena == "flat_platforms" || s.Arena == "open_sky" && s.Biome != "space";
 
-    // "shaft": the Classic WR's way (KB routes.md): a 2-wide shaft by the house with a rope down it, the pilot hanging
-    // on the rope, Dynamite dropped down the shaft as the worm burrows past (no wings, no bow).
-    private const int HangDepth = 12, DynamiteSlot = 2;
-    // Dynamite's fuse runs 5 s: it lies on the shaft's floor when it goes off (BP_SHAFT_DEPTH for harness studies).
-    private static readonly int ShaftDepth = int.TryParse(Environment.GetEnvironmentVariable("BP_SHAFT_DEPTH"), out int d) ? d : 90;
-    private static bool Shaft(ScenarioConfig s) => s.Arena == "shaft";
-    private bool shaftMode;
-    private int ropeX, hangRow, dropped, shaftTicks;
-
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
         base.DecorateArena(site, s);
@@ -100,15 +90,6 @@ public sealed class Destroyer : MechPlan
             Terrain.Platforms(site.X - 80, site.X + 79, site.Y);
         }
         if (s.Arena == "enclosed") Terrain.Platforms(site.X - 48, site.X + 47, site.Y - EncHigh);
-        if (Shaft(s))
-        {
-            for (int y = site.Y - 6; y <= site.Y + ShaftDepth; y++)
-            for (int x = site.X; x <= site.X + 1; x++)
-                if (Main.tile[x, y].HasTile) WorldGen.KillTile(x, y, noItem: true);
-            // A rope in both columns: a hit knocks the pilot off and into either one (dyn2: the next column had none).
-            for (int x = site.X; x <= site.X + 1; x++)
-            for (int y = site.Y - 6; y <= site.Y + ShaftDepth; y++) WorldGen.PlaceTile(x, y, TileID.Rope, mute: true, forced: true);
-        }
         int stand = Bridge(s) ? site.Y - s.BridgeHeight : s.Arena == "enclosed" ? site.Y - EncHigh : site.Y;
         if (s.Candles) MechKit.PeaceCandles(site.X, stand);
     }
@@ -130,16 +111,6 @@ public sealed class Destroyer : MechPlan
             p.velocity = Vector2.Zero;
             p.fallStart = (int)(p.position.Y / 16f);
             p.wingTime = p.wingTimeMax;
-        }
-        shaftMode = Shaft(s);
-        if (shaftMode)
-        {
-            ropeX = site.X;
-            hangRow = site.Y + HangDepth;
-            dropped = shaftTicks = 0;
-            p.position = new Vector2(ropeX * 16f + 8f - p.width / 2f, hangRow * 16f - p.height);
-            p.velocity = Vector2.Zero;
-            p.fallStart = (int)(p.position.Y / 16f);
         }
         int i = NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), site.X * 16, site.Y * 16 + 80 * 16, NPCID.TheDestroyer, Start: 1);
         if (i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
@@ -192,7 +163,6 @@ public sealed class Destroyer : MechPlan
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         this.ctx = ctx;
-        if (shaftMode) return ShaftControl(p);
         RefreshBiomes(p, ctx);
         // Without wings a pilot off the row falls the whole way down: no drops, hard ends.
         wingless = p.wingTimeMax <= 0;
@@ -269,43 +239,6 @@ public sealed class Destroyer : MechPlan
     /// line of sight: hold the arrows (they would stop in the hill). An intruder or a Probe about to touch
     /// the pilot (`close`) is shot first.
     /// </summary>
-    /// <summary>
-    /// Hanging on the shaft's rope: hold at the hang row, drink below half life, and drop Dynamite (a 250 px blast,
-    /// 250 damage to every segment in it) whenever enough of the body is in the shaft's column below.
-    /// </summary>
-    private bool ShaftControl(Player p)
-    {
-        shaftTicks++;
-        p.controlLeft = p.controlRight = p.controlJump = p.controlUseItem = p.controlUp = p.controlDown = false;
-        int feet = (int)((p.position.Y + p.height) / 16f);
-        if (!p.pulley) p.controlUp = true; // a press while overlapping the rope grabs it
-        if (!p.pulley && shaftTicks % 6 == 0)
-        {
-            int hx = (int)((p.position.X + p.width / 2) / 16f), hy = (int)((p.position.Y - 8f) / 16f);
-            global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer shaft off rope: t={shaftTicks} v=({p.velocity.X:F1},{p.velocity.Y:F1}) ropeCount={p.ropeCount} " +
-                $"rope@head={WorldGen.IsRope(hx, hy)} col={hx}/{ropeX} jump={p.controlJump} grap={p.grappling[0]} imm={p.immuneTime}");
-        }
-        else if (feet < hangRow - 1) p.controlDown = true;
-        else if (feet > hangRow + 1) p.controlUp = true;
-        if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
-        Vector2 c = p.Center;
-        int below = 0;
-        foreach (NPC n in Main.npc)
-            if (n.active && n.type is NPCID.TheDestroyer or NPCID.TheDestroyerBody or NPCID.TheDestroyerTail
-                && Math.Abs(n.Center.X - c.X) < 160f && n.Center.Y - c.Y is > 96f and < 560f) below++;
-        if (below >= 3 && p.itemAnimation == 0 && !p.inventory[DynamiteSlot].IsAir)
-        {
-            p.selectedItem = DynamiteSlot;
-            global::BossPilot.Explore.Navigator.Aim(new Point(ropeX, hangRow + 20));
-            p.controlUseItem = true;
-            dropped++;
-        }
-        if (shaftTicks % 120 == 0)
-            global::BossPilot.Bosses.BeeSkelWof.Trace.Line($"destroyer shaft: t={shaftTicks} life={p.statLife} pulley={p.pulley} feet={feet}/{hangRow} below={below} dropped={dropped} " +
-                $"boss={(Main.npc.FirstOrDefault(n => n.active && n.type == NPCID.TheDestroyer)?.life ?? -1)}");
-        return true;
-    }
-
     private void ShootHeld(Player p, NPC target, bool part, bool visible, bool close)
     {
         if (p.itemAnimation == 0) p.selectedItem = weaponSlot;

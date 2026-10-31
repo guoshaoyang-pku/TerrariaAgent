@@ -518,7 +518,7 @@ public sealed class TrialRunner : ModSystem
 
         if (Main.LocalPlayer.dead) Finish("death");
         else if (Plan?.EarlyEnd(Main.LocalPlayer, Scenario) is string early) Finish(early);
-        else if (!any && Context.Tick > 2) Finish(!bossSeen ? "spawn_failed" : bossDefeated ? "victory" : "despawn");
+        else if (!any && Context.Tick > 2 && !(Plan?.Pending ?? false)) Finish(!bossSeen ? "spawn_failed" : bossDefeated ? "victory" : "despawn");
         else if (Context.Tick / 60.0 >= Scenario.MaxDurationSeconds) Finish("timeout");
     }
 
