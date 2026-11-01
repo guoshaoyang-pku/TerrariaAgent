@@ -166,7 +166,9 @@
    "item": "FlamingArrow",
    "count": 300,
    "partial": true,
-   "reserve": {"Torch": 6},
+   "reserve": {
+    "Torch": 6
+   },
    "optional": true,
    "attempts": 1,
    "_why": "the held torches and gel (median 11 each before the hellevator) into Flaming Arrows: 7 a hit + burning against 5; a Wooden Bow did ~5 a hit to cavern Skeletons. Shot first on the walks (Bag.SortArrows)"
@@ -198,6 +200,16 @@
    "optional": true,
    "attempts": 1,
    "_why": "the hell house's bed: 5 Silk = 35 Cobweb at a Loom; the hellevator picks up 15-18"
+  },
+  {
+   "name": "x_wood",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "_why": "the hell house is built from the bag: Sawmill 10, Loom 12, bed 15, bench, chair, doors (wrn11_s55 was 87 Wood short); no trees down there"
   },
   {
    "name": "x_hellevator",
@@ -389,6 +401,15 @@
    "optional": true,
    "attempts": 1,
    "checkpoint": true
+  },
+  {
+   "name": "w_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "_why": "hell_house back hangs a door again (wrn11_s47: 'no door in the bag' after the walk home)"
   },
   {
    "name": "w_hell",
