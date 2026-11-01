@@ -610,6 +610,12 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
+            if (s.Flag != null && !job.Flags.GetValueOrDefault(s.Flag))
+            {
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (flag {s.Flag} off)" });
+                segIndex++;
+                continue;
+            }
             if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime || s.Only == "eclipse" && !Main.eclipse
                 || s.Only is "crimson" or "corruption" && s.Only != EvilName
                 || s.Only?.Contains(':') == true && !PillarArena.Holds(s.Only))

@@ -1,5 +1,5 @@
 {
- "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it).",
+ "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it). flags.dynamite_leg: the money leg (g_gate, g_topup) and x_dynamite; off, the hellevator runs on no sticks.",
  "spawns": true,
  "max_game_hours": 60,
  "max_deaths": 200,
@@ -108,6 +108,17 @@
    "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
   },
   {
+   "name": "g_gate",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true,
+   "flag": "dynamite_leg"
+  },
+  {
    "name": "j_stone",
    "type": "dig",
    "item": "StoneBlock",
@@ -174,6 +185,17 @@
    "_why": "the held torches and gel (median 11 each before the hellevator) into Flaming Arrows: 7 a hit + burning against 5; a Wooden Bow did ~5 a hit to cavern Skeletons. Shot first on the walks (Bag.SortArrows)"
   },
   {
+   "name": "g_topup",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true,
+   "flag": "dynamite_leg"
+  },
+  {
    "name": "x_dynamite",
    "type": "buy_dynamite",
    "count": 170,
@@ -181,7 +203,11 @@
    "optional": true,
    "attempts": 1,
    "checkpoint": true,
-   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land"
+   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land",
+   "sell": [
+    "auto"
+   ],
+   "flag": "dynamite_leg"
   },
   {
    "name": "x_home",
@@ -549,5 +575,8 @@
    "target": "k_wood"
   }
  ],
- "reload": true
+ "reload": true,
+ "flags": {
+  "dynamite_leg": true
+ }
 }
