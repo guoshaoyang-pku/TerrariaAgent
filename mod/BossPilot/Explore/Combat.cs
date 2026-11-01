@@ -175,6 +175,24 @@ internal sealed class Combat
         p.controlUseItem = p.releaseUseItem;
     }
 
+    /// <summary>
+    /// In the underworld, Obsidian Skin kept up when a potion is held (lava immunity: wb0, w_row, 4 of 12 deaths were
+    /// lava after a knock or a fall). Drunk on a tick the item channel is free.
+    /// </summary>
+    public void KeepBuffs(Player p, TaskExec task, Func<int, int> hold)
+    {
+        if (!p.ZoneUnderworldHeight || p.HasBuff(BuffID.ObsidianSkin) || DrinkLesser || task.UsesItem || task.Nav.ItemBusy
+            || p.itemAnimation > 0 || !p.ItemTimeIsZero || p.controlUseItem) return;
+        for (int i = 0; i < 50; i++)
+            if (p.inventory[i].type == ItemID.ObsidianSkinPotion && p.inventory[i].stack > 0)
+            {
+                hold(i);
+                p.controlUseItem = p.releaseUseItem;
+                if (p.releaseUseItem) Log?.Invoke("obsidian skin");
+                return;
+            }
+    }
+
     private bool Preempt(Player p, TaskExec task)
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
@@ -378,7 +396,9 @@ internal sealed class Combat
                 if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
             }
             else continue;
-            float score = Math.Min(t.Contact, 200) * 8f + d - (n.type == NPCID.MartianProbe ? 5000f : 0f);
+            // A Fire Imp in line first: it teleports beside the pilot and keeps casting Burning Spheres while it lives
+            // (wb0, w_row: spheres 4 of 12 hell deaths, its own hits 1), whatever bat is nearer.
+            float score = Math.Min(t.Contact, 200) * 8f + d - (n.type == NPCID.MartianProbe ? 5000f : n.type == NPCID.FireImp ? 1600f : 0f);
             if (score < bestScore)
             {
                 bestScore = score;
