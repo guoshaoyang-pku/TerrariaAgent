@@ -263,9 +263,22 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     /// </summary>
     private static bool HotBrick(int x, int y) => Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.HellstoneBrick;
 
+    private bool? bedHeld;
+
     public override void Control(Player p)
     {
         Tick++;
+        // The hell house's bed as a spawn point (a death or recall lands at the world spawn when it fails): logged when it
+        // changes, with the house's map.
+        if (inHell && Tick % 60 == 1 && CampaignRunner.StoredSpawn(p) is Point bed)
+        {
+            bool ok = Player.CheckSpawn(bed.X, bed.Y);
+            if (ok != bedHeld)
+            {
+                bedHeld = ok;
+                Nav.Log?.Invoke($"bed {bed} {(ok ? "holds" : "FAILS")} as the spawn; phase {phase}, pilot {Navigator.NodeOf(p)}\n{Navigator.Dump(bed.X, bed.Y, 10, 6)}");
+            }
+        }
         if (Resting)
         {
             Brake(p);
@@ -347,7 +360,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int retreatTicks, retreats;
 
     /// <summary>
-    /// The dirt row in hell: under half life with nothing to drink, a Recall Potion (or mirror) back to the hell house's
+    /// The dirt row in hell: under 65% life with nothing to drink (rc2: deaths from ~60% inside one fight), a Recall Potion (or mirror) back to the hell house's
     /// bed, rest there to 85% (nothing reaches into the sealed house), then out by the door and back onto the row
     /// (rb1/rf1: most w_row deaths came at the end of a long fight already down to a third). At most 4 a step. Run
     /// before the combat layer (CampaignRunner), so a fight does not keep the potion from being drunk. True while it
@@ -360,7 +373,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (!dirt || !inHell || Plan == null || Result != null) return false;
         if (!retreating)
         {
-            if (retreats >= 4 || p.statLife >= p.statLifeMax2 / 2 || HellHouseTask.House == null || HellHouseTask.Inside(p)
+            if (retreats >= 4 || p.statLife >= p.statLifeMax2 * 0.65f || HellHouseTask.House == null || HellHouseTask.Inside(p)
                 || !p.HasBuff(BuffID.PotionSickness) && p.potionDelay == 0 && p.QuickHeal_GetItemToUse() != null || HomeTask.RecallSlot(p) < 0) return false;
             retreating = true;
             retreatTicks = 0;
@@ -515,7 +528,16 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 UseAt(p, slot, new Point(dx, top));
                 return true;
             }
+            // Out of reach (walked on, or knocked off): back to just outside the doorway first (rc2_r47_1: the second
+            // exit, after a rest, left the door out for 8 min; the next death respawned at the world spawn).
+            if (slot >= 0 && leaveTicks < 1500)
+            {
+                if (Nav.Goal is not BoxGoal g || g.X0 != dx + outDir * 2) Nav.SetGoal(new BoxGoal(dx + outDir * 2, top + 2, dx + outDir * 2, top + 2));
+                Nav.Control(p);
+                if (Nav.Failure == null) return true;
+            }
             note = "the hell house door could not be hung again";
+            Nav.Log?.Invoke(note);
         }
 
         left0 = true;

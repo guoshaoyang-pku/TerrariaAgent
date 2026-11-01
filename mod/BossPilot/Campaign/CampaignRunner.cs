@@ -141,7 +141,7 @@ public sealed class CampaignRunner
     /// right now: a spawn that failed CheckSpawn sets SpawnX to -1 for that once (spawn4_s47: a rescue recall with
     /// the hell house's door out), but the list keeps the bed, and the next load tries it again.
     /// </summary>
-    private static Point? StoredSpawn(Player p)
+    internal static Point? StoredSpawn(Player p)
     {
         for (int i = 0; i < 200 && p.spN[i] != null; i++)
             if (p.spN[i] == Main.worldName && p.spI[i] == Main.worldID) return new Point(p.spX[i], p.spY[i]);
