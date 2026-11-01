@@ -129,6 +129,14 @@
    "_why": "25 per Wood + Stone Block at the Work Bench (f2_s34: 300 were gone by the night at the home shaft)"
   },
   {
+   "name": "j_back",
+   "type": "home",
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "_why": "j_stone digs under the house: the jungle leg started 50 rows down and tunnelled under seed 15's desert (Antlion Chargers, ~1 death a run)"
+  },
+  {
    "name": "j_chests",
    "type": "jungle_accessories",
    "max_seconds": 300,
