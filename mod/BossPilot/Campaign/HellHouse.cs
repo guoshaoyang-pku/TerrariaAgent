@@ -121,7 +121,9 @@ internal sealed class HellHouseTask(string mode) : Step
         switch (phase)
         {
             case Phase.Site:
-                if (p.Center.Y / 16f < Main.UnderworldLayer)
+                // The shaft's foot can sit a few rows above the underworld line (wrn13 seed 34: floor 999, and the
+                // reload's walk back stood the pilot just above it): near it is enough, FindSite looks around the pilot.
+                if (p.Center.Y / 16f < Main.UnderworldLayer - 40)
                 {
                     Result = "fail: not in the underworld";
                     return;
@@ -416,6 +418,13 @@ internal sealed class HellHouseTask(string mode) : Step
                 return;
             }
             sub = null;
+            if (wallSwitch)
+            {
+                wallSwitch = false;
+                int made = new int[] { ItemID.DirtWall, ItemID.StoneWall, ItemID.WoodWall }.FirstOrDefault(k => Bag.Count(p, k) >= 32, wallItem);
+                needs[needs.FindIndex(n => n.item == wallItem)] = (made, 32);
+                wallItem = made;
+            }
         }
         // The house's own work bench is placed by HouseTask; the walls are crafted at it first, so it is kept.
         var next = needs.FirstOrDefault(n => Bag.Count(p, n.item) < n.count);
@@ -423,6 +432,14 @@ internal sealed class HellHouseTask(string mode) : Step
         {
             Unprotect(p);
             Set(Phase.Build);
+            return;
+        }
+        // Walls: whichever kind the bag still makes (wrn13 seed 55: the dirt went into bridges on the way to the site).
+        if (next.item == wallItem)
+        {
+            int[] kinds = [ItemID.DirtWall, ItemID.StoneWall, ItemID.WoodWall];
+            Begin(new CraftTask([.. kinds.OrderByDescending(k => Bag.Count(p, k))], next.count, carry: true), p);
+            wallSwitch = true;
             return;
         }
         Begin(new CraftTask([next.item], next.count, carry: true), p);
@@ -435,6 +452,7 @@ internal sealed class HellHouseTask(string mode) : Step
     private readonly HashSet<int> favored = [];
     private bool atSite;
     private int craftFails, roofTicks, builds;
+    private bool wallSwitch;
     private bool onRoof;
     private readonly HashSet<Point> holes = [];
 
