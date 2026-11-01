@@ -253,8 +253,10 @@ internal sealed class NavGrid
             {
                 p += core ? 240 : j <= 0 ? 40 : 0;
                 // A pressure plate fires whatever it is wired to: dart traps, boulders, explosives
-                // (one underground killed a 400-life pilot outright). Walk around them.
-                if (core && In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 4000;
+                // (one underground killed a 400-life pilot outright). Walk around them; the flanking columns too: a
+                // body off center by half a tile steps on them (f1-f6 seed 15: a node beside the plate at 2069,539,
+                // the body drifted 8 px onto it, and the boulder 27 rows up killed it four times).
+                if (In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 4000;
             }
             if (core && j <= 0 && (f & Water) != 0) p += j == -2 ? 40 : 5;
         }

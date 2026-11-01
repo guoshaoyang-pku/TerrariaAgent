@@ -492,7 +492,7 @@ internal sealed class Navigator
         return true;
     }
 
-    /// <summary>Closest open-air cell (no tile, no liquid) the water around the head connects to, within `radius`.</summary>
+    /// <summary>Closest open-air cell (no tile, no liquid) at or over head height the water around the head connects to, within `radius`.</summary>
     private static Point? NearestAir(Point head, int radius)
     {
         var seen = new HashSet<Point> { head };
@@ -506,7 +506,8 @@ internal sealed class Navigator
                 Point n = new(c.X + d.X, c.Y + d.Y);
                 if (Math.Abs(n.X - head.X) > radius || Math.Abs(n.Y - head.Y) > radius || !WorldGen.InWorld(n.X, n.Y, 2)
                     || SolidTile(n.X, n.Y) || !seen.Add(n)) continue;
-                if (Main.tile[n.X, n.Y].LiquidAmount == 0) return n;
+                // Breathing needs the head out: a dry cell under the water line (f7_s55_1 at 2099,542) is no air.
+                if (Main.tile[n.X, n.Y].LiquidAmount == 0 && n.Y <= head.Y) return n;
                 queue.Enqueue(n);
             }
         }

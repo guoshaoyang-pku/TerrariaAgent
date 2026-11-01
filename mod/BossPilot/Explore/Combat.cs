@@ -178,6 +178,9 @@ internal sealed class Combat
     private bool Preempt(Player p, TaskExec task)
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
+        // Under water with half the breath gone the navigator's drown reflex has the controls (wading counts as standing:
+        // f7_s55_1 fought a slime 16 rows up while drowning).
+        if (p.wet && !p.lavaWet && p.breath <= p.breathMax / 2) return false;
         Navigator nav = task.Nav;
         // Knocked off its feet by the target it is fighting (a hit's knockback, under its immunity): the fight goes on
         // in the air. Ending it there handed the controls back to the task (mining) for the 20 ticks to the next bite,
@@ -333,7 +336,7 @@ internal sealed class Combat
     {
         Item ranged = p.inventory[Kit.BowSlot];
         bool thrown = Thrown(ranged);
-        bool bow = !ranged.IsAir && (thrown || p.ChooseAmmo(ranged) != null);
+        bool bow = thrown || ranged.useAmmo > 0 && p.ChooseAmmo(ranged) != null;
         bool sword = !p.inventory[Kit.WeaponSlot].IsAir;
         bool spare = thrown || ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
         if (!bow && !sword) return null;
