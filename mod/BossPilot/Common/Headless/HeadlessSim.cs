@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -203,6 +204,13 @@ public sealed class HeadlessSim : ModSystem
         p.whoAmI = 0;
         p.active = true;
         p.Spawn(PlayerSpawnContext.SpawningIntoWorld);
+        // A loaded pilot's stored spawn points (Player.spN/spI/spX/spY, one per world) and where it came in.
+        if (resume != null)
+        {
+            var sps = Enumerable.Range(0, 200).TakeWhile(i => p.spN[i] != null).Select(i => $"{p.spN[i]}#{p.spI[i]}@{p.spX[i]},{p.spY[i]}");
+            Console.WriteLine($"[BossPilot] entered: world {Main.worldName}#{Main.worldID}, stored spawns [{string.Join("; ", sps)}], SpawnX/Y {p.SpawnX},{p.SpawnY}"
+                + $" (CheckSpawn {(p.SpawnX >= 0 && Player.CheckSpawn(p.SpawnX, p.SpawnY))}), at {(int)(p.Center.X / 16)},{(int)(p.Center.Y / 16)}");
+        }
     }
 
     private static bool allowPlayerSave;
