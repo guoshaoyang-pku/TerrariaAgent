@@ -124,7 +124,6 @@ internal sealed class NavGrid
             {
                 (cx, cy) = ((int)n.ai[0], (int)n.ai[1]);
                 r = (n.type switch { NPCID.ManEater => 250, NPCID.AngryTrapper => 350, NPCID.Snatcher => 150, _ => 175 }) * 13 / 160 + 2;
-                w = 3f * 40 * 2;
             }
             for (int y = Math.Max(cy - r, Y0); y <= Math.Min(cy + r, Y0 + H - 1); y++)
             for (int x = Math.Max(cx - r, X0); x <= Math.Min(cx + r, X0 + W - 1); x++)
@@ -132,7 +131,9 @@ internal sealed class NavGrid
                 float d = MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
                 if (d >= r) continue;
                 int i = Index(x, y);
-                danger[i] = (ushort)Math.Min(400, danger[i] + w * (flat ? 1f : 1f - d / r));
+                // A rooted lunger's reach is a wall unless nothing else goes (wrn5/f3: four Man Eater deaths mining or
+                // cutting webs inside it, 30-39 a bite through the rock, out of line of fire).
+                danger[i] = (ushort)Math.Min(flat ? 4000 : 400, danger[i] + (flat ? 2000f : w * (1f - d / r)));
             }
         }
     }

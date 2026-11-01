@@ -77,6 +77,12 @@ internal sealed class Combat
         Threats.Build(p);
         Heal(p);
         target = Choose(p);
+        if (Rest(p, task))
+        {
+            if (!wasPreempting) Log?.Invoke($"rest at {p.statLife}/{p.statLifeMax2}: no heal held, nothing coming");
+            wasPreempting = true;
+            return true;
+        }
         bool pre = Preempt(p, task);
         // The whole streak, evasive jumps included (an evade that keeps restarting on landing returns before
         // Preempt's own count): 15 s that cost no life and hit nothing give the task 30 s (mfh: 30 min of
@@ -112,6 +118,35 @@ internal sealed class Combat
     }
 
     private int streak, streakLife, streakDealt, calm;
+    private int restTicks, restCooldown;
+
+    /// <summary>
+    /// Low (under half) with no healing item to drink and nothing coming: stand still on the ground until 85%
+    /// (Player.UpdateLifeRegen: standing regenerates 2.5x as fast as walking, up to ~2 life a second after 30 s
+    /// unhit). wrn5/f1: a 125-life pilot dug and walked on at 38 life for over a minute in the underground
+    /// jungle, and the next Man Eater bite killed it. At most 90 s in a row, then the task gets 30 s.
+    /// </summary>
+    private bool Rest(Player p, TaskExec task)
+    {
+        bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown
+            && (p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0 || p.QuickHeal_GetItemToUse() == null)
+            && Threats.Contact > 180 && target == null && evadeT < 0
+            && Navigator.Grounded(p) && !p.wet && !task.Nav.Committed && !p.HasBuff(BuffID.Poisoned) && !p.onFire
+            && Collision.HurtTiles(p.position, p.width, p.height, p).type < 0;
+        if (!want)
+        {
+            restTicks = 0;
+            return false;
+        }
+        if (++restTicks > 5400)
+        {
+            restTicks = 0;
+            restCooldown = tick + 1800;
+            return false;
+        }
+        PreemptTicks++;
+        return true;
+    }
 
     /// <summary>A heal is due and must be a Lesser (or plain) Healing Potion, used like any item.</summary>
     public bool DrinkLesser;
@@ -144,6 +179,12 @@ internal sealed class Combat
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
         Navigator nav = task.Nav;
+        // Knocked off its feet by the target it is fighting (a hit's knockback, under its immunity): the fight goes on
+        // in the air. Ending it there handed the controls back to the task (mining) for the 20 ticks to the next bite,
+        // one swing or shot per exchange (f3_s34: five Zombie exchanges of 15 for ~8, at the home shaft).
+        if (wasPreempting && !Navigator.Grounded(p) && p.immune && !p.wet && !nav.Committed && target != null && !target.Turret
+            && Dist(p, target) < 8f * 16f)
+            return true;
         // On the ground only: swimming in place would sink the pilot (water fights stay overlay shots).
         if (!Navigator.Grounded(p) || nav.Committed || tick < cooldownUntil)
             return false;
@@ -259,7 +300,15 @@ internal sealed class Combat
         }
         float frac = Threats.All.Count > 0 ? 0.6f : 0.45f;
         if (p.statLife >= p.statLifeMax2 * frac || p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0) return;
-        if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0) return;
+        // None of those: whatever the game's quick heal would drink (Mushrooms, Bottled Honey from the jungle).
+        if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0)
+        {
+            if (p.QuickHeal_GetItemToUse() == null) return;
+            p.QuickHeal();
+            Heals++;
+            Log?.Invoke($"heal at {p.statLife}");
+            return;
+        }
         // Greater Healing Potions are kept for boss fights: QuickHeal drinks one whenever 50 life is missing
         // (pl5c: all seven gone digging the Plantera hall, then a Lesser one's sickness in the fight). The
         // caller drinks the small one by hand (DrinkLesser) on a tick the item channel is free.
@@ -313,8 +362,11 @@ internal sealed class Combat
             Vector2 at = default;
             if (useSword && shot && RangedRate(p, n) > MeleeRate(p, n))
             {
+                // Point blank, a clear line to its head will do (from a dug pit the line to the center grazes the rim).
                 at = Lead(p, from, t);
-                useSword = !(Collision.CanHitLine(from, 1, 1, at, 1, 1) && Collision.CanHitLine(from, 1, 1, n.Center, 1, 1));
+                Vector2 head = n.Top + new Vector2(0f, 6f);
+                if (Collision.CanHitLine(from, 1, 1, head, 1, 1) && !Collision.CanHitLine(from, 1, 1, at, 1, 1)) at = head;
+                useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1);
             }
             if (useSword) at = n.Center;
             else if (shot)

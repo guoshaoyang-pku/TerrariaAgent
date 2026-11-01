@@ -387,7 +387,7 @@ internal sealed class Navigator
 
     /// <summary>
     /// Safety reflex below the planner: a long fall that no committed rollout is handling fires the
-    /// Cloud in a Bottle before the 25-tile fall-damage threshold (any upward speed resets fallStart).
+    /// Cloud in a Bottle (or any double jump) before the 25-tile fall-damage threshold (any upward speed resets fallStart).
     /// </summary>
     private bool FallReflex(Player p, bool grounded)
     {
@@ -399,9 +399,11 @@ internal sealed class Navigator
         }
         if (grounded || p.velocity.Y <= 1f || committed && run.P.CloudDelay != Policy.Never) return false;
         int fell = (int)(p.position.Y / 16f) - p.fallStart;
-        if (fell < 19 || !p.GetJumpState(Terraria.ModLoader.ExtraJump.CloudInABottle).Available) return false;
+        // Any double jump will do (Player.Update resets fallStart while jump > 0): the WR's Sandstorm in a Bottle too
+        // (f2_s55_2: 140 fall damage 39 rows down a jungle shaft with the Sandstorm unused).
+        if (fell < 19 || !p.AnyExtraJumpUsable()) return false;
         if (!p.releaseJump) return true; // release this tick so next tick's press registers
-        Log?.Invoke($"fall reflex: cloud after {fell} tiles");
+        Log?.Invoke($"fall reflex: double jump after {fell} tiles");
         p.controlJump = true;
         reflexHold = 11;
         committed = false;
@@ -437,27 +439,77 @@ internal sealed class Navigator
         return false;
     }
 
-    private int drownTicks;
+    private int drownTicks, drownDir;
+    private Point? drownAir;
+    private Vector2 drownFrom;
 
     /// <summary>
     /// Under water with half the breath gone (a pond the path dug down from, a flooded pit): swim
     /// for the surface. Each fresh jump press in water is a swim stroke, so the key is pulsed, and
-    /// the pilot keeps moving the way it faces, out of the hole it sank into. The plan is dropped:
-    /// it led here.
+    /// the pilot swims toward the nearest cell of open air the water connects to (else the way it
+    /// faces). The plan is dropped: it led here. Held in place for a second (a flooded jungle pocket
+    /// under a solid ceiling: wrn5_s34/s47, three drownings bobbing at one spot for 15-20 s), the
+    /// pickaxe opens the way: the tile over the head (water does not rise into it), or the one
+    /// toward the air.
     /// </summary>
     private bool DrownReflex(Player p)
     {
         if (!p.wet || p.lavaWet || p.breath > p.breathMax / 2) { drownTicks = 0; return false; }
+        Point head = new((int)(p.Center.X / 16f), (int)((p.position.Y + 6f) / 16f));
+        if (drownTicks % 90 == 0)
+        {
+            drownAir = NearestAir(head, 14);
+            drownDir = drownAir is Point a ? Math.Sign(a.X - head.X) : p.direction;
+            drownFrom = p.position;
+        }
         if (drownTicks++ == 0)
         {
-            Log?.Invoke($"drown reflex at {NodeOf(p)} breath {p.breath}/{p.breathMax}");
+            Log?.Invoke($"drown reflex at {NodeOf(p)} breath {p.breath}/{p.breathMax}{(drownAir is Point air ? $", air at {air}" : ", no air near")}");
             if (path != null) Replan("drowning");
         }
-        p.controlJump = drownTicks % 4 < 2;
-        p.controlLeft = p.direction < 0;
-        p.controlRight = p.direction > 0;
         Mode = "swim";
+        bool up = drownAir is not Point g || g.Y < head.Y;
+        // Stuck: under a second at this spot since the last search (60+ ticks in, under 12 px moved).
+        if (drownTicks % 90 > 60 && Vector2.Distance(p.position, drownFrom) < 12f)
+        {
+            // The body is two columns wide: both cells over it, or the column beside it at head and chest height.
+            int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), top = (int)(p.position.Y / 16f);
+            var over = Enumerable.Range(x0, x1 - x0 + 1).Select(x => new Point(x, top - 1));
+            var side = drownDir == 0 ? [] : Enumerable.Range(top, 2).Select(y => new Point(drownDir < 0 ? x0 - 1 : x1 + 1, y));
+            var cells = up ? over.Concat(side) : side.Concat(over);
+            if (cells.Where(c => SolidTile(c.X, c.Y)).Cast<Point?>().FirstOrDefault() is Point dig)
+            {
+                if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+                Aim(dig);
+                p.controlUseItem = p.selectedItem == Kit.PickSlot;
+                Mode = "swim dig";
+            }
+        }
+        p.controlJump = up && drownTicks % 4 < 2;
+        p.controlLeft = drownDir < 0;
+        p.controlRight = drownDir > 0;
         return true;
+    }
+
+    /// <summary>Closest open-air cell (no tile, no liquid) the water around the head connects to, within `radius`.</summary>
+    private static Point? NearestAir(Point head, int radius)
+    {
+        var seen = new HashSet<Point> { head };
+        var queue = new Queue<Point>();
+        queue.Enqueue(head);
+        while (queue.Count > 0)
+        {
+            Point c = queue.Dequeue();
+            foreach (Point d in new Point[] { new(0, -1), new(-1, 0), new(1, 0), new(0, 1) })
+            {
+                Point n = new(c.X + d.X, c.Y + d.Y);
+                if (Math.Abs(n.X - head.X) > radius || Math.Abs(n.Y - head.Y) > radius || !WorldGen.InWorld(n.X, n.Y, 2)
+                    || SolidTile(n.X, n.Y) || !seen.Add(n)) continue;
+                if (Main.tile[n.X, n.Y].LiquidAmount == 0) return n;
+                queue.Enqueue(n);
+            }
+        }
+        return null;
     }
 
     private int webTicks;
