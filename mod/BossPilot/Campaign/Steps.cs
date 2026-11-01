@@ -1486,7 +1486,7 @@ internal sealed class SummonTask(int item, int boss) : Step
 /// loadout, buffs or spawn of its own) and the boss plan's Control drives the pilot until the fight ends.
 /// The campaign runner does not touch the controls meanwhile.
 /// </summary>
-internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds, string arena = "natural", string until = null) : Step
+internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds, string arena = "natural", string until = null, string tactic = "") : Step
 {
     public string Outcome;
     private bool adopted;
@@ -1516,7 +1516,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         wings = boss == "skeletron" ? null : Bag.WearWings(p);
         int slot = !p.inventory[Kit.BowSlot].IsAir ? Kit.BowSlot : Kit.WeaponSlot;
         p.selectedItem = slot;
-        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds, Until = until };
+        var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds, Until = until, Tactic = tactic ?? "" };
         parts = [e.NpcId, .. e.ExtraPartIds];
         Point at = site();
         // A fight site away from where the summon left the pilot (Skeletron's "dungeon" ground, up to 160 tiles from

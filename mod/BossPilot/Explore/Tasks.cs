@@ -46,6 +46,11 @@ internal abstract class TaskExec
         "cart_fly" => new FlyTask(RailTarget(t)),
         "cart_lab" => new CartLabTask(),
         "dyn_hellevator" => new HellevatorTask(),
+        // The dynamite Wall of Flesh after the hellevator: the dirt row, the doll into lava, the fight (target: the tactic).
+        "wof_row" => Campaign.WofRow.Task(Main.LocalPlayer, t.Count > 1 ? t.Count : 160),
+        "wof_doll" => new Campaign.DollTask(() => Campaign.WofRow.Last),
+        "wof_fight" => new Campaign.FightTask("wall_of_flesh", () => new Point(Campaign.WofRow.Last.Start, Campaign.WofRow.Last.Row), t.MaxSeconds, "bridge",
+            tactic: t.Target ?? "dynamite_wall:l160:b40"),
         _ => throw new ArgumentException($"unknown task type {t.Type}"),
     };
 

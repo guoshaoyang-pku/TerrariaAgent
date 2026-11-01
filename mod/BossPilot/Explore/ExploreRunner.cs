@@ -82,6 +82,7 @@ public sealed class ExploreRunner
                 vx = Math.Round(p.velocity.X, 2), vy = Math.Round(p.velocity.Y, 2), hp = p.statLife,
                 mode = cur.Fighting ? "fight" : cur.Exec.Mode, threats = cur.Combat.Threats.All.Count,
             }));
+        if (cur.Exec is Campaign.FightTask fight) fight.Poll();
         string result = cur.Exec.Result;
         if (result == null && p.dead) result = "death";
         if (result == null && cur.Ticks / 60.0 >= cur.Spec.MaxSeconds) result = "timeout";
@@ -99,6 +100,8 @@ public sealed class ExploreRunner
     public void Control(Player p)
     {
         if (cur == null || Done || cur.Exec.Result != null || p.dead) return;
+        // A boss fight (wof_fight) belongs to the plan (AutoPilot.SetControls), as in a campaign.
+        if (Common.TrialRunner.Instance.Current == Common.TrialRunner.Phase.Fighting) return;
         Navigator.ClearControls(p);
         cur.Fighting = job.Defend && cur.Combat.Begin(p, cur.Exec);
         if (cur.Fighting)

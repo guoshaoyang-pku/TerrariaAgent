@@ -761,9 +761,12 @@ public sealed class CampaignRunner
                 return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point((hellRow.X0 + hellRow.X1) / 2, hellRow.Row)
                     : s.Arena == "dungeon" ? Common.ArenaSites.DungeonRun()
                     : arenaSite.X >= 0 && s.Arena != "here" ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
-                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena, s.Until);
+                    : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena, s.Until, s.Tactic);
             case "hellbridge":
                 return new HellBridgeTask(s.Length, hellRow, s.PastCenter);
+            case "wof_row":
+                // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
+                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
             case "doll":
                 return new DollTask(() => hellRow);
             case "loot":

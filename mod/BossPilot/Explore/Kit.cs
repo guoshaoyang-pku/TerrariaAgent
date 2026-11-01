@@ -45,6 +45,7 @@ public static class Kit
         if (!string.IsNullOrEmpty(k.Hammer)) Set(p.inventory, HammerSlot, Id(k.Hammer, ItemID.WoodenHammer), 1);
         if (k.Umbrella) Set(p.inventory, UmbrellaSlot, ItemID.Umbrella, 1);
         if (k.Dynamite > 0) Set(p.inventory, DynamiteSlot, ItemID.Dynamite, k.Dynamite);
+        if (k.Doll) Set(p.inventory, 40, ItemID.GuideVoodooDoll, 1);
         if (k.Boots) Set(p.armor, 3, ItemID.HermesBoots, 1);
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);

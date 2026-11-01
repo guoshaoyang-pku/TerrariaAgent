@@ -106,4 +106,6 @@ public sealed class KitSpec
     [JsonPropertyName("featherfall")] public bool Featherfall { get; init; }
     /// <summary>Obsidian Skin potion (lava immunity; runners drink it for the underworld).</summary>
     [JsonPropertyName("obsidian_skin")] public bool ObsidianSkin { get; init; }
+    /// <summary>A Guide Voodoo Doll (a Voodoo Demon's drop): a stand-in for the hunt, for the wof_doll step.</summary>
+    [JsonPropertyName("doll")] public bool Doll { get; init; }
 }

@@ -1,0 +1,20 @@
+{
+  "_doc": "The dynamite Wall of Flesh from the hellevator's arrival, in one run: dyn_hellevator, then the dirt row laid from the bag (blocks 0: only the dirt the hellevator picked up), the Guide Voodoo Doll into lava past the row's back end, and the fight wrapped in dynamite_wall:l160:b40 with no pull-in. The doll is a kit stand-in for the Voodoo Demon hunt.",
+  "kit": {
+    "dynamite": 300,
+    "featherfall": true,
+    "obsidian_skin": true,
+    "blocks": 0,
+    "doll": true,
+    "life": 300
+  },
+  "kind": "explore",
+  "attempts": 1,
+  "spawns": false,
+  "tasks": [
+    {"name": "dyn_hellevator", "type": "dyn_hellevator", "max_seconds": 900},
+    {"name": "wof_row", "type": "wof_row", "max_seconds": 1800, "start": "continue"},
+    {"name": "wof_doll", "type": "wof_doll", "max_seconds": 600, "start": "continue"},
+    {"name": "wof_fight", "type": "wof_fight", "target": "dynamite_wall:l160:b40", "max_seconds": 300, "start": "continue"}
+  ]
+}

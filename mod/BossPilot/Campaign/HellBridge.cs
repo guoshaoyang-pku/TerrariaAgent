@@ -40,13 +40,18 @@ public sealed class RowPlan
 /// the center and moves toward it (NPC.SpawnWOF), so the doll goes into the lava at that end and the
 /// pilot runs the bridge's length toward the center. Built like the sky bridge: the navigator gets the
 /// pilot onto the row at its near end (pillaring if it has to), then platforms are laid walking along it.
+/// <para>
+/// The dynamite Wall of Flesh's row (`dirt`, the campaign's wof_row step; DynamiteWall.Search sites it): blocks of
+/// Dirt from the bag (a stick lying on a platform falls through), 8 rows of headroom, and a pilot already in the
+/// underworld (`inHell`: the hellevator brought it, so no shaft), which gets onto the row from wherever it stands.
+/// </para>
 /// </summary>
-internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter = 0) : Step
+internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter = 0, int headroom = 6, bool dirt = false, bool inHell = false) : Step
 {
     public RowPlan Plan { get; private set; } = known;
 
     /// <summary>Rows kept clear over the row: the body (3) and room to jump while dodging.</summary>
-    private const int Headroom = 6;
+    private readonly int Headroom = headroom;
     public Point Site => new(Plan.ThrowX, Plan.Row);
 
     private enum Phase { Find, Go, Link, Extend, Done }
@@ -288,7 +293,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     phaseTicks = 0;
                     break;
                 }
-                if (Shaft(p)) break;
+                if (!inHell && Shaft(p)) break;
                 Nav.Control(p);
                 if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
                 else if (Nav.Failure != null && Tick - lastGoFail > 120)
@@ -899,10 +904,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (placeTicks == 1) mined++;
             return;
         }
-        int slot = Bag.Find(p, IsPlatformItem);
+        int slot = dirt ? Bag.Find(p, it => it.type == ItemID.DirtBlock) : Bag.Find(p, IsPlatformItem);
         if (slot < 0)
         {
-            Result = $"fail: platforms ran out at x {nextX}";
+            Result = $"fail: {(dirt ? "dirt" : "platforms")} ran out at x {nextX}";
             return;
         }
         var cell = new Point(nextX, rowHere);
@@ -960,7 +965,7 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
     private int throws, wait, rest, thrownAt = -1000, walkLimit, lavaX;
 
     /// <summary>Lava within 40 rows under the row at column x, nothing solid in between.</summary>
-    private static bool LavaUnder(int x, int row)
+    internal static bool LavaUnder(int x, int row)
     {
         for (int y = row + 1; y < row + 40; y++)
         {
@@ -1075,4 +1080,52 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
     public override bool UsesItem => true;
     public override bool HoldStill => true;
     public override object Detail => new { throws, wait, gap };
+}
+
+/// <summary>
+/// The dynamite Wall of Flesh's row in a run (the wof_row step): DynamiteWall.Search from the column the pilot came
+/// down at, the row where the wall's own height rule (AI_027) puts its mouth 4-9 rows over it along the run, `length`
+/// tiles toward the world center and `behind` tiles back. The back end is moved to two columns short of the lava
+/// column nearest to it that a doll dropped off the end falls into (DollTask), so the wall comes from behind the
+/// start: NPC.SpawnWOF puts it at the doll's column moved away from the center until no player is within 1200 px.
+/// </summary>
+internal static class WofRow
+{
+    public static RowPlan Last;
+    public static string Siting;
+
+    public static RowPlan Plan(Player p, int length = 160, int behind = 40)
+    {
+        var r = Common.Tactics.DynamiteWall.Search((int)(p.Center.X / 16f), Main.UnderworldLayer + 50, length, behind);
+        int back = -r.Dir, lava = -1;
+        for (int d = 8; d <= behind + 80; d++)
+        {
+            int x = r.Start + back * d;
+            if (x < 60 || x > Main.maxTilesX - 60 || !DollTask.LavaUnder(x, r.Row) || !DollTask.LavaUnder(x + 1, r.Row)) continue;
+            if (lava < 0 || Math.Abs(d - behind) < Math.Abs(Math.Abs(lava - r.Start) - behind)) lava = x;
+        }
+        Siting = $"row {r.Row} from {r.Start} running {(r.Dir > 0 ? "east" : "west")}, {r.Fit} of {(length + behind) / 4} sampled columns put the mouth 4-9 rows over it, {r.Dig.Count} cells over it to dig";
+        if (lava < 0)
+        {
+            Siting += $"; no lava under the row within {behind + 80} columns back";
+            return Last = null;
+        }
+        int backEnd = lava - back * 2, front = r.Start + r.Dir * length;
+        Siting += $"; doll into the lava at {lava} ({Math.Abs(lava - r.Start)} back)";
+        return Last = new RowPlan { Row = r.Row, X0 = Math.Min(backEnd, front), X1 = Math.Max(backEnd, front), Start = r.Start, ThrowX = lava };
+    }
+
+    /// <summary>The wof_row step: the row laid with dirt from the bag, 8 rows of headroom, from a pilot already down.</summary>
+    public static Step Task(Player p, int length = 160, int behind = 40)
+    {
+        RowPlan plan = Plan(p, length, behind);
+        return plan == null ? new FailStep("no Wall of Flesh row: " + Siting) : new HellBridgeTask(length, plan, 0, headroom: 8, dirt: true, inHell: true);
+    }
+}
+
+/// <summary>A step that fails at once (a plan found nothing to do).</summary>
+internal sealed class FailStep(string why) : Step
+{
+    public override void Start(Player p) => Result = "fail: " + why;
+    public override void Control(Player p) { }
 }

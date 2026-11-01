@@ -151,6 +151,8 @@ public sealed class CampaignSegment
     [JsonPropertyName("site_dy")] public int SiteDy { get; init; }
     /// <summary>fight: the arena kind the plan is told about ("bridge" for a runway built for it).</summary>
     [JsonPropertyName("arena")] public string Arena { get; init; } = "natural";
+    /// <summary>fight: a tactic wrapping the boss's plan (Tactics.TacticCatalog), e.g. "dynamite_wall:l160:b40".</summary>
+    [JsonPropertyName("tactic")] public string Tactic { get; init; } = "";
     /// <summary>hellbridge: runway length in tiles.</summary>
     [JsonPropertyName("length")] public int Length { get; init; } = 1200;
     /// <summary>hellbridge: tiles the runway runs on past the world's center (the wall keeps going); 0: it ends at the pilot's side.</summary>

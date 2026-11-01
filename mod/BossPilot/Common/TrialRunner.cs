@@ -136,7 +136,8 @@ public sealed class TrialRunner : ModSystem
         if (!BossCatalog.TryGet(scenario.Boss, out BossCatalog.BossEntry entry))
             return $"unknown boss: {scenario.Boss}";
         Scenario = scenario;
-        Plan = BossPlan.For(scenario.Boss);
+        // A run's fight may name a tactic too (the campaign's dynamite_wall Wall of Flesh).
+        Plan = Tactics.TacticCatalog.Wrap(scenario.Tactic, BossPlan.For(scenario.Boss));
         Result = null;
         Hits = DamageTaken = Kills = 0;
         BossHpFraction = 1f;

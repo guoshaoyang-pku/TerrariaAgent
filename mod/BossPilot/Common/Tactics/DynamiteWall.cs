@@ -29,8 +29,9 @@ public sealed class DynamiteWall : BossPlan
 {
     public readonly WallOfFlesh Inner;
     private readonly int length, behind;
-    private int ticks, throws, lastLife = -1, dirt, row;
+    private int ticks, throws, lastLife = -1, dirt, row, slot = Slot, gun;
     private bool moved;
+    /// <summary>The harness kit's dynamite slot; a campaign bag keeps it wherever Bag.Organize put it.</summary>
     private const int Fuse = 295, Slot = 9;
 
     public DynamiteWall(BossPlan inner, int length = 160, int behind = 40)
@@ -65,30 +66,51 @@ public sealed class DynamiteWall : BossPlan
     {
         Point inner = Inner.ArenaSite(s);
         if (siteWorld == Main.worldID && siteFor == (length, behind)) { WallOfFlesh.RunSpan = span; return site; }
-        int dir = FleeDir(inner);
-        int bestRow = inner.Y - 6, bestX = inner.X, best = int.MinValue, bestFit = 0, bestDig = 0;
-        // A runner walks a little along the underworld from the shaft's bottom for a better stretch:
-        // start columns within 400 tiles (on the same side of the center), every row of the band.
-        for (int off = -400; off <= 400; off += 50)
-        {
-            int sx = inner.X + off;
-            if (sx < 100 || sx > Main.maxTilesX - 100 || FleeDir(new Point(sx, 0)) != dir) continue;
-            int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
-            for (int r = Main.maxTilesY - 165; r <= Main.maxTilesY - 95; r++)
-            {
-                int score = Score(x0, x1, r, out int fit, out int dig) - Math.Abs(off) / 25;
-                if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; bestDig = dig; }
-            }
-        }
-        row = bestRow;
-        span = (Math.Min(bestX - dir * behind, bestX + dir * length), Math.Max(bestX - dir * behind, bestX + dir * length));
-        JoustLog.Line($"dynamite_wall row {row} from column {bestX} ({bestX - inner.X:+#;-#;0} from the plan's {inner.X}, its row {inner.Y - 6}): {bestFit} of {(length + behind) / 4} sampled columns put the mouth 4-9 rows over the row, {bestDig} cells to dig");
+        RowSite r = Search(inner.X, inner.Y - 6, length, behind);
+        row = r.Row;
+        span = (r.X0, r.X1);
+        JoustLog.Line($"dynamite_wall row {row} from column {r.Start} ({r.Start - inner.X:+#;-#;0} from the plan's {inner.X}, its row {inner.Y - 6}): {r.Fit} of {(length + behind) / 4} sampled columns put the mouth 4-9 rows over the row, {r.Dig.Count} cells to dig");
         WallOfFlesh.RunSpan = span;
         siteWorld = Main.worldID;
         siteFor = (length, behind);
         // The site is the row itself: the pilot spawns and runs on it (the plan's own site is 6 rows under its bridge).
-        site = new Point(bestX, row);
+        site = new Point(r.Start, row);
         return site;
+    }
+
+    /// <summary>
+    /// The row a runner lays: start column, span (`behind` tiles of it on the side the wall comes from,
+    /// `length` toward the world center, the way it runs), the run direction, how many sampled columns put
+    /// the mouth 4-9 rows over the row, and the cells over the row to dig for the 8-row headroom.
+    /// </summary>
+    public sealed record RowSite(int Row, int X0, int X1, int Start, int Dir, int Fit, System.Collections.Generic.List<Point> Dig);
+
+    /// <summary>
+    /// The site search without the arena: start columns within 400 tiles of `cx` (a runner walks a little along
+    /// the underworld from the shaft's bottom for a better stretch, on the same side of the center), every row
+    /// of the band; `fallbackRow` when nothing scores. Callable from a run (the campaign's wof_row step).
+    /// </summary>
+    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40)
+    {
+        int dir = FleeDir(new Point(cx, 0));
+        int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
+        for (int off = -400; off <= 400; off += 50)
+        {
+            int sx = cx + off;
+            if (sx < 100 || sx > Main.maxTilesX - 100 || FleeDir(new Point(sx, 0)) != dir) continue;
+            int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
+            for (int r = Main.maxTilesY - 165; r <= Main.maxTilesY - 95; r++)
+            {
+                int score = Score(x0, x1, r, out int fit, out _) - Math.Abs(off) / 25;
+                if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
+            }
+        }
+        int bx0 = Math.Min(bestX - dir * behind, bestX + dir * length), bx1 = Math.Max(bestX - dir * behind, bestX + dir * length);
+        var dig = new System.Collections.Generic.List<Point>();
+        for (int x = bx0; x <= bx1; x++)
+            for (int y = bestRow - 8; y < bestRow; y++)
+                if (Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) dig.Add(new Point(x, y));
+        return new RowSite(bestRow, bx0, bx1, bestX, dir, bestFit, dig);
     }
 
     private static int siteWorld = -1;
@@ -164,20 +186,9 @@ public sealed class DynamiteWall : BossPlan
     {
         ticks = throws = dirt = 0;
         lastLife = -1;
-        // One fuse of wall travel plus the ~8 tiles a stick lands behind the pilot: ~40 tiles at
-        // 1.5 px/tick, ~70 at the late speeds.
-        // The pilot is where the mouth will be when a stick thrown now goes off: throws back land up
-        // to ~10 tiles behind it, forward ones ~10 ahead, so the sticks can alternate sides of the
-        // mouth. Never inside the Hungry's reach, though (300/500/700 px by life, x1.3 surge): at
-        // 32 tiles the pilot spent its time dodging them, the wall caught up and its own sticks
-        // went off beside it. From further out the sticks land at full range behind the pilot and
-        // the mouth is a few tiles short of them when they go off, still inside the box.
-        Inner.KeepCap = wof =>
-        {
-            float f = (float)wof.life / wof.lifeMax;
-            float reach = f < 0.5f ? 700f : f < 0.75f ? 500f : 300f;
-            return Math.Max(Math.Abs(wof.velocity.X) * Fuse, reach * 1.3f + 40f);
-        };
+        slot = Slot;
+        gun = 0;
+        SetKeepCap();
         Inner.AheadTiles = length;
         WallOfFlesh.RunSpan = span;
         Inner.DecorateArena(new Point(site.X, site.Y + 6), s);
@@ -197,7 +208,51 @@ public sealed class DynamiteWall : BossPlan
         JoustLog.Line($"dynamite_wall dirt row {r} over {x0}..{x1}: {dirt} dirt blocks laid, {x1 - x0 + 1 - dirt} cells were ground");
     }
 
+    /// <summary>
+    /// One fuse of wall travel plus the ~8 tiles a stick lands behind the pilot: ~40 tiles at 1.5 px/tick,
+    /// ~70 at the late speeds. The pilot is where the mouth will be when a stick thrown now goes off: throws
+    /// back land up to ~10 tiles behind it, forward ones ~10 ahead, so the sticks can alternate sides of the
+    /// mouth. Never inside the Hungry's reach, though (300/500/700 px by life, x1.3 surge): at 32 tiles the
+    /// pilot spent its time dodging them, the wall caught up and its own sticks went off beside it. From
+    /// further out the sticks land at full range behind the pilot and the mouth is a few tiles short of them
+    /// when they go off, still inside the box.
+    /// </summary>
+    private void SetKeepCap() => Inner.KeepCap = wof =>
+    {
+        float f = (float)wof.life / wof.lifeMax;
+        float reach = f < 0.5f ? 700f : f < 0.75f ? 500f : 300f;
+        return Math.Max(Math.Abs(wof.velocity.X) * Fuse, reach * 1.3f + 40f);
+    };
+
+    private static int Sticks(Player p)
+    {
+        int n = 0;
+        foreach (Item it in p.inventory) if (it.type == ItemID.Dynamite) n += it.stack;
+        return n;
+    }
+
     public override void SpawnBoss(Player p, ScenarioConfig s) { moved = false; Inner.SpawnBoss(p, s); }
+
+    /// <summary>
+    /// A wall the pilot summoned in a run (the campaign's wof_doll step, a doll thrown into lava past the
+    /// row's back end): no arena, no pull-in. The site is the laid row; the wall comes from where NPC.SpawnWOF
+    /// put it (75+ tiles from the pilot, away from the world center). The gun is what the fight began holding.
+    /// </summary>
+    public override void Adopted(Player p, FightContext ctx)
+    {
+        ticks = throws = 0;
+        lastLife = -1;
+        moved = true;
+        row = ctx.Site.Y;
+        gun = p.selectedItem;
+        pending.Clear();
+        SetKeepCap();
+        Inner.AheadTiles = length;
+        WallOfFlesh.RunSpan = null;
+        Inner.Adopted(p, ctx);
+        NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
+        JoustLog.Line($"dynamite_wall adopted in a run: row {row}, pilot {p.Center / 16f}, wall {(wof == null ? "-" : $"{wof.Center / 16f} ({Math.Abs(wof.Center.X - p.Center.X) / 16f:F0} tiles off, mouth row predicted {Mouth((int)(wof.position.X / 16f), row)})")}, dynamite {Sticks(p)}");
+    }
 
     /// <summary>
     /// Moves the wall (once it has its index) 40 tiles behind the pilot: the WR burns the Guide
@@ -281,7 +336,10 @@ public sealed class DynamiteWall : BossPlan
         // ground under the row and misses: a new stick rests 8+ tiles from each stick still lit.
         // The box (125 px) plus the mouth's half-width (50) less a margin is how far off it may be.
         float reach = 125f + wof.width / 2f - 10f;
-        if (p.inventory[Slot].stack > 0)
+        if (p.inventory[slot].type != ItemID.Dynamite || p.inventory[slot].stack <= 0)
+            for (int i = 0; i < 50; i++)
+                if (p.inventory[i].type == ItemID.Dynamite && p.inventory[i].stack > 0) { slot = i; break; }
+        if (p.inventory[slot].type == ItemID.Dynamite && p.inventory[slot].stack > 0)
             for (int k = 0; k < 36; k++)
             {
                 float a = k * MathHelper.TwoPi / 36f;
@@ -296,8 +354,8 @@ public sealed class DynamiteWall : BossPlan
                 if (err < bestErr) { bestErr = err; best = a; bestAt = res.At; }
             }
         bool planned = !float.IsNaN(best);
-        if (p.itemAnimation == 0) p.selectedItem = planned ? Slot : 0;
-        if (p.selectedItem != Slot) return r;
+        if (p.itemAnimation == 0) p.selectedItem = planned ? slot : gun;
+        if (p.selectedItem != slot) return r;
         if (planned)
         {
             Vector2 aim = StickSim.AimPoint(p.Center, best);
