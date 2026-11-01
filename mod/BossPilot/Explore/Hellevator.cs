@@ -30,7 +30,7 @@ internal sealed class HellevatorTask : TaskExec
     private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
     private Dictionary<int, int> before;
-    private const int Near = 16, Clear = 10, MaxLive = 8, Period = 40, FrontMax = 60;
+    private const int Near = 16, Clear = 10, MaxLive = 8, Period = 40, FrontMax = 80;
     private int lastThrow = -1000;
     private string state = "start";
     private float holeX, deepest;
@@ -222,7 +222,9 @@ internal sealed class HellevatorTask : TaskExec
             // Exposed: where the pilot will be when a stick goes off (sinking at its current rate,
             // hover's ~1.5 px/tick at least) is inside that stick's box. Checking only where it is
             // now let a hover sink into a blast in the last ticks of the fuse.
-            bool exposed = gap < Clear && !Safe(p.Hitbox) || FutureHit(p);
+            // A hanging pilot does not sink: only where it is now counts (seeds 5 and 11 left a safe hang
+            // for the sink estimate, escaped, and fell into the box).
+            bool exposed = gap < Clear && !Safe(p.Hitbox) || !hooked && FutureHit(p);
             // Once escaping, no more hooks: seed 9 hooked the wall behind it every 12 ticks, which pulled
             // it back from each dodge for 140 ticks, into the blast.
             if (exposed && Tick % 12 == 0 && exposedTicks <= 20)
@@ -384,7 +386,7 @@ internal sealed class HellevatorTask : TaskExec
         float front = float.MinValue;
         foreach (var (blastAt, _) in predicted.Values)
             if (Math.Abs(blastAt.X - holeX) < 6 * 16f) front = Math.Max(front, blastAt.Y);
-        if (live > 0 && (front - p.Bottom.Y) / 16f > FrontMax) { Block("front>30"); return; }
+        if (live > 0 && (front - p.Bottom.Y) / 16f > FrontMax) { Block("front-max"); return; }
         if (Tick - lastThrow < Period) { Block("period"); return; }
         if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) { Block("cave"); return; }
         float a = BestAim(p, holeX, out Vector2 at);
