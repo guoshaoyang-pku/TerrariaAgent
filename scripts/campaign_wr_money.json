@@ -1,0 +1,144 @@
+{
+ "_doc": "Money-leg variant of campaign_wr_jungle_dyn.json: after the house, the chest crawl over every biome near home (jungle_accessories with target 'any': no crimson/corruption chests, at night only chests under the surface line, down to rockLayer + 40) for 600 s, home, then buy_dynamite with sell 'auto' (Purse.Junk). Used for the coins-vs-minutes curve.",
+ "spawns": true,
+ "max_game_hours": 6,
+ "max_deaths": 30,
+ "goal": "none",
+ "segments": [
+  {
+   "name": "o_wood",
+   "type": "chop",
+   "count": 200,
+   "max_seconds": 1500
+  },
+  {
+   "name": "o_bench",
+   "type": "craft",
+   "item": "WorkBench"
+  },
+  {
+   "name": "o_sword",
+   "type": "craft",
+   "item": "WoodenSword",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "o_bow",
+   "type": "craft",
+   "item": "WoodenBow"
+  },
+  {
+   "name": "d_bottle",
+   "type": "desert_bottle",
+   "max_seconds": 600,
+   "attempts": 3
+  },
+  {
+   "name": "d_equip",
+   "type": "equip"
+  },
+  {
+   "name": "h_home",
+   "type": "home",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 3
+   },
+   "skip_if": {
+    "Torch": 3
+   },
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_torch",
+   "type": "craft",
+   "item": "Torch",
+   "count": 3,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_dirt",
+   "type": "dig",
+   "item": "DirtBlock",
+   "count": 60,
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_walls",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 110
+  },
+  {
+   "name": "h_benches",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 4
+  },
+  {
+   "name": "h_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 3
+  },
+  {
+   "name": "h_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 4
+  },
+  {
+   "name": "h_house",
+   "type": "house",
+   "count": 3,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "checkpoint": true
+  },
+  {
+   "name": "m_chests",
+   "type": "jungle_accessories",
+   "target": "any",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "m_home",
+   "type": "home",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_dynamite",
+   "type": "buy_dynamite",
+   "count": 170,
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 3,
+   "checkpoint": true,
+   "sell": [
+    "auto"
+   ]
+  },
+  {
+   "name": "x_end",
+   "type": "end"
+  }
+ ]
+}

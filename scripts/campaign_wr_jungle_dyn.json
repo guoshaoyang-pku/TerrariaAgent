@@ -1,5 +1,5 @@
 {
- "_doc": "Test route for the WR's jungle leg and the Demolitionist's dynamite (jungle_accessories, buy_dynamite in mod/BossPilot/Campaign/WrShopping.cs): the opening (wood, bench, bow, four nearby chests standing in for the desert leg), a 3-room NPC house (Guide, Merchant, Demolitionist: a homeless Guide takes the first free room), the jungle chest crawl, home, then wait for the Demolitionist and buy 170 Dynamite. Not the WR route itself (scripts/campaign_wr.json, owned by the campaign session).",
+ "_doc": "Test route for the WR's jungle leg and the Demolitionist's dynamite (jungle_accessories, buy_dynamite in mod/BossPilot/Campaign/WrShopping.cs) after the merged desert step (desert_bottle, DesertBottle.cs): wood, bench, bow, the pyramid's Sandstorm in a Bottle, a 3-room NPC house (Guide, Merchant, Demolitionist: a homeless Guide takes the first free room), the jungle chest crawl, home, then wait for the Demolitionist, sell the junk (sell: auto, Purse.Junk) and buy 170 Dynamite. Seeds from scripts/wr_seeds.json (15, 34, 55). Not the WR route itself (scripts/campaign_wr.json, owned by the campaign session).",
  "spawns": true,
  "max_game_hours": 6,
  "max_deaths": 30,
@@ -29,12 +29,10 @@
    "item": "WoodenBow"
   },
   {
-   "name": "d_chests",
-   "type": "chests",
-   "count": 4,
+   "name": "d_bottle",
+   "type": "desert_bottle",
    "max_seconds": 600,
-   "optional": true,
-   "attempts": 1
+   "attempts": 3
   },
   {
    "name": "d_equip",
@@ -132,7 +130,10 @@
    "max_seconds": 2400,
    "optional": true,
    "attempts": 3,
-   "checkpoint": true
+   "checkpoint": true,
+   "sell": [
+    "auto"
+   ]
   },
   {
    "name": "x_end",
