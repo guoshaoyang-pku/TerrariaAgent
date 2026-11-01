@@ -92,6 +92,10 @@ internal static class Bag
         // Guns count in boss fights only: the walks between shoot arrows (found and cheap; bullets are bought). While
         // the lunar pillars stand, everywhere: their enemies are the walks' danger too.
         bool gun = it.useAmmo == AmmoID.Bullet && (BossAmmo || NPC.LunarApocalypseIsUp);
+        // Throwing Knives/Shuriken from the opening's chests (12 a throw, no ammo) on the walks: a Wooden Sword's 4 a
+        // swing on a Zombie lost every night trade at 100 life (wrn5_s34/s55: 6 deaths, 0 shots, 169 knives held).
+        // A short stack (one Rotten Egg) loses to the bow: it is thrown away in a second.
+        if (Combat.Thrown(it)) return BossAmmo ? -1f : it.damage * 60f / Math.Max(1, it.useTime) * Math.Min(1f, it.stack / 20f);
         if (it.damage <= 0 || it.useAmmo != AmmoID.Arrow && !gun || !it.CountsAsClass(DamageClass.Ranged)) return -1f;
         Item ammo = p.ChooseAmmo(it);
         if (ammo == null) return 0.01f * it.damage;
@@ -153,6 +157,16 @@ internal static class Bag
             if (i != slot) Swap(p, i, slot);
             slot++;
         }
+    }
+
+    /// <summary>
+    /// Mid-segment: the ranged slot emptied (the last knife thrown) or taken by a pickup (dirt fell into the free slot):
+    /// the bow back in it. f6_s55: the bow stayed in the bag through the whole hellevator, the Skeleton fought by sword.
+    /// </summary>
+    public static void RefillWeapons(Player p)
+    {
+        if (p.itemAnimation > 0 || p.itemTime > 0 || Main.mouseItem.stack > 0 || BowScore(p, p.inventory[Kit.BowSlot]) > 0.5f) return;
+        Place(p, Kit.BowSlot, it => BowScore(p, it));
     }
 
     /// <summary>Building blocks for the navigator's pillars and bridges: dirt first, then stone, then the biggest stack.</summary>
@@ -443,7 +457,8 @@ internal static class Bag
         {
             float melee = MeleeScore(it), bow = BowScore(p, it);
             if (melee >= 0) return melee >= MeleeScore(p.inventory[Kit.WeaponSlot]);
-            if (bow >= 0) return bow >= BowScore(p, p.inventory[Kit.BowSlot]);
+            // Thrown stacks are kept beside the bow (the knives run out, the bow is the walks' weapon then).
+            if (bow >= 0) return Combat.Thrown(it) || bow >= Enumerable.Range(0, 58).Max(i => Combat.Thrown(p.inventory[i]) ? -1f : BowScore(p, p.inventory[i]));
             // Guns kept (the route may buy bullets); magic and thrown weapons the pilot does not use.
             return it.useAmmo == AmmoID.Bullet;
         }

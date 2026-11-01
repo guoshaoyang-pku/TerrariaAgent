@@ -165,6 +165,7 @@ internal sealed class Navigator
         if (SuffocationReflex(p)) return;
         if (DrownReflex(p)) return;
         if (WebReflex(p)) return;
+        if (PlateReflex(p)) return;
         if (Watchdog(p, node, grounded) || Failure != null) return;
 
         if (act != Act.None)
@@ -358,6 +359,7 @@ internal sealed class Navigator
                     Align(p, cur.X);
                     break;
                 }
+                if (next.Move == Planner.Move.DigDown && CapShaft(p, new Point(cur.X, cur.Y))) break;
                 StartMine(cells);
                 DoAct(p, node, grounded);
                 break;
@@ -387,7 +389,7 @@ internal sealed class Navigator
 
     /// <summary>
     /// Safety reflex below the planner: a long fall that no committed rollout is handling fires the
-    /// Cloud in a Bottle before the 25-tile fall-damage threshold (any upward speed resets fallStart).
+    /// Cloud in a Bottle (or any double jump) before the 25-tile fall-damage threshold (any upward speed resets fallStart).
     /// </summary>
     private bool FallReflex(Player p, bool grounded)
     {
@@ -399,9 +401,11 @@ internal sealed class Navigator
         }
         if (grounded || p.velocity.Y <= 1f || committed && run.P.CloudDelay != Policy.Never) return false;
         int fell = (int)(p.position.Y / 16f) - p.fallStart;
-        if (fell < 19 || !p.GetJumpState(Terraria.ModLoader.ExtraJump.CloudInABottle).Available) return false;
+        // Any double jump will do (Player.Update resets fallStart while jump > 0): the WR's Sandstorm in a Bottle too
+        // (f2_s55_2: 140 fall damage 39 rows down a jungle shaft with the Sandstorm unused).
+        if (fell < 19 || !p.AnyExtraJumpUsable()) return false;
         if (!p.releaseJump) return true; // release this tick so next tick's press registers
-        Log?.Invoke($"fall reflex: cloud after {fell} tiles");
+        Log?.Invoke($"fall reflex: double jump after {fell} tiles");
         p.controlJump = true;
         reflexHold = 11;
         committed = false;
@@ -437,30 +441,131 @@ internal sealed class Navigator
         return false;
     }
 
-    private int drownTicks;
+    private int drownTicks, drownDir, drownBreath;
+    private Point? drownAir;
 
     /// <summary>
     /// Under water with half the breath gone (a pond the path dug down from, a flooded pit): swim
     /// for the surface. Each fresh jump press in water is a swim stroke, so the key is pulsed, and
-    /// the pilot keeps moving the way it faces, out of the hole it sank into. The plan is dropped:
-    /// it led here.
+    /// the pilot swims toward the nearest cell of open air the water connects to (else the way it
+    /// faces). The plan is dropped: it led here. Held in place for a second (a flooded jungle pocket
+    /// under a solid ceiling: wrn5_s34/s47, three drownings bobbing at one spot for 15-20 s), the
+    /// pickaxe opens the way: the tile over the head (water does not rise into it), or the one
+    /// toward the air.
     /// </summary>
     private bool DrownReflex(Player p)
     {
         if (!p.wet || p.lavaWet || p.breath > p.breathMax / 2) { drownTicks = 0; return false; }
+        Point head = new((int)(p.Center.X / 16f), (int)((p.position.Y + 6f) / 16f));
+        if (drownTicks % 90 == 0)
+        {
+            drownAir = NearestAir(head, 14);
+            drownDir = drownAir is Point a ? Math.Sign(a.X - head.X) : p.direction;
+            drownBreath = p.breath;
+        }
         if (drownTicks++ == 0)
         {
-            Log?.Invoke($"drown reflex at {NodeOf(p)} breath {p.breath}/{p.breathMax}");
+            Log?.Invoke($"drown reflex at {NodeOf(p)} breath {p.breath}/{p.breathMax}{(drownAir is Point air ? $", air at {air}" : ", no air near")}");
             if (path != null) Replan("drowning");
         }
-        p.controlJump = drownTicks % 4 < 2;
-        p.controlLeft = p.direction < 0;
-        p.controlRight = p.direction > 0;
         Mode = "swim";
+        bool up = drownAir is not Point g || g.Y < head.Y;
+        // Stuck: no breath back a second after the last search (bobbing up and down under a ceiling counts:
+        // f9_s34_1 drowned 3 rows under the roof of the web cave at 2207,344).
+        if (drownTicks % 90 > 60 && p.breath <= drownBreath)
+        {
+            // The body is two columns wide: both cells over it, or the column beside it at head and chest height.
+            int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), top = (int)(p.position.Y / 16f);
+            // Up to 4 rows: bobbing under a cave roof, the pilot spends the check at the bottom of the bob with water over
+            // its head (p5_s34_1: three rows of bobbing at 2207,344-347 and not one swing at the roof).
+            var over = Enumerable.Range(1, 4).SelectMany(dy => Enumerable.Range(x0, x1 - x0 + 1).Select(x => new Point(x, top - dy)));
+            var side = drownDir == 0 ? [] : Enumerable.Range(top, 2).Select(y => new Point(drownDir < 0 ? x0 - 1 : x1 + 1, y));
+            var cells = up ? over.Concat(side) : side.Concat(over);
+            // Cobwebs too: the dry cell over the web cave's pool was a web the body could not rise into (seed 34 at
+            // 2207,345, four drownings bobbing under it).
+            if (cells.Where(c => SolidTile(c.X, c.Y) || Main.tile[c.X, c.Y].HasTile && Main.tile[c.X, c.Y].TileType == TileID.Cobweb)
+                .Cast<Point?>().FirstOrDefault() is Point dig)
+            {
+                if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+                Aim(dig);
+                p.controlUseItem = p.selectedItem == Kit.PickSlot;
+                Mode = "swim dig";
+            }
+        }
+        p.controlJump = up && drownTicks % 4 < 2;
+        p.controlLeft = drownDir < 0;
+        p.controlRight = drownDir > 0;
         return true;
     }
 
+    /// <summary>Closest open-air cell (no tile, no liquid) at or over head height the water around the head connects to, within `radius`.</summary>
+    private static Point? NearestAir(Point head, int radius)
+    {
+        var seen = new HashSet<Point> { head };
+        var queue = new Queue<Point>();
+        queue.Enqueue(head);
+        while (queue.Count > 0)
+        {
+            Point c = queue.Dequeue();
+            foreach (Point d in new Point[] { new(0, -1), new(-1, 0), new(1, 0), new(0, 1) })
+            {
+                Point n = new(c.X + d.X, c.Y + d.Y);
+                if (Math.Abs(n.X - head.X) > radius || Math.Abs(n.Y - head.Y) > radius || !WorldGen.InWorld(n.X, n.Y, 2)
+                    || SolidTile(n.X, n.Y) || !seen.Add(n)) continue;
+                // Breathing needs the head out: a dry cell under the water line (f7_s55_1 at 2099,542) is no air.
+                if (Main.tile[n.X, n.Y].LiquidAmount == 0 && n.Y <= head.Y) return n;
+                queue.Enqueue(n);
+            }
+        }
+        return null;
+    }
+
     private int webTicks;
+    private Point plate = new(-1, -1);
+    private int plateTicks;
+    private readonly HashSet<Point> platesGiven = [];
+
+    /// <summary>
+    /// A pressure plate within the pickaxe's reach is mined (breaking one does not fire it; the temple walk does the
+    /// same). Routing round them was not enough: a hit's knockback or a dodge put the body on one two columns off the
+    /// path (seed 15: the boulder over the plate at 2069,539 killed the pilot in 5 of 9 batches, 146-160 damage).
+    /// </summary>
+    private bool PlateReflex(Player p)
+    {
+        if (plate.X >= 0)
+        {
+            Tile t = Main.tile[plate.X, plate.Y];
+            if (!t.HasTile || t.TileType != TileID.PressurePlates || ++plateTicks > 120 || !InReach(p, plate, PickBoost(p)))
+            {
+                if (t.HasTile && t.TileType == TileID.PressurePlates) platesGiven.Add(plate);
+                else Log?.Invoke($"plate at {plate} mined");
+                plate = new Point(-1, -1);
+                return false;
+            }
+            if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+            Aim(plate);
+            p.controlUseItem = p.selectedItem == Kit.PickSlot;
+            // In the air (a fall down a shaft onto one: f14_s15_1) the swing rides along and the move goes on.
+            if (!Grounded(p) || committed) return false;
+            Brake(p);
+            Mode = "plate";
+            return true;
+        }
+        // Every tick: a fight that ended beside one handed back to a jump onto it before a slower scan saw it
+        // (p6_s34_1: the plate over Explosives at 2133,403).
+        int px = (int)(p.Center.X / 16f), py = (int)(p.Center.Y / 16f);
+        for (int x = px - 6; x <= px + 6; x++)
+        for (int y = py - 5; y <= py + 6; y++)
+        {
+            var c = new Point(x, y);
+            if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.PressurePlates
+                || platesGiven.Contains(c) || !InReach(p, c, PickBoost(p))) continue;
+            plate = c;
+            plateTicks = 0;
+            return PlateReflex(p);
+        }
+        return false;
+    }
 
     /// <summary>
     /// A cobweb holding the body (Player.StickyMovement: speed capped at 1 px/tick and damped every tick, no
@@ -1038,6 +1143,29 @@ internal sealed class Navigator
                 break;
         }
         return cells;
+    }
+
+    /// <summary>
+    /// Digging straight down at night: a block two cells over the head once the pilot is in a walled shaft, unless
+    /// something already closes it within 12 rows. Zombies walking over the opening fell in onto the pilot with no
+    /// time for a shot (f4/dbg seed 34: five deaths in shafts by the house, every target first seen at contact 9).
+    /// </summary>
+    private bool CapShaft(Player p, Point cur)
+    {
+        if (Main.dayTime || Kit.Blocks(p) <= 0) return false;
+        int x = cur.X, y = cur.Y - 4;
+        for (int j = y; j >= y - 12; j--)
+            if (SolidTile(x, j) || SolidTile(x + 1, j)) return false;
+        if (!SolidTile(x - 1, y) || !SolidTile(x + 2, y)) return false;
+        // One block leaves a one-cell gap: no Zombie (18 px wide) falls through that.
+        Point cell = new(x, y);
+        Tile t = Main.tile[x, y];
+        if (t.HasTile || t.LiquidAmount > 0 || NavGrid.NoPlace.Contains(NavGrid.Key(x, y))) return false;
+        if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+        Aim(cell);
+        p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+        Mode = "cap";
+        return true;
     }
 
     private bool UnbanAround(Point node, int r)

@@ -450,6 +450,7 @@ public sealed class CampaignRunner
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
         UseLifeCrystal(p);
         if (cur.Ticks % 30 == 0) Bag.RefillBlocks(p);
+        if (cur.Ticks % 30 == 15) Bag.RefillWeapons(p);
         // Mid-segment: pickups fill the bag (a tunnel of dirt and stone, a chest's junk).
         if (cur.Ticks % 300 == 150 && Bag.FreeSlots(p) < 2 && p.itemAnimation == 0 && Main.mouseItem.IsAir && !cur.Exec.UsesItem)
             cur.Trashed.AddRange(Bag.MakeRoom(p, 3));

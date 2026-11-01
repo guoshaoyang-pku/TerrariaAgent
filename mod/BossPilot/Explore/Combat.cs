@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
+using Terraria.ModLoader;
 
 namespace BossPilot.Explore;
 
@@ -76,6 +77,12 @@ internal sealed class Combat
         Threats.Build(p);
         Heal(p);
         target = Choose(p);
+        if (Rest(p, task))
+        {
+            if (!wasPreempting) Log?.Invoke($"rest at {p.statLife}/{p.statLifeMax2}: no heal held, nothing coming");
+            wasPreempting = true;
+            return true;
+        }
         bool pre = Preempt(p, task);
         // The whole streak, evasive jumps included (an evade that keeps restarting on landing returns before
         // Preempt's own count): 15 s that cost no life and hit nothing give the task 30 s (mfh: 30 min of
@@ -111,6 +118,35 @@ internal sealed class Combat
     }
 
     private int streak, streakLife, streakDealt, calm;
+    private int restTicks, restCooldown;
+
+    /// <summary>
+    /// Low (under half) with no healing item to drink and nothing coming: stand still on the ground until 85%
+    /// (Player.UpdateLifeRegen: standing regenerates 2.5x as fast as walking, up to ~2 life a second after 30 s
+    /// unhit). wrn5/f1: a 125-life pilot dug and walked on at 38 life for over a minute in the underground
+    /// jungle, and the next Man Eater bite killed it. At most 90 s in a row, then the task gets 30 s.
+    /// </summary>
+    private bool Rest(Player p, TaskExec task)
+    {
+        bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown
+            && (p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0 || p.QuickHeal_GetItemToUse() == null)
+            && Threats.Contact > 180 && target == null && evadeT < 0
+            && Navigator.Grounded(p) && !p.wet && !task.Nav.Committed && !p.HasBuff(BuffID.Poisoned) && !p.onFire
+            && Collision.HurtTiles(p.position, p.width, p.height, p).type < 0;
+        if (!want)
+        {
+            restTicks = 0;
+            return false;
+        }
+        if (++restTicks > 5400)
+        {
+            restTicks = 0;
+            restCooldown = tick + 1800;
+            return false;
+        }
+        PreemptTicks++;
+        return true;
+    }
 
     /// <summary>A heal is due and must be a Lesser (or plain) Healing Potion, used like any item.</summary>
     public bool DrinkLesser;
@@ -142,7 +178,16 @@ internal sealed class Combat
     private bool Preempt(Player p, TaskExec task)
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
+        // Under water with half the breath gone the navigator's drown reflex has the controls (wading counts as standing:
+        // f7_s55_1 fought a slime 16 rows up while drowning).
+        if (p.wet && !p.lavaWet && p.breath <= p.breathMax / 2) return false;
         Navigator nav = task.Nav;
+        // Knocked off its feet by the target it is fighting (a hit's knockback, under its immunity): the fight goes on
+        // in the air. Ending it there handed the controls back to the task (mining) for the 20 ticks to the next bite,
+        // one swing or shot per exchange (f3_s34: five Zombie exchanges of 15 for ~8, at the home shaft).
+        if (wasPreempting && !Navigator.Grounded(p) && p.immune && !p.wet && !nav.Committed && target != null && !target.Turret
+            && Dist(p, target) < 8f * 16f)
+            return true;
         // On the ground only: swimming in place would sink the pilot (water fights stay overlay shots).
         if (!Navigator.Grounded(p) || nav.Committed || tick < cooldownUntil)
             return false;
@@ -258,7 +303,15 @@ internal sealed class Combat
         }
         float frac = Threats.All.Count > 0 ? 0.6f : 0.45f;
         if (p.statLife >= p.statLifeMax2 * frac || p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0) return;
-        if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0) return;
+        // None of those: whatever the game's quick heal would drink (Mushrooms, Bottled Honey from the jungle).
+        if (Kit.Count(p, ItemID.LesserHealingPotion) + Kit.Count(p, ItemID.HealingPotion) == 0)
+        {
+            if (p.QuickHeal_GetItemToUse() == null) return;
+            p.QuickHeal();
+            Heals++;
+            Log?.Invoke($"heal at {p.statLife}");
+            return;
+        }
         // Greater Healing Potions are kept for boss fights: QuickHeal drinks one whenever 50 life is missing
         // (pl5c: all seven gone digging the Plantera hall, then a Lesser one's sickness in the fight). The
         // caller drinks the small one by hand (DrinkLesser) on a tick the item channel is free.
@@ -281,9 +334,11 @@ internal sealed class Combat
     /// </summary>
     private Threat Choose(Player p)
     {
-        bool bow = !p.inventory[Kit.BowSlot].IsAir && p.ChooseAmmo(p.inventory[Kit.BowSlot]) != null;
+        Item ranged = p.inventory[Kit.BowSlot];
+        bool thrown = Thrown(ranged);
+        bool bow = thrown || ranged.useAmmo > 0 && p.ChooseAmmo(ranged) != null;
         bool sword = !p.inventory[Kit.WeaponSlot].IsAir;
-        bool spare = ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
+        bool spare = thrown || ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
         if (!bow && !sword) return null;
         Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
         HitBox body = HitBox.Of(p.position, p.width, p.height);
@@ -303,9 +358,21 @@ internal sealed class Combat
             // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.
             bool close = Math.Abs(soon.X - body.X) - soon.HW < 36f && soon.Y + soon.HH > body.Y - 50f && soon.Y - soon.HH < body.Y + 30f;
             bool useSword = sword && close && !t.Turret && p.CanHit(n);
-            Vector2 at;
+            bool shot = bow && (spare || n.type == NPCID.VoodooDemon);
+            // In swing reach the sword only when it out-damages the bow on this target: a Wooden Sword's 4 a swing on
+            // a Zombie (6 defense) traded 14 a hit for 11 swings and lost every night at 100 life (wrn5, b0: 7 deaths
+            // at the hellevator's top); point-blank arrows or knives do half again as much and push it off.
+            Vector2 at = default;
+            if (useSword && shot && RangedRate(p, n) > MeleeRate(p, n))
+            {
+                // Point blank, a clear line to its head will do (from a dug pit the line to the center grazes the rim).
+                at = Lead(p, from, t);
+                Vector2 head = n.Top + new Vector2(0f, 6f);
+                if (Collision.CanHitLine(from, 1, 1, head, 1, 1) && !Collision.CanHitLine(from, 1, 1, at, 1, 1)) at = head;
+                useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1);
+            }
             if (useSword) at = n.Center;
-            else if (bow && (spare || n.type == NPCID.VoodooDemon))
+            else if (shot)
             {
                 at = Lead(p, from, t);
                 if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
@@ -335,11 +402,36 @@ internal sealed class Combat
             engaged.Remove(best.Npc);
             return null;
         }
-        if (best.Npc != lastTarget) Log?.Invoke($"target {Describe(best)} {(bestMelee ? "sword" : "bow")}");
+        if (best.Npc != lastTarget)
+            Log?.Invoke($"target {Describe(best)} {(bestMelee ? "sword" : "bow")} ({p.inventory[Kit.WeaponSlot].Name} {MeleeRate(p, bn):F0}/s, {p.inventory[Kit.BowSlot].Name} {(bow ? RangedRate(p, bn) : 0f):F0}/s)");
         lastTarget = best.Npc;
         aim = bestAim;
         melee = bestMelee;
         return best;
+    }
+
+    /// <summary>
+    /// A thrown weapon that is its own ammo (Throwing Knife, Shuriken, Javelin...): held in the bow's slot and used
+    /// like the bow (the game spends one per throw).
+    /// </summary>
+    public static bool Thrown(Item it) =>
+        !it.IsAir && it.consumable && it.useAmmo == 0 && it.shoot > ProjectileID.None && it.damage > 0 && it.createTile < 0
+        && it.CountsAsClass(DamageClass.Ranged);
+
+    /// <summary>Damage per second on this NPC (its defense taken off as the game does, at least 1 a hit).</summary>
+    private static float Rate(int damage, int defense, int useTime) => Math.Max(1f, damage - defense * 0.5f) * 60f / Math.Max(1, useTime);
+
+    private static float MeleeRate(Player p, NPC n)
+    {
+        Item w = p.inventory[Kit.WeaponSlot];
+        return Rate(p.GetWeaponDamage(w), n.defense, w.useAnimation);
+    }
+
+    private static float RangedRate(Player p, NPC n)
+    {
+        Item w = p.inventory[Kit.BowSlot];
+        Item ammo = Thrown(w) ? null : p.ChooseAmmo(w);
+        return Rate(p.GetWeaponDamage(w) + (ammo == null ? 0 : p.GetWeaponDamage(ammo)), n.defense, w.useTime);
     }
 
     private void Attack(Player p)
@@ -380,6 +472,12 @@ internal sealed class Combat
             {
                 grav = 0.1f;
                 delay = 15f;
+            }
+            else if (sample.aiStyle == ProjAIStyleID.ThrownProjectile)
+            {
+                // Knives and shuriken fly straight for 20 ticks, then fall at 0.4 px/tick^2.
+                grav = 0.4f;
+                delay = 20f;
             }
         }
         return (speed * updates, grav * updates, delay / updates);
@@ -516,6 +614,8 @@ internal sealed class Combat
                 vulnerable = k + Immunity;
             }
             if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) hazard++;
+            // A dodge onto a pressure plate fires its trap (f8_s34_2: one step right onto the plate over Explosives).
+            if (OnPlate(s.Pos, m.Width, m.Height)) return float.MaxValue;
         }
         int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
         float moved = Vector2.Distance(start, s.Pos) / 16f;
@@ -523,6 +623,15 @@ internal sealed class Combat
         float dropped = (s.Pos.Y - start.Y) / 16f;
         float drop = dropped > 4f ? 400f + dropped * 20f : 0f;
         return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f) + drop;
+    }
+
+    private static bool OnPlate(Vector2 pos, int w, int h)
+    {
+        int x0 = (int)(pos.X / 16f), x1 = (int)((pos.X + w - 1) / 16f), y0 = (int)(pos.Y / 16f), y1 = (int)((pos.Y + h + 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++)
+            if (WorldGen.InWorld(x, y) && Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.PressurePlates) return true;
+        return false;
     }
 
     private static int ArrowsHeld(Player p, int only = 0)

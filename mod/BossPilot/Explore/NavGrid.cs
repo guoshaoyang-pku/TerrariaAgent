@@ -124,7 +124,6 @@ internal sealed class NavGrid
             {
                 (cx, cy) = ((int)n.ai[0], (int)n.ai[1]);
                 r = (n.type switch { NPCID.ManEater => 250, NPCID.AngryTrapper => 350, NPCID.Snatcher => 150, _ => 175 }) * 13 / 160 + 2;
-                w = 3f * 40 * 2;
             }
             for (int y = Math.Max(cy - r, Y0); y <= Math.Min(cy + r, Y0 + H - 1); y++)
             for (int x = Math.Max(cx - r, X0); x <= Math.Min(cx + r, X0 + W - 1); x++)
@@ -132,7 +131,9 @@ internal sealed class NavGrid
                 float d = MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
                 if (d >= r) continue;
                 int i = Index(x, y);
-                danger[i] = (ushort)Math.Min(400, danger[i] + w * (flat ? 1f : 1f - d / r));
+                // A rooted lunger's reach is a wall unless nothing else goes (wrn5/f3: four Man Eater deaths mining or
+                // cutting webs inside it, 30-39 a bite through the rock, out of line of fire).
+                danger[i] = (ushort)Math.Min(flat ? 4000 : 400, danger[i] + (flat ? 2000f : w * (1f - d / r)));
             }
         }
     }
@@ -252,13 +253,23 @@ internal sealed class NavGrid
             {
                 p += core ? 240 : j <= 0 ? 40 : 0;
                 // A pressure plate fires whatever it is wired to: dart traps, boulders, explosives
-                // (one underground killed a 400-life pilot outright). Walk around them.
-                if (core && In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 4000;
+                // (one underground killed a 400-life pilot outright). Walk around them; the flanking columns too: a
+                // body off center by half a tile steps on them (f1-f6 seed 15: a node beside the plate at 2069,539,
+                // the body drifted 8 px onto it, and the boulder 27 rows up killed it four times).
+                // f8_s34: 4000 still let a frontier plan land beside one (Explosives under it): a wall now.
+                if (In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 100000;
             }
             if (core && j <= 0 && (f & Water) != 0) p += j == -2 ? 40 : 5;
+            // Lava beside or under the body (the cells themselves are walls): a lava surface rises into the feet cell and
+            // an off-center body grazes the flank (f7/f8 seed 15: two deaths walking a ledge over the pool at 2103,916).
+            if ((f & Lava) != 0) p += core ? 3000 : 1500;
         }
         // Under a sand ceiling any nearby dig brings it down.
         if ((F(x, y - 3) & Falls) != 0 || (F(x + 1, y - 3) & Falls) != 0) p += 15;
+        // The underground desert's walls are where Antlion Chargers and Tomb Crawlers spawn (NPC.SpawnNPC on
+        // AllowsUndergroundDesertEnemiesToSpawn): 80-110 life, 20-38 a hit, beyond a wooden bow (p1/f9 seed 15: the
+        // jungle leg tunnelled under the desert, 4 of 4 deaths there; at +40 a cell it still did). Routes keep to the surface where they can.
+        if (In(x, y - 1) && WallID.Sets.AllowsUndergroundDesertEnemiesToSpawn[Main.tile[x, y - 1].WallType]) p += 200;
         return p + Danger(x, y);
     }
 
