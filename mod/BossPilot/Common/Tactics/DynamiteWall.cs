@@ -94,7 +94,7 @@ public sealed class DynamiteWall : BossPlan
     /// the underworld from the shaft's bottom for a better stretch, on the same side of the center), every row
     /// of the band; `fallbackRow` when nothing scores. Callable from a run (the campaign's wof_row step).
     /// </summary>
-    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false)
+    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false, Point? from = null)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
@@ -109,6 +109,9 @@ public sealed class DynamiteWall : BossPlan
                 // A run lays the row itself: every cell of it not ground already is a block of dirt, and with no ground
                 // on it at all the pilot first pillars up to it from the floor (the cheapest pillar in the span).
                 if (buildCost) score -= BuildCost(x0, x1, r);
+                // The trip there from the hell house (the run's spawn point in the underworld): columns plus twice the
+                // rows, as walking and dropping cost (every w_row death in wr-survival.md came on that trip, ~4 hp/s).
+                if (from is Point o) score -= (Math.Abs(sx - o.X) + 2 * Math.Abs(r - o.Y)) / 4;
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }
@@ -131,17 +134,25 @@ public sealed class DynamiteWall : BossPlan
     /// </summary>
     private static int BuildCost(int x0, int x1, int r)
     {
-        int dirt = 0, ground = 0, pillar = 60;
+        int dirt = 0, ground = 0, pillar = 60, hell = 0;
         for (int x = x0; x <= x1; x += 4)
         {
             Tile t = Main.tile[x, r];
+            // Hellstone on the row or in the body's rows over it burns the pilot standing there (Burning, no hit:
+            // wofr5_s47 lost 15 hp/s at the row's start) and lets lava out when mined.
+            for (int hy = r - 3; hy <= r; hy++)
+                if (Main.tile[x, hy].HasTile && Main.tile[x, hy].TileType == TileID.Hellstone) hell++;
             if (t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType]) ground++;
             else dirt += 4;
             int y = r + 1;
             while (y < r + 60 && !(Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) && Main.tile[x, y].LiquidAmount == 0) y++;
-            if (Main.tile[x, y].LiquidAmount == 0) pillar = Math.Min(pillar, y - r);
+            // A floor on the lava shore (lava within 3 columns at its height) is where the pilot burns while it pillars.
+            bool shore = false;
+            for (int k = -3; k <= 3 && !shore; k++)
+                shore = Main.tile[x + k, y - 1].LiquidAmount > 0 && Main.tile[x + k, y - 1].LiquidType == LiquidID.Lava;
+            if (Main.tile[x, y].LiquidAmount == 0) pillar = Math.Min(pillar, y - r + (shore ? 40 : 0));
         }
-        return dirt + (ground == 0 ? pillar : 0);
+        return dirt + (ground == 0 ? pillar : 0) + 30 * hell;
     }
 
     /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>

@@ -172,8 +172,10 @@ internal static class Bag
     }
 
     /// <summary>Building blocks for the navigator's pillars and bridges: dirt first, then stone, then the biggest stack.</summary>
+    // Stone before dirt: the dynamite Wall of Flesh's row is laid with dirt (~300 blocks), and the navigator's bridges
+    // and pillars on the way down spent it (wrn13); the hellevator brings 900-2900 stone.
     private static float BlockScore(Item it) =>
-        !Kit.IsBuildBlock(it) ? -1 : (it.type == ItemID.DirtBlock ? 2e6f : it.type == ItemID.StoneBlock ? 1e6f : 0f) + it.stack;
+        !Kit.IsBuildBlock(it) ? -1 : (it.type == ItemID.StoneBlock ? 2e6f : it.type == ItemID.DirtBlock ? 1e6f : 0f) + it.stack;
 
     /// <summary>All building blocks held (any type <see cref="Kit.IsBuildBlock"/> accepts).</summary>
     public static int BuildBlocks(Player p)

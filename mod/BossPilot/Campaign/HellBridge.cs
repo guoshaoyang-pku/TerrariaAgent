@@ -294,6 +294,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     break;
                 }
                 if (!inHell && Shaft(p)) break;
+                if (inHell && dirt && LeaveHouse(p)) break;
                 if (inHell && dirt && PillarUp(p)) break;
                 Nav.Control(p);
                 if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
@@ -325,7 +326,48 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
 
-    private int pillarX = -1, pillarFloor, pillarTicks, standRow;
+    private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks;
+    private bool left0;
+
+    /// <summary>
+    /// Out of the sealed hell house (the bed spawn: every first attempt and every reload starts in it, and the
+    /// navigator found no way out, so the rescue recall came after 105 s): the door out with the pickaxe, a few
+    /// steps outside, the door hung again from there so the bed stays a spawn point (CheckSpawn), as hl_home does.
+    /// True while it holds the controls.
+    /// </summary>
+    private bool LeaveHouse(Player p)
+    {
+        if (left0 || HellHouseTask.Door is not (int dx, int top, int outDir)) return false;
+        if (++leaveTicks > 1800) { left0 = true; note = "leaving the hell house took too long"; return false; }
+        Tile d = Main.tile[dx, top + 1];
+        bool door = d.HasTile && d.TileType is TileID.ClosedDoor or TileID.OpenDoor;
+        bool outside = (p.Center.X / 16f - (dx + 0.5f)) * outDir >= 2.5f;
+        if (door && HellHouseTask.Inside(p))
+        {
+            Brake(p);
+            UseAt(p, Kit.PickSlot, new Point(dx, top + 1));
+            return true;
+        }
+        if (!door && !outside)
+        {
+            if (Nav.Goal is not BoxGoal b || b.X0 != dx + outDir * 3) Nav.SetGoal(new BoxGoal(dx + outDir * 3, top + 2, dx + outDir * 3, top + 2));
+            Nav.Control(p);
+            return true;
+        }
+        if (!door)
+        {
+            int slot = Bag.Find(p, it => it.type == ItemID.WoodenDoor);
+            if (slot >= 0 && Navigator.InReach(p, new Point(dx, top)))
+            {
+                Brake(p);
+                UseAt(p, slot, new Point(dx, top));
+                return true;
+            }
+        }
+        left0 = true;
+        GoToRow();
+        return false;
+    }
 
     /// <summary>
     /// The dynamite row usually runs through open cavern (no ground on it to arrive on, and the navigator finds no
@@ -1204,7 +1246,8 @@ internal static class WofRow
 
     public static RowPlan Plan(Player p, int length = 160, int behind = 40)
     {
-        var r = Common.Tactics.DynamiteWall.Search((int)(p.Center.X / 16f), Main.UnderworldLayer + 50, length, behind, buildCost: true);
+        Point from = HellHouseTask.House is Point hh ? new Point(hh.X + 5, hh.Y - 1) : new Point((int)(p.Center.X / 16f), (int)(p.Bottom.Y / 16f));
+        var r = Common.Tactics.DynamiteWall.Search(from.X, Main.UnderworldLayer + 50, length, behind, buildCost: true, from: from);
         int back = -r.Dir, lava = -1;
         for (int d = 8; d <= behind + 80; d++)
         {
