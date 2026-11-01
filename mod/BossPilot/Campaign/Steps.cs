@@ -1337,8 +1337,26 @@ internal sealed class HomeTask : Step
         start = p.Center;
         // On the surface walking is cheap; recall items are kept for getting out of caves. Not at night: the walk back
         // from the jungle met zombies on the surface (jd1_s7, jd3_s7: four deaths, each half the purse).
-        if (RecallSlot(p) < 0 || p.Center.Y / 16f < Main.worldSurface - 10 && Main.dayTime) StartWalk(p);
+        if (RecallSlot(p) >= 0 && !(p.Center.Y / 16f < Main.worldSurface - 10 && Main.dayTime)) return;
+        // At night with no recall and a long walk over the surface: a pocket dug 6 rows into the ground (the
+        // navigator caps a night shaft over the head) until dawn, then the walk. Night walks home from the jungle and
+        // the desert met Zombies and Demon Eyes in the open (f4-f15/p1-p7: x_home 1 death in every 6-8 runs; wrn8: 22
+        // of 140 deaths on walks); dying there is a 100-life pilot's most likely way home.
+        int fromSpawn = (int)Math.Abs(p.Center.X / 16f - Main.spawnTileX);
+        if (!Main.dayTime && RecallSlot(p) < 0 && fromSpawn > 80 && p.Center.Y / 16f < Main.worldSurface)
+        {
+            Point n = Navigator.NodeOf(p);
+            // Six rows: the shaft cap goes 4 rows over the feet on the last dig down, i.e. into the ground row.
+            pocket = new Point(n.X, n.Y + 6);
+            Nav.SetGoal(new BoxGoal(pocket.X, pocket.Y, pocket.X + 1, pocket.Y));
+            Nav.Log?.Invoke($"night, {fromSpawn} tiles from home: pocket at {pocket.X},{pocket.Y} until dawn");
+            return;
+        }
+        StartWalk(p);
     }
+
+    private Point pocket = new(-1, -1);
+    private int pocketTicks;
 
     private void StartWalk(Player p)
     {
@@ -1354,6 +1372,21 @@ internal sealed class HomeTask : Step
         if (climbing)
         {
             Climb(p);
+            return;
+        }
+        if (pocket.X >= 0)
+        {
+            // Dawn, a failed dig (a cave under it), water in it (nh_s34_1 drowned in a pocket in jungle mud: arrived, the
+            // navigator's drown reflex does not run) or 12 game minutes: walk.
+            if (Main.dayTime || Nav.Failure != null || p.wet || ++pocketTicks > 43200)
+            {
+                Nav.Log?.Invoke($"pocket left after {pocketTicks / 60} s ({(Main.dayTime ? "dawn" : p.wet ? "water" : Nav.Failure ?? "time")})");
+                pocket = new Point(-1, -1);
+                StartWalk(p);
+                return;
+            }
+            if (!Nav.Arrived) Nav.Control(p);
+            else Brake(p);
             return;
         }
         if (walk != null)
@@ -1436,8 +1469,8 @@ internal sealed class HomeTask : Step
             UseAt(p, Bag.FindBlock(p), climbCell);
     }
 
-    public override bool UsesItem => walk == null || climbing;
-    public override object Detail => new { walked = walk != null, climbed };
+    public override bool UsesItem => walk == null && pocket.X < 0 || climbing;
+    public override object Detail => new { walked = walk != null, climbed, pocket_s = pocketTicks / 60 };
 }
 
 /// <summary>Uses a boss summon (at night for the Eye); the item's own use spawns the boss (NPC.SpawnOnPlayer from Player.ItemCheck).</summary>
