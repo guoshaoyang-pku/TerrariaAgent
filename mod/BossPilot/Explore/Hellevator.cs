@@ -26,8 +26,12 @@ namespace BossPilot.Explore;
 /// </summary>
 internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
 {
-    private bool Spent => thrown >= budget;
-    private bool navigating;
+    // With a budget the navigator does the descending and dynamite chains run on chosen stretches only:
+    // `segLimit` is the throw count at which the current stretch's chain ends.
+    private bool Placed => budget != int.MaxValue;
+    private bool Spent => thrown >= (Placed ? segLimit : budget);
+    private bool navMode, navStarted, needGoal;
+    private int segLimit;
     private int startY, thrown, blasts, hooks, restarts;
     private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
@@ -125,6 +129,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         {
             if (budget == int.MaxValue) { Result = "fail: out of dynamite"; return; }
             budget = thrown;
+            segLimit = thrown;
         }
         if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
 
@@ -163,20 +168,32 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             foreach (Projectile pr in Main.projectile) if (pr.active && pr.identity == id && pr.type == ProjectileID.Dynamite) { q = pr; break; }
             if (q == null) predicted.Remove(id);
         }
-        // Out of sticks and the last of them gone off: the rest of the way is the navigator's (caves,
-        // pickaxe, bridges), toward the underworld under the hole.
-        if (Spent && live == 0)
+        // With a stick budget: the navigator descends (caves, pickaxe, bridges) and a dynamite chain runs on
+        // a stretch where the pickaxe is slowest per stick; the chain's pilot logic is the unbudgeted one.
+        if (Placed)
         {
-            if (!navigating)
+            if (!navStarted) { navStarted = true; navMode = true; needGoal = true; }
+            if (!navMode && Spent && live == 0) { navMode = true; needGoal = true; }
+            if (navMode)
             {
-                navigating = true;
-                int col = (int)(p.Center.X / 16f);
-                Nav.SetGoal(new BoxGoal(col - 6, Main.UnderworldLayer + 3, col + 6, Main.UnderworldLayer + 14));
-                Nav.Log?.Invoke($"budget {budget} spent at {p.Center / 16f}: navigating to the underworld");
+                if (Tick % 10 == 0 && Navigator.Grounded(p) && budget - thrown >= 3 && p.itemAnimation == 0 && PlanStretch(p, feet) is int quota)
+                {
+                    navMode = false;
+                    segLimit = Math.Min(budget, thrown + quota);
+                    holeX = p.Center.X;
+                    idle = 0;
+                    Nav.Log?.Invoke($"stretch at row {feet}: {quota} sticks (thrown {thrown}/{budget})");
+                }
+                else
+                {
+                    int col = (int)(p.Center.X / 16f);
+                    if (needGoal || Nav.Arrived) Nav.SetGoal(new BoxGoal(col - 6, Main.UnderworldLayer + 3, col + 6, Main.UnderworldLayer + 14));
+                    needGoal = false;
+                    state = "nav:" + Nav.Mode;
+                    FollowNav(p);
+                    return;
+                }
             }
-            state = "nav:" + Nav.Mode;
-            FollowNav(p);
-            return;
         }
         float gap = float.MaxValue;
         Vector2? threat = null;
@@ -424,6 +441,40 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             lastThrow = Tick;
             Nav.Log?.Invoke($"dbg throw {thrown} angle {MathHelper.ToDegrees(a):F0} predicted {at / 16f} from {p.Center / 16f}");
         }
+    }
+
+    /// <summary>
+    /// The number of sticks to spend on the rock under the pilot, or null: the stretch of solid rows
+    /// below the feet (up to 80, ending at a cave 4+ rows tall or rock the pick cannot cut) where the
+    /// pickaxe's estimated time per stick saved beats a bar that falls as the descent goes on.
+    /// </summary>
+    private int? PlanStretch(Player p, int feet)
+    {
+        // The chain's start is a hover jump out of the box: it needs the headroom (not a tunnel).
+        // and the side-step out of the box: open ground 10 columns either way (a surface or cave floor).
+        if (Headroom(p) < 12 || !SideFree(p, 1, 10) || !SideFree(p, -1, 10)) return null;
+        int cx = (int)(p.Center.X / 16f);
+        var miner = new Miner(p, p.inventory[Kit.PickSlot]);
+        float navTicks = 0;
+        int rows = 0, air = 0, end = Math.Min(feet + 80, Main.UnderworldLayer - 3);
+        for (int y = feet; y <= end; y++)
+        {
+            if (!WorldGen.SolidTile(cx, y)) { if (y == feet || ++air >= 4) break; navTicks += 6; rows++; continue; }
+            air = 0;
+            int t = miner.Ticks(cx, y);
+            if (t < 0) break;
+            navTicks += 2 * t + 10;
+            rows++;
+        }
+        rows -= air;
+        if (rows < 15) return null;
+        int sticks = (int)Math.Ceiling(rows / 5.5f) + 1;
+        float progress = Math.Clamp((feet - startY) / (float)(Main.UnderworldLayer - startY), 0f, 1f);
+        float bar = 2.5f * (1f - progress);
+        float saved = (navTicks - 8f * rows) / 60f / sticks;
+        if (Tick % 60 == 0) Nav.Log?.Invoke($"dbg stretch row {feet} rows {rows} nav {navTicks / 60f:F0}s saved {saved:F1}s/stick bar {bar:F1}");
+        if (saved < bar) return null;
+        return sticks;
     }
 
     private void TrackIdle(Player p)
