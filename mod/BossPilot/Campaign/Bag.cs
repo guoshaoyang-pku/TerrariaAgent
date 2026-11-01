@@ -147,7 +147,9 @@ internal static class Bag
         // Wooden Arrows put first for the walk stayed first in the fight).
         var arrows = Enumerable.Range(0, 58).Where(i => p.inventory[i].ammo == AmmoID.Arrow && !p.inventory[i].IsAir)
             .OrderByDescending(i => BossAmmo ? p.inventory[i].damage + (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100 : 0)
-                : -p.inventory[i].value - (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100000 : 0))
+                // Flaming Arrows first on the walks too: torch and gel the route holds anyway, 7 a hit + burning against
+                // the Wooden Arrow's 5 (cavern Skeletons on the hellevator, 8 defense).
+                : p.inventory[i].type == ItemID.FlamingArrow ? 1e6f : -p.inventory[i].value - (p.inventory[i].type == ItemID.ChlorophyteArrow ? 100000 : 0))
             .Select(i => p.inventory[i]).ToList();
         int slot = Kit.AmmoSlot;
         foreach (Item it in arrows)

@@ -62,6 +62,30 @@ internal sealed class SurfaceGoal(BoxGoal box) : IGoal
     public override string ToString() => "surface " + box;
 }
 
+/// <summary>
+/// SurfaceGoal's depth charge around any goal, given its column range: a chest far off across the map is walked to
+/// on the surface and dived for near its own columns (seed 15's jungle leg dropped into a cave by the house and
+/// tunnelled 150 tiles east under the desert, where Antlion Chargers did about one death a run).
+/// </summary>
+internal sealed class SurfaceFirst(IGoal inner, int x0, int x1) : IGoal
+{
+    public bool Contains(int x, int y) => inner.Contains(x, y);
+
+    public float H(int x, int y)
+    {
+        float h = inner.H(x, y);
+        int dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+        int depth = y - Landmarks.GroundRef(x) - 12;
+        if (dx > 40 && depth > 0) h += 6f * depth * Math.Min(1f, (dx - 40) / 80f);
+        return h;
+    }
+
+    public Point Anchor => inner.Anchor;
+    public bool Overlaps(int ax0, int ay0, int ax1, int ay1) => inner.Overlaps(ax0, ay0, ax1, ay1);
+    public Point Nearest(Point from) => inner.Nearest(from);
+    public override string ToString() => "surface-first " + inner;
+}
+
 /// <summary>Any node from which at least one of the given tiles is within pickaxe/interaction reach.</summary>
 internal sealed class ReachGoal : IGoal
 {

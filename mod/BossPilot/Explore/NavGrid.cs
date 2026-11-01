@@ -120,6 +120,13 @@ internal sealed class NavGrid
             // walking or pillaring past one; the 7-tile disc round the swinging head let the plan graze it).
             NPC n = Main.npc[t.Npc];
             bool flat = n.aiStyle == NPCAIStyleID.ManEater;
+            // Spiked slimes shoot spike fans at a pilot within ~14 tiles (20-30 each; 65 life, 12 defense, beyond a wooden
+            // bow): jh_s15 lost 100 life in 10 s twice digging past one in the underground jungle. Priced over that range.
+            if (n.type is NPCID.SpikedJungleSlime or NPCID.SpikedIceSlime)
+            {
+                r = 15;
+                w = 3f * 40;
+            }
             if (flat)
             {
                 (cx, cy) = ((int)n.ai[0], (int)n.ai[1]);

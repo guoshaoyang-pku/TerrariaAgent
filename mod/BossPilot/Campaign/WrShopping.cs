@@ -113,7 +113,7 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         if (Chest < 0) return false;
         Chest ch = Main.chest[Chest];
         nav.Log?.Invoke($"chest {Chest} at {ch.x},{ch.y}: target (weighted estimate {best:F0})");
-        nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
+        nav.SetGoal(new SurfaceFirst(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]), ch.x - 4, ch.x + 5));
         openTicks = reachTicks = stuckTicks = 0;
         bestDist = float.MaxValue;
         return true;
@@ -134,7 +134,7 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
     {
         if (Chest < 0) return;
         Chest ch = Main.chest[Chest];
-        nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
+        nav.SetGoal(new SurfaceFirst(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]), ch.x - 4, ch.x + 5));
     }
 
     /// <summary>Ticks with no gain of 3 tiles toward the chest before it is given up (wrn6/wrn7_s55: a fixed 130 s per
