@@ -302,9 +302,32 @@ internal sealed class Combat
         if (Life(n) <= 0) Kills++;
     }
 
+    /// <summary>
+    /// The WR route's hellevator (set by the runner while it runs): heal only below 30% life and only while more than
+    /// 5 healing potions are held, so the Wall of Flesh row starts with them (pot2_s34: 10 crafted, 9 drunk on the way down).
+    /// </summary>
+    public static bool ShaftRules;
+
+    public static bool ShaftMayHeal(Player p)
+    {
+        int n = 0;
+        for (int i = 0; i < 58; i++) if (p.inventory[i].healLife > 0 && p.inventory[i].potion) n += p.inventory[i].stack;
+        return p.statLife < p.statLifeMax2 * 0.3f && n > 5;
+    }
+
     /// <summary>Quick heal below 45% life, or below 60% with hostiles around (a 60 s potion sickness follows).</summary>
     private void Heal(Player p)
     {
+        if (ShaftRules)
+        {
+            if (ShaftMayHeal(p) && !p.HasBuff(BuffID.PotionSickness) && p.potionDelay <= 0)
+            {
+                p.QuickHeal();
+                Heals++;
+                Log?.Invoke($"heal (shaft) at {p.statLife}");
+            }
+            return;
+        }
         // In the Lihzahrd Temple no sips at 60% that block the next potion for a minute (gw10: one at 285, then
         // the spike pit left 58 and nothing could follow): below 45% only, still a Lesser one while any is held
         // (the Greater ones are for Golem; a death in the temple costs a walk, the hazards it cleared stay cleared).

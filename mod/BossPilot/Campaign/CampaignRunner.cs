@@ -455,6 +455,7 @@ public sealed class CampaignRunner
         // A boss fight belongs to the plan (AutoPilot.SetControls): leave its controls alone.
         if (TrialRunner.Instance.Current == TrialRunner.Phase.Fighting) return;
         Navigator.ClearControls(p);
+        Combat.ShaftRules = cur.Exec is HellevatorTask;
         if (rescue != null)
         {
             rescue.Control(p);

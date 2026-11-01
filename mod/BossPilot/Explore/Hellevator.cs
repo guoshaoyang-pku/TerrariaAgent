@@ -133,7 +133,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             budget = thrown;
             segLimit = thrown;
         }
-        if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
+        if ((Combat.ShaftRules ? Combat.ShaftMayHeal(p) : p.statLife < p.statLifeMax2 / 2) && p.potionDelay == 0) p.QuickHeal();
 
         // The live sticks, by where each will go off (StickSim from its position, velocity and fuse;
         // refreshed every 5 ticks): the pilot keeps `Clear` rows over every predicted blast within
