@@ -294,6 +294,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     break;
                 }
                 if (!inHell && Shaft(p)) break;
+                if (inHell && dirt && LeaveHouse(p)) break;
+                if (inHell && dirt && DigDown(p)) break;
                 if (inHell && dirt && PillarUp(p)) break;
                 Nav.Control(p);
                 if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
@@ -325,7 +327,92 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
 
-    private int pillarX = -1, pillarFloor, pillarTicks, standRow;
+    private int digTicks;
+    private bool digDone;
+
+    /// <summary>
+    /// The row's start under the hell house (the site search prefers it so): a shaft straight down beside the house,
+    /// two columns wide, mined a row at a time so the pilot drops one row at a time (wofr8_s47: the navigator spent
+    /// two minutes wandering the cavern for the 43 rows down, digging and bridging under fire). Stops at the row,
+    /// at hellstone or lava in the way (left to the navigator), or after a minute. True while it holds the controls.
+    /// </summary>
+    private bool DigDown(Player p)
+    {
+        if (digDone) return false;
+        int row = Plan.Row, sx = Plan.Start;
+        int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+        if (feet >= row - 1 || ++digTicks > 3600) { digDone = true; return false; }
+        int px = (int)(p.Center.X / 16f);
+        // Walk over to the start's column along the floor the house stands on.
+        if (Math.Abs(px - sx) > 1)
+        {
+            if (Math.Abs(px - sx) > 30) { digDone = true; return false; }
+            if (Nav.Goal is not BoxGoal b || b.X0 != sx - 1 || b.Y0 != feet - 1) Nav.SetGoal(new BoxGoal(sx - 1, feet - 1, sx + 1, feet - 1));
+            Nav.Control(p);
+            if (Nav.Failure != null) digDone = true;
+            return true;
+        }
+        if (!Navigator.Grounded(p)) return true;
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+        {
+            var c = new Point(x, feet);
+            Tile t = Main.tile[c.X, c.Y];
+            if (!t.HasTile) continue;
+            bool lava = false;
+            for (int i = -1; i <= 1 && !lava; i++)
+            for (int j = 0; j <= 2 && !lava; j++)
+                lava = Main.tile[x + i, feet + j].LiquidAmount > 0 && Main.tile[x + i, feet + j].LiquidType == LiquidID.Lava;
+            if (t.TileType == TileID.Hellstone || lava) { digDone = true; note = $"dig down stopped at {c} ({(lava ? "lava" : "hellstone")})"; return false; }
+            Brake(p);
+            UseAt(p, Kit.PickSlot, c);
+            return true;
+        }
+        return true;
+    }
+
+    private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks;
+    private bool left0;
+
+    /// <summary>
+    /// Out of the sealed hell house (the bed spawn: every first attempt and every reload starts in it, and the
+    /// navigator found no way out, so the rescue recall came after 105 s): the door out with the pickaxe, a few
+    /// steps outside, the door hung again from there so the bed stays a spawn point (CheckSpawn), as hl_home does.
+    /// True while it holds the controls.
+    /// </summary>
+    private bool LeaveHouse(Player p)
+    {
+        if (left0 || HellHouseTask.Door is not (int dx, int top, int outDir)) return false;
+        if (++leaveTicks > 1800) { left0 = true; note = "leaving the hell house took too long"; return false; }
+        Tile d = Main.tile[dx, top + 1];
+        bool door = d.HasTile && d.TileType is TileID.ClosedDoor or TileID.OpenDoor;
+        bool outside = (p.Center.X / 16f - (dx + 0.5f)) * outDir >= 2.5f;
+        if (door && HellHouseTask.Inside(p))
+        {
+            Brake(p);
+            UseAt(p, Kit.PickSlot, new Point(dx, top + 1));
+            return true;
+        }
+        if (!door && !outside)
+        {
+            if (Nav.Goal is not BoxGoal b || b.X0 != dx + outDir * 3) Nav.SetGoal(new BoxGoal(dx + outDir * 3, top + 2, dx + outDir * 3, top + 2));
+            Nav.Control(p);
+            return true;
+        }
+        if (!door)
+        {
+            int slot = Bag.Find(p, it => it.type == ItemID.WoodenDoor);
+            if (slot >= 0 && Navigator.InReach(p, new Point(dx, top)))
+            {
+                Brake(p);
+                UseAt(p, slot, new Point(dx, top));
+                return true;
+            }
+        }
+        left0 = true;
+        GoToRow();
+        return false;
+    }
 
     /// <summary>
     /// The dynamite row usually runs through open cavern (no ground on it to arrive on, and the navigator finds no
@@ -340,10 +427,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         {
             // Already a cell of the row near the start: the navigator gets there itself.
             for (int x = Plan.Start - 3; x <= Plan.Start + 3; x++) if (IsRow(x, row)) return false;
-            for (int k = 0; k <= 30 && pillarX < 0; k++)
-            foreach (int x in new[] { Plan.Start + k, Plan.Start - k })
+            // The row grows both ways from its pillar, so any column of the span will do: the one nearest the pilot
+            // with the shortest pillar (wrn13_s47 wandered the cavern toward one picked beside the run's start).
+            int px = (int)(p.Center.X / 16f), bestCost = int.MaxValue;
+            for (int x = Plan.X0 + 2; x <= Plan.X1 - 3; x++)
             {
-                if (x <= Plan.X0 || x >= Plan.X1 - 1) continue;
                 int floor = -1;
                 for (int y = row; y <= row + 50; y++)
                 {
@@ -353,20 +441,23 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     if (Main.tile[x, y].HasTile || Main.tile[x + 1, y].HasTile) break;
                 }
                 if (floor <= row) continue;
+                int cost = Math.Abs(x - px) + 2 * (floor - row);
+                if (cost >= bestCost) continue;
+                bestCost = cost;
                 pillarX = x;
                 pillarFloor = floor;
-                Plan.Start = x;
-                note = $"pillar up at {x} from row {floor} to the row {row}";
-                Nav.SetGoal(new BoxGoal(x - 1, floor - 1, x + 1, floor - 1));
-                break;
             }
             if (pillarX < 0) return false;
+            Plan.Start = pillarX;
+            note = $"pillar up at {pillarX} from row {pillarFloor} to the row {row}";
+            Nav.SetGoal(new BoxGoal(pillarX - 1, pillarFloor - 1, pillarX + 1, pillarFloor - 1));
         }
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
         bool over = Math.Abs(p.Center.X / 16f - (pillarX + 1)) < 1.6f && feet <= pillarFloor && feet >= row;
-        if (over && feet == row && Navigator.Grounded(p) && IsRow(pillarX, row))
+        if (over && feet == row && Navigator.Grounded(p) && (IsRow(pillarX, row) || IsRow(pillarX + 1, row)))
         {
             // On the pillar's top at the row's height: the row grows from here.
+            if (!IsRow(pillarX, row)) Plan.Start = pillarX + 1;
             nextX = Origin + Dir;
             phase = Phase.Extend;
             phaseTicks = 0;
@@ -379,18 +470,28 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             else if (Nav.Failure != null) Nav.SetGoal(new BoxGoal(pillarX - 1, pillarFloor - 1, pillarX + 1, pillarFloor - 1));
             return true;
         }
-        int slot = Bag.Find(p, it => it.type == ItemID.DirtBlock);
-        if (slot < 0) return false;
+        // Dirt first, then any plain block: the navigator's bridges on the way down take the dirt first (Bag.FindBlock),
+        // and with none left the pilot stood idle at the pillar's foot beside the lava until a hit knocked it in
+        // (wb0/wf1, seed 47: 40 dirt and 362 stone at the checkpoint, "arrived" for 10-60 s, then lava).
+        int slot = Bag.FindBlock(p);
+        if (slot < 0)
+        {
+            Result = "fail: no blocks for the pillar";
+            return true;
+        }
         // Jump, and at the jump's top put a block where the feet were.
         Brake(p);
         if (Navigator.Grounded(p))
         {
+            if (UnderFire(p)) return true;
             standRow = feet;
-            p.controlJump = true;
+            // A held key jumps once (Player.releaseJump): press only after a release.
+            p.controlJump = p.releaseJump;
             return true;
         }
         p.controlJump = p.velocity.Y < 0f;
-        var cell = new Point(pillarX, standRow - 1);
+        // Under the body, wherever it drifted (wrn13_s47's pillar went into the column beside the feet).
+        var cell = new Point((int)(p.Center.X / 16f), standRow - 1);
         if (!Main.tile[cell.X, cell.Y].HasTile && p.position.Y + p.height <= cell.Y * 16 - 1) UseAt(p, slot, cell);
         return true;
     }
@@ -975,7 +1076,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (placeTicks == 1) mined++;
             return;
         }
-        int slot = dirt ? Bag.Find(p, it => it.type == ItemID.DirtBlock) : Bag.Find(p, IsPlatformItem);
+        int slot = dirt ? Bag.FindBlock(p) : Bag.Find(p, IsPlatformItem);
         if (slot < 0)
         {
             Result = $"fail: {(dirt ? "dirt" : "platforms")} ran out at x {nextX}";
@@ -986,6 +1087,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (!farBlock && Navigator.Grounded(p) && Navigator.InReach(p, cell) && !IsRow(cell.X, cell.Y))
         {
             Brake(p);
+            if (UnderFire(p)) return;
             // A platform that will not go in (liquid, an odd tile): a plain block serves as the row too.
             int block = Bag.FindBlock(p);
             UseAt(p, placeTicks > 120 && block >= 0 ? block : slot, cell);
@@ -1010,6 +1112,28 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     }
 
     private int offRow;
+    private int fireTicks;
+
+    /// <summary>
+    /// In hell, a hostile coming (contact predicted within 1 s, or an NPC within 12 tiles): no block goes in. The
+    /// pilot stands on what it has, and the combat layer, seeing it stand, fights first (wofr2/wb0: knocked off a
+    /// pillar jump or the row's edge into the lava). At most 10 s in a row, then 3 s of building, so a hell that
+    /// never empties does not stop the row.
+    /// </summary>
+    private bool UnderFire(Player p)
+    {
+        if (!inHell || Nav.Threats == null) return false;
+        bool fire = false;
+        foreach (Threat t in Nav.Threats.All)
+            if (t.Contact <= 60 || t.Npc >= 0 && Vector2.Distance(Main.npc[t.Npc].Center, p.Center) < 12f * 16f) fire = true;
+        if (!fire) fireTicks = 0;
+        else if (++fireTicks > 600)
+        {
+            if (fireTicks > 780) fireTicks = 0;
+            return false;
+        }
+        return fire;
+    }
 
     /// <summary>No block in the rows over the row cell at x (up to the headroom), other than one left standing.</summary>
     private bool HeadClear(int x)
@@ -1023,6 +1147,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     public override bool UsesItem => phase is Phase.Extend or Phase.Go;
     public override bool HoldStill => phase == Phase.Extend;
+    /// <summary>The trace's mode: the step's own phase (leaving the hell house, pillaring, laying) and the navigator's.</summary>
+    public override string Mode => (phase == Phase.Go && dirt && inHell ? (!left0 && HellHouseTask.Door != null ? "leave:" : !digDone ? "dig:" : pillarX >= 0 ? "pillar:" : "go:")
+        : phase == Phase.Extend ? $"lay{nextX}:" : phase + ":") + Nav.Mode;
     public override object Detail => Plan == null ? new { note, siting } : new { row = Plan.Row, span = new[] { Plan.X0, Plan.X1 }, start = Plan.Start, doll = Plan.ThrowX, shaft = shaftDepth, coils, pass, placed, mined, at = nextX, note, siting };
 }
 
@@ -1167,7 +1294,8 @@ internal static class WofRow
 
     public static RowPlan Plan(Player p, int length = 160, int behind = 40)
     {
-        var r = Common.Tactics.DynamiteWall.Search((int)(p.Center.X / 16f), Main.UnderworldLayer + 50, length, behind);
+        Point from = HellHouseTask.House is Point hh ? new Point(hh.X + 5, hh.Y - 1) : new Point((int)(p.Center.X / 16f), (int)(p.Bottom.Y / 16f));
+        var r = Common.Tactics.DynamiteWall.Search(from.X, Main.UnderworldLayer + 50, length, behind, buildCost: true, from: from);
         int back = -r.Dir, lava = -1;
         for (int d = 8; d <= behind + 80; d++)
         {

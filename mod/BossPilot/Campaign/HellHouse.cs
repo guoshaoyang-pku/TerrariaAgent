@@ -178,6 +178,14 @@ internal sealed class HellHouseTask(string mode) : Step
         }
     }
 
+    /// <summary>The built house's door: column and top row (a door's placement origin), and which way is out.</summary>
+    public static (int x, int top, int outDir)? Door => House is Point h
+        ? (Main.spawnTileX < h.X + 5 ? h.X : h.X + 9, h.Y - 3, Main.spawnTileX < h.X + 5 ? -1 : 1) : null;
+
+    /// <summary>The pilot stands inside the built house (its bed spawn: where a reload or a death puts it).</summary>
+    public static bool Inside(Player p) => House is Point h && p.Center.X / 16f > h.X + 0.5f && p.Center.X / 16f < h.X + 9.5f
+        && p.Bottom.Y / 16f > h.Y - 4.5f && p.Bottom.Y / 16f < h.Y + 0.5f;
+
     private bool InHouse(Player p)
     {
         float tx = p.Center.X / 16f, ty = p.Bottom.Y / 16f;
@@ -548,7 +556,7 @@ internal sealed class HellHouseTask(string mode) : Step
                 // The doorway opens onto the hellevator's tunnel: every cell of it within 2 of rock, a pocket under
                 // maxRoomTiles, so WorldGen.CheckRoom still passes (wrn6_s47). CheckSpawn also wants the 3x3 over the
                 // bed clear of solid tiles: a block there breaks it (Plug mines it out again).
-                Point c = new(s.X, s.Y - 2);
+                Point c = new(s.X, s.Y - 3); // the row over the bed (y-2 is the bed itself: wrn14_s47 "cannot block the bed")
                 int block = Bag.FindBlock(p);
                 if (block < 0 || phaseTicks > 2400)
                 {

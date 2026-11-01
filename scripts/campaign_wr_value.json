@@ -1,0 +1,228 @@
+{
+ "_doc": "Round 5 test route (wr-jungle-dyn): scripts/campaign_wr.json up to x_dynamite with the dynamite leg on, a 5-room house, the jungle crawl until 20 gold of coins + sellable loot (until value:2000), home, sell everything Purse.Junk names and buy Dynamite. Not the WR route itself.",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "none",
+ "segments": [
+  {
+   "name": "o_wood",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 1200
+  },
+  {
+   "name": "o_bench",
+   "type": "craft",
+   "item": "WorkBench"
+  },
+  {
+   "name": "o_sword",
+   "type": "craft",
+   "item": "WoodenSword",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "o_bow",
+   "type": "craft",
+   "item": "WoodenBow"
+  },
+  {
+   "name": "d_bottle",
+   "type": "desert_bottle",
+   "max_seconds": 600,
+   "attempts": 3
+  },
+  {
+   "name": "d_equip",
+   "type": "equip"
+  },
+  {
+   "name": "h_home",
+   "type": "home",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_wood",
+   "type": "chop",
+   "count": 320,
+   "max_seconds": 1200
+  },
+  {
+   "name": "h_walls",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 200
+  },
+  {
+   "name": "h_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 6
+  },
+  {
+   "name": "h_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 5
+  },
+  {
+   "name": "h_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 6
+  },
+  {
+   "name": "h_gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 3
+   },
+   "skip_if": {
+    "Torch": 8
+   },
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_torch",
+   "type": "craft",
+   "item": "Torch",
+   "count": 8,
+   "optional": true,
+   "attempts": 1,
+   "_why": "a room needs a light (wrn2: 3 of 4 houses stopped 'out of Torch')"
+  },
+  {
+   "name": "h_house",
+   "type": "house",
+   "count": 5,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "checkpoint": true,
+   "_why": "five rooms: Guide, Merchant, Nurse (a Life Crystal used), Demolitionist, and one for the Arms Dealer (a Boomstick from a jungle chest lets him in first)"
+  },
+  {
+   "name": "g_gate",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "j_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 30,
+   "skip_if": {
+    "WoodenArrow": 500
+   },
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)"
+  },
+  {
+   "name": "j_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 750,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "25 per Wood + Stone Block at the Work Bench (f2_s34: 300 were gone by the night at the home shaft)"
+  },
+  {
+   "name": "j_back",
+   "type": "home",
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "_why": "j_stone digs under the house: the jungle leg started 50 rows down and tunnelled under seed 15's desert (Antlion Chargers, ~1 death a run)"
+  },
+  {
+   "name": "j_chests",
+   "type": "jungle_accessories",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true,
+   "until": "value:2000",
+   "_why": "the Dynamite money: stop once coins + Purse.Sellable reach 20 gold (100 sticks at 19 s + margin)"
+  },
+  {
+   "name": "j_equip",
+   "type": "equip"
+  },
+  {
+   "name": "x_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 500,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the jungle's stone into more arrows for the night at the home shaft"
+  },
+  {
+   "name": "x_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 300,
+   "partial": true,
+   "reserve": {
+    "Torch": 6
+   },
+   "optional": true,
+   "attempts": 1,
+   "_why": "the held torches and gel (median 11 each before the hellevator) into Flaming Arrows: 7 a hit + burning against 5; a Wooden Bow did ~5 a hit to cavern Skeletons. Shot first on the walks (Bag.SortArrows)"
+  },
+  {
+   "name": "j_home",
+   "type": "home",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "_why": "sell and buy at the house: x_dynamite started where the jungle left the pilot (cg6b_s15)"
+  },
+  {
+   "name": "g_topup",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "x_dynamite",
+   "type": "buy_dynamite",
+   "count": 170,
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true,
+   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land",
+   "sell": [
+    "auto"
+   ]
+  },
+  {
+   "name": "x_end",
+   "type": "end"
+  }
+ ],
+ "reload": true,
+ "flags": {
+  "dynamite_leg": true
+ }
+}

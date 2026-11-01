@@ -34,22 +34,26 @@ public sealed class DynamiteWall : BossPlan
     /// <summary>The harness kit's dynamite slot; a campaign bag keeps it wherever Bag.Organize put it.</summary>
     private const int Fuse = 295, Slot = 9;
 
-    public DynamiteWall(BossPlan inner, int length = 160, int behind = 40)
+    /// <summary>Sticks the harness kit carries (n&lt;count&gt;; 0: the bow alone on the same row).</summary>
+    private readonly int sticks;
+
+    public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
         Inner = inner as WallOfFlesh ?? throw new ArgumentException("dynamite_wall wraps the Wall of Flesh plan");
         this.length = length;
         this.behind = behind;
+        this.sticks = sticks;
     }
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40;
+        int l = 160, b = 40, n = 999;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; }
         }
-        return new DynamiteWall(inner, l, b);
+        return new DynamiteWall(inner, l, b, n);
     }
 
     public override string Boss => Inner.Boss;
@@ -90,7 +94,7 @@ public sealed class DynamiteWall : BossPlan
     /// the underworld from the shaft's bottom for a better stretch, on the same side of the center), every row
     /// of the band; `fallbackRow` when nothing scores. Callable from a run (the campaign's wof_row step).
     /// </summary>
-    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40)
+    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false, Point? from = null)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
@@ -102,6 +106,24 @@ public sealed class DynamiteWall : BossPlan
             for (int r = Main.maxTilesY - 165; r <= Main.maxTilesY - 95; r++)
             {
                 int score = Score(x0, x1, r, out int fit, out _) - Math.Abs(off) / 25;
+                // A run lays the row itself: every cell of it not ground already is a block of dirt, and with no ground
+                // on it at all the pilot first pillars up to it from the floor (the cheapest pillar in the span).
+                if (buildCost) score -= BuildCost(x0, x1, r);
+                // The trip there from the hell house (the run's spawn point in the underworld): columns plus twice the
+                // rows, as walking and dropping cost (every w_row death in wr-survival.md came on that trip, ~4 hp/s).
+                if (from is Point o) score -= (Math.Abs(sx - o.X) + 2 * Math.Abs(r - o.Y)) / 4;
+                // The row's first stretch, every column: where the pilot stands longest (its start, the first cells
+                // laid); lava or hellstone at the body there burned it down in 3 s (wofr8_s47 at 2250-2253).
+                if (buildCost)
+                    for (int x = sx - 3; x <= sx + 24; x++)
+                    {
+                        int cx2 = sx + (x - sx) * dir;
+                        for (int y = r - 3; y <= r; y++)
+                        {
+                            Tile t = Main.tile[cx2, y];
+                            if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava || t.HasTile && t.TileType == TileID.Hellstone) score -= 30;
+                        }
+                    }
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }
@@ -117,6 +139,33 @@ public sealed class DynamiteWall : BossPlan
     private static (int, int) siteFor;
     private static (int x0, int x1) span;
     private static Point site;
+
+    /// <summary>
+    /// Blocks a run spends on the row at r over x0..x1: the cells not solid already, plus (when none is) the shortest
+    /// dirt pillar from the floor up to it. The mouth fit still dominates: a row through open cavern costs ~200 here.
+    /// </summary>
+    private static int BuildCost(int x0, int x1, int r)
+    {
+        int dirt = 0, ground = 0, pillar = 60, hell = 0;
+        for (int x = x0; x <= x1; x += 4)
+        {
+            Tile t = Main.tile[x, r];
+            // Hellstone on the row or in the body's rows over it burns the pilot standing there (Burning, no hit:
+            // wofr5_s47 lost 15 hp/s at the row's start) and lets lava out when mined.
+            for (int hy = r - 3; hy <= r; hy++)
+                if (Main.tile[x, hy].HasTile && Main.tile[x, hy].TileType == TileID.Hellstone) hell++;
+            if (t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType]) ground++;
+            else dirt += 4;
+            int y = r + 1;
+            while (y < r + 60 && !(Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) && Main.tile[x, y].LiquidAmount == 0) y++;
+            // A floor on the lava shore (lava within 3 columns at its height) is where the pilot burns while it pillars.
+            bool shore = false;
+            for (int k = -3; k <= 3 && !shore; k++)
+                shore = Main.tile[x + k, y - 1].LiquidAmount > 0 && Main.tile[x + k, y - 1].LiquidType == LiquidID.Lava;
+            if (Main.tile[x, y].LiquidAmount == 0) pillar = Math.Min(pillar, y - r + (shore ? 40 : 0));
+        }
+        return dirt + (ground == 0 ? pillar : 0) + 30 * hell;
+    }
 
     /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>
     private static int Score(int x0, int x1, int r, out int fit, out int dig)
@@ -274,8 +323,9 @@ public sealed class DynamiteWall : BossPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Inner.GrantLoadout(p, s);
+        if (sticks <= 0) return;
         p.inventory[Slot].SetDefaults(ItemID.Dynamite);
-        p.inventory[Slot].stack = 999;
+        p.inventory[Slot].stack = sticks;
     }
 
     /// <summary>The sticks thrown and when they go off: each expected hit takes ~490 (mouth + an eye) then.</summary>

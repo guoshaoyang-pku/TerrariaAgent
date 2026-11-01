@@ -449,6 +449,9 @@ internal sealed class ThreatSet
         float ai0 = pr.ai[0];
         int updates = 1 + pr.extraUpdates, life = pr.timeLeft;
         bool arrow = pr.aiStyle == ProjAIStyleID.Arrow, falling = pr.aiStyle == ProjAIStyleID.FallingTile, alive = true;
+        // Demon Sickles (Projectile.AI aiStyle 18): slow for 30 ticks, then x1.06 a tick up to tick 100. Taken as
+        // flying on at the slow speed, a sickle 10 tiles off read as never arriving (wb0: 3 of 12 hell deaths).
+        bool sickle = pr.aiStyle == 18 && pr.type is not (ProjectileID.IceSickle or ProjectileID.DeathSickle);
         track[0] = new HitBox(c.X, c.Y, hw, hh);
         for (int k = 1; k <= Threat.Horizon; k++)
         {
@@ -456,6 +459,7 @@ internal sealed class ThreatSet
             {
                 ai0++;
                 if (arrow && ai0 >= 15f) v.Y = Math.Min(v.Y + 0.1f, 16f);
+                else if (sickle && ai0 >= 30f && ai0 < 100f) v *= 1.06f;
                 else if (falling) v.Y = Math.Min(v.Y + 0.41f, 10f);
                 c += v;
                 if (pr.tileCollide && Solid(c.X, c.Y)) alive = false;
