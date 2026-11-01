@@ -72,6 +72,7 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
     private readonly HashSet<Point> tried = [];
     private bool atDoor;
     private int doorWalks, airTicks, retreat, retreatTicks, retreats;
+    private bool wentHome, homing;
 
     private void Next(Player p)
     {
@@ -80,7 +81,9 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
         if (!atDoor)
         {
             room = null;
-            Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = Main.dungeonX, Y = Main.dungeonY - 1, Start = "continue" }), p);
+            // The landmark walk keeps to the surface: the fight site can be 160 tiles out and a respawn is at home
+            // (wrn14 seed 15: a plain goto from 900 tiles east failed "no path: exhausted" every time).
+            Begin(TaskExec.Create(new ExploreTask { Type = "landmark", Target = "dungeon", Start = "continue" }), p);
             return;
         }
         var all = Rooms(row);
@@ -115,6 +118,9 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
     {
         Tick++;
         if (Result != null) return;
+        // Bones are worth 1 copper: Bag.MakeRoom trashes them first when the bag fills (kb6_s15: 72 kills, 0 Bones).
+        for (int i = 0; i < 50; i++)
+            if (p.inventory[i].type == ItemID.Bone) p.inventory[i].favorited = true;
         int bones = Bag.Count(p, ItemID.Bone), kills = (Combat?.Kills ?? 0) - kills0;
         if (bones >= count)
         {
@@ -157,6 +163,18 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
             Next(p);
             return;
         }
+        if (homing)
+        {
+            if (sub.Result == null)
+            {
+                sub.Control(p);
+                return;
+            }
+            homing = false;
+            log.Add(new { home = sub.Result });
+            Next(p);
+            return;
+        }
         if (sub.Result == null) sub.Control(p);
         if (!hunting && !atDoor)
         {
@@ -164,10 +182,20 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
             if (sub.Result == "success" || Vector2.Distance(p.Center, new Vector2(Main.dungeonX, Main.dungeonY) * 16f) < 12 * 16f) atDoor = true;
             else
             {
-                log.Add(new { door = sub.Result, at = new[] { (int)(p.Center.X / 16f), (int)(p.Center.Y / 16f) } });
+                log.Add(new { door = sub.Result, at = new[] { (int)(p.Center.X / 16f), (int)(p.Center.Y / 16f) }, map = doorWalks == 0 ? Around(p) : null });
                 // Land before the next try (a replan in mid-air finds no start), but not forever (hanging in a cobweb).
                 if (!Navigator.Grounded(p) && ++airTicks < 300) return;
                 airTicks = 0;
+                // Shut in where the pickaxe cannot dig out (wrn14 seed 15: a crimstone chasm the walk back fell into,
+                // every replan "exhausted"): home by the recall item, and the walk again from there.
+                if (sub.Result.Contains("exhausted") && !wentHome && HomeTask.RecallSlot(p) >= 0)
+                {
+                    wentHome = true;
+                    log.Add(new { home = "recall" });
+                    Begin(new HomeTask(), p);
+                    homing = true;
+                    return;
+                }
                 if (++doorWalks > 8)
                 {
                     Result = "fail: cannot reach the dungeon entrance";
@@ -198,6 +226,21 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
         if (sub.Result == null && quietTicks < 5400) return;
         log.Add(new { room = new[] { room.Value.X, room.Value.Y }, hunt = sub.Result ?? "quiet", kills, bones = bones - bones0, at_s = Math.Round(Tick / 60.0, 1) });
         Next(p);
+    }
+
+    /// <summary>The ground around the pilot as text: # solid, ~ liquid, P pilot, . open.</summary>
+    private static string[] Around(Player p)
+    {
+        Point n = Navigator.NodeOf(p);
+        var rows = new List<string>();
+        for (int y = n.Y - 14; y <= n.Y + 10; y++)
+        {
+            var sb = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = n.X - 40; x <= n.X + 25; x++)
+                sb.Append(x == n.X && y == n.Y ? 'P' : Navigator.SolidTile(x, y) ? '#' : Main.tile[x, y].LiquidAmount > 0 ? '~' : Main.tile[x, y].HasTile ? 'f' : '.');
+            rows.Add(sb.ToString());
+        }
+        return [.. rows];
     }
 
     public override bool UsesItem => sub?.UsesItem == true;
