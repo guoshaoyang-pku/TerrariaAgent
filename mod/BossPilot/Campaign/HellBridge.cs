@@ -465,7 +465,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         return true;
     }
 
-    private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks;
+    private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks, exitTries;
     private bool left0;
 
     /// <summary>
@@ -483,11 +483,22 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         bool outside = (p.Center.X / 16f - (dx + 0.5f)) * outDir >= 2.5f;
         if (door && HellHouseTask.Inside(p))
         {
+            // Hung again from inside after a stalled step out: one more try, then the navigator's own way.
+            if (leaveTicks > 600)
+            {
+                if (exitTries++ >= 1) { left0 = true; note = "could not step out of the hell house"; GoToRow(); return false; }
+                leaveTicks = 0;
+                Nav.SetGoal(new BoxGoal(dx + outDir * 3, top + 2, dx + outDir * 3, top + 2));
+            }
             Brake(p);
             UseAt(p, Kit.PickSlot, new Point(dx, top + 1));
             return true;
         }
-        if (!door && !outside)
+        // The door out is the window in which the bed is no spawn (Player.CheckSpawn wants the room closed): a recall or a
+        // death then lands at the world spawn (spawn4_s47: the stuck-rescue recalled it mid-exit). The step out gets 10 s;
+        // stalled, the door goes back up from wherever the pilot stands, outside or in.
+        bool stalled = leaveTicks > 600 || Nav.Failure != null;
+        if (!door && !outside && !stalled)
         {
             if (Nav.Goal is not BoxGoal b || b.X0 != dx + outDir * 3) Nav.SetGoal(new BoxGoal(dx + outDir * 3, top + 2, dx + outDir * 3, top + 2));
             Nav.Control(p);
@@ -496,13 +507,17 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (!door)
         {
             int slot = Bag.Find(p, it => it.type == ItemID.WoodenDoor);
-            if (slot >= 0 && Navigator.InReach(p, new Point(dx, top)))
+            if (slot >= 0 && Navigator.InReach(p, new Point(dx, top)) && leaveTicks < 1500)
             {
                 Brake(p);
+                // Not from inside the doorway itself (the door will not go in over the body): a step back into the room.
+                if (Math.Abs(p.Center.X / 16f - (dx + 0.5f)) < 1.5f) { if (outDir > 0) p.controlLeft = true; else p.controlRight = true; }
                 UseAt(p, slot, new Point(dx, top));
                 return true;
             }
+            note = "the hell house door could not be hung again";
         }
+
         left0 = true;
         GoToRow();
         return false;
