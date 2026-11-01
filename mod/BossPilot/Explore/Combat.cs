@@ -455,10 +455,11 @@ internal sealed class Combat
 
     /// <summary>
     /// A thrown weapon that is its own ammo (Throwing Knife, Shuriken, Javelin...): held in the bow's slot and used
-    /// like the bow (the game spends one per throw).
+    /// like the bow (the game spends one per throw). Not Bones: thrown too, but the dungeon_bones step collects them
+    /// for the route's recipes (wrn15 seeds 15/34: the bag's count went down while killing).
     /// </summary>
     public static bool Thrown(Item it) =>
-        !it.IsAir && it.consumable && it.useAmmo == 0 && it.shoot > ProjectileID.None && it.damage > 0 && it.createTile < 0
+        !it.IsAir && it.type != ItemID.Bone && it.consumable && it.useAmmo == 0 && it.shoot > ProjectileID.None && it.damage > 0 && it.createTile < 0
         && it.CountsAsClass(DamageClass.Ranged);
 
     /// <summary>Damage per second on this NPC (its defense taken off as the game does, at least 1 a hit).</summary>
