@@ -215,7 +215,9 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
                 // Natural blocks and plants in the rooms go; the house's own tiles stay (a retry after a death).
                 // Furniture counts as ours only on (or under) the cells planned for it; a station left
                 // behind by an earlier craft is in the way like any other tile.
-                return !t.HasTile || IsOurs(j.Cell) || t.TileType is TileID.ClosedDoor or TileID.OpenDoor or TileID.WorkBenches or TileID.Chairs or TileID.Torches or TileID.Beds && OurObjectCell(j.Cell)
+                // The door column holds only the door: a bench left there by a craft at the site (wrn12 seed 47) goes.
+                return !t.HasTile || IsOurs(j.Cell) || t.TileType is TileID.ClosedDoor or TileID.OpenDoor && OurObjectCell(j.Cell)
+                    || t.TileType is TileID.WorkBenches or TileID.Chairs or TileID.Torches or TileID.Beds && OurObjectCell(j.Cell) && (j.Cell.X - x0) % Pitch != 0
                     || !Main.tileSolid[t.TileType] && !Main.tileCut[t.TileType] && !Main.tileAxe[t.TileType] && !Main.tileFrameImportant[t.TileType];
             case Kind.Block:
                 return Navigator.SolidTile(j.Cell.X, j.Cell.Y);
