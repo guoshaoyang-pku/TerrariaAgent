@@ -17,6 +17,13 @@ public sealed class CampaignJob
     [JsonPropertyName("spawns")] public bool Spawns { get; init; } = true;
     /// <summary>Save world + player + campaign state after every segment marked checkpoint (or all: "every").</summary>
     [JsonPropertyName("checkpoints")] public string Checkpoints { get; init; } = "marked";
+    /// <summary>
+    /// Death recovery (save/load allowed): a checkpoint before every risky segment and every 60 game seconds on
+    /// the ground, and a death reloads the newest one instead of respawning (scripts/run_campaign.py restarts the
+    /// server from it; the clock keeps the ticks lost plus 600 per reload). Three reloads of one segment at one
+    /// cause fall back to the respawn.
+    /// </summary>
+    [JsonPropertyName("reload")] public bool Reload { get; init; }
     /// <summary>Continue from the checkpoint the runner staged in the save dir (player file + state.json).</summary>
     [JsonPropertyName("resume")] public bool Resume { get; init; }
     /// <summary>Whole-campaign limits: game hours and deaths.</summary>
