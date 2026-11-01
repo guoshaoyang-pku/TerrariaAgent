@@ -773,6 +773,8 @@ public sealed class CampaignRunner
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
             case "doll":
                 return new DollTask(() => hellRow);
+            case "desert_bottle":
+                return new DesertBottleTask(s.X, s.Y);
             case "loot":
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
             case "take_tile":

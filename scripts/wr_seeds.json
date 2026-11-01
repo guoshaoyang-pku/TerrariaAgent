@@ -1,0 +1,1257 @@
+{
+ "_doc": "scripts/desert_prefilter.py: Classic Crimson small worlds with a Sandstorm in a Bottle chest within |dx| <= 600 of spawn and above rockLayer + 150; 'bottles' lists every bottle chest, best first.",
+ "accepted": [
+  15,
+  19,
+  34,
+  47,
+  55,
+  56
+ ],
+ "scanned": 60,
+ "seeds": [
+  {
+   "seed": 1,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2097,
+    307
+   ],
+   "surface": 337,
+   "rock": 403,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c1/Worlds/arena.wld"
+  },
+  {
+   "seed": 2,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2103,
+    225
+   ],
+   "surface": 294,
+   "rock": 474,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c2/Worlds/arena.wld"
+  },
+  {
+   "seed": 3,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2098,
+    270
+   ],
+   "surface": 323,
+   "rock": 425,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c3/Worlds/arena.wld"
+  },
+  {
+   "seed": 4,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2103,
+    215
+   ],
+   "surface": 337,
+   "rock": 511,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c4/Worlds/arena.wld"
+  },
+  {
+   "seed": 5,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2098,
+    207
+   ],
+   "surface": 337,
+   "rock": 415,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c5/Worlds/arena.wld"
+  },
+  {
+   "seed": 6,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2104,
+    241
+   ],
+   "surface": 337,
+   "rock": 451,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c6/Worlds/arena.wld"
+  },
+  {
+   "seed": 7,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2099,
+    308
+   ],
+   "surface": 337,
+   "rock": 445,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c7/Worlds/arena.wld"
+  },
+  {
+   "seed": 8,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2104,
+    209
+   ],
+   "surface": 307,
+   "rock": 565,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c8/Worlds/arena.wld"
+  },
+  {
+   "seed": 9,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2099,
+    209
+   ],
+   "surface": 337,
+   "rock": 565,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c9/Worlds/arena.wld"
+  },
+  {
+   "seed": 10,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2105,
+    300
+   ],
+   "surface": 337,
+   "rock": 463,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c10/Worlds/arena.wld"
+  },
+  {
+   "seed": 11,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2100,
+    278
+   ],
+   "surface": 337,
+   "rock": 421,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c11/Worlds/arena.wld"
+  },
+  {
+   "seed": 12,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2105,
+    238
+   ],
+   "surface": 337,
+   "rock": 421,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c12/Worlds/arena.wld"
+  },
+  {
+   "seed": 13,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2100,
+    227
+   ],
+   "surface": 308,
+   "rock": 494,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c13/Worlds/arena.wld"
+  },
+  {
+   "seed": 14,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2095,
+    250
+   ],
+   "surface": 337,
+   "rock": 439,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c14/Worlds/arena.wld"
+  },
+  {
+   "seed": 15,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2101,
+    245
+   ],
+   "surface": 316,
+   "rock": 496,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 2501,
+     "y": 273,
+     "dx": 400,
+     "dy": 28,
+     "depth_below_surface": -43,
+     "below_rock": -223,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "703 x8",
+      "965 x67",
+      "40 x46",
+      "28 x5",
+      "2350 x5",
+      "290 x1",
+      "72 x23",
+      "9 x73"
+     ],
+     "reachable": true
+    }
+   ],
+   "accepted": true,
+   "world": ".runs/_world_c15/Worlds/arena.wld"
+  },
+  {
+   "seed": 16,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2095,
+    205
+   ],
+   "surface": 318,
+   "rock": 420,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c16/Worlds/arena.wld"
+  },
+  {
+   "seed": 17,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2101,
+    262
+   ],
+   "surface": 337,
+   "rock": 499,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c17/Worlds/arena.wld"
+  },
+  {
+   "seed": 18,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2096,
+    229
+   ],
+   "surface": 337,
+   "rock": 475,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c18/Worlds/arena.wld"
+  },
+  {
+   "seed": 19,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2102,
+    299
+   ],
+   "surface": 337,
+   "rock": 505,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 1704,
+     "y": 355,
+     "dx": -398,
+     "dy": 56,
+     "depth_below_surface": 18,
+     "below_rock": -150,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "3093 x1",
+      "168 x4",
+      "704 x6",
+      "965 x79",
+      "28 x4",
+      "2350 x3",
+      "290 x2",
+      "8 x13"
+     ],
+     "reachable": true
+    }
+   ],
+   "accepted": true,
+   "world": ".runs/_world_c19/Worlds/arena.wld"
+  },
+  {
+   "seed": 20,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2096,
+    294
+   ],
+   "surface": 337,
+   "rock": 427,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c20/Worlds/arena.wld"
+  },
+  {
+   "seed": 21,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2102,
+    254
+   ],
+   "surface": 322,
+   "rock": 472,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c21/Worlds/arena.wld"
+  },
+  {
+   "seed": 22,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2097,
+    281
+   ],
+   "surface": 337,
+   "rock": 499,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c22/Worlds/arena.wld"
+  },
+  {
+   "seed": 23,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2103,
+    277
+   ],
+   "surface": 337,
+   "rock": 433,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c23/Worlds/arena.wld"
+  },
+  {
+   "seed": 24,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2097,
+    245
+   ],
+   "surface": 337,
+   "rock": 451,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c24/Worlds/arena.wld"
+  },
+  {
+   "seed": 25,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2103,
+    221
+   ],
+   "surface": 337,
+   "rock": 541,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c25/Worlds/arena.wld"
+  },
+  {
+   "seed": 26,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2098,
+    287
+   ],
+   "surface": 337,
+   "rock": 439,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c26/Worlds/arena.wld"
+  },
+  {
+   "seed": 27,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2104,
+    255
+   ],
+   "surface": 303,
+   "rock": 531,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c27/Worlds/arena.wld"
+  },
+  {
+   "seed": 28,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2098,
+    288
+   ],
+   "surface": 337,
+   "rock": 439,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c28/Worlds/arena.wld"
+  },
+  {
+   "seed": 29,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2104,
+    239
+   ],
+   "surface": 337,
+   "rock": 451,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c29/Worlds/arena.wld"
+  },
+  {
+   "seed": 30,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2099,
+    206
+   ],
+   "surface": 337,
+   "rock": 451,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c30/Worlds/arena.wld"
+  },
+  {
+   "seed": 31,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2105,
+    217
+   ],
+   "surface": 337,
+   "rock": 517,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c31/Worlds/arena.wld"
+  },
+  {
+   "seed": 32,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2099,
+    273
+   ],
+   "surface": 337,
+   "rock": 421,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c32/Worlds/arena.wld"
+  },
+  {
+   "seed": 33,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2105,
+    209
+   ],
+   "surface": 337,
+   "rock": 469,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c33/Worlds/arena.wld"
+  },
+  {
+   "seed": 34,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2100,
+    225
+   ],
+   "surface": 332,
+   "rock": 470,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 1931,
+     "y": 301,
+     "dx": -169,
+     "dy": 76,
+     "depth_below_surface": -31,
+     "below_rock": -169,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "4345 x1",
+      "965 x88",
+      "40 x36",
+      "72 x22"
+     ],
+     "reachable": true
+    }
+   ],
+   "accepted": true,
+   "world": ".runs/_world_c34/Worlds/arena.wld"
+  },
+  {
+   "seed": 35,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2095,
+    231
+   ],
+   "surface": 301,
+   "rock": 433,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c35/Worlds/arena.wld"
+  },
+  {
+   "seed": 36,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2100,
+    211
+   ],
+   "surface": 319,
+   "rock": 457,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 1463,
+     "y": 288,
+     "dx": -637,
+     "dy": 77,
+     "depth_below_surface": -31,
+     "below_rock": -169,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "282 x41",
+      "4345 x1",
+      "40 x42",
+      "28 x3",
+      "2350 x5",
+      "299 x2",
+      "8 x14",
+      "72 x27"
+     ],
+     "reachable": false
+    }
+   ],
+   "accepted": false,
+   "world": ".runs/_world_c36/Worlds/arena.wld"
+  },
+  {
+   "seed": 37,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2095,
+    258
+   ],
+   "surface": 337,
+   "rock": 427,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c37/Worlds/arena.wld"
+  },
+  {
+   "seed": 38,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2101,
+    241
+   ],
+   "surface": 337,
+   "rock": 499,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c38/Worlds/arena.wld"
+  },
+  {
+   "seed": 39,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2096,
+    286
+   ],
+   "surface": 337,
+   "rock": 421,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c39/Worlds/arena.wld"
+  },
+  {
+   "seed": 40,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2101,
+    205
+   ],
+   "surface": 315,
+   "rock": 495,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c40/Worlds/arena.wld"
+  },
+  {
+   "seed": 41,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2096,
+    227
+   ],
+   "surface": 312,
+   "rock": 528,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c41/Worlds/arena.wld"
+  },
+  {
+   "seed": 42,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2102,
+    273
+   ],
+   "surface": 315,
+   "rock": 441,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c42/Worlds/arena.wld"
+  },
+  {
+   "seed": 43,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2097,
+    244
+   ],
+   "surface": 337,
+   "rock": 481,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c43/Worlds/arena.wld"
+  },
+  {
+   "seed": 44,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2102,
+    234
+   ],
+   "surface": 335,
+   "rock": 539,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c44/Worlds/arena.wld"
+  },
+  {
+   "seed": 45,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2097,
+    294
+   ],
+   "surface": 337,
+   "rock": 451,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c45/Worlds/arena.wld"
+  },
+  {
+   "seed": 46,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2103,
+    285
+   ],
+   "surface": 337,
+   "rock": 457,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c46/Worlds/arena.wld"
+  },
+  {
+   "seed": 47,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2098,
+    227
+   ],
+   "surface": 337,
+   "rock": 439,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 2503,
+     "y": 283,
+     "dx": 405,
+     "dy": 56,
+     "depth_below_surface": -54,
+     "below_rock": -156,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "279 x185",
+      "704 x4",
+      "965 x54",
+      "40 x47",
+      "28 x3",
+      "2350 x5",
+      "2325 x2",
+      "31 x10",
+      "9 x82"
+     ],
+     "reachable": true
+    }
+   ],
+   "accepted": true,
+   "world": ".runs/_world_c47/Worlds/arena.wld"
+  },
+  {
+   "seed": 48,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2103,
+    296
+   ],
+   "surface": 337,
+   "rock": 469,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c48/Worlds/arena.wld"
+  },
+  {
+   "seed": 49,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2098,
+    262
+   ],
+   "surface": 337,
+   "rock": 445,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c49/Worlds/arena.wld"
+  },
+  {
+   "seed": 50,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2104,
+    214
+   ],
+   "surface": 337,
+   "rock": 469,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c50/Worlds/arena.wld"
+  },
+  {
+   "seed": 51,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2099,
+    293
+   ],
+   "surface": 324,
+   "rock": 546,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c51/Worlds/arena.wld"
+  },
+  {
+   "seed": 52,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2104,
+    259
+   ],
+   "surface": 337,
+   "rock": 421,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 1326,
+     "y": 283,
+     "dx": -778,
+     "dy": 24,
+     "depth_below_surface": -54,
+     "below_rock": -138,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "168 x4",
+      "20 x7",
+      "965 x54",
+      "40 x32",
+      "2350 x5"
+     ],
+     "reachable": false
+    }
+   ],
+   "accepted": false,
+   "world": ".runs/_world_c52/Worlds/arena.wld"
+  },
+  {
+   "seed": 53,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2099,
+    205
+   ],
+   "surface": 320,
+   "rock": 440,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c53/Worlds/arena.wld"
+  },
+  {
+   "seed": 54,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2105,
+    210
+   ],
+   "surface": 337,
+   "rock": 493,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c54/Worlds/arena.wld"
+  },
+  {
+   "seed": 55,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2100,
+    281
+   ],
+   "surface": 337,
+   "rock": 505,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 2577,
+     "y": 345,
+     "dx": 477,
+     "dy": 64,
+     "depth_below_surface": 8,
+     "below_rock": -160,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "279 x169",
+      "2325 x1"
+     ],
+     "reachable": true
+    }
+   ],
+   "accepted": true,
+   "world": ".runs/_world_c55/Worlds/arena.wld"
+  },
+  {
+   "seed": 56,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2105,
+    225
+   ],
+   "surface": 337,
+   "rock": 439,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [
+    {
+     "x": 1720,
+     "y": 290,
+     "dx": -385,
+     "dy": 65,
+     "depth_below_surface": -47,
+     "below_rock": -149,
+     "kind": "pyramid",
+     "items": [
+      "SandstorminaBottle x1",
+      "3093 x1",
+      "20 x7",
+      "40 x27",
+      "28 x3",
+      "2350 x4",
+      "299 x2",
+      "72 x29"
+     ],
+     "reachable": true
+    }
+   ],
+   "accepted": true,
+   "world": ".runs/_world_c56/Worlds/arena.wld"
+  },
+  {
+   "seed": 57,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2100,
+    264
+   ],
+   "surface": 321,
+   "rock": 417,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c57/Worlds/arena.wld"
+  },
+  {
+   "seed": 58,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2095,
+    247
+   ],
+   "surface": 337,
+   "rock": 535,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c58/Worlds/arena.wld"
+  },
+  {
+   "seed": 59,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2101,
+    225
+   ],
+   "surface": 337,
+   "rock": 505,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c59/Worlds/arena.wld"
+  },
+  {
+   "seed": 60,
+   "crimson": true,
+   "mode": 0,
+   "spawn": [
+    2095,
+    272
+   ],
+   "surface": 337,
+   "rock": 439,
+   "size": [
+    4200,
+    1200
+   ],
+   "bottles": [],
+   "accepted": false,
+   "world": ".runs/_world_c60/Worlds/arena.wld"
+  }
+ ]
+}

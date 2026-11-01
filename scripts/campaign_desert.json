@@ -1,0 +1,19 @@
+{
+ "_doc": "Test route for the WR opening's first segment alone: fresh character -> the Sandstorm in a Bottle chest (step desert_bottle, mod/BossPilot/Campaign/DesertBottle.cs) -> bottle worn. Seeds from scripts/wr_seeds.json (scripts/desert_prefilter.py).",
+ "spawns": true,
+ "max_game_hours": 1,
+ "max_deaths": 10,
+ "goal": "none",
+ "segments": [
+  {
+   "name": "bottle",
+   "type": "desert_bottle",
+   "max_seconds": 600,
+   "attempts": 3
+  },
+  {
+   "name": "end",
+   "type": "end"
+  }
+ ]
+}
