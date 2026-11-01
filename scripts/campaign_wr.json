@@ -577,6 +577,6 @@
  ],
  "reload": true,
  "flags": {
-  "dynamite_leg": true
+  "dynamite_leg": false
  }
 }
