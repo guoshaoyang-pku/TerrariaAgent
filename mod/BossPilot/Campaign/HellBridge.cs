@@ -280,6 +280,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 // On the row, or arrived and standing at its height (at an end the doll's gap took away).
                 if (OnRow(p) || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
                 {
+                    // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
+                    // the old start's next cell, 100 tiles off over open air).
+                    if (dirt && inHell && pass == 0) nextX = Origin + Dir;
                     phase = Phase.Extend;
                     phaseTicks = 0;
                     break;
@@ -339,6 +342,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private bool DigDown(Player p)
     {
         if (digDone) return false;
+        // Not through the house (its columns are the bed's room; wofr10_s47's start, 2249, was inside it): the shaft goes
+        // two columns outside the door, and the row starts there when that is near the planned start.
+        if (HellHouseTask.Door is (int ddx, _, int dout) && HellHouseTask.House is Point hh && Plan.Start >= hh.X - 1 && Plan.Start <= hh.X + 10)
+        {
+            int sc = ddx + dout * 2;
+            if (Math.Abs(sc - Plan.Start) <= 15 && sc > Plan.X0 && sc < Plan.X1) Plan.Start = sc;
+            else { digDone = true; return false; }
+        }
         int row = Plan.Row, sx = Plan.Start;
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
         if (feet >= row - 1 || ++digTicks > 3600) { digDone = true; return false; }
@@ -985,8 +996,16 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         phaseTicks = 0;
     }
 
+    private bool extendLogged;
+
     private void Extend(Player p)
     {
+        if (!extendLogged)
+        {
+            extendLogged = true;
+            var buffs = string.Join(",", Enumerable.Range(0, Player.MaxBuffs).Where(i => p.buffType[i] > 0).Select(i => BuffID.Search.GetName(p.buffType[i])));
+            Nav.Log?.Invoke($"laying from {Origin} at row {Plan.Row}, pilot {p.Center / 16f}, buffs [{buffs}], fireWalk {p.fireWalk}, lavaImmune {p.lavaImmune}\n{Navigator.Dump(Origin, Plan.Row - 1, 12, 6)}");
+        }
         // Knocked off the row, or arrived at a row end other than the expected: get back on first.
         if (!OnRow(p) && Navigator.Grounded(p) && ++offRow > 120)
         {
@@ -1067,6 +1086,19 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                         hit = d;
                         break;
                     }
+                }
+            // Cover first (the dirt row in hell): lava touching the cell to be mined comes out onto the pilot when it
+            // goes ("other 2" deaths at the row's first cells); a block placed into that lava seals it.
+            if (dirt && inHell)
+                foreach (Point n in new[] { new Point(hit.X + Dir, hit.Y), new Point(hit.X, hit.Y - 1), new Point(hit.X, hit.Y + 1) })
+                {
+                    Tile lt = Main.tile[n.X, n.Y];
+                    if (lt.HasTile || lt.LiquidAmount == 0 || lt.LiquidType != LiquidID.Lava) continue;
+                    int seal = Bag.FindBlock(p);
+                    if (seal < 0 || !Navigator.InReach(p, n)) break;
+                    Brake(p);
+                    UseAt(p, seal, n);
+                    return;
                 }
             Brake(p);
             // Trees (ash trees grow in the underworld) fall to the axe, not the pickaxe.
