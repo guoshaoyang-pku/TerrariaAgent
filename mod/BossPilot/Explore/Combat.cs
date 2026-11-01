@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
+using Terraria.ModLoader;
 
 namespace BossPilot.Explore;
 
@@ -281,9 +282,11 @@ internal sealed class Combat
     /// </summary>
     private Threat Choose(Player p)
     {
-        bool bow = !p.inventory[Kit.BowSlot].IsAir && p.ChooseAmmo(p.inventory[Kit.BowSlot]) != null;
+        Item ranged = p.inventory[Kit.BowSlot];
+        bool thrown = Thrown(ranged);
+        bool bow = !ranged.IsAir && (thrown || p.ChooseAmmo(ranged) != null);
         bool sword = !p.inventory[Kit.WeaponSlot].IsAir;
-        bool spare = ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
+        bool spare = thrown || ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
         if (!bow && !sword) return null;
         Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
         HitBox body = HitBox.Of(p.position, p.width, p.height);
@@ -303,9 +306,18 @@ internal sealed class Combat
             // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.
             bool close = Math.Abs(soon.X - body.X) - soon.HW < 36f && soon.Y + soon.HH > body.Y - 50f && soon.Y - soon.HH < body.Y + 30f;
             bool useSword = sword && close && !t.Turret && p.CanHit(n);
-            Vector2 at;
+            bool shot = bow && (spare || n.type == NPCID.VoodooDemon);
+            // In swing reach the sword only when it out-damages the bow on this target: a Wooden Sword's 4 a swing on
+            // a Zombie (6 defense) traded 14 a hit for 11 swings and lost every night at 100 life (wrn5, b0: 7 deaths
+            // at the hellevator's top); point-blank arrows or knives do half again as much and push it off.
+            Vector2 at = default;
+            if (useSword && shot && RangedRate(p, n) > MeleeRate(p, n))
+            {
+                at = Lead(p, from, t);
+                useSword = !(Collision.CanHitLine(from, 1, 1, at, 1, 1) && Collision.CanHitLine(from, 1, 1, n.Center, 1, 1));
+            }
             if (useSword) at = n.Center;
-            else if (bow && (spare || n.type == NPCID.VoodooDemon))
+            else if (shot)
             {
                 at = Lead(p, from, t);
                 if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
@@ -340,6 +352,30 @@ internal sealed class Combat
         aim = bestAim;
         melee = bestMelee;
         return best;
+    }
+
+    /// <summary>
+    /// A thrown weapon that is its own ammo (Throwing Knife, Shuriken, Javelin...): held in the bow's slot and used
+    /// like the bow (the game spends one per throw).
+    /// </summary>
+    public static bool Thrown(Item it) =>
+        !it.IsAir && it.consumable && it.useAmmo == 0 && it.shoot > ProjectileID.None && it.damage > 0 && it.createTile < 0
+        && it.CountsAsClass(DamageClass.Ranged);
+
+    /// <summary>Damage per second on this NPC (its defense taken off as the game does, at least 1 a hit).</summary>
+    private static float Rate(int damage, int defense, int useTime) => Math.Max(1f, damage - defense * 0.5f) * 60f / Math.Max(1, useTime);
+
+    private static float MeleeRate(Player p, NPC n)
+    {
+        Item w = p.inventory[Kit.WeaponSlot];
+        return Rate(p.GetWeaponDamage(w), n.defense, w.useAnimation);
+    }
+
+    private static float RangedRate(Player p, NPC n)
+    {
+        Item w = p.inventory[Kit.BowSlot];
+        Item ammo = Thrown(w) ? null : p.ChooseAmmo(w);
+        return Rate(p.GetWeaponDamage(w) + (ammo == null ? 0 : p.GetWeaponDamage(ammo)), n.defense, w.useTime);
     }
 
     private void Attack(Player p)
@@ -380,6 +416,12 @@ internal sealed class Combat
             {
                 grav = 0.1f;
                 delay = 15f;
+            }
+            else if (sample.aiStyle == ProjAIStyleID.ThrownProjectile)
+            {
+                // Knives and shuriken fly straight for 20 ticks, then fall at 0.4 px/tick^2.
+                grav = 0.4f;
+                delay = 20f;
             }
         }
         return (speed * updates, grav * updates, delay / updates);

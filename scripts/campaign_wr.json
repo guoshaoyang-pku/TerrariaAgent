@@ -108,6 +108,27 @@
    "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
   },
   {
+   "name": "j_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 12,
+   "skip_if": {"WoodenArrow": 250},
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)"
+  },
+  {
+   "name": "j_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 300,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "25 per Wood + Stone Block at the Work Bench"
+  },
+  {
    "name": "j_chests",
    "type": "jungle_accessories",
    "max_seconds": 300,
