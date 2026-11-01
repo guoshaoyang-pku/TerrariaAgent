@@ -64,6 +64,13 @@ internal sealed class HellHouseTask(string mode) : Step
                     note = "already built, spawn point set";
                     return;
                 }
+                // A site kept from an earlier attempt whose natural walls cannot be smashed (one chosen before the
+                // check existed, wrn12 seed 55) is searched again.
+                if (x0 >= 0 && NaturalWalls(x0, f) < 0)
+                {
+                    x0 = f = -1;
+                    HouseTask.Planned.Remove(Label);
+                }
                 Set(x0 >= 0 ? Phase.Craft : Phase.Site);
                 break;
             case "home":
@@ -135,6 +142,13 @@ internal sealed class HellHouseTask(string mode) : Step
                 if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: true), p);
                 if (!RunSub(p)) return;
                 log.Add(new { house = sub.Result, detail = sub.Detail });
+                // Skipped jobs (a door an NPC or the pilot stood in) are usually done on a second pass (wrn12 seed 34:
+                // the segment's retry built it in 4 s).
+                if (sub.Result != "success" && builds++ < 2)
+                {
+                    sub = null;
+                    return;
+                }
                 if (sub.Result != "success")
                 {
                     Result = "fail: house: " + sub.Result;
@@ -154,28 +168,7 @@ internal sealed class HellHouseTask(string mode) : Step
                 Recall(p);
                 return;
             case Phase.Walk:
-                if (InHouse(p))
-                {
-                    Set(Phase.Plug);
-                    return;
-                }
-                // Into the house through the empty doorway (its blocks are no terrain to dig: HouseTask.Protect).
-                if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
-                if (!RunSub(p)) return;
-                if (!InHouse(p))
-                {
-                    // A replan in mid-air (a featherfall drift down the shaft) finds no start: land, then again.
-                    if (!Navigator.Grounded(p) && phaseTicks < 60 * 600) return;
-                    if (++walks > 10 || phaseTicks > 60 * 600)
-                    {
-                        Result = "fail: walking back: " + sub.Result;
-                        return;
-                    }
-                    log.Add(new { walk = sub.Result, at = new[] { (int)(p.Center.X / 16f), (int)(p.Center.Y / 16f) } });
-                    sub = null;
-                    return;
-                }
-                Set(Phase.Plug);
+                if (InHouse(p) || Enter(p, "walking back")) Set(Phase.Plug);
                 return;
             case Phase.Plug:
                 Plug(p);
@@ -242,6 +235,92 @@ internal sealed class HellHouseTask(string mode) : Step
         return bx >= 0;
     }
 
+    /// <summary>Into the house: true once inside (a failure leaves Result).</summary>
+    private bool Enter(Player p, string what)
+    {
+        if (InHouse(p)) return true;
+        // Into the house through the empty doorway (its blocks are no terrain to dig: HouseTask.Protect).
+        // On the ceiling (wrn12 seeds 47/55: a tunnel runs over the house and every replan from there ran out of
+        // budget): in through it; Plug puts the block back.
+        if (onRoof)
+        {
+            // Two cells wide: the body (20 px) does not fit through one.
+            int cx = Math.Clamp((int)(p.Center.X / 16f - 0.5f), x0 + 1, x0 + 7);
+            Point? c = Navigator.SolidTile(cx, f - 5) ? new Point(cx, f - 5) : Navigator.SolidTile(cx + 1, f - 5) ? new Point(cx + 1, f - 5) : null;
+            if (c == null || roofTicks++ > 600)
+            {
+                onRoof = false;
+                sub = null;
+                return false;
+            }
+            holes.Add(c.Value);
+            Brake(p);
+            UseAt(p, Kit.PickSlot, c.Value);
+            return false;
+        }
+        if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+        if (!RunSub(p)) return false;
+        if (!InHouse(p))
+        {
+            float tx = p.Center.X / 16f, ty = p.Bottom.Y / 16f;
+            if (Navigator.Grounded(p) && tx > x0 + 1.2f && tx < x0 + 8.8f && Math.Abs(ty - (f - 5)) < 0.6f)
+            {
+                onRoof = true;
+                roofTicks = 0;
+                log.Add(new { roof = new[] { (int)tx, f - 5 } });
+                return false;
+            }
+            // A replan in mid-air (a featherfall drift down the shaft) finds no start: land, then again.
+            if (!Navigator.Grounded(p) && phaseTicks < 60 * 600) return false;
+            if (++walks > 10 || phaseTicks > 60 * 600)
+            {
+                Result = $"fail: {what}: " + sub.Result;
+                return false;
+            }
+            log.Add(new { walk = sub.Result, at = new[] { (int)(p.Center.X / 16f), (int)(p.Center.Y / 16f) }, map = walks == 1 ? Around(p) : null });
+            sub = null;
+            return false;
+        }
+        sub = null;
+        return true;
+    }
+
+    /// <summary>The ceiling cells mined to get in from above, back: true once none is open.</summary>
+    private bool Refill(Player p)
+    {
+        if (holes.Where(c => !Navigator.SolidTile(c.X, c.Y)).Select(c => (Point?)c).FirstOrDefault() is not Point h || phaseTicks > 1800) return true;
+        int block = Bag.FindBlock(p);
+        if (block < 0) return true;
+        if (!Navigator.InReach(p, h, p.inventory[block].tileBoost))
+        {
+            p.controlRight = h.X * 16 + 8 > p.Center.X;
+            p.controlLeft = !p.controlRight;
+            return false;
+        }
+        Brake(p);
+        UseAt(p, block, h);
+        return false;
+    }
+
+    /// <summary>The house and its surroundings as text: # solid, D door, ~ liquid, P pilot, . open.</summary>
+    private string[] Around(Player p)
+    {
+        Point n = Navigator.NodeOf(p);
+        var rows = new List<string>();
+        for (int y = f - 14; y <= f + 2; y++)
+        {
+            var sb = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = x0 - 12; x <= x0 + 22; x++)
+            {
+                Tile t = Main.tile[x, y];
+                sb.Append(x == n.X && y == n.Y ? 'P' : t.HasTile && t.TileType is TileID.ClosedDoor or TileID.OpenDoor ? 'D'
+                    : Navigator.SolidTile(x, y) ? '#' : t.LiquidAmount > 0 ? '~' : t.HasTile ? 'f' : '.');
+            }
+            rows.Add(sb.ToString());
+        }
+        return [.. rows];
+    }
+
     /// <summary>
     /// Natural (non-house) background walls in the room's interior (columns s+1..s+8, rows m-4..m-1), or -1 when a
     /// patch of them has no cell next to a wall-free one (interior cells get house walls, so they count as open):
@@ -304,12 +383,35 @@ internal sealed class HellHouseTask(string mode) : Step
             needs.Add((ItemID.Bed, 1));
             if (NaturalWalls(x0, f) > 0 && Bag.Find(p, it => it.hammer > 0) < 0) needs.Add((ItemID.WoodenHammer, 1));
         }
+        // CraftTask makes room by trashing the cheapest stack: Dirt Walls, Cobweb and Dirt are worth nothing (wrn12
+        // seed 15 crafted the walls six times and used 70 Cobweb). Favorited stacks stay until the house is built.
+        Protect(p);
+        // Stations go down on flat ground near the pilot: the site is flat (the shaft's foot often is not: wrn12
+        // seed 15 "no flat ground for Loom"), so the crafting happens there.
+        if (!atSite)
+        {
+            // A failed craft (a station with no room to go down: wrn12 seeds 15/47) is tried again from another spot
+            // beside the site; the favorited materials are still in the bag.
+            int cx = (craftFails % 3) switch { 0 => x0 + 4, 1 => x0 - 8, _ => x0 + 17 };
+            if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = cx, Y = f - 1, Start = "continue" }), p);
+            if (!RunSub(p)) return;
+            if (sub.Result != "success" && !Navigator.Grounded(p) && phaseTicks < 1800) return;
+            log.Add(new { to_site = sub.Result });
+            atSite = true;
+            sub = null;
+        }
         if (sub != null)
         {
             if (!RunSub(p)) return;
             log.Add(new { craft = sub.Detail, result = sub.Result });
             if (sub.Result != "success")
             {
+                if (++craftFails < 4)
+                {
+                    atSite = false;
+                    sub = null;
+                    return;
+                }
                 Result = $"fail: crafting for the house: {sub.Result}";
                 return;
             }
@@ -319,10 +421,39 @@ internal sealed class HellHouseTask(string mode) : Step
         var next = needs.FirstOrDefault(n => Bag.Count(p, n.item) < n.count);
         if (next.item == 0)
         {
+            Unprotect(p);
             Set(Phase.Build);
             return;
         }
         Begin(new CraftTask([next.item], next.count, carry: true), p);
+    }
+
+    private static readonly HashSet<int> Materials = [ItemID.DirtWall, ItemID.StoneWall, ItemID.WoodWall, ItemID.DirtBlock, ItemID.StoneBlock,
+        ItemID.Wood, ItemID.Cobweb, ItemID.Silk, ItemID.Gel, ItemID.WorkBench, ItemID.WoodenChair, ItemID.WoodenDoor, ItemID.Torch, ItemID.Bed,
+        ItemID.WoodenHammer, ItemID.Sawmill, ItemID.Loom, ItemID.Furnace, ItemID.IronAnvil, ItemID.LeadAnvil, ItemID.Chain,
+        ItemID.IronBar, ItemID.LeadBar, ItemID.IronOre, ItemID.LeadOre];
+    private readonly HashSet<int> favored = [];
+    private bool atSite;
+    private int craftFails, roofTicks, builds;
+    private bool onRoof;
+    private readonly HashSet<Point> holes = [];
+
+    private void Protect(Player p)
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            Item it = p.inventory[i];
+            if (it.IsAir || it.favorited || !Materials.Contains(it.type)) continue;
+            it.favorited = true;
+            favored.Add(it.type);
+        }
+    }
+
+    private void Unprotect(Player p)
+    {
+        for (int i = 0; i < 50; i++)
+            if (favored.Contains(p.inventory[i].type)) p.inventory[i].favorited = false;
+        favored.Clear();
     }
 
     /// <summary>
@@ -357,14 +488,13 @@ internal sealed class HellHouseTask(string mode) : Step
         }
         spawn = s;
         var bedCell = new Point(x0 + 4, f - 1);
-        if (!InHouse(p) || !Navigator.InReach(p, bedCell))
+        // Back in as `back` does (wrn12 seed 15: the goto from where the build ended ran out of budget).
+        if (!InHouse(p) && !Enter(p, "cannot get to the bed")) return;
+        if (!Refill(p)) return;
+        if (!Navigator.InReach(p, bedCell))
         {
-            if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = x0 + 2, Y = f - 1, Start = "continue" }), p);
-            if (RunSub(p) && !InHouse(p))
-            {
-                Result = "fail: cannot get to the bed: " + sub.Result;
-                return;
-            }
+            p.controlRight = bedCell.X * 16 + 8 > p.Center.X;
+            p.controlLeft = !p.controlRight;
             if (phaseTicks > 1800) Result = "fail: cannot get to the bed";
             return;
         }
@@ -489,6 +619,7 @@ internal sealed class HellHouseTask(string mode) : Step
                     UseAt(p, Kit.PickSlot, new Point(bx, by));
                     return;
                 }
+        if (!Refill(p)) return;
         Tile d = Main.tile[DoorX, f - 2];
         if (d.HasTile && d.TileType is TileID.ClosedDoor or TileID.OpenDoor)
         {
@@ -512,10 +643,23 @@ internal sealed class HellHouseTask(string mode) : Step
             Result = "fail: no door in the bag";
             return;
         }
-        if (!InHouse(p) || Math.Abs(p.Center.X / 16f - (InsideX + 0.5f)) > 1.5f || !Navigator.Grounded(p))
+        if (!InHouse(p) || !Navigator.Grounded(p))
         {
             if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
             RunSub(p);
+            return;
+        }
+        // As for the vent: InsideX is out of a door's reach (wrn12 seed 55); toward it, but not into the doorway.
+        if (!Navigator.InReach(p, new Point(DoorX, f - 3), p.inventory[slot].tileBoost) && Math.Abs(p.Center.X / 16f - (DoorX + 0.5f)) > 2.5f)
+        {
+            p.controlRight = DoorX * 16 + 8 > p.Center.X;
+            p.controlLeft = !p.controlRight;
+            return;
+        }
+        if (Math.Abs(p.Center.X / 16f - (DoorX + 0.5f)) < 2f)
+        {
+            p.controlRight = DoorX * 16 + 8 < p.Center.X;
+            p.controlLeft = !p.controlRight;
             return;
         }
         Brake(p);
