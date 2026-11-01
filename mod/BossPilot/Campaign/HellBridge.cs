@@ -324,6 +324,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 }
                 if (!inHell && Shaft(p)) break;
                 if (inHell && dirt && LeaveHouse(p)) break;
+                if (inHell && dirt && UseStair && Stair(p)) break;
                 if (inHell && dirt && DigDown(p)) break;
                 if (inHell && dirt && PillarUp(p)) break;
                 Nav.Control(p);
@@ -478,6 +479,106 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             return true;
         }
         return true;
+    }
+
+    /// <summary>The covered stair (below): off until it beats the pillar (rc7_s47: 0-4 cells an attempt, against 99-132 by the pillar).</summary>
+    internal static bool UseStair = false;
+
+    private bool stairDone;
+    private int stairTicks, stairCellTicks;
+    private Point stairCell = new(-1, -1);
+    private readonly HashSet<Point> skipped = [];
+
+    /// <summary>
+    /// The covered stair from the hell house's door down to the row: two columns wide, one row down per column, outward
+    /// from the door. Each step's body cells are dug, its floor laid where it is air and a ceiling laid over the head, lava
+    /// in the way sealed with a block first, so the pilot is always inside a tube, never on the lava shore and never on a
+    /// pillar (rc1/rc3_s47: 25 of 36 deaths on the pillar up from the shore). The row is laid out of the stair's bottom step,
+    /// which becomes its start. Read off the world each tick (a reload or a trip back from the house walks down what is
+    /// built). Hellstone in the way, or 3 minutes, hands over to the old way. True while it holds the controls.
+    /// </summary>
+    private bool Stair(Player p)
+    {
+        if (stairDone || HellHouseTask.Door is not (int dx, int top, int s) || HellHouseTask.House is not Point h) return false;
+        int floor = h.Y, x0 = s < 0 ? dx - 2 : dx + 1, row = Plan.Row;
+        int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+        int n = feet - floor;
+        if (n < 0 || ++stairTicks > 10800 || HellHouseTask.Inside(p)) { if (stairTicks > 10800) Stop("stair took too long"); return false; }
+        int L = x0 + s * n;
+        if (n >= row - floor && Navigator.Grounded(p))
+        {
+            // On the bottom step, at the row's height: the row starts here.
+            stairDone = true;
+            Plan.Start = L;
+            pillarX = -2;
+            note = $"stair down to the row at {L},{row}";
+            return false;
+        }
+        // Over the step we stand on first.
+        if (Navigator.Grounded(p) && Math.Abs(p.Center.X / 16f - (L + 1)) > 0.6f)
+        {
+            Center(p, (L + 1) * 16f);
+            return true;
+        }
+        if (!Navigator.Grounded(p)) return true;
+        int Ln = L + s, fy = feet + 1;
+        int block = Bag.FindBlock(p);
+        // The next step: lava in or beside its body sealed, its body dug, its floor and its ceiling laid.
+        var seal = new List<Point>();
+        var dig = new List<Point>();
+        var lay = new List<Point>();
+        // The near column first: a block needs a tile beside it (no background walls in hell), and the near floor cell sits
+        // under the step stood on.
+        foreach (int x in s > 0 ? new[] { Ln, Ln + 1 } : new[] { Ln + 1, Ln })
+        {
+            for (int y = fy - 3; y <= fy - 1; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (!t.HasTile && t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava) seal.Add(new Point(x, y));
+                else if (t.HasTile && (Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType] || !Main.tileCut[t.TileType])) dig.Add(new Point(x, y));
+            }
+            if (!Hard(x, fy)) lay.Add(new Point(x, fy));
+        }
+        // The ceiling where it can hang (beside a tile): over open air a cell with nothing next to it stays out.
+        foreach (int x in s > 0 ? new[] { Ln, Ln + 1 } : new[] { Ln + 1, Ln })
+        {
+            var c = new Point(x, fy - 4);
+            if (!Main.tile[c.X, c.Y].HasTile && !skipped.Contains(c)) lay.Add(c);
+        }
+        int outer = s > 0 ? Ln + 2 : Ln - 1;
+        for (int y = fy - 3; y <= fy; y++)
+            if (!Main.tile[outer, y].HasTile && Main.tile[outer, y].LiquidAmount > 0 && Main.tile[outer, y].LiquidType == LiquidID.Lava) seal.Add(new Point(outer, y));
+        foreach (Point c in dig)
+            if (Main.tile[c.X, c.Y].TileType == TileID.Hellstone) { Stop($"hellstone at {c.X},{c.Y} in the stair"); return false; }
+        Point cell = seal.Count > 0 ? seal[0] : dig.Count > 0 ? dig[0] : lay.Count > 0 ? lay[0] : new Point(-1, -1);
+        if (cell.X >= 0)
+        {
+            bool place = seal.Count > 0 || dig.Count == 0;
+            if (place && block < 0) { Stop("no blocks for the stair"); return false; }
+            if (place && UnderFire(p)) return true;
+            if (cell != stairCell) { stairCell = cell; stairCellTicks = 0; }
+            if (++stairCellTicks > (cell.Y == fy - 4 && seal.Count == 0 ? 60 : 600))
+            {
+                // A ceiling cell is cover, not footing: left out.
+                if (place && seal.Count == 0 && cell.Y == fy - 4) { skipped.Add(cell); return true; }
+                Stop($"stair cell {cell.X},{cell.Y} will not {(place ? "take a block" : "break")}");
+                return false;
+            }
+            Brake(p);
+            UseAt(p, place ? block : Kit.PickSlot, cell);
+            if (place && stairCellTicks == 1) placed++;
+            return true;
+        }
+        // Built: step down onto it.
+        if (s > 0) p.controlRight = true; else p.controlLeft = true;
+        return true;
+    }
+
+    private void Stop(string why)
+    {
+        stairDone = true;
+        note = why;
+        Nav.Log?.Invoke("stair: " + why);
     }
 
     private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks, exitTries;
@@ -1319,7 +1420,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     // standing to lay a cell); the evasive search keeps off lava and lands on the laid row.
     public override bool HoldStill => phase == Phase.Extend && !(dirt && inHell);
     /// <summary>The trace's mode: the step's own phase (leaving the hell house, pillaring, laying) and the navigator's.</summary>
-    public override string Mode => (phase == Phase.Go && dirt && inHell ? (!left0 && HellHouseTask.Door != null ? "leave:" : !digDone ? "dig:" : pillarX >= 0 ? "pillar:" : "go:")
+    public override string Mode => (phase == Phase.Go && dirt && inHell ? (!left0 && HellHouseTask.Door != null ? "leave:" : UseStair && !stairDone ? "stair:" : !digDone ? "dig:" : pillarX >= 0 ? "pillar:" : "go:")
         : phase == Phase.Extend ? $"lay{nextX}:" : phase + ":") + Nav.Mode;
     public override object Detail => Plan == null ? new { note, siting } : new { row = Plan.Row, span = new[] { Plan.X0, Plan.X1 }, start = Plan.Start, doll = Plan.ThrowX, shaft = shaftDepth, coils, pass, placed, mined, at = nextX, note, siting };
 }
@@ -1336,7 +1437,8 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
     /// <summary>Lava within 40 rows under the row at column x, nothing solid in between.</summary>
     internal static bool LavaUnder(int x, int row)
     {
-        for (int y = row + 1; y < row + 40; y++)
+        // 70 rows: a row at the house's level runs ~45 rows over the lava lakes (the doll falls the whole way).
+        for (int y = row + 1; y < row + 70; y++)
         {
             Tile t = Main.tile[x, y];
             if (t.HasTile && Main.tileSolid[t.TileType] && !TileID.Sets.Platforms[t.TileType]) return false;

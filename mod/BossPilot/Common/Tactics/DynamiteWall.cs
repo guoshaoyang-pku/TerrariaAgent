@@ -99,33 +99,6 @@ public sealed class DynamiteWall : BossPlan
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
-        // From the hell house (the campaign's w_row): the start is a 2-wide shaft dug straight down 2-9 columns outside the
-        // door, through solid ground all the way to the row, whose wall at the row's height the row is laid out of.
-        // No pillar from the lava shore (rc1/rc3_s47: 25 of 36 deaths pillaring up the 12 rows from the shore under the
-        // house). Only when no such column exists does the open search below run.
-        if (door is (int dx, int dout, int floor))
-        {
-            for (int k = 2; k <= 9; k++)
-            {
-                int sx = dx + dout * k;
-                for (int r = Math.Max(floor + 6, Main.maxTilesY - 165); r <= Main.maxTilesY - 95; r++)
-                {
-                    if (!ShaftSolid(sx, floor, r)) break;
-                    int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
-                    int score = Score(x0, x1, r, out int fit, out _) - BuildCost(x0, x1, r, pillarFree: true) - (k + 2 * (r - floor)) / 4;
-                    if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
-                }
-            }
-            if (best > int.MinValue) return Site(bestX, bestRow, bestFit, dir, length, behind);
-            var depths = new System.Text.StringBuilder();
-            for (int k = 2; k <= 9; k++)
-            {
-                int sx = dx + dout * k, y = floor + 1;
-                while (y < floor + 120 && ShaftSolid(sx, floor, y)) y++;
-                depths.Append($" {sx}:{y - floor - 1}");
-            }
-            Console.WriteLine($"[BossPilot] wof row: no solid shaft column by the door (floor {floor}, rows solid under it per column:{depths}); open search");
-        }
         for (int off = -400; off <= 400; off += 50)
         {
             int sx = cx + off;
@@ -155,6 +128,28 @@ public sealed class DynamiteWall : BossPlan
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }
+        // From the hell house (the campaign's w_row): a row 4-12 rows under the house floor, starting just outside its door,
+        // when the wall's mouth still rides over it on at least half as many columns as the best row anywhere (AI_027 clamps
+        // the mouth to UnderworldLayer+10 and up, so near the band's top the fit often holds). The way there is a few rows
+        // dug down from the door and the row laid on the level, never the trip down to the lava shore and the pillar up
+        // (rc1/rc3_s47: 25 of 36 deaths there; seeds 47 and 34 have no solid column under the house down to the open row).
+        if (door is (int dx, int dout, int floor))
+        {
+            int hBest = int.MinValue, hRow = -1, hX = -1, hFit = 0, maxFit = -1, maxFitRow = -1;
+            for (int k = 2; k <= 6; k++)
+            {
+                int sx = dx + dout * k;
+                int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
+                for (int r = floor + 4; r <= floor + 12; r++)
+                {
+                    int score = Score(x0, x1, r, out int fit, out _) - BuildCost(x0, x1, r, pillarFree: true) - k;
+                    if (fit > maxFit) { maxFit = fit; maxFitRow = r; }
+                    if (2 * fit >= bestFit && score > hBest) { hBest = score; hRow = r; hX = sx; hFit = fit; }
+                }
+            }
+            Console.WriteLine($"[BossPilot] wof row: house-level band (floor {floor}): {(hRow < 0 ? $"no row with half the best fit (its best: {maxFit} at row {maxFitRow})" : $"row {hRow} from {hX}, fit {hFit}")}; best open row {bestRow} from {bestX}, fit {bestFit}");
+            if (hRow >= 0) return Site(hX, hRow, hFit, dir, length, behind);
+        }
         return Site(bestX, bestRow, bestFit, dir, length, behind);
     }
 
@@ -166,25 +161,6 @@ public sealed class DynamiteWall : BossPlan
             for (int y = bestRow - 8; y < bestRow; y++)
                 if (Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) dig.Add(new Point(x, y));
         return new RowSite(bestRow, bx0, bx1, bestX, dir, bestFit, dig);
-    }
-
-    /// <summary>
-    /// Columns sx, sx+1 solid from under the floor down to row r (r itself too: the cell the pilot ends up standing on),
-    /// none of it Hellstone (the pick cannot cut it, and it burns), no lava in the cells beside the shaft.
-    /// </summary>
-    private static bool ShaftSolid(int sx, int floor, int r)
-    {
-        for (int y = floor + 1; y <= r; y++)
-        {
-            for (int x = sx; x <= sx + 1; x++)
-            {
-                Tile t = Main.tile[x, y];
-                if (!t.HasTile || !Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType] || t.TileType == TileID.Hellstone) return false;
-            }
-            foreach (int x in new[] { sx - 1, sx + 2 })
-                if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) return false;
-        }
-        return true;
     }
 
     private static int siteWorld = -1;
