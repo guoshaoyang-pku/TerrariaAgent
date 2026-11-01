@@ -41,6 +41,8 @@ internal sealed class Navigator
     private const int LookAhead = 40, PlanBudget = 6000;
     private Planner planner;
     private List<Planner.Step> path;
+    /// <summary>Steps in the current plan, -1 before the first one (a caller's "is this worth the trip" check).</summary>
+    public int PathSteps => path?.Count ?? -1;
     private bool pathToGoal;
     private int idx, bestIdx, lastProgressTick, offPathTicks, stuckCount, tick, planFailStreak, searchHold, jumpFails;
     private Point stuckNode = new(-1, -1);

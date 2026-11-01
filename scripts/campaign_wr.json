@@ -590,6 +590,6 @@
  "flags": {
   "dynamite_leg": false,
   "wof_sticks": true,
-  "shaft_crystals": true
+  "shaft_crystals": false
  }
 }
