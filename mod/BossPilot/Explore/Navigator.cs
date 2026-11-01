@@ -481,7 +481,10 @@ internal sealed class Navigator
             var over = Enumerable.Range(1, 4).SelectMany(dy => Enumerable.Range(x0, x1 - x0 + 1).Select(x => new Point(x, top - dy)));
             var side = drownDir == 0 ? [] : Enumerable.Range(top, 2).Select(y => new Point(drownDir < 0 ? x0 - 1 : x1 + 1, y));
             var cells = up ? over.Concat(side) : side.Concat(over);
-            if (cells.Where(c => SolidTile(c.X, c.Y)).Cast<Point?>().FirstOrDefault() is Point dig)
+            // Cobwebs too: the dry cell over the web cave's pool was a web the body could not rise into (seed 34 at
+            // 2207,345, four drownings bobbing under it).
+            if (cells.Where(c => SolidTile(c.X, c.Y) || Main.tile[c.X, c.Y].HasTile && Main.tile[c.X, c.Y].TileType == TileID.Cobweb)
+                .Cast<Point?>().FirstOrDefault() is Point dig)
             {
                 if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
                 Aim(dig);
