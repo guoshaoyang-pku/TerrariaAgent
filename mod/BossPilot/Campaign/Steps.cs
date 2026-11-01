@@ -686,6 +686,9 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
     private bool onRow, sky;
     private int rowY, rowL, rowR;
 
+    /// <summary>Keeps to the spot: drops within 14 tiles only, no chasing and no moving the spot (the dungeon: a chase or a fetch walks into its traps and pits).</summary>
+    public bool Tether;
+
     public override void Start(Player p)
     {
         home = p.Center;
@@ -768,10 +771,10 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
             Result = "fail: quiet spot";
             return;
         }
-        if (types.Count > 0 && Collect(p, types, p.Center, 40f, sky ? OnBridge : null)) return;
+        if (types.Count > 0 && Collect(p, types, p.Center, Tether ? 14f : 40f, sky ? OnBridge : null)) return;
         // Hostiles nearby that never come into line of fire (stuck behind terrain) fill the spawn cap, so
         // nothing new spawns: go after the nearest one, and when that fails move the spot.
-        if (Combat != null && active)
+        if (Combat != null && active && !Tether)
         {
             bool idle = Combat.Threats.All.Any(t => t.Npc >= 0) && !Combat.HasTarget;
             idleThreatTicks = idle ? idleThreatTicks + 1 : 0;
