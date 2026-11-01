@@ -70,6 +70,9 @@ internal sealed class NavGrid
     /// <summary>The pilot does not burn in lava (an Obsidian Skin potion): lava is planned as water.</summary>
     public static bool LavaImmune;
 
+    /// <summary>Hot blocks do not burn (Player.fireWalk: Obsidian Skin, Obsidian Skull and its upgrades).</summary>
+    public static bool FireWalk;
+
     public readonly int X0, Y0, W, H;
     private readonly byte[] flags;
     private readonly ushort[] dig;
@@ -265,6 +268,11 @@ internal sealed class NavGrid
                 // the body drifted 8 px onto it, and the boulder 27 rows up killed it four times).
                 // f8_s34: 4000 still let a frontier plan land beside one (Explosives under it): a wall now.
                 if (In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 100000;
+                // Hot blocks (Hellstone, Meteorite: TileID.Sets.TouchDamageHot) give Burning on touch, ~30 life a second
+                // with no hurt event (rb0_r34: 100 to 11 in 3 s jumping at a hellstone lip by the row). As lava, unless
+                // fire-walking or under Obsidian Skin.
+                else if (!FireWalk && In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && TileID.Sets.TouchDamageHot[Main.tile[x + i, y + j].TileType])
+                    p += core ? 3000 : j <= 0 ? 1500 : 0;
             }
             if (core && j <= 0 && (f & Water) != 0) p += j == -2 ? 40 : 5;
             // Lava beside or under the body (the cells themselves are walls): a lava surface rises into the feet cell and

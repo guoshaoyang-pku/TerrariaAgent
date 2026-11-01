@@ -31,6 +31,8 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     private bool Placed => budget != int.MaxValue;
     private bool Spent => thrown >= (Placed ? segLimit : budget);
     private bool navMode, navStarted, needGoal;
+    /// <summary>The navigator is descending (no dynamite chain live): a crystal detour may take the controls.</summary>
+    public bool Navigating => navMode;
     private int segLimit;
     private int startY, thrown, blasts, hooks, restarts;
     private bool jumpHeld;
@@ -131,7 +133,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             budget = thrown;
             segLimit = thrown;
         }
-        if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
+        if ((Combat.ShaftRules ? Combat.ShaftMayHeal(p) : p.statLife < p.statLifeMax2 / 2) && p.potionDelay == 0) p.QuickHeal();
 
         // The live sticks, by where each will go off (StickSim from its position, velocity and fuse;
         // refreshed every 5 ticks): the pilot keeps `Clear` rows over every predicted blast within

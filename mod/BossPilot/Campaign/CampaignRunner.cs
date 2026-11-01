@@ -84,6 +84,8 @@ public sealed class CampaignRunner
         public int Segment { get; set; }
         /// <summary>Label of the segment to continue with (wins over the index when the route was edited since).</summary>
         public string SegmentName { get; set; }
+        /// <summary>start / rolling / end / attempt (SaveCheckpoint).</summary>
+        public string Kind { get; set; }
         public long Ticks { get; set; }
         public int[] ArenaSite { get; set; }
         public BridgePlan Bridge { get; set; }
@@ -125,6 +127,27 @@ public sealed class CampaignRunner
 
     /// <summary>Segments a reload checkpoint goes before: everything that walks or fights out there, not the bench
     /// work, and not a boss fight itself (a saved world keeps no boss: the summon's checkpoint covers it).</summary>
+    /// <summary>
+    /// A reload checkpoint must load with the spawn point it relies on: in the underworld, a stored bed (the hell house)
+    /// whose room is open right now (its door out to leave, a block over the bed) fails CheckSpawn on load and the
+    /// reload lands at the world spawn (spawn1_s47: a rolling save just after the row step took the door out). Such
+    /// moments are skipped; on the surface the world spawn is where a reload should land anyway.
+    /// </summary>
+    private static bool SpawnHolds(Player p) =>
+        p.Center.Y / 16f < Main.UnderworldLayer - 40 || StoredSpawn(p) is not Point b || Player.CheckSpawn(b.X, b.Y);
+
+    /// <summary>
+    /// The bed this world's spawn list holds for the pilot (Player.spX/spY by world name and id), whatever SpawnX says
+    /// right now: a spawn that failed CheckSpawn sets SpawnX to -1 for that once (spawn4_s47: a rescue recall with
+    /// the hell house's door out), but the list keeps the bed, and the next load tries it again.
+    /// </summary>
+    internal static Point? StoredSpawn(Player p)
+    {
+        for (int i = 0; i < 200 && p.spN[i] != null; i++)
+            if (p.spN[i] == Main.worldName && p.spI[i] == Main.worldID) return new Point(p.spX[i], p.spY[i]);
+        return null;
+    }
+
     private static bool Risky(CampaignSegment s) => s.Type is not ("craft" or "equip" or "stub" or "end" or "jump" or "fight" or "use" or "buffs" or "loot");
 
     private CampaignRunner(CampaignJob job, string outDir)
@@ -286,8 +309,8 @@ public sealed class CampaignRunner
         // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
-            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss))
-            SaveCheckpoint(segIndex);
+            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p))
+            SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
         if (p.dead)
@@ -331,7 +354,7 @@ public sealed class CampaignRunner
         }
         bool ok = result == "success";
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
-        if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex);
+        if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex, "attempt");
         int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(batchStart, s => s.Label == cur.Spec.OnDeath) : -1;
         if (ok)
         {
@@ -432,9 +455,15 @@ public sealed class CampaignRunner
         // A boss fight belongs to the plan (AutoPilot.SetControls): leave its controls alone.
         if (TrialRunner.Instance.Current == TrialRunner.Phase.Fighting) return;
         Navigator.ClearControls(p);
+        Combat.ShaftRules = cur.Exec is HellevatorTask;
         if (rescue != null)
         {
             rescue.Control(p);
+            return;
+        }
+        if (cur.Exec is HellBridgeTask hb && hb.Retreat(p))
+        {
+            cur.Combat.Threats.Build(p);
             return;
         }
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
@@ -467,17 +496,32 @@ public sealed class CampaignRunner
         if (detour != null)
         {
             detour.Control(p);
-            if (detour.Result == null && ++detourTicks < 1800) return true;
+            ++detourTicks;
+            // In the shaft: worth it only if the way is found fast and short (a plan within 2 s, at most ~40 steps:
+            // about 6 s each way); 7 of 18 untested detours ran out their 25 s behind rock.
+            if (detourLimit < 1800 && detour.Result == null)
+            {
+                int steps = detour.Nav.PathSteps;
+                if (steps < 0 && detourTicks > 120) detour.Result = "skipped: no plan in 2 s";
+                else if (steps > 40 && !detourChecked) detour.Result = $"skipped: {steps} steps away";
+                if (steps >= 0) detourChecked = true;
+            }
+            if (detour.Result == null && detourTicks < detourLimit) return true;
             Console.WriteLine($"[BossPilot] campaign: crystal detour in {cur.Spec.Label}: {detour.Result ?? "timeout"}");
             timeline.Add(new { crystal = cur.Spec.Label, result = detour.Result ?? "timeout", life = p.statLifeMax, game_seconds = Math.Round(ticks / 60.0, 1) });
             detour = null;
             return false;
         }
-        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
+        // The hellevator digging down through the cavern layer (where the crystals are) with no dynamite chain live:
+        // 40 tiles, 25 s each (the route reached hell at 100-180 life).
+        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals");
+        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || !shaft && cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
             or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
+        int r = shaft ? 40 : 25;
+        detourLimit = shaft ? 900 : 1800;
         Point n = Navigator.NodeOf(p);
-        for (int x = n.X - 25; x <= n.X + 25; x++)
-        for (int y = n.Y - 25; y <= n.Y + 25; y++)
+        for (int x = n.X - r; x <= n.X + r; x++)
+        for (int y = n.Y - r; y <= n.Y + r; y++)
         {
             if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.Heart) continue;
             // One key per 2x2 crystal (its top-left).
@@ -488,6 +532,7 @@ public sealed class CampaignRunner
             detour.Nav.Log = cur.Exec.Nav.Log;
             detour.Start(p);
             detourTicks = 0;
+            detourChecked = false;
             Console.WriteLine($"[BossPilot] campaign: crystal at {c.X},{c.Y} in {cur.Spec.Label}: detour");
             return true;
         }
@@ -495,7 +540,8 @@ public sealed class CampaignRunner
     }
 
     private GatherTask detour;
-    private int detourTicks;
+    private int detourTicks, detourLimit = 1800;
+    private bool detourChecked;
     private readonly HashSet<Point> crystalsTried = [];
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
@@ -583,6 +629,14 @@ public sealed class CampaignRunner
                 returnTo = null;
                 s = new CampaignSegment { Name = "return_" + s.Label, Type = "goto", X = back.X, Y = back.Y, MaxSeconds = 900, Attempts = 1, Optional = true };
                 job.Segments.Insert(segIndex, s);
+                // The checkpoint stood in the underworld but the pilot came in up top: the hell house's bed failed
+                // CheckSpawn on load (its room open when saved). Down into the house and its door hung first, so the
+                // next reload lands there again.
+                if (back.Y > Main.UnderworldLayer - 40 && p.Center.Y / 16f < Main.UnderworldLayer - 40 && HellHouseTask.House != null)
+                {
+                    s = new CampaignSegment { Name = "return_hell_" + job.Segments[segIndex + 1].Label, Type = "hell_house", Target = "back", MaxSeconds = 900, Attempts = 1, Optional = true };
+                    job.Segments.Insert(segIndex, s);
+                }
             }
             // on_fail loops (a craft failing back to its gathering step) must not spin forever.
             if (visits.GetValueOrDefault(s.Label) > s.MaxVisits)
@@ -629,7 +683,7 @@ public sealed class CampaignRunner
             SpawnsEnabled = s.Spawns ?? job.Spawns;
             NoteRoute(segIndex);
             // Not the walk back after a resume: its save would put the next resume at the spawn point.
-            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss)) SaveCheckpoint(segIndex);
+            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -896,9 +950,14 @@ public sealed class CampaignRunner
             case "stub":
                 // A route step whose tool has not landed yet: logged and passed over (target: what it will do).
                 return new StubStep(s.Label, s.Target);
+            case "wof_site":
+                // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
+                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260);
+            case "dig_row":
+                return new DigToRowTask(() => hellRow ?? WofRow.Last);
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
-                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
+                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
             case "doll":
                 return new DollTask(() => hellRow);
             case "desert_bottle":
@@ -1000,6 +1059,13 @@ public sealed class CampaignRunner
         Run r = cur;
         Player p = Main.LocalPlayer;
         Main.playerInventory = false;
+        if (r.Exec is HellevatorTask && result == "success")
+        {
+            int pots = 0;
+            for (int i = 0; i < 58; i++) if (p.inventory[i].healLife > 0 && p.inventory[i].potion) pots += p.inventory[i].stack;
+            Console.WriteLine($"[BossPilot] campaign: at hell ({r.Spec.Label}): {pots} healing potions, life {p.statLife}/{p.statLifeMax2}");
+            timeline.Add(new { at_hell = r.Spec.Label, potions = pots, life = p.statLifeMax2, game_seconds = Math.Round(ticks / 60.0, 1) });
+        }
         if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
         if (r.Exec is HallTask hall && hall.Site.X >= 0) arenaSite = hall.Site;
         if (r.Exec is GolemAltarTask altar && altar.Site.X >= 0) arenaSite = altar.Site;
@@ -1010,6 +1076,7 @@ public sealed class CampaignRunner
         }
         if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
         if (r.Exec is HellBridgeTask hb) hellRow = hb.Plan;
+        if (r.Exec is WofSiteTask ws && ws.Plan != null) hellRow = ws.Plan;
         Dictionary<int, int> inv = Bag.Counts(p);
         var gained = new SortedDictionary<string, int>();
         var used = new SortedDictionary<string, int>();
@@ -1257,10 +1324,18 @@ public sealed class CampaignRunner
     // ---------------------------------------------------------------- checkpoints
 
     /// <summary>Saves the world and the player through the game's own save code, plus the campaign state.</summary>
-    private void SaveCheckpoint(int nextSegment)
+    /// <summary>
+    /// Saves a checkpoint. `kind`: "start" (before a segment, the reload's), "rolling" (mid-segment; its own slot "NNr",
+    /// so a segment's start save stays what it says: cry_s* first measured a mid-descent save as "before the
+    /// hellevator"), "end" (after a segment, the marked ones), "attempt" (after a failed attempt).
+    /// </summary>
+    private void SaveCheckpoint(int nextSegment, string kind = "end")
     {
         var sw = Stopwatch.StartNew();
-        string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}");
+        // Mid-row (a rolling save in w_row): the row being laid, so a reload goes on with it (its shaft, dug by then, no
+        // longer passes the site search's solid-column test).
+        if (kind == "rolling" && cur?.Exec is HellBridgeTask { Plan: not null } hb) hellRow = hb.Plan;
+        string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}{(kind == "rolling" ? "r" : "")}");
         try
         {
             Directory.CreateDirectory(dir);
@@ -1280,6 +1355,7 @@ public sealed class CampaignRunner
             {
                 Segment = nextSegment,
                 SegmentName = job.Segments.ElementAtOrDefault(nextSegment)?.Label,
+                Kind = kind,
                 Ticks = ticks,
                 ArenaSite = new[] { arenaSite.X, arenaSite.Y },
                 Bridge = bridge,
@@ -1297,8 +1373,9 @@ public sealed class CampaignRunner
             File.WriteAllText(Path.Combine(dir, "resume_state.json"), JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
             lastCheckpoint = dir;
             lastCheckpointTicks = ticks;
-            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({sw.ElapsedMilliseconds} ms)");
-            timeline.Add(new { checkpoint = nextSegment, ms = sw.ElapsedMilliseconds });
+            Player sp = Main.LocalPlayer;
+            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({kind} {job.Segments.ElementAtOrDefault(nextSegment)?.Label}, {sw.ElapsedMilliseconds} ms), spawn {sp.SpawnX},{sp.SpawnY} check {(sp.SpawnX >= 0 && Player.CheckSpawn(sp.SpawnX, sp.SpawnY))}, pilot {(int)(sp.Center.X / 16)},{(int)(sp.Center.Y / 16)}");
+            timeline.Add(new { checkpoint = nextSegment, kind, ms = sw.ElapsedMilliseconds });
         }
         catch (Exception e)
         {
