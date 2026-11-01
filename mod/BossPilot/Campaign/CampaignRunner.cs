@@ -448,6 +448,7 @@ public sealed class CampaignRunner
         else cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
+        cur.Combat.KeepBuffs(p, cur.Exec, slot => Bag.Hold(p, slot));
         UseLifeCrystal(p);
         if (cur.Ticks % 30 == 0) Bag.RefillBlocks(p);
         if (cur.Ticks % 30 == 15) Bag.RefillWeapons(p);

@@ -383,12 +383,20 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             else if (Nav.Failure != null) Nav.SetGoal(new BoxGoal(pillarX - 1, pillarFloor - 1, pillarX + 1, pillarFloor - 1));
             return true;
         }
-        int slot = Bag.Find(p, it => it.type == ItemID.DirtBlock);
-        if (slot < 0) return false;
+        // Dirt first, then any plain block: the navigator's bridges on the way down take the dirt first (Bag.FindBlock),
+        // and with none left the pilot stood idle at the pillar's foot beside the lava until a hit knocked it in
+        // (wb0/wf1, seed 47: 40 dirt and 362 stone at the checkpoint, "arrived" for 10-60 s, then lava).
+        int slot = Bag.FindBlock(p);
+        if (slot < 0)
+        {
+            Result = "fail: no blocks for the pillar";
+            return true;
+        }
         // Jump, and at the jump's top put a block where the feet were.
         Brake(p);
         if (Navigator.Grounded(p))
         {
+            if (UnderFire(p)) return true;
             standRow = feet;
             // A held key jumps once (Player.releaseJump): press only after a release.
             p.controlJump = p.releaseJump;
@@ -981,7 +989,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (placeTicks == 1) mined++;
             return;
         }
-        int slot = dirt ? Bag.Find(p, it => it.type == ItemID.DirtBlock) : Bag.Find(p, IsPlatformItem);
+        int slot = dirt ? Bag.FindBlock(p) : Bag.Find(p, IsPlatformItem);
         if (slot < 0)
         {
             Result = $"fail: {(dirt ? "dirt" : "platforms")} ran out at x {nextX}";
@@ -992,6 +1000,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (!farBlock && Navigator.Grounded(p) && Navigator.InReach(p, cell) && !IsRow(cell.X, cell.Y))
         {
             Brake(p);
+            if (UnderFire(p)) return;
             // A platform that will not go in (liquid, an odd tile): a plain block serves as the row too.
             int block = Bag.FindBlock(p);
             UseAt(p, placeTicks > 120 && block >= 0 ? block : slot, cell);
@@ -1016,6 +1025,28 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     }
 
     private int offRow;
+    private int fireTicks;
+
+    /// <summary>
+    /// In hell, a hostile coming (contact predicted within 1 s, or an NPC within 12 tiles): no block goes in. The
+    /// pilot stands on what it has, and the combat layer, seeing it stand, fights first (wofr2/wb0: knocked off a
+    /// pillar jump or the row's edge into the lava). At most 10 s in a row, then 3 s of building, so a hell that
+    /// never empties does not stop the row.
+    /// </summary>
+    private bool UnderFire(Player p)
+    {
+        if (!inHell || Nav.Threats == null) return false;
+        bool fire = false;
+        foreach (Threat t in Nav.Threats.All)
+            if (t.Contact <= 60 || t.Npc >= 0 && Vector2.Distance(Main.npc[t.Npc].Center, p.Center) < 12f * 16f) fire = true;
+        if (!fire) fireTicks = 0;
+        else if (++fireTicks > 600)
+        {
+            if (fireTicks > 780) fireTicks = 0;
+            return false;
+        }
+        return fire;
+    }
 
     /// <summary>No block in the rows over the row cell at x (up to the headroom), other than one left standing.</summary>
     private bool HeadClear(int x)
