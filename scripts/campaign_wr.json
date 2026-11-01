@@ -159,6 +159,17 @@
    "_why": "the jungle's stone into more arrows for the night at the home shaft"
   },
   {
+   "name": "x_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 300,
+   "partial": true,
+   "reserve": {"Torch": 6},
+   "optional": true,
+   "attempts": 1,
+   "_why": "the held torches and gel (median 11 each before the hellevator) into Flaming Arrows: 7 a hit + burning against 5; a Wooden Bow did ~5 a hit to cavern Skeletons. Shot first on the walks (Bag.SortArrows)"
+  },
+  {
    "name": "x_dynamite",
    "type": "buy_dynamite",
    "count": 170,
