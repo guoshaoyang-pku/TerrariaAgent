@@ -790,12 +790,12 @@ public sealed class CampaignRunner
             case "house":
                 return new HouseTask(s.Count, s.Label);
             // WrShopping.cs. jungle_accessories: max_seconds is the budget (the step ends itself 15 s short of it: a fight may hold the controls past the end),
-            // count the most chests (1 = no limit), items the targets that end it early, row the deepest chest in rows under rockLayer (default 40), target "any": every biome (the money crawl).
+            // count the most chests (1 = no limit), items the targets that end it early, row the deepest chest in rows under rockLayer (default 40), target "any": every biome (the money crawl), until "gate": stop at 60 silver carried + an explosive.
             case "jungle_accessories":
-                return new JungleAccessoriesTask(s.MaxSeconds - 15, s.Count > 1 ? s.Count : 99, s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Row != 0 ? s.Row : 40, s.Target == "any");
-            // buy_dynamite: count Dynamite (default 170), sell what is named first ("auto": Purse.Junk); up to 300 s of chests for an explosive.
+                return new JungleAccessoriesTask(s.MaxSeconds - 15, s.Count > 1 ? s.Count : 99, s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Row != 0 ? s.Row : 40, s.Target == "any", s.Until == "gate");
+            // buy_dynamite: count Dynamite (default 170), sell what is named first ("auto": Purse.Junk); no explosive carried fails at once (no search: the jungle step's pots bring one).
             case "buy_dynamite":
-                return new BuyDynamiteTask(s.Count > 1 ? s.Count : 170, s.Sell.Where(n => n != "auto").Select(Bag.Id).ToHashSet(), 300, s.Sell.Contains("auto"));
+                return new BuyDynamiteTask(s.Count > 1 ? s.Count : 170, s.Sell.Where(n => n != "auto").Select(Bag.Id).ToHashSet(), 0, s.Sell.Contains("auto"));
             case "npcs":
                 return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":

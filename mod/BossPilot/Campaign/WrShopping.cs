@@ -86,7 +86,8 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
     public int Opened, Skipped;
     public int Chest = -1;
     private readonly HashSet<int> done = [];
-    private int openTicks, reachTicks;
+    private int openTicks, reachTicks, stuckTicks;
+    private float bestDist;
 
     /// <summary>Picks the next chest; false when none is left.</summary>
     public bool Next(Player p)
@@ -113,9 +114,32 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         Chest ch = Main.chest[Chest];
         nav.Log?.Invoke($"chest {Chest} at {ch.x},{ch.y}: target (weighted estimate {best:F0})");
         nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
-        openTicks = reachTicks = 0;
+        openTicks = reachTicks = stuckTicks = 0;
+        bestDist = float.MaxValue;
         return true;
     }
+
+    /// <summary>The chests given up so far count as untried again (the start was the problem, not the chests).</summary>
+    public void Forgive()
+    {
+        done.ExceptWith(given);
+        given.Clear();
+        Skipped = 0;
+    }
+
+    private readonly HashSet<int> given = [];
+
+    /// <summary>Back onto the current chest after a detour (its timers keep running).</summary>
+    public void Resume()
+    {
+        if (Chest < 0) return;
+        Chest ch = Main.chest[Chest];
+        nav.SetGoal(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]));
+    }
+
+    /// <summary>Ticks with no gain of 3 tiles toward the chest before it is given up (wrn6/wrn7_s55: a fixed 130 s per
+    /// chest ran out on the 1000-tile walk to the first one, then on the digs to the next ones).</summary>
+    public const int NoProgress = 30 * 60;
 
     /// <summary>One tick toward the current chest; true when it was looted or given up this tick.</summary>
     public bool Step(Player p, int reachBudget, double t)
@@ -124,12 +148,21 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         if (!nav.Arrived)
         {
             nav.Control(p);
-            if (nav.Failure != null || ++reachTicks > reachBudget)
+            reachTicks++;
+            float d = Vector2.Distance(p.Center / 16f, new Vector2(c.x + 1, c.y + 1));
+            if (d < bestDist - 3f)
             {
-                string why = nav.Failure != null ? "unreachable: " + nav.Failure : $"not reached in {reachBudget / 60} s";
+                bestDist = d;
+                stuckTicks = 0;
+            }
+            if (nav.Failure != null || ++stuckTicks > NoProgress || reachTicks > reachBudget)
+            {
+                string why = nav.Failure != null ? "unreachable: " + nav.Failure : stuckTicks > NoProgress ? $"no progress for {NoProgress / 60} s at {d:F0} tiles"
+                    : $"not reached in {reachBudget / 60} s";
                 Log.Add(new { chest = Chest, at = new[] { c.x, c.y }, t = Math.Round(t, 1), result = why });
                 nav.Log?.Invoke($"chest {Chest}: skipped, {why}");
                 done.Add(Chest);
+                given.Add(Chest);
                 Skipped++;
                 return true;
             }
@@ -173,7 +206,7 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
 /// accessories) until the time budget runs out, `count` chests are open or every `target` item is held; then
 /// the accessories go on, mobility first. Coins and everything else in the chests come along (Loot All).
 /// </summary>
-internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests, Dictionary<int, int> target, int maxDepth = 40, bool anyBiome = false) : Step
+internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests, Dictionary<int, int> target, int maxDepth = 40, bool anyBiome = false, bool gate = false) : Step
 {
     private static readonly int[] JungleTiles = [TileID.JungleGrass, TileID.Mud, TileID.Hive, TileID.RichMahogany, TileID.LivingMahogany, TileID.LivingMahoganyLeaves];
     private ChestCrawl crawl;
@@ -233,7 +266,9 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             if (t.TileType == TileID.Containers2 || c.y > Main.rockLayer + maxDepth || !anyBiome && !InJungle(c.x, c.y)) return null;
             // At night only chests under the surface line: zombies and Demon Eyes spawn on the surface (jm3b_s15: two
             // Zombie deaths walking to surface chests after dark).
-            if (!Main.dayTime && c.y < Main.worldSurface) return null;
+            // Money crawl only: the jungle's own chests are mostly on its surface (jr3: a jungle leg pushed past dusk by
+            // the gate crawl kept none and opened 0 chests in 8 runs).
+            if (anyBiome && !Main.dayTime && c.y < Main.worldSurface) return null;
             // The money crawl keeps out of the crimson/corruption: jm2, six of ten deaths to Face Monsters and Blood Crawlers.
             if (anyBiome) return Share(c.x, c.y, EvilTiles) ? null : 1f;
             int style = t.TileFrameX / 36;
@@ -245,16 +280,24 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
 
     private readonly HouseDoor door = new();
     private bool outside;
+    private int exit;
 
     public override void Control(Player p)
     {
         Tick++;
         double t = Seconds;
         arrivals.Update(t);
+        if (explosiveAt == null && !NeedExplosive(p)) explosiveAt = Math.Round(t, 1);
+        if (gate && GateMet(p) && detour.X < 0 && (crawl.Chest < 0 || !Nav.Arrived))
+        {
+            Finish(p, "success", "gate: 60 silver and an explosive");
+            return;
+        }
         if (!outside)
         {
             // Out of the house first (the step starts where HouseTask left the pilot: inside it, doors shut).
-            if (!door.Pass(p, Nav, inward: false) && t < 30) return;
+            bool done = exit < 0 ? door.To(p, Nav, -1) : door.Pass(p, Nav, inward: false);
+            if (!done && t < 45) return;
             outside = true;
             if (!crawl.Next(p))
             {
@@ -267,13 +310,33 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             Finish(p, "success", "time budget");
             return;
         }
-        // The first chest gets what is left of the budget (it is the walk to the jungle), later ones 2 minutes.
-        if (!crawl.Step(p, (int)(Math.Min(budgetSeconds - t, crawl.Opened + crawl.Skipped > 0 ? 120 : 1e6) * 60) + 1, t))
+        // A chest is given up when the walk to it stops gaining (ChestCrawl.NoProgress), or with the budget.
+        if (detour.X >= 0)
+        {
+            Detour(p);
+            return;
+        }
+        // Every plan failing within seconds of leaving the house: the right door opened onto ground the planner cannot
+        // leave (jr1a_s15: 22 chests "no path" in 2 s); out by the left door instead, once.
+        if (crawl.Skipped >= 3 && crawl.Opened == 0 && t < 15 && exit == 0 && HouseDoor.Find(out int hx, out _, out _) && Math.Abs(p.Center.X / 16f - hx) < 40)
+        {
+            exit = -1;
+            outside = false;
+            crawl.Forgive();
+            Nav.Log?.Invoke("no path from the right door: out by the left one");
+            return;
+        }
+        // No per-chest time limit (it compared a growing count against the shrinking budget and gave up halfway: jr1b):
+        // a chest is given up when the walk stops gaining (ChestCrawl.NoProgress); the budget ends the step.
+        if (!crawl.Step(p, int.MaxValue, t))
         {
             if (!Nav.Arrived && !HopAntlion(p)) Pots(p);
             return;
         }
         if (Targets(p)) Finish(p, "success", "targets held");
+        // until "gate": what the Demolitionist needs and nothing more, 60 silver carried (the Merchant's 50 with a margin)
+        // and an explosive (jr1/jr2: the Merchant gate failed in 12 of 16 runs, no explosive in 4).
+        else if (gate && GateMet(p)) Finish(p, "success", "gate: 60 silver and an explosive");
         // Under 15 s left reaches no other chest: done.
         else if (budgetSeconds - t < 15) Finish(p, "success", "time budget");
         else if (crawl.Opened >= maxChests) Finish(p, "success", $"{maxChests} chests");
@@ -300,6 +363,29 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             }
             else if (++potTicks > 40 || Nav.ItemBusy) pot = new(-1, -1);
         }
+        // No explosive yet (the Demolitionist's trigger, NPC.SpawnAllowed_Demolitionist): pots within 10 tiles are
+        // worth a detour. WorldGen.SpawnThingsFromPot: one roll in 7 gives 1-4 Bombs (Scarab Bombs from desert pots)
+        // anywhere above the underworld, so ~15 pots give one 90% of the time; the Merchant sells none.
+        if (pot.X < 0 && NeedExplosive(p) && Navigator.Grounded(p) && !Nav.ItemBusy && ++potScan % 30 == 0)
+        {
+            Point at = new((int)(p.Center.X / 16), (int)(p.Center.Y / 16));
+            float best = 11f;
+            for (int dx = -10; dx <= 10; dx++)
+            for (int dy = -8; dy <= 8; dy++)
+            {
+                Tile t = Main.tile[at.X + dx, at.Y + dy];
+                float d = MathF.Sqrt(dx * dx + dy * dy);
+                if (t.HasTile && t.TileType == TileID.Pots && d < best && !skippedPots.Contains(new Point(at.X + dx, at.Y + dy)))
+                    (best, detour) = (d, new Point(at.X + dx, at.Y + dy));
+            }
+            if (detour.X >= 0)
+            {
+                detourTicks = 0;
+                Nav.SetGoal(new ReachGoal([detour]));
+                Nav.Log?.Invoke($"pot detour to {detour.X},{detour.Y} ({best:F0} tiles) for an explosive");
+                return;
+            }
+        }
         if (pot.X < 0 && !Nav.ItemBusy && p.itemAnimation == 0)
         {
             Point at = new((int)(p.Center.X / 16), (int)(p.Center.Y / 16));
@@ -311,6 +397,42 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             }
         }
         if (pot.X >= 0) UseAt(p, Kit.PickSlot, pot);
+    }
+
+    private Point detour = new(-1, -1);
+    private int detourTicks, potScan, detours;
+    private double? explosiveAt;
+    private readonly HashSet<Point> skippedPots = [];
+
+    private static bool GateMet(Player p) => Purse.Copper(p) >= 6000 && !NeedExplosive(p);
+
+    private static bool NeedExplosive(Player p) => !NPC.unlockedDemolitionistSpawn && !NPC.AnyNPCs(NPCID.Demolitionist)
+        && !p.inventory.Take(58).Any(it => !it.IsAir && ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]);
+
+    /// <summary>To the pot, one swing, back to the chest; 6 s at most.</summary>
+    private void Detour(Player p)
+    {
+        Tile t = Main.tile[detour.X, detour.Y];
+        bool gone = !t.HasTile || t.TileType != TileID.Pots;
+        if (gone || ++detourTicks > 360 || Nav.Failure != null)
+        {
+            if (gone)
+            {
+                pots++;
+                detours++;
+            }
+            else skippedPots.Add(detour);
+            detour = new(-1, -1);
+            crawl.Resume();
+            return;
+        }
+        if (!Nav.Arrived)
+        {
+            Nav.Control(p);
+            return;
+        }
+        Brake(p);
+        UseAt(p, Kit.PickSlot, detour);
     }
 
     private void Finish(Player p, string result, string reason = null)
@@ -386,12 +508,12 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
 
     public override object Detail => new
     {
-        why, seconds = Math.Round(Seconds, 1), budget_s = budgetSeconds,
+        why, seconds = Math.Round(Seconds, 1), budget_s = budgetSeconds, coins_start = Purse.Text(coins0),
         opened = crawl?.Opened, skipped = crawl?.Skipped, accessories = crawl?.Accessories, equipped,
         worn = Main.LocalPlayer.armor.Skip(3).Take(7).Where(a => !a.IsAir).Select(a => Bag.Name(a.type)).ToArray(),
         accessories_in_bag = bagOnly,
         coins_gained = crawl == null ? null : Purse.Text(Purse.Copper(Main.LocalPlayer) - coins0), coins = Purse.Text(Purse.Copper(Main.LocalPlayer)),
-        pots, antlion_hops = hops, town_arrivals_s = arrivals.Seen, chests = crawl?.Log,
+        pots, pot_detours = detours, explosive_at_s = explosiveAt, antlion_hops = hops, town_arrivals_s = arrivals.Seen, chests = crawl?.Log,
     };
 }
 
@@ -462,6 +584,12 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         if (!merchant0 && !demo0 && !NPC.unlockedMerchantSpawn && coins0 < 5000)
         {
             Result = $"fail: the Merchant needs 50 silver carried, have {Purse.Text(coins0)}";
+            return;
+        }
+        if (!demo0 && !NPC.unlockedDemolitionistSpawn && !Explosive(p) && explosiveBudgetSeconds <= 0)
+        {
+            // No separate search (wrn runs: three deaths underground looking for one): the jungle step's pots bring it.
+            Result = "fail: no explosive carried";
             return;
         }
         if (!demo0 && !NPC.unlockedDemolitionistSpawn && !Explosive(p))
@@ -688,20 +816,21 @@ internal sealed class HouseDoor
         return x > x0 + 0.5f && x < x0 + rooms * 9 + 0.5f && Math.Abs(n.Bottom.Y / 16f - f) < 2.5f ? Math.Clamp((int)((x - x0) / 9f), 0, rooms - 1) : -1;
     }
 
-    /// <summary>One tick toward room `room` (0..rooms-1; rooms = outside right of the house); true once there.</summary>
+    /// <summary>
+    /// One tick toward room `room` (0..rooms-1; -1 = outside left of the house, rooms = outside right); true once there.
+    /// </summary>
     public bool To(Player p, Navigator nav, int room)
     {
         if (!Find(out int x0, out int f, out int rooms)) return true;
         int right = x0 + rooms * 9;
         float px = p.Center.X / 16f;
         bool inside = Inside(p);
-        // Right of the right wall counts as outside right at once (a 1-tile dead band here made two goals alternate: jm1_s15).
-        int at = inside ? Math.Clamp((int)((px - x0) / 9f), 0, rooms - 1) : px > right + 0.5f ? rooms : -1;
+        int at = inside ? Math.Clamp((int)((px - x0) / 9f), 0, rooms - 1) : px > right + 0.5f ? rooms : px < x0 - 0.5f ? -1 : int.MinValue;
         if (at == room) return true;
-        if (at < 0)
+        if (at == int.MinValue)
         {
-            // Outside on the left or on the roof: round to the right.
-            Go(p, nav, right + 3, f);
+            // On the roof or under the floor: round to the nearer end.
+            Go(p, nav, room < 0 ? x0 - 4 : right + 3, f);
             return false;
         }
         // The door between here and the next room toward the target: its column, and the side the body stands on.
