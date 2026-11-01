@@ -153,7 +153,11 @@
    "type": "hell_house",
    "target": "build",
    "max_seconds": 900,
-   "attempts": 2
+   "attempts": 2,
+   "items": {
+    "Cobweb": 35
+   },
+   "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on)"
   },
   {
    "name": "hl_home",

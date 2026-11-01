@@ -356,7 +356,26 @@ internal sealed class HellHouseTask(string mode) : Step
         {
             if (BedSpawn() is Point s && Player.CheckSpawn(s.X, s.Y))
             {
-                Result = "fail: the house still passes CheckSpawn without its door";
+                // The doorway opens onto the hellevator's tunnel: every cell of it within 2 of rock, a pocket under
+                // maxRoomTiles, so WorldGen.CheckRoom still passes (wrn6_s47). CheckSpawn also wants the 3x3 over the
+                // bed clear of solid tiles: a block there breaks it (Plug mines it out again).
+                Point c = new(s.X, s.Y - 2);
+                int block = Bag.FindBlock(p);
+                if (block < 0 || phaseTicks > 2400)
+                {
+                    Result = block < 0 ? "fail: the house passes CheckSpawn without its door, and no block to break it" : "fail: cannot block the bed";
+                    return false;
+                }
+                if (!Navigator.InReach(p, c))
+                {
+                    if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+                    RunSub(p);
+                    return false;
+                }
+                Brake(p);
+                if (p.itemAnimation > 0 && p.selectedItem != block) return false;
+                UseAt(p, block, c);
+                if (phaseTicks % 120 == 1) log.Add(new { block_over_bed = new[] { c.X, c.Y } });
                 return false;
             }
             // The dropped door back into the bag (a short walk; it comes to the pilot within reach anyway).
@@ -403,6 +422,22 @@ internal sealed class HellHouseTask(string mode) : Step
     /// <summary>Hangs the door again from inside, standing clear of it; done when the bed passes CheckSpawn.</summary>
     private void Plug(Player p)
     {
+        // A block left over the bed by `home` (the doorway alone did not break the room): out first.
+        if (BedSpawn() is Point bs)
+            for (int bx = bs.X - 1; bx <= bs.X + 1; bx++)
+            for (int by = bs.Y - 3; by <= bs.Y - 1; by++)
+                if (Navigator.SolidTile(bx, by) && phaseTicks < 1800)
+                {
+                    if (!Navigator.InReach(p, new Point(bx, by), Navigator.PickBoost(p)))
+                    {
+                        if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+                        RunSub(p);
+                        return;
+                    }
+                    Brake(p);
+                    UseAt(p, Kit.PickSlot, new Point(bx, by));
+                    return;
+                }
         Tile d = Main.tile[DoorX, f - 2];
         if (d.HasTile && d.TileType is TileID.ClosedDoor or TileID.OpenDoor)
         {
