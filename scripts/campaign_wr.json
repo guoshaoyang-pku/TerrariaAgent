@@ -1,98 +1,112 @@
 {
- "_doc": "The Classic WR's order (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb) replicated on new seeds (3, 7, 11, Crimson) with the campaign's own tools, then shortened segment by segment: the opening (campaign_eoc.json up to 'equip', no Eye of Cthulhu), Skeletron at the dungeon door at night (the Old Man's curse), then the Wall of Flesh, hardmode, and the dynamite Destroyer (later stages). Harness check of this Skeletron with the opening's gear: Platinum Bow + Flaming Arrows + pumpkin armor, 200 life, 3/4 (sk_wr_early_dungeon), with Jester's Arrows 4/4. Before it, the route adds what the harness (sk_wr11, sk_wr12) says the fight needs: the pumpkin set (grown pumpkins, PlantTask) and up to six more chests until a pair of boots turns up; ~1000 arrows (a 150 s fight fires ~300, wr4_s7 ran dry with the boss at 33%), restocked on every retry. A lost fight takes the Old Man with it; Main.UpdateTime_SpawnTownNPCs puts him back at the dungeon door only in the daytime (every 7200 ticks), so a retry goes home and waits for day first (k_regroup, k_day).",
- "include": "campaign_eoc.json",
- "include_to": "equip",
+ "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it).",
  "spawns": true,
  "max_game_hours": 60,
  "max_deaths": 200,
- "goal": "skeletron",
+ "goal": "wall_of_flesh",
  "segments": [
   {
-   "name": "k_pumpkins",
-   "type": "plants",
-   "item": "Pumpkin",
-   "count": 90,
-   "skip_if": {
-    "PumpkinHelmet": 1,
-    "PumpkinBreastplate": 1,
-    "PumpkinLeggings": 1
-   },
+   "name": "o_wood",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 1200
+  },
+  {
+   "name": "o_bench",
+   "type": "craft",
+   "item": "WorkBench"
+  },
+  {
+   "name": "o_sword",
+   "type": "craft",
+   "item": "WoodenSword",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "o_bow",
+   "type": "craft",
+   "item": "WoodenBow"
+  },
+  {
+   "name": "d_bottle",
+   "type": "stub",
+   "target": "desert: Sandstorm in a Bottle from underground-desert / pyramid chests (seeds without one reachable are rejected by the prefilter)",
+   "_tool": "desert bottle + seed prefilter session"
+  },
+  {
+   "name": "d_equip",
+   "type": "equip"
+  },
+  {
+   "name": "h_home",
+   "type": "home",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_wood",
+   "type": "chop",
+   "count": 120,
+   "max_seconds": 1200
+  },
+  {
+   "name": "h_walls",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 40
+  },
+  {
+   "name": "h_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 1
+  },
+  {
+   "name": "h_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 1
+  },
+  {
+   "name": "h_house",
+   "type": "house",
+   "count": 1,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "checkpoint": true
+  },
+  {
+   "name": "j_chests",
+   "type": "stub",
+   "target": "jungle: chest crawl for accessories (Ivy / Rich Mahogany chests)",
+   "_tool": "jungle accessories + Demolitionist session"
+  },
+  {
+   "name": "j_equip",
+   "type": "equip"
+  },
+  {
+   "name": "x_dynamite",
+   "type": "stub",
+   "target": "home: wait for the Demolitionist (an explosive in the bag, a free house), buy Dynamite",
+   "_tool": "jungle accessories + Demolitionist session"
+  },
+  {
+   "name": "x_hellevator",
+   "type": "dyn_hellevator",
    "max_seconds": 900,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "checkpoint": true
   },
   {
-   "name": "k_pumpkin_helmet",
-   "type": "craft",
-   "item": "PumpkinHelmet",
-   "skip_if": {
-    "PumpkinHelmet": 1
-   },
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_pumpkin_body",
-   "type": "craft",
-   "item": "PumpkinBreastplate",
-   "skip_if": {
-    "PumpkinBreastplate": 1
-   },
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_pumpkin_legs",
-   "type": "craft",
-   "item": "PumpkinLeggings",
-   "skip_if": {
-    "PumpkinLeggings": 1
-   },
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_chests1",
-   "type": "chests",
-   "count": 2,
-   "skip_any": {
-    "HermesBoots": 1,
-    "FlurryBoots": 1,
-    "SailfishBoots": 1
-   },
-   "max_seconds": 600,
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_chests2",
-   "type": "chests",
-   "count": 2,
-   "skip_any": {
-    "HermesBoots": 1,
-    "FlurryBoots": 1,
-    "SailfishBoots": 1
-   },
-   "max_seconds": 600,
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_chests3",
-   "type": "chests",
-   "count": 2,
-   "skip_any": {
-    "HermesBoots": 1,
-    "FlurryBoots": 1,
-    "SailfishBoots": 1
-   },
-   "max_seconds": 600,
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_equip",
-   "type": "equip"
+   "name": "hl_house",
+   "type": "stub",
+   "target": "hell: a house for going back and forth (housing-invalidation mechanic)",
+   "_tool": "hell house + Skeletron bones session"
   },
   {
    "name": "k_wood",
@@ -133,15 +147,6 @@
    "type": "craft",
    "item": "FlamingArrow",
    "count": 400,
-   "partial": true,
-   "optional": true,
-   "attempts": 1
-  },
-  {
-   "name": "k_jester",
-   "type": "craft",
-   "item": "JestersArrow",
-   "count": 200,
    "partial": true,
    "optional": true,
    "attempts": 1
@@ -215,15 +220,68 @@
    "attempts": 1
   },
   {
+   "name": "k_bones",
+   "type": "stub",
+   "target": "dungeon: collect 30 Bones",
+   "_tool": "hell house + Skeletron bones session"
+  },
+  {
    "name": "k_home2",
    "type": "home",
+   "max_seconds": 3600,
    "optional": true,
    "attempts": 1,
-   "max_seconds": 3600,
    "checkpoint": true
   },
   {
-   "name": "k_end",
+   "name": "w_hell",
+   "type": "stub",
+   "target": "back to hell (the hell house / a second hellevator)",
+   "_tool": "hell house + Skeletron bones session"
+  },
+  {
+   "name": "w_row",
+   "type": "wof_row",
+   "length": 160,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "w_voodoo",
+   "type": "hunt",
+   "items": {
+    "GuideVoodooDoll": 1
+   },
+   "max_seconds": 2400,
+   "attempts": 1
+  },
+  {
+   "name": "w_doll",
+   "type": "doll",
+   "max_seconds": 600,
+   "attempts": 2
+  },
+  {
+   "name": "w_fight",
+   "type": "fight",
+   "boss": "wall_of_flesh",
+   "arena": "bridge",
+   "tactic": "dynamite_wall:l160:b40",
+   "max_seconds": 600,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "w_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_end",
    "type": "end"
   },
   {

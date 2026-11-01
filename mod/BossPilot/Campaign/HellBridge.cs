@@ -1129,3 +1129,16 @@ internal sealed class FailStep(string why) : Step
     public override void Start(Player p) => Result = "fail: " + why;
     public override void Control(Player p) { }
 }
+
+/// <summary>A route step whose tool is still being built (campaign_wr.json): logs what it stands for and succeeds.</summary>
+internal sealed class StubStep(string name, string what) : Step
+{
+    public override void Start(Player p)
+    {
+        Console.WriteLine($"[BossPilot] campaign: stub {name}: {what} (no tool yet, skipped)");
+        Result = "success";
+    }
+
+    public override void Control(Player p) { }
+    public override object Detail => new { stub = what };
+}

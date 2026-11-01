@@ -598,6 +598,7 @@ public sealed class CampaignRunner
             case "ore":
             case "chests":
             case "life_crystal":
+            case "dyn_hellevator":
                 return TaskExec.Create(new ExploreTask
                 {
                     Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,
@@ -764,6 +765,9 @@ public sealed class CampaignRunner
                     : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena, s.Until, s.Tactic);
             case "hellbridge":
                 return new HellBridgeTask(s.Length, hellRow, s.PastCenter);
+            case "stub":
+                // A route step whose tool has not landed yet: logged and passed over (target: what it will do).
+                return new StubStep(s.Label, s.Target);
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
