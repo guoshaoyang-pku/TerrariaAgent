@@ -787,6 +787,13 @@ public sealed class CampaignRunner
                     s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Sell.Select(Bag.Id).ToHashSet());
             case "house":
                 return new HouseTask(s.Count, s.Label);
+            // WrShopping.cs. jungle_accessories: max_seconds is the budget (the step ends itself 15 s short of it: a fight may hold the controls past the end),
+            // count the most chests (1 = no limit), items the targets that end it early.
+            case "jungle_accessories":
+                return new JungleAccessoriesTask(s.MaxSeconds - 15, s.Count > 1 ? s.Count : 99, s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value));
+            // buy_dynamite: count Dynamite (default 170), sell what is named first; up to 300 s of chests for an explosive.
+            case "buy_dynamite":
+                return new BuyDynamiteTask(s.Count > 1 ? s.Count : 170, s.Sell.Select(Bag.Id).ToHashSet(), 300);
             case "npcs":
                 return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":

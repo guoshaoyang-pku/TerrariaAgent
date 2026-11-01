@@ -329,6 +329,8 @@ internal static class Bag
     /// </summary>
     private static bool Unmodeled(Item it) => it.wingSlot > 0 || it.type is ItemID.ShoeSpikes or ItemID.ClimbingClaws or ItemID.TigerClimbingGear
         or ItemID.WaterWalkingBoots or ItemID.ObsidianWaterWalkingBoots or ItemID.LavaWaders or ItemID.MasterNinjaGear
+        // The Inner Tube floats the pilot on water the planner means to swim down through (jd1_s3: 150 s on a jungle pond).
+        or ItemID.FloatingTube
         // Wearable since 1.4.4 but summons, not gear: equipping one takes it out of the bag.
         or ItemID.GuideVoodooDoll or ItemID.ClothierVoodooDoll;
 
