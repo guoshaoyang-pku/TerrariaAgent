@@ -393,10 +393,16 @@ public sealed class CampaignRunner
     }
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
+    private bool? waitsForDemolitionist;
+
     private void UseLifeCrystal(Player p)
     {
         if (p.controlUseItem || p.itemAnimation > 0 || cur.Exec.UsesItem || cur.Exec.Nav.ItemBusy || p.ConsumedLifeCrystals >= 15
             || cur.Combat.Threats.Contact < 90 || cur.Exec is SummonTask or UseTask) return;
+        // A route that buys dynamite keeps its crystals until the Demolitionist lives here: past 100 life the Nurse
+        // may come (NPC.SpawnAllowed_Nurse) and take the room he needs.
+        waitsForDemolitionist ??= job.Segments.Any(s => s.Type == "buy_dynamite");
+        if (waitsForDemolitionist == true && !NPC.AnyNPCs(NPCID.Demolitionist)) return;
         int slot = Bag.Find(p, it => it.type == ItemID.LifeCrystal);
         if (slot < 0) return;
         Bag.Hold(p, slot);

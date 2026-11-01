@@ -63,8 +63,9 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
             (x0, f, rooms) = (known[0], known[1], known[2]);
             sited = true;
         }
-        // Fewer rooms if no site fits them all.
-        while (!sited && rooms >= 2 && !Find()) rooms--;
+        // Fewer rooms if no site fits them all (the first try at any count, one room included: wrn1_s7 asked for 1
+        // and the loop never searched).
+        while (!sited && !Find() && rooms > 1) rooms--;
         if (!sited)
         {
             Result = $"fail: no site for {want} rooms near spawn";

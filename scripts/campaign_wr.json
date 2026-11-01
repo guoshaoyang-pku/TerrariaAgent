@@ -30,9 +30,9 @@
   },
   {
    "name": "d_bottle",
-   "type": "stub",
-   "target": "desert: Sandstorm in a Bottle from underground-desert / pyramid chests (seeds without one reachable are rejected by the prefilter)",
-   "_tool": "desert bottle + seed prefilter session"
+   "type": "desert_bottle",
+   "max_seconds": 600,
+   "attempts": 3
   },
   {
    "name": "d_equip",
@@ -48,41 +48,72 @@
   {
    "name": "h_wood",
    "type": "chop",
-   "count": 120,
+   "count": 220,
    "max_seconds": 1200
   },
   {
    "name": "h_walls",
    "type": "craft",
    "item": "WoodWall",
-   "count": 40
+   "count": 120
+  },
+  {
+   "name": "h_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 4
   },
   {
    "name": "h_chair",
    "type": "craft",
    "item": "WoodenChair",
-   "count": 1
+   "count": 3
   },
   {
    "name": "h_door",
    "type": "craft",
    "item": "WoodenDoor",
-   "count": 1
+   "count": 4
+  },
+  {
+   "name": "h_gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 3
+   },
+   "skip_if": {
+    "Torch": 6
+   },
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_torch",
+   "type": "craft",
+   "item": "Torch",
+   "count": 6,
+   "optional": true,
+   "attempts": 1,
+   "_why": "a room needs a light (wrn2: 3 of 4 houses stopped 'out of Torch')"
   },
   {
    "name": "h_house",
    "type": "house",
-   "count": 1,
+   "count": 3,
    "max_seconds": 1800,
    "attempts": 2,
    "optional": true,
-   "checkpoint": true
+   "checkpoint": true,
+   "_why": "three rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here)"
   },
   {
    "name": "j_chests",
-   "type": "stub",
-   "target": "jungle: chest crawl for accessories (Ivy / Rich Mahogany chests)",
-   "_tool": "jungle accessories + Demolitionist session"
+   "type": "jungle_accessories",
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
   },
   {
    "name": "j_equip",
@@ -90,9 +121,13 @@
   },
   {
    "name": "x_dynamite",
-   "type": "stub",
-   "target": "home: wait for the Demolitionist (an explosive in the bag, a free house), buy Dynamite",
-   "_tool": "jungle accessories + Demolitionist session"
+   "type": "buy_dynamite",
+   "count": 170,
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true,
+   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land"
   },
   {
    "name": "x_hellevator",
