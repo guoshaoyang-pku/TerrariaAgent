@@ -312,11 +312,7 @@
     "IronOre": 1,
     "LeadOre": 1,
     "IronBar": 3,
-    "LeadBar": 3,
-    "SilverOre": 1,
-    "TungstenOre": 1,
-    "GoldOre": 1,
-    "PlatinumOre": 1
+    "LeadBar": 3
    },
    "skip_any": {
     "PlatinumBow": 1,
@@ -329,7 +325,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 1,
-   "_why": "an ore bow (7-8 bars) only if the bag cannot make one already; the hellevator's ore went to the bed first"
+   "_why": "an ore bow (7-8 iron/lead bars) only if the bag cannot make one already; Platinum/Gold ore does not count (wrn13_s15: 'held' 21 with 4 Platinum Ore, no bow)"
   },
   {
    "name": "k_bow",

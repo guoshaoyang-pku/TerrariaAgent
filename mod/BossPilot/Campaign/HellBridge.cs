@@ -294,6 +294,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     break;
                 }
                 if (!inHell && Shaft(p)) break;
+                if (inHell && dirt && PillarUp(p)) break;
                 Nav.Control(p);
                 if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
                 else if (Nav.Failure != null && Tick - lastGoFail > 120)
@@ -323,6 +324,76 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     }
 
     private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
+
+    private int pillarX = -1, pillarFloor, pillarTicks, standRow;
+
+    /// <summary>
+    /// The dynamite row usually runs through open cavern (no ground on it to arrive on, and the navigator finds no
+    /// way to a node in mid-air: wrn13_s47 "cannot get onto the row: no path"). As a runner does: walk to the floor
+    /// under a column near the start and pillar up with dirt to the row, whose first cell the pillar's top becomes.
+    /// True while it holds the controls.
+    /// </summary>
+    private bool PillarUp(Player p)
+    {
+        int row = Plan.Row;
+        if (pillarX < 0)
+        {
+            // Already a cell of the row near the start: the navigator gets there itself.
+            for (int x = Plan.Start - 3; x <= Plan.Start + 3; x++) if (IsRow(x, row)) return false;
+            for (int k = 0; k <= 30 && pillarX < 0; k++)
+            foreach (int x in new[] { Plan.Start + k, Plan.Start - k })
+            {
+                if (x <= Plan.X0 || x >= Plan.X1 - 1) continue;
+                int floor = -1;
+                for (int y = row; y <= row + 50; y++)
+                {
+                    Tile a = Main.tile[x, y], b = Main.tile[x + 1, y];
+                    if (a.LiquidAmount > 0 || b.LiquidAmount > 0) break;
+                    if (Hard(x, y) && Hard(x + 1, y)) { floor = y; break; }
+                    if (Main.tile[x, y].HasTile || Main.tile[x + 1, y].HasTile) break;
+                }
+                if (floor <= row) continue;
+                pillarX = x;
+                pillarFloor = floor;
+                Plan.Start = x;
+                note = $"pillar up at {x} from row {floor} to the row {row}";
+                Nav.SetGoal(new BoxGoal(x - 1, floor - 1, x + 1, floor - 1));
+                break;
+            }
+            if (pillarX < 0) return false;
+        }
+        int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+        bool over = Math.Abs(p.Center.X / 16f - (pillarX + 1)) < 1.6f && feet <= pillarFloor && feet >= row;
+        if (over && feet == row && Navigator.Grounded(p) && IsRow(pillarX, row))
+        {
+            // On the pillar's top at the row's height: the row grows from here.
+            nextX = Origin + Dir;
+            phase = Phase.Extend;
+            phaseTicks = 0;
+            return true;
+        }
+        if (!over)
+        {
+            Nav.Control(p);
+            if (Nav.Failure != null && ++pillarTicks > 3) { note = "no way to the pillar's floor: " + Nav.Failure; pillarX = -2; }
+            else if (Nav.Failure != null) Nav.SetGoal(new BoxGoal(pillarX - 1, pillarFloor - 1, pillarX + 1, pillarFloor - 1));
+            return true;
+        }
+        int slot = Bag.Find(p, it => it.type == ItemID.DirtBlock);
+        if (slot < 0) return false;
+        // Jump, and at the jump's top put a block where the feet were.
+        Brake(p);
+        if (Navigator.Grounded(p))
+        {
+            standRow = feet;
+            p.controlJump = true;
+            return true;
+        }
+        p.controlJump = p.velocity.Y < 0f;
+        var cell = new Point(pillarX, standRow - 1);
+        if (!Main.tile[cell.X, cell.Y].HasTile && p.position.Y + p.height <= cell.Y * 16 - 1) UseAt(p, slot, cell);
+        return true;
+    }
 
     /// <summary>Where the row grows from: the pier (the first platforms of a ceiling pier's row hang under it).</summary>
     private int Origin => Plan.Start;
