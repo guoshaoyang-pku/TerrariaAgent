@@ -80,7 +80,7 @@ def load_route(path):
     return {k: v for k, v in job.items() if not k.startswith("_")}
 
 
-def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None):
+def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None, patch=None):
     d = run_dir / "w0"
     if retry == 0:
         rt.stage_save_dir(d, tmod)
@@ -103,6 +103,11 @@ def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None):
             # Resume at another segment than the checkpoint's own next one (a branch's stage start).
             st = json.loads((d / "resume_state.json").read_text())
             st["SegmentName"] = at
+            (d / "resume_state.json").write_text(json.dumps(st, indent=2))
+        if patch:
+            # A reload's clock, log and origin, written before the server reads the state.
+            st = json.loads((d / "resume_state.json").read_text())
+            st.update(patch)
             (d / "resume_state.json").write_text(json.dumps(st, indent=2))
         job = {**job, "resume": True}
     jf = d / "job.json"
@@ -140,6 +145,9 @@ def report(d):
     if downed:
         print("bosses down:", ", ".join(downed))
     skipped = sum(1 for t in c["timeline"] if str(t.get("result", "")).startswith("skipped"))
+    rl = c.get("reloads") or {}
+    if rl.get("deaths_avoided") or rl.get("fallbacks"):
+        print(f"reloads: {rl['deaths_avoided']} deaths avoided, {rl['ticks_lost'] / 60:.0f} game s lost, {rl['fallbacks']} fallbacks to respawn; per segment {rl['per_segment']}")
     cps = sum(1 for t in c["timeline"] if "checkpoint" in t)
     print(f"({skipped} segments skipped by skip_if/only, {cps} checkpoints saved, {c.get('rescues', 0)} rescues)")
     print("crafted:", ", ".join(f"{k} {v}" for k, v in c["crafted"].items()) or "-")
@@ -203,6 +211,7 @@ def main():
     t0 = time.time()
     deadline = t0 + a.timeout
     retry = 0
+    reloads = 0
     while True:
         if time.time() > deadline:
             p.kill()
@@ -214,6 +223,17 @@ def main():
             continue
         log.close()
         c = json.loads((d / "out" / "campaign.json").read_text()) if (d / "out" / "campaign.json").exists() else None
+        req = d / "out" / "reload_request.json"
+        if c and c["result"] == "reload" and req.exists() and reloads < 300:
+            # Death recovery (job "reload"): restart from the newest checkpoint before the death, with the clock at
+            # the death plus the reload's cost and the reload log carried on.
+            r = json.loads(req.read_text())
+            req.unlink()
+            reloads += 1
+            print(f"reload {reloads}: {r['reloads'][-1]['Segment']} ({r['reloads'][-1]['Cause']}), from {Path(r['checkpoint']).name}", flush=True)
+            p, log, d = stage(run_dir, job, tmod, wld, r["checkpoint"], 1000 + reloads,
+                              patch={"Ticks": r["ticks"], "Reloads": r["reloads"], "ReloadFrom": r["checkpoint"]})
+            continue
         if c and c["result"] != "running":
             break
         cp = latest_checkpoint(d)

@@ -98,7 +98,34 @@ public sealed class CampaignRunner
         public List<JsonElement> Deaths { get; set; } = [];
         public Dictionary<string, int> Crafted { get; set; } = [];
         public JsonElement? StartingItems { get; set; }
+        public List<ReloadEntry> Reloads { get; set; } = [];
+        /// <summary>The checkpoint a reload restarted from (run_campaign.py sets it): the newest one until the next save.</summary>
+        public string ReloadFrom { get; set; }
     }
+
+    /// <summary>A death undone by reloading a checkpoint (or, Fallback, one that was respawned instead).</summary>
+    public sealed class ReloadEntry
+    {
+        public string Segment { get; set; }
+        public string Cause { get; set; }
+        public long DeathTicks { get; set; }
+        public long CheckpointTicks { get; set; }
+        /// <summary>Game ticks the run's clock keeps for it: back to the checkpoint plus the reload's 600.</summary>
+        public long Lost { get; set; }
+        public bool Fallback { get; set; }
+        /// <summary>Died on the walk back from the spawn point to the segment's checkpoint (counted for the segment).</summary>
+        public bool WalkBack { get; set; }
+    }
+
+    private const long ReloadCost = 600, RollingTicks = 3600;
+    private const int MaxReloads = 4;
+    private readonly List<ReloadEntry> reloads = [];
+    private string lastCheckpoint;
+    private long lastCheckpointTicks;
+
+    /// <summary>Segments a reload checkpoint goes before: everything that walks or fights out there, not the bench
+    /// work, and not a boss fight itself (a saved world keeps no boss: the summon's checkpoint covers it).</summary>
+    private static bool Risky(CampaignSegment s) => s.Type is not ("craft" or "equip" or "stub" or "end" or "jump" or "fight" or "use" or "buffs" or "loot");
 
     private CampaignRunner(CampaignJob job, string outDir)
     {
@@ -156,6 +183,12 @@ public sealed class CampaignRunner
                 returnTo = new Point(resumed.Position[0], resumed.Position[1]);
             timeline.AddRange(resumed.Timeline.Cast<object>());
             deaths.AddRange(resumed.Deaths.Cast<object>());
+            reloads.AddRange(resumed.Reloads ?? []);
+            if (resumed.ReloadFrom != null)
+            {
+                lastCheckpoint = resumed.ReloadFrom;
+                lastCheckpointTicks = resumed.Ticks;
+            }
             foreach (var kv in resumed.Crafted) crafted[kv.Key] = kv.Value;
             startingItems = resumed.StartingItems;
             Console.WriteLine($"[BossPilot] campaign: resumed at segment {segIndex} ({job.Segments.ElementAtOrDefault(segIndex)?.Label}), life {p.statLifeMax}");
@@ -225,7 +258,36 @@ public sealed class CampaignRunner
             director?.NoteDeath(lastHurt);
             Console.WriteLine($"[BossPilot] campaign: death in {cur.Spec.Label} ({lastHurt})");
             cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, death = lastHurt }));
+            if (job.Reload && lastCheckpoint != null)
+            {
+                // The walk back after a reload belongs to the segment it returns to; four reloads of a segment, whatever
+                // killed the pilot, is a survival bug to fix, not something to grind through: the respawn takes over.
+                bool walk = cur.Spec.Label.StartsWith("return_");
+                var e = new ReloadEntry { Segment = walk ? cur.Spec.Label["return_".Length..] : cur.Spec.Label, WalkBack = walk, Cause = lastHurt,
+                    DeathTicks = ticks, CheckpointTicks = lastCheckpointTicks, Lost = ticks - lastCheckpointTicks + ReloadCost };
+                if (reloads.Count(r => !r.Fallback && r.Segment == e.Segment) < MaxReloads)
+                {
+                    reloads.Add(e);
+                    File.WriteAllText(Path.Combine(outDir, "reload_request.json"), JsonSerializer.Serialize(new
+                    {
+                        checkpoint = lastCheckpoint, ticks = ticks + ReloadCost, reloads,
+                    }, new JsonSerializerOptions { WriteIndented = true }));
+                    Console.WriteLine($"[BossPilot] campaign: reload {lastCheckpoint} after a death in {e.Segment} ({e.Cause}), {e.Lost / 60.0:F0} game s lost");
+                    EndSegment("death (reload)");
+                    Finish("reload");
+                    return;
+                }
+                e.Fallback = true;
+                e.Lost = 0;
+                reloads.Add(e);
+                Console.WriteLine($"[BossPilot] campaign: {MaxReloads} reloads of {e.Segment} already: respawning instead ({e.Cause})");
+            }
         }
+        // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
+        if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
+            && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
+            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss))
+            SaveCheckpoint(segIndex);
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
         if (p.dead)
@@ -559,6 +621,8 @@ public sealed class CampaignRunner
             cur?.Trace?.Dispose();
             SpawnsEnabled = s.Spawns ?? job.Spawns;
             NoteRoute(segIndex);
+            // Not the walk back after a resume: its save would put the next resume at the spawn point.
+            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss)) SaveCheckpoint(segIndex);
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -1113,6 +1177,14 @@ public sealed class CampaignRunner
                 downed = DownedFlags(),
             },
             resumed_from_segment = resumed?.Segment,
+            reloads = new
+            {
+                deaths_avoided = reloads.Count(r => !r.Fallback),
+                ticks_lost = reloads.Sum(r => r.Lost),
+                fallbacks = reloads.Count(r => r.Fallback),
+                per_segment = reloads.Where(r => !r.Fallback).GroupBy(r => r.Segment).ToDictionary(g => g.Key, g => g.Count()),
+                log = reloads,
+            },
             cheat_audit = CheatAudit.Report(),
         };
         File.WriteAllText(Path.Combine(outDir, "campaign.json"), JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
@@ -1199,8 +1271,11 @@ public sealed class CampaignRunner
                 Deaths = deaths,
                 Crafted = crafted,
                 StartingItems = startingItems,
+                Reloads = reloads,
             };
             File.WriteAllText(Path.Combine(dir, "resume_state.json"), JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+            lastCheckpoint = dir;
+            lastCheckpointTicks = ticks;
             Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({sw.ElapsedMilliseconds} ms)");
             timeline.Add(new { checkpoint = nextSegment, ms = sw.ElapsedMilliseconds });
         }

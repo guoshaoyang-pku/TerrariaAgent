@@ -403,5 +403,6 @@
    "type": "jump",
    "target": "k_wood"
   }
- ]
+ ],
+ "reload": true
 }
