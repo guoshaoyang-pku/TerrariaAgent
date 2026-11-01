@@ -108,4 +108,6 @@ public sealed class KitSpec
     [JsonPropertyName("obsidian_skin")] public bool ObsidianSkin { get; init; }
     /// <summary>A Guide Voodoo Doll (a Voodoo Demon's drop): a stand-in for the hunt, for the wof_doll step.</summary>
     [JsonPropertyName("doll")] public bool Doll { get; init; }
+    /// <summary>The hell house's furniture (bed, two doors, chair, work bench): a stand-in for crafting it, for hell_house.</summary>
+    [JsonPropertyName("house")] public bool House { get; init; }
 }

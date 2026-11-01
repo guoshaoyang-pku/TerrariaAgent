@@ -46,6 +46,13 @@ public static class Kit
         if (k.Umbrella) Set(p.inventory, UmbrellaSlot, ItemID.Umbrella, 1);
         if (k.Dynamite > 0) Set(p.inventory, DynamiteSlot, ItemID.Dynamite, k.Dynamite);
         if (k.Doll) Set(p.inventory, 40, ItemID.GuideVoodooDoll, 1);
+        if (k.House)
+        {
+            Set(p.inventory, 41, ItemID.Bed, 1);
+            Set(p.inventory, 42, ItemID.WoodenDoor, 2);
+            Set(p.inventory, 43, ItemID.WoodenChair, 1);
+            Set(p.inventory, 44, ItemID.WorkBench, 1);
+        }
         if (k.Boots) Set(p.armor, 3, ItemID.HermesBoots, 1);
         if (k.Cloud) Set(p.armor, 4, ItemID.CloudinaBottle, 1);
         if (k.Hook) Set(p.miscEquips, 4, ItemID.GrapplingHook, 1);

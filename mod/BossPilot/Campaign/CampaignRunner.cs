@@ -781,6 +781,11 @@ public sealed class CampaignRunner
                 return new DollTask(() => hellRow);
             case "desert_bottle":
                 return new DesertBottleTask(s.X, s.Y);
+            case "hell_house":
+                // target: build | home | back | arm (HellHouseTask).
+                return new HellHouseTask(s.Target ?? "build");
+            case "dungeon_bones":
+                return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);
             case "loot":
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
             case "take_tile":

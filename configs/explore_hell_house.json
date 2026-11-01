@@ -1,0 +1,20 @@
+{
+  "_doc": "The hell house from the hellevator's arrival: dyn_hellevator, hell_house build (one room of dirt walls from the hellevator's dirt, bed, spawn point set), home (vent opened, recall: lands at the world spawn), back (walk down the shaft into the house, vent closed: the bed is the recall target again). The furniture is a kit stand-in ('house') for crafting it.",
+  "kit": {
+    "dynamite": 300,
+    "featherfall": true,
+    "obsidian_skin": true,
+    "blocks": 0,
+    "house": true,
+    "life": 300
+  },
+  "kind": "explore",
+  "attempts": 1,
+  "spawns": false,
+  "tasks": [
+    {"name": "dyn_hellevator", "type": "dyn_hellevator", "max_seconds": 900},
+    {"name": "hh_build", "type": "hell_house", "target": "build", "max_seconds": 900, "start": "continue"},
+    {"name": "hh_home", "type": "hell_house", "target": "home", "max_seconds": 300, "start": "continue"},
+    {"name": "hh_back", "type": "hell_house", "target": "back", "max_seconds": 900, "start": "continue"}
+  ]
+}

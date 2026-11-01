@@ -18,8 +18,10 @@ namespace BossPilot.Campaign;
 /// the first free room goes to the homeless Guide.
 /// Everything is placed by the player with the item in hand and in reach; the last outer door is
 /// set from inside too, walking left to right; then the pilot opens the right door and walks out.
+/// The hell house (HellHouseTask) is one such room at a given site with walls of its own kind, a bed in
+/// the middle and no walk out.
 /// </summary>
-internal sealed class HouseTask(int rooms, string label = "house") : Step
+internal sealed class HouseTask(int rooms, string label = "house", Point? at = null, int wall = ItemID.WoodWall, bool bed = false) : Step
 {
     private const int Inner = 8, High = 4, Pitch = 9;
     private int x0, f;
@@ -61,6 +63,11 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
         if (Planned.TryGetValue(label, out int[] known) && known is { Length: 3 })
         {
             (x0, f, rooms) = (known[0], known[1], known[2]);
+            sited = true;
+        }
+        if (!sited && at is Point a)
+        {
+            (x0, f) = (a.X, a.Y);
             sited = true;
         }
         // Fewer rooms if no site fits them all (the first try at any count, one room included: wrn1_s7 asked for 1
@@ -157,7 +164,7 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
         for (int y = f - 1; y >= f - High; y--)
         for (int k = 0; k < rooms; k++)
         for (int i = 1; i <= Inner; i++)
-            jobs.Add(new Job { Kind = Kind.Wall, Cell = new(x0 + k * Pitch + i, y), Item = ItemID.WoodWall, StandX = Mid(x0 + k * Pitch + i) });
+            jobs.Add(new Job { Kind = Kind.Wall, Cell = new(x0 + k * Pitch + i, y), Item = wall, StandX = Mid(x0 + k * Pitch + i) });
         for (int j = 0; j <= rooms; j++)
             jobs.Add(new Job { Kind = Kind.Block, Cell = new(x0 + j * Pitch, f - High), StandX = Mid(x0 + j * Pitch + (j == rooms ? -2 : 2)) });
         for (int x = x0; x < x0 + w; x++)
@@ -168,6 +175,8 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
             int xa = x0 + k * Pitch;
             jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 1, f - 1), Item = ItemID.WorkBench, StandX = xa + 4 });
             jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 7, f - 1), Item = ItemID.WoodenChair, StandX = xa + 5 });
+            // A bed (4x2, origin its second column, bottom row) on columns 3..6 under the torch.
+            if (bed) jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 4, f - 1), Item = ItemID.Bed, StandX = xa + 2 });
         }
         // Torches make the rooms valid (RoomNeeds): last before the doors, so no NPC moves in mid-build.
         for (int k = 0; k < rooms; k++)
@@ -206,7 +215,7 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
                 // Natural blocks and plants in the rooms go; the house's own tiles stay (a retry after a death).
                 // Furniture counts as ours only on (or under) the cells planned for it; a station left
                 // behind by an earlier craft is in the way like any other tile.
-                return !t.HasTile || IsOurs(j.Cell) || t.TileType is TileID.ClosedDoor or TileID.OpenDoor or TileID.WorkBenches or TileID.Chairs or TileID.Torches && OurObjectCell(j.Cell)
+                return !t.HasTile || IsOurs(j.Cell) || t.TileType is TileID.ClosedDoor or TileID.OpenDoor or TileID.WorkBenches or TileID.Chairs or TileID.Torches or TileID.Beds && OurObjectCell(j.Cell)
                     || !Main.tileSolid[t.TileType] && !Main.tileCut[t.TileType] && !Main.tileAxe[t.TileType] && !Main.tileFrameImportant[t.TileType];
             case Kind.Block:
                 return Navigator.SolidTile(j.Cell.X, j.Cell.Y);
@@ -223,7 +232,7 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
     {
         int k = (c.X - x0) % Pitch;
         if (k == 0) return c.Y >= f - 3 && c.Y <= f - 1; // door column
-        return c.Y == f - 1 && (k is 1 or 2 or 7) || c.Y == f - 2 && k == 7 || c.Y == f - 3 && k == 4;
+        return c.Y == f - 1 && (k is 1 or 2 or 7) || c.Y == f - 2 && k == 7 || c.Y == f - 3 && k == 4 || bed && c.Y >= f - 2 && c.Y <= f - 1 && k is >= 3 and <= 6;
     }
 
     /// <summary>Wall tops and ceiling blocks are this house's own, not obstacles.</summary>
@@ -240,7 +249,7 @@ internal sealed class HouseTask(int rooms, string label = "house") : Step
         }
         if (jobIndex >= jobs.Count)
         {
-            if (!Leave(p)) return;
+            if (at == null && !Leave(p)) return;
             Finish();
             return;
         }
