@@ -20,8 +20,8 @@ public sealed class CampaignJob
     /// <summary>
     /// Death recovery (save/load allowed): a checkpoint before every risky segment and every 60 game seconds on
     /// the ground, and a death reloads the newest one instead of respawning (scripts/run_campaign.py restarts the
-    /// server from it; the clock keeps the ticks lost plus 600 per reload). Three reloads of one segment at one
-    /// cause fall back to the respawn.
+    /// server from it; the clock keeps the ticks lost plus 600 per reload). Four reloads of one segment (any cause,
+    /// its walk back from the spawn point included) fall back to the respawn.
     /// </summary>
     [JsonPropertyName("reload")] public bool Reload { get; init; }
     /// <summary>Continue from the checkpoint the runner staged in the save dir (player file + state.json).</summary>

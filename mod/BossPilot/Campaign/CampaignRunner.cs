@@ -113,9 +113,12 @@ public sealed class CampaignRunner
         /// <summary>Game ticks the run's clock keeps for it: back to the checkpoint plus the reload's 600.</summary>
         public long Lost { get; set; }
         public bool Fallback { get; set; }
+        /// <summary>Died on the walk back from the spawn point to the segment's checkpoint (counted for the segment).</summary>
+        public bool WalkBack { get; set; }
     }
 
     private const long ReloadCost = 600, RollingTicks = 3600;
+    private const int MaxReloads = 4;
     private readonly List<ReloadEntry> reloads = [];
     private string lastCheckpoint;
     private long lastCheckpointTicks;
@@ -257,8 +260,12 @@ public sealed class CampaignRunner
             cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, death = lastHurt }));
             if (job.Reload && lastCheckpoint != null)
             {
-                var e = new ReloadEntry { Segment = cur.Spec.Label, Cause = lastHurt, DeathTicks = ticks, CheckpointTicks = lastCheckpointTicks, Lost = ticks - lastCheckpointTicks + ReloadCost };
-                if (reloads.Count(r => !r.Fallback && r.Segment == e.Segment && r.Cause == e.Cause) < 3)
+                // The walk back after a reload belongs to the segment it returns to; four reloads of a segment, whatever
+                // killed the pilot, is a survival bug to fix, not something to grind through: the respawn takes over.
+                bool walk = cur.Spec.Label.StartsWith("return_");
+                var e = new ReloadEntry { Segment = walk ? cur.Spec.Label["return_".Length..] : cur.Spec.Label, WalkBack = walk, Cause = lastHurt,
+                    DeathTicks = ticks, CheckpointTicks = lastCheckpointTicks, Lost = ticks - lastCheckpointTicks + ReloadCost };
+                if (reloads.Count(r => !r.Fallback && r.Segment == e.Segment) < MaxReloads)
                 {
                     reloads.Add(e);
                     File.WriteAllText(Path.Combine(outDir, "reload_request.json"), JsonSerializer.Serialize(new
@@ -273,7 +280,7 @@ public sealed class CampaignRunner
                 e.Fallback = true;
                 e.Lost = 0;
                 reloads.Add(e);
-                Console.WriteLine($"[BossPilot] campaign: third reload of {e.Segment} at {e.Cause}: respawning instead");
+                Console.WriteLine($"[BossPilot] campaign: {MaxReloads} reloads of {e.Segment} already: respawning instead ({e.Cause})");
             }
         }
         // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
