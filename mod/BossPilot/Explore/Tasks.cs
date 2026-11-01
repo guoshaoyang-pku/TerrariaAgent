@@ -39,7 +39,7 @@ internal abstract class TaskExec
         "recall" => new RecallTask(),
         "cart_fly" => new FlyTask(RailTarget(t)),
         "cart_lab" => new CartLabTask(),
-        "dyn_hellevator" => new HellevatorTask(),
+        "dyn_hellevator" => new HellevatorTask(t.Budget ?? int.MaxValue),
         _ => throw new ArgumentException($"unknown task type {t.Type}"),
     };
 

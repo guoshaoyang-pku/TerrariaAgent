@@ -24,8 +24,10 @@ namespace BossPilot.Explore;
 /// rises ~20 rows, out of the box, and sinks back at 1 px/tick.
 /// Done on entering the underworld. Detail counts sticks, blasts, depth and items picked up.
 /// </summary>
-internal sealed class HellevatorTask : TaskExec
+internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
 {
+    private bool Spent => thrown >= budget;
+    private bool navigating;
     private int startY, thrown, blasts, hooks, restarts;
     private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
@@ -48,7 +50,7 @@ internal sealed class HellevatorTask : TaskExec
 
     public override object Detail => new
     {
-        thrown, blasts, hooks, restarts, depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, picked,
+        thrown, budget = budget == int.MaxValue ? -1 : budget, blasts, hooks, restarts, depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, picked,
     };
 
     public override void Start(Player p)
@@ -155,6 +157,21 @@ internal sealed class HellevatorTask : TaskExec
             Projectile q = null;
             foreach (Projectile pr in Main.projectile) if (pr.active && pr.identity == id && pr.type == ProjectileID.Dynamite) { q = pr; break; }
             if (q == null) predicted.Remove(id);
+        }
+        // Out of sticks and the last of them gone off: the rest of the way is the navigator's (caves,
+        // pickaxe, bridges), toward the underworld under the hole.
+        if (Spent && live == 0)
+        {
+            if (!navigating)
+            {
+                navigating = true;
+                int col = (int)(p.Center.X / 16f);
+                Nav.SetGoal(new BoxGoal(col - 6, Main.UnderworldLayer + 3, col + 6, Main.UnderworldLayer + 14));
+                Nav.Log?.Invoke($"budget {budget} spent at {p.Center / 16f}: navigating to the underworld");
+            }
+            state = "nav:" + Nav.Mode;
+            FollowNav(p);
+            return;
         }
         float gap = float.MaxValue;
         Vector2? threat = null;
@@ -302,7 +319,7 @@ internal sealed class HellevatorTask : TaskExec
             // On a solid plug over the chain (the sticks found a side path down; the pilot's floor
             // did not go): blast it now rather than after the whole unstick sequence.
             bool plugged = live > 0 && gap > 15f && Math.Abs(holeX - p.Center.X) < 2 * 16f && WorldGen.SolidTile((int)(holeX / 16f), feet) && WorldGen.SolidTile((int)(holeX / 16f), feet + 1);
-            if ((idle > 240 || plugged && idle > 30) && p.itemAnimation == 0)
+            if ((idle > 240 || plugged && idle > 30) && p.itemAnimation == 0 && !Spent)
             {
                 FloorBlast(p, feet, plugged ? "plug" : "ledge");
                 Block("floorblast");
@@ -363,6 +380,7 @@ internal sealed class HellevatorTask : TaskExec
             Nav.Log?.Invoke($"dbg nothrow t{Tick} " + string.Join(" ", blocked30.Select(e => $"{e.Key}={e.Value}")));
             blocked30.Clear();
         }
+        if (Spent) { Block("budget"); return; }
         if (p.controlHook) { Block("hooked"); return; }
         if (live >= MaxLive) { Block("maxlive"); return; }
         if (state == "dig") { Block("dig"); return; }
