@@ -55,6 +55,8 @@ public sealed class ExploreTask
     /// <summary>chests: only chests in this biome (jungle, snow, desert, ...).</summary>
     [JsonPropertyName("biome")] public string Biome { get; init; }
     [JsonPropertyName("y")] public int? Y { get; init; }
+    /// <summary>dyn_hellevator: most Dynamite sticks to use; after that the navigator digs and walks to the underworld.</summary>
+    [JsonPropertyName("budget")] public int? Budget { get; init; }
     [JsonPropertyName("max_seconds")] public double MaxSeconds { get; init; } = 600;
     /// <summary>"spawn" (restore world, respawn, fresh kit) or "continue" (keep position, inventory and world).</summary>
     [JsonPropertyName("start")] public string Start { get; init; } = "spawn";

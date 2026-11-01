@@ -45,7 +45,7 @@ internal abstract class TaskExec
         "recall" => new RecallTask(),
         "cart_fly" => new FlyTask(RailTarget(t)),
         "cart_lab" => new CartLabTask(),
-        "dyn_hellevator" => new HellevatorTask(),
+        "dyn_hellevator" => new HellevatorTask(t.Budget ?? int.MaxValue),
         // The hell house after the hellevator (target: build | home | back | arm).
         "hell_house" => new Campaign.HellHouseTask(t.Target ?? "build"),
         // The dynamite Wall of Flesh after the hellevator: the dirt row, the doll into lava, the fight (target: the tactic).
