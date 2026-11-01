@@ -1699,23 +1699,40 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
         if (++ticks > 3600) { Result = $"fail: dug to row {feet} of {r.Row} in a minute"; return; }
         if (!Navigator.Grounded(p)) return;
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        // Lava the hellevator's opening let in (wrn15 seeds 15 and 34: it was not there when the column was chosen): a
+        // block into every lava cell beside or under the next cells seals it (a placed tile takes the liquid's cell),
+        // then the dig goes on. After 12 seals it stops above: the hell house goes where the pilot stands.
+        for (int x = x0 - 1; x <= x1 + 1; x++)
+        for (int j = 0; j <= 2; j++)
+        {
+            var c = new Point(x, feet + j);
+            Tile lt = Main.tile[c.X, c.Y];
+            if (lt.HasTile || lt.LiquidAmount == 0 || lt.LiquidType != LiquidID.Lava) continue;
+            int block = Bag.FindBlock(p);
+            if (block < 0 || seals >= 12 || !Navigator.InReach(p, c))
+            {
+                Result = "success";
+                note = $"stopped above lava at row {c.Y} ({seals} sealed, row {r.Row})";
+                return;
+            }
+            Brake(p);
+            UseAt(p, block, c);
+            if (sealTicks++ % 20 == 0) seals++;
+            return;
+        }
         for (int x = x0; x <= x1; x++)
         {
             Tile t = Main.tile[x, feet];
             if (!t.HasTile) continue;
-            for (int i = -1; i <= 1; i++)
-            for (int j = 0; j <= 2; j++)
-                if (Main.tile[x + i, feet + j].LiquidAmount > 0 && Main.tile[x + i, feet + j].LiquidType == LiquidID.Lava)
-                {
-                    Result = $"fail: lava under the shaft at row {feet + j}";
-                    return;
-                }
-            if (t.TileType == TileID.Hellstone) { Result = $"fail: hellstone under the shaft at row {feet}"; return; }
+            if (t.TileType == TileID.Hellstone) { Result = "success"; note = $"stopped above hellstone at row {feet}"; return; }
             Brake(p);
             UseAt(p, Kit.PickSlot, new Point(x, feet));
             return;
         }
     }
 
-    public override object Detail => new { row = plan()?.Row, seconds = Math.Round(ticks / 60.0, 1) };
+    private int seals, sealTicks;
+    private string note;
+
+    public override object Detail => new { row = plan()?.Row, seconds = Math.Round(ticks / 60.0, 1), seals, note };
 }

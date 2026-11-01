@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -169,6 +170,7 @@ public sealed class DynamiteWall : BossPlan
         // The mouth fit first, as a floor: only rows with at least 70% of the best fit anywhere (seed 34: a floor row
         // with 18 of 75 sampled columns lost 0/3 with the wall at 96%).
         int topFit = 0;
+        var cands = new System.Collections.Generic.List<(int score, int sx, int r, int fit, int lay)>();
         for (int pass = 0; pass < 2; pass++)
         for (int off = -400; off <= 400; off += 10)
         {
@@ -195,8 +197,30 @@ public sealed class DynamiteWall : BossPlan
                         if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) lavaStart++;
                 score -= lay + 3 * longGaps + 20 * lavaStart + Math.Abs(off) / 10;
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
+                cands.Add((score, sx, r, fit, lay));
             }
         }
+        // The best three (distinct starts): mouth fit, cells to lay and what each lies over (the floor fraction: cells
+        // with ground in the row or just under it; over lava / over air: the first thing under an open cell).
+        var lines = new System.Collections.Generic.List<string>();
+        foreach (var c in cands.OrderByDescending(c => c.score))
+        {
+            if (lines.Count >= 3) break;
+            if (lines.Any(l => l.Contains($"from {c.sx} "))) continue;
+            int x0 = Math.Min(c.sx - dir * behind, c.sx + dir * length), x1 = Math.Max(c.sx - dir * behind, c.sx + dir * length);
+            int floorCells = 0, overLava = 0, overAir = 0;
+            for (int x = x0; x <= x1; x++)
+            {
+                bool solid(int y) => Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType];
+                if (solid(c.r) || solid(c.r + 1)) { floorCells++; if (solid(c.r)) continue; }
+                int y = c.r + 1;
+                while (y < c.r + 60 && !solid(y) && Main.tile[x, y].LiquidAmount == 0) y++;
+                if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) overLava++;
+                else overAir++;
+            }
+            lines.Add($"row {c.r} from {c.sx} : fit {c.fit}, {c.lay} cells to lay ({overLava} over lava, {overAir} over a deeper floor), floor fraction {floorCells * 100 / (x1 - x0 + 1)}%, score {c.score}");
+        }
+        Console.WriteLine($"[BossPilot] wof floor search (top fit {topFit}, 70% floor {topFit * 7 / 10}): " + string.Join(" | ", lines));
         return Site(bestX, bestRow, bestFit, dir, length, behind);
     }
 
