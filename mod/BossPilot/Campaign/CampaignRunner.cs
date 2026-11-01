@@ -243,7 +243,7 @@ public sealed class CampaignRunner
             cur.Trace.WriteLine(JsonSerializer.Serialize(new
             {
                 t = cur.Ticks, x = Math.Round(p.Center.X / 16f, 1), y = Math.Round(p.Center.Y / 16f, 1), hp = p.statLife,
-                mode = boss ? "boss" : cur.Fighting ? "fight" : cur.Exec.Nav.Mode,
+                mode = boss ? "boss" : cur.Fighting ? "fight" : cur.Exec.Mode,
                 threats = cur.Combat.Threats.All.Count, day = Main.dayTime, clock = (int)Main.time,
                 fight = boss ? FightLine(p) : null,
             }));

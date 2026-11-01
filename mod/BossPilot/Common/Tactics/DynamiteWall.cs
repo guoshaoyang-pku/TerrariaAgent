@@ -112,6 +112,18 @@ public sealed class DynamiteWall : BossPlan
                 // The trip there from the hell house (the run's spawn point in the underworld): columns plus twice the
                 // rows, as walking and dropping cost (every w_row death in wr-survival.md came on that trip, ~4 hp/s).
                 if (from is Point o) score -= (Math.Abs(sx - o.X) + 2 * Math.Abs(r - o.Y)) / 4;
+                // The row's first stretch, every column: where the pilot stands longest (its start, the first cells
+                // laid); lava or hellstone at the body there burned it down in 3 s (wofr8_s47 at 2250-2253).
+                if (buildCost)
+                    for (int x = sx - 3; x <= sx + 24; x++)
+                    {
+                        int cx2 = sx + (x - sx) * dir;
+                        for (int y = r - 3; y <= r; y++)
+                        {
+                            Tile t = Main.tile[cx2, y];
+                            if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava || t.HasTile && t.TileType == TileID.Hellstone) score -= 30;
+                        }
+                    }
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }

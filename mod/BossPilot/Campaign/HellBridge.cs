@@ -295,6 +295,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 }
                 if (!inHell && Shaft(p)) break;
                 if (inHell && dirt && LeaveHouse(p)) break;
+                if (inHell && dirt && DigDown(p)) break;
                 if (inHell && dirt && PillarUp(p)) break;
                 Nav.Control(p);
                 if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
@@ -325,6 +326,50 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     }
 
     private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
+
+    private int digTicks;
+    private bool digDone;
+
+    /// <summary>
+    /// The row's start under the hell house (the site search prefers it so): a shaft straight down beside the house,
+    /// two columns wide, mined a row at a time so the pilot drops one row at a time (wofr8_s47: the navigator spent
+    /// two minutes wandering the cavern for the 43 rows down, digging and bridging under fire). Stops at the row,
+    /// at hellstone or lava in the way (left to the navigator), or after a minute. True while it holds the controls.
+    /// </summary>
+    private bool DigDown(Player p)
+    {
+        if (digDone) return false;
+        int row = Plan.Row, sx = Plan.Start;
+        int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+        if (feet >= row - 1 || ++digTicks > 3600) { digDone = true; return false; }
+        int px = (int)(p.Center.X / 16f);
+        // Walk over to the start's column along the floor the house stands on.
+        if (Math.Abs(px - sx) > 1)
+        {
+            if (Math.Abs(px - sx) > 30) { digDone = true; return false; }
+            if (Nav.Goal is not BoxGoal b || b.X0 != sx - 1 || b.Y0 != feet - 1) Nav.SetGoal(new BoxGoal(sx - 1, feet - 1, sx + 1, feet - 1));
+            Nav.Control(p);
+            if (Nav.Failure != null) digDone = true;
+            return true;
+        }
+        if (!Navigator.Grounded(p)) return true;
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+        {
+            var c = new Point(x, feet);
+            Tile t = Main.tile[c.X, c.Y];
+            if (!t.HasTile) continue;
+            bool lava = false;
+            for (int i = -1; i <= 1 && !lava; i++)
+            for (int j = 0; j <= 2 && !lava; j++)
+                lava = Main.tile[x + i, feet + j].LiquidAmount > 0 && Main.tile[x + i, feet + j].LiquidType == LiquidID.Lava;
+            if (t.TileType == TileID.Hellstone || lava) { digDone = true; note = $"dig down stopped at {c} ({(lava ? "lava" : "hellstone")})"; return false; }
+            Brake(p);
+            UseAt(p, Kit.PickSlot, c);
+            return true;
+        }
+        return true;
+    }
 
     private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks;
     private bool left0;
@@ -1102,6 +1147,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     public override bool UsesItem => phase is Phase.Extend or Phase.Go;
     public override bool HoldStill => phase == Phase.Extend;
+    /// <summary>The trace's mode: the step's own phase (leaving the hell house, pillaring, laying) and the navigator's.</summary>
+    public override string Mode => (phase == Phase.Go && dirt && inHell ? (!left0 && HellHouseTask.Door != null ? "leave:" : !digDone ? "dig:" : pillarX >= 0 ? "pillar:" : "go:")
+        : phase == Phase.Extend ? $"lay{nextX}:" : phase + ":") + Nav.Mode;
     public override object Detail => Plan == null ? new { note, siting } : new { row = Plan.Row, span = new[] { Plan.X0, Plan.X1 }, start = Plan.Start, doll = Plan.ThrowX, shaft = shaftDepth, coils, pass, placed, mined, at = nextX, note, siting };
 }
 
