@@ -141,7 +141,7 @@ public sealed class CampaignRunner
     /// right now: a spawn that failed CheckSpawn sets SpawnX to -1 for that once (spawn4_s47: a rescue recall with
     /// the hell house's door out), but the list keeps the bed, and the next load tries it again.
     /// </summary>
-    private static Point? StoredSpawn(Player p)
+    internal static Point? StoredSpawn(Player p)
     {
         for (int i = 0; i < 200 && p.spN[i] != null; i++)
             if (p.spN[i] == Main.worldName && p.spI[i] == Main.worldID) return new Point(p.spX[i], p.spY[i]);
@@ -459,6 +459,11 @@ public sealed class CampaignRunner
         if (rescue != null)
         {
             rescue.Control(p);
+            return;
+        }
+        if (cur.Exec is HellBridgeTask hb && hb.Retreat(p))
+        {
+            cur.Combat.Threats.Build(p);
             return;
         }
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
@@ -947,7 +952,7 @@ public sealed class CampaignRunner
                 return new StubStep(s.Label, s.Target);
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
-                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
+                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
             case "doll":
                 return new DollTask(() => hellRow);
             case "desert_bottle":
@@ -1321,6 +1326,9 @@ public sealed class CampaignRunner
     private void SaveCheckpoint(int nextSegment, string kind = "end")
     {
         var sw = Stopwatch.StartNew();
+        // Mid-row (a rolling save in w_row): the row being laid, so a reload goes on with it (its shaft, dug by then, no
+        // longer passes the site search's solid-column test).
+        if (kind == "rolling" && cur?.Exec is HellBridgeTask { Plan: not null } hb) hellRow = hb.Plan;
         string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}{(kind == "rolling" ? "r" : "")}");
         try
         {

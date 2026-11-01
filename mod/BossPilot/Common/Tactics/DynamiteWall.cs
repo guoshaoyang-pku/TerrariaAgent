@@ -94,7 +94,8 @@ public sealed class DynamiteWall : BossPlan
     /// the underworld from the shaft's bottom for a better stretch, on the same side of the center), every row
     /// of the band; `fallbackRow` when nothing scores. Callable from a run (the campaign's wof_row step).
     /// </summary>
-    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false, Point? from = null)
+    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false, Point? from = null,
+        (int x, int outDir, int floor)? door = null)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
@@ -127,6 +128,33 @@ public sealed class DynamiteWall : BossPlan
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }
+        // From the hell house (the campaign's w_row): a row 4-12 rows under the house floor, starting just outside its door,
+        // when the wall's mouth still rides over it on at least half as many columns as the best row anywhere (AI_027 clamps
+        // the mouth to UnderworldLayer+10 and up, so near the band's top the fit often holds). The way there is a few rows
+        // dug down from the door and the row laid on the level, never the trip down to the lava shore and the pillar up
+        // (rc1/rc3_s47: 25 of 36 deaths there; seeds 47 and 34 have no solid column under the house down to the open row).
+        if (door is (int dx, int dout, int floor))
+        {
+            int hBest = int.MinValue, hRow = -1, hX = -1, hFit = 0, maxFit = -1, maxFitRow = -1;
+            for (int k = 2; k <= 6; k++)
+            {
+                int sx = dx + dout * k;
+                int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
+                for (int r = floor + 4; r <= floor + 12; r++)
+                {
+                    int score = Score(x0, x1, r, out int fit, out _) - BuildCost(x0, x1, r, pillarFree: true) - k;
+                    if (fit > maxFit) { maxFit = fit; maxFitRow = r; }
+                    if (2 * fit >= bestFit && score > hBest) { hBest = score; hRow = r; hX = sx; hFit = fit; }
+                }
+            }
+            Console.WriteLine($"[BossPilot] wof row: house-level band (floor {floor}): {(hRow < 0 ? $"no row with half the best fit (its best: {maxFit} at row {maxFitRow})" : $"row {hRow} from {hX}, fit {hFit}")}; best open row {bestRow} from {bestX}, fit {bestFit}");
+            if (hRow >= 0) return Site(hX, hRow, hFit, dir, length, behind);
+        }
+        return Site(bestX, bestRow, bestFit, dir, length, behind);
+    }
+
+    private static RowSite Site(int bestX, int bestRow, int bestFit, int dir, int length, int behind)
+    {
         int bx0 = Math.Min(bestX - dir * behind, bestX + dir * length), bx1 = Math.Max(bestX - dir * behind, bestX + dir * length);
         var dig = new System.Collections.Generic.List<Point>();
         for (int x = bx0; x <= bx1; x++)
@@ -144,7 +172,7 @@ public sealed class DynamiteWall : BossPlan
     /// Blocks a run spends on the row at r over x0..x1: the cells not solid already, plus (when none is) the shortest
     /// dirt pillar from the floor up to it. The mouth fit still dominates: a row through open cavern costs ~200 here.
     /// </summary>
-    private static int BuildCost(int x0, int x1, int r)
+    private static int BuildCost(int x0, int x1, int r, bool pillarFree = false)
     {
         int dirt = 0, ground = 0, pillar = 60, hell = 0;
         for (int x = x0; x <= x1; x += 4)
@@ -164,7 +192,7 @@ public sealed class DynamiteWall : BossPlan
                 shore = Main.tile[x + k, y - 1].LiquidAmount > 0 && Main.tile[x + k, y - 1].LiquidType == LiquidID.Lava;
             if (Main.tile[x, y].LiquidAmount == 0) pillar = Math.Min(pillar, y - r + (shore ? 40 : 0));
         }
-        return dirt + (ground == 0 ? pillar : 0) + 30 * hell;
+        return dirt + (ground == 0 && !pillarFree ? pillar : 0) + 30 * hell;
     }
 
     /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>

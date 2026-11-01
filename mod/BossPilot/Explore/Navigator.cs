@@ -141,7 +141,13 @@ internal sealed class Navigator
     public void Control(Player p)
     {
         NavGrid.LavaImmune = p.lavaImmune || p.HasBuff(BuffID.ObsidianSkin);
+        NavGrid.FireWalk = p.fireWalk || p.HasBuff(BuffID.ObsidianSkin);
         tick++;
+        if (tick % 30 == 0 && p.HasBuff(BuffID.Burning))
+        {
+            Collision.HurtTile h = Collision.HurtTiles(p.position, p.width, p.height, p);
+            Log?.Invoke($"burning: {(h.type >= 0 ? TileID.Search.GetName(h.type) + $" at {h.x},{h.y}" : "no hot tile touched")} feet {NodeOf(p)}");
+        }
         if (Goal == null || Failure != null) return;
         // Walking starts out of the cart (a rail task leaves the pilot in it when stopped on a bridge).
         if (Common.Movement.Cart.Riding(p))
