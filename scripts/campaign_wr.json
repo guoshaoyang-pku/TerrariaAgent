@@ -116,7 +116,8 @@
    "optional": true,
    "attempts": 2,
    "checkpoint": true,
-   "flag": "dynamite_leg"
+   "flag": "wof_sticks|dynamite_leg",
+   "_why": "carry 50 silver and an explosive early, so the Merchant and then the Demolitionist move in during the hours the route spends anyway"
   },
   {
    "name": "j_stone",
@@ -491,6 +492,19 @@
    "checkpoint": true
   },
   {
+   "name": "w_sticks",
+   "type": "buy_dynamite",
+   "count": 25,
+   "sell": [
+    "auto"
+   ],
+   "max_seconds": 420,
+   "optional": true,
+   "attempts": 1,
+   "flag": "wof_sticks",
+   "_why": "the Wall of Flesh's dynamite (harness, l260 at the route's gear: 20-24 thrown); Skeletron's drop (value 50000 = 5 gold) pays for 25; waits for the Demolitionist ~300 s at most"
+  },
+  {
    "name": "w_door",
    "type": "craft",
    "item": "WoodenDoor",
@@ -574,6 +588,7 @@
  ],
  "reload": true,
  "flags": {
-  "dynamite_leg": false
+  "dynamite_leg": false,
+  "wof_sticks": true
  }
 }

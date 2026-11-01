@@ -610,7 +610,7 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
-            if (s.Flag != null && !job.Flags.GetValueOrDefault(s.Flag))
+            if (s.Flag != null && !s.Flag.Split('|').Any(f => job.Flags.GetValueOrDefault(f)))
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (flag {s.Flag} off)" });
                 segIndex++;

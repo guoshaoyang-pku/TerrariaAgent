@@ -149,7 +149,7 @@ public sealed class CampaignSegment
     /// ("shield:pillar_solar", PillarArena.Holds).
     /// </summary>
     [JsonPropertyName("only")] public string Only { get; init; }
-    /// <summary>A route flag (CampaignJob.Flags) this segment belongs to: skipped unless the flag is on.</summary>
+    /// <summary>A route flag (CampaignJob.Flags) this segment belongs to, or several ("a|b"): skipped unless one is on.</summary>
     [JsonPropertyName("flag")] public string Flag { get; init; }
     /// <summary>"surface": skipped while the pilot is under the surface (in the underworld after a hellbridge).</summary>
     [JsonPropertyName("where")] public string Where { get; init; }
