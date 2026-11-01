@@ -49,6 +49,9 @@ internal sealed class HellHouseTask(string mode) : Step
     /// <summary>Where the pilot stands inside, away from the door.</summary>
     private int InsideX => DoorX == x0 ? x0 + 6 : x0 + 3;
 
+    /// <summary>Where the pilot mines the door from: a copper pickaxe (tileBoost -1) does not reach it from InsideX (wrn11 seed 34).</summary>
+    private int VentX => DoorX == x0 ? x0 + 4 : x0 + 5;
+
     public override void Start(Player p)
     {
         if (House is Point h) (x0, f) = (h.X, h.Y);
@@ -190,7 +193,7 @@ internal sealed class HellHouseTask(string mode) : Step
     /// Ground near the hellevator's foot that one room fits on: the floor row is the highest ground under the 10
     /// columns and one each side, dips of up to 4 rows (HouseTask fills them), no liquid in or around the volume or
     /// the dips, no tiles the pickaxe cannot break (hellstone, obsidian, ruin bricks) in the rooms, clear of the
-    /// shaft's columns; the nearest, most even one. `why` counts the rejections.
+    /// shaft's columns, no natural background wall inside; the nearest, most even one. `why` counts the rejections.
     /// </summary>
     private static bool FindSite(Player p, out int bx, out int bf, Dictionary<string, int> why)
     {
@@ -224,7 +227,11 @@ internal sealed class HellHouseTask(string mode) : Step
                 { ok = false; No("hard tiles"); }
             }
             if (!ok) continue;
-            float score = gs.Sum(v => v - m) * 2f + Math.Abs(dx) + Math.Abs(m - py) * 2f;
+            // A natural background wall takes no Dirt Wall over it and is no house wall (wrn11 seed 34: the room
+            // check failed HoleInWallIsTooBig on the interior). A hammer smashes it, but only from an open side.
+            int natural = NaturalWalls(s, m);
+            if (natural < 0) { No("natural wall"); continue; }
+            float score = gs.Sum(v => v - m) * 2f + Math.Abs(dx) + Math.Abs(m - py) * 2f + natural;
             if (score < best)
             {
                 best = score;
@@ -233,6 +240,39 @@ internal sealed class HellHouseTask(string mode) : Step
             }
         }
         return bx >= 0;
+    }
+
+    /// <summary>
+    /// Natural (non-house) background walls in the room's interior (columns s+1..s+8, rows m-4..m-1), or -1 when a
+    /// patch of them has no cell next to a wall-free one (interior cells get house walls, so they count as open):
+    /// Player.CanPlayerSmashWall lets a hammer start only there.
+    /// </summary>
+    private static int NaturalWalls(int s, int m)
+    {
+        static bool Natural(int x, int y) => Main.tile[x, y].WallType != WallID.None && !Main.wallHouse[Main.tile[x, y].WallType];
+        static bool Inside(int x, int y, int s, int m) => x > s && x < s + 9 && y >= m - 4 && y < m;
+        var seen = new HashSet<Point>();
+        int count = 0;
+        for (int x = s + 1; x <= s + 8; x++)
+        for (int y = m - 4; y < m; y++)
+        {
+            if (!Natural(x, y) || !seen.Add(new Point(x, y))) continue;
+            var stack = new Stack<Point>([new Point(x, y)]);
+            bool open = false;
+            while (stack.Count > 0)
+            {
+                var c = stack.Pop();
+                count++;
+                for (int i = c.X - 1; i <= c.X + 1; i++)
+                for (int j = c.Y - 1; j <= c.Y + 1; j++)
+                {
+                    if (!Natural(i, j)) open = true;
+                    else if (Inside(i, j, s, m) && seen.Add(new Point(i, j))) stack.Push(new Point(i, j));
+                }
+            }
+            if (!open) return -1;
+        }
+        return count;
     }
 
     /// <summary>First row from y0 down that is solid with two open rows above it and no liquid there, or -1 (rock over the pilot is skipped).</summary>
@@ -262,6 +302,7 @@ internal sealed class HellHouseTask(string mode) : Step
             needs.Add((ItemID.WoodenDoor, 2));
             needs.Add((ItemID.Torch, 1));
             needs.Add((ItemID.Bed, 1));
+            if (NaturalWalls(x0, f) > 0 && Bag.Find(p, it => it.hammer > 0) < 0) needs.Add((ItemID.WoodenHammer, 1));
         }
         if (sub != null)
         {
@@ -383,13 +424,23 @@ internal sealed class HellHouseTask(string mode) : Step
         }
         if (phaseTicks > 1800)
         {
-            Result = "fail: cannot take the door out";
+            Tile dt = Main.tile[DoorX, f - 2];
+            Result = $"fail: cannot take the door out (door {DoorX},{f - 2} tile {(dt.HasTile ? TileID.Search.GetName(dt.TileType) : "-")} f{dt.TileFrameX},{dt.TileFrameY}, "
+                + $"pilot {p.position.X / 16f:F1},{p.position.Y / 16f:F1}, held {Bag.Name(p.HeldItem.type)}, reach {Navigator.InReach(p, new Point(DoorX, f - 2), p.inventory[Kit.PickSlot].tileBoost)}, nav {sub?.Result})";
             return false;
         }
-        if (!InHouse(p) || Math.Abs(p.Center.X / 16f - (InsideX + 0.5f)) > 2f)
+        if (!InHouse(p))
         {
-            if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+            if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = VentX, Y = f - 1, Start = "continue" }), p);
             RunSub(p);
+            return false;
+        }
+        // Inside, the floor is flat: step toward the door until the pickaxe reaches it (the goto settles a tile
+        // or two short of VentX over the bed, out of a copper pickaxe's reach: wrn11 seed 34).
+        if (!Navigator.InReach(p, new Point(DoorX, f - 2), p.inventory[Kit.PickSlot].tileBoost))
+        {
+            p.controlRight = DoorX * 16 + 8 > p.Center.X;
+            p.controlLeft = !p.controlRight;
             return false;
         }
         Brake(p);

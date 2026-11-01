@@ -220,7 +220,8 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
             case Kind.Block:
                 return Navigator.SolidTile(j.Cell.X, j.Cell.Y);
             case Kind.Wall:
-                return t.WallType != WallID.None;
+                // A natural background wall is no house wall: with a hammer in the bag it is smashed and walled over.
+                return t.WallType != WallID.None && (Main.wallHouse[t.WallType] || Bag.Find(Main.LocalPlayer, it => it.hammer > 0) < 0);
             default:
                 int tile = ContentSamples.ItemsByType[j.Item].createTile;
                 return t.HasTile && (t.TileType == tile || tile == TileID.ClosedDoor && t.TileType == TileID.OpenDoor);
@@ -276,8 +277,24 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         }
         // A plant, sapling or sunflower where a block goes: clear it first.
         bool clear = job.Kind == Kind.Mine || job.Kind == Kind.Block && jt.HasTile && !Navigator.SolidTile(job.Cell.X, job.Cell.Y);
+        bool smash = job.Kind == Kind.Wall && jt.WallType != WallID.None;
+        // A natural wall smashes only next to a wall-free or house-wall cell (Player.CanPlayerSmashWall): later,
+        // once the walls placed around it give it one.
+        if (smash && !Player.CanPlayerSmashWall(job.Cell.X, job.Cell.Y))
+        {
+            if (job.Requeued >= 40)
+            {
+                Skip(job, "natural wall with no open side");
+                return;
+            }
+            job.Requeued++;
+            Requeue(job);
+            jobTicks = tries = 0;
+            return;
+        }
         int slot = job.Kind switch
         {
+            _ when smash => Bag.Find(p, it => it.hammer > 0),
             _ when clear && jt.HasTile && Main.tileAxe[jt.TileType] => Bag.Find(p, it => it.axe > 0),
             _ when clear => Kit.PickSlot,
             Kind.Block => Bag.FindBlock(p),
@@ -369,7 +386,8 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
     private void Requeue(Job job)
     {
         jobs.RemoveAt(jobIndex);
-        int doors = jobs.FindIndex(jobIndex, j => j.Item == ItemID.WoodenDoor);
+        // A wall waiting for the hammer goes before the furniture: smashing a wall drops the torch on it.
+        int doors = jobs.FindIndex(jobIndex, j => job.Kind == Kind.Wall ? j.Kind == Kind.Object : j.Item == ItemID.WoodenDoor);
         if (job.Item == ItemID.WoodenDoor || doors < 0) jobs.Add(job);
         else jobs.Insert(doors, job);
     }
