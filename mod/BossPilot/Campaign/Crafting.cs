@@ -76,7 +76,8 @@ internal sealed class CraftPlan
             return true;
         }
         int lack = n - h;
-        if (depth > 6 || !expanding.Add(type))
+        // Deep enough for the bed from ore: Bed > Silk > Loom > Sawmill > Chain > Anvil > Lead Bar > Furnace (depth 7).
+        if (depth > 10 || !expanding.Add(type))
         {
             Missing[type] = Missing.GetValueOrDefault(type) + lack;
             return false;

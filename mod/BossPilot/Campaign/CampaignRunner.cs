@@ -701,6 +701,17 @@ public sealed class CampaignRunner
                     MaxSeconds = s.MaxSeconds, Start = "continue",
                 });
             }
+            case "ore" when s.Items.Count > 0:
+            {
+                // A top-up: `count` ore minus what the bag holds already, each held item weighted by `items` (ore 1,
+                // bars 3: the hellevator's pickups usually cover the bed's Sawmill, Chain and anvil); nothing short, no walk.
+                int held = s.Items.Sum(kv => kv.Value * Bag.Count(p, Bag.Id(kv.Key)));
+                if (held >= s.Count) return new StubStep(s.Label, $"ore held already ({held} of {s.Count})");
+                return TaskExec.Create(new ExploreTask
+                {
+                    Name = s.Label, Type = "ore", Ores = s.Ores, Count = s.Count - held, MaxSeconds = s.MaxSeconds, Start = "continue",
+                });
+            }
             case "landmark":
             case "goto":
             case "ore":

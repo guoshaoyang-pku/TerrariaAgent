@@ -112,7 +112,9 @@
    "type": "dig",
    "item": "StoneBlock",
    "count": 30,
-   "skip_if": {"WoodenArrow": 500},
+   "skip_if": {
+    "WoodenArrow": 500
+   },
    "max_seconds": 240,
    "optional": true,
    "attempts": 1,
@@ -186,6 +188,43 @@
    "attempts": 1,
    "checkpoint": true,
    "_why": "budget = the Dynamite held (buy_dynamite's purchase); past it the navigator digs on down"
+  },
+  {
+   "name": "hl_ore",
+   "type": "ore",
+   "ores": [
+    "iron",
+    "lead"
+   ],
+   "count": 27,
+   "items": {
+    "IronOre": 1,
+    "LeadOre": 1,
+    "IronBar": 3,
+    "LeadBar": 3
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 2,
+   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short"
+  },
+  {
+   "name": "hl_webs",
+   "type": "plants",
+   "item": "Cobweb",
+   "count": 35,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "_why": "5 Silk = 35 Cobweb: tops up what x_webs and the hellevator's pickups left short (a hold target)"
+  },
+  {
+   "name": "hl_down",
+   "type": "dyn_hellevator",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "_why": "back down if the ore or cobweb top-up climbed out of the underworld (done at once when already there)"
   },
   {
    "name": "hl_house",
