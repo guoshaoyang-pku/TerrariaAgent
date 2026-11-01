@@ -34,22 +34,26 @@ public sealed class DynamiteWall : BossPlan
     /// <summary>The harness kit's dynamite slot; a campaign bag keeps it wherever Bag.Organize put it.</summary>
     private const int Fuse = 295, Slot = 9;
 
-    public DynamiteWall(BossPlan inner, int length = 160, int behind = 40)
+    /// <summary>Sticks the harness kit carries (n&lt;count&gt;; 0: the bow alone on the same row).</summary>
+    private readonly int sticks;
+
+    public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
         Inner = inner as WallOfFlesh ?? throw new ArgumentException("dynamite_wall wraps the Wall of Flesh plan");
         this.length = length;
         this.behind = behind;
+        this.sticks = sticks;
     }
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40;
+        int l = 160, b = 40, n = 999;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; }
         }
-        return new DynamiteWall(inner, l, b);
+        return new DynamiteWall(inner, l, b, n);
     }
 
     public override string Boss => Inner.Boss;
@@ -296,8 +300,9 @@ public sealed class DynamiteWall : BossPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Inner.GrantLoadout(p, s);
+        if (sticks <= 0) return;
         p.inventory[Slot].SetDefaults(ItemID.Dynamite);
-        p.inventory[Slot].stack = 999;
+        p.inventory[Slot].stack = sticks;
     }
 
     /// <summary>The sticks thrown and when they go off: each expected hit takes ~490 (mouth + an eye) then.</summary>

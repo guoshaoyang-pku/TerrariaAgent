@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -76,6 +77,15 @@ public sealed class WallOfFlesh : PilotPlan
     {
         // A kill flips the world to hardmode; every attempt is a first Wall of Flesh.
         Main.hardMode = false;
+        // "gear:<bow>:<ammo>:<life>[:<accessory>...]": a run's actual bag, no armor (the WR route's post-bones check).
+        if (s.Loadout?.StartsWith("gear:") == true)
+        {
+            string[] g = s.Loadout.Split(':');
+            int Id(string n) => ItemID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown item {n}");
+            Kit.Apply(p, new Kit.Tier(Id(g[1]), Id(g[2]), 999, ItemID.None, ItemID.None, ItemID.None,
+                g.Skip(4).Select(Id).ToArray(), [], int.Parse(g[3])), s.MaxDurationSeconds);
+            return;
+        }
         Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
         // Master natural underworld: a minecart (15 iron bars + 10 wood) for the track laid across it.
