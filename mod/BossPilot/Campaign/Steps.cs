@@ -1335,8 +1335,9 @@ internal sealed class HomeTask : Step
     public override void Start(Player p)
     {
         start = p.Center;
-        // On the surface walking is cheap; recall items are kept for getting out of caves.
-        if (RecallSlot(p) < 0 || p.Center.Y / 16f < Main.worldSurface - 10) StartWalk(p);
+        // On the surface walking is cheap; recall items are kept for getting out of caves. Not at night: the walk back
+        // from the jungle met zombies on the surface (jd1_s7, jd3_s7: four deaths, each half the purse).
+        if (RecallSlot(p) < 0 || p.Center.Y / 16f < Main.worldSurface - 10 && Main.dayTime) StartWalk(p);
     }
 
     private void StartWalk(Player p)

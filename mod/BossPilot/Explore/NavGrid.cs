@@ -115,13 +115,24 @@ internal sealed class NavGrid
             int cx = (int)(t.Track[0].X / 16f), cy = (int)(t.Track[0].Y / 16f);
             int r = t.Flyer ? 12 : 7;
             float w = 3f * Math.Clamp(t.Damage, 8, 40);
+            // Man Eater, Snatcher, Angry Trapper (NPC.AI aiStyle 13): the head lunges from its anchor tile (ai[0], ai[1])
+            // up to 150-350 px (x1.3 once it has waited), so the whole reach costs full weight (je1/je3/je4: six deaths
+            // walking or pillaring past one; the 7-tile disc round the swinging head let the plan graze it).
+            NPC n = Main.npc[t.Npc];
+            bool flat = n.aiStyle == NPCAIStyleID.ManEater;
+            if (flat)
+            {
+                (cx, cy) = ((int)n.ai[0], (int)n.ai[1]);
+                r = (n.type switch { NPCID.ManEater => 250, NPCID.AngryTrapper => 350, NPCID.Snatcher => 150, _ => 175 }) * 13 / 160 + 2;
+                w = 3f * 40 * 2;
+            }
             for (int y = Math.Max(cy - r, Y0); y <= Math.Min(cy + r, Y0 + H - 1); y++)
             for (int x = Math.Max(cx - r, X0); x <= Math.Min(cx + r, X0 + W - 1); x++)
             {
                 float d = MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
                 if (d >= r) continue;
                 int i = Index(x, y);
-                danger[i] = (ushort)Math.Min(400, danger[i] + w * (1f - d / r));
+                danger[i] = (ushort)Math.Min(400, danger[i] + w * (flat ? 1f : 1f - d / r));
             }
         }
     }
