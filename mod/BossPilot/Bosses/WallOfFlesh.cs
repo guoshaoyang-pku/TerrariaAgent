@@ -82,8 +82,13 @@ public sealed class WallOfFlesh : PilotPlan
         {
             string[] g = s.Loadout.Split(':');
             int Id(string n) => ItemID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown item {n}");
-            Kit.Apply(p, new Kit.Tier(Id(g[1]), Id(g[2]), 999, ItemID.None, ItemID.None, ItemID.None,
-                g.Skip(4).Select(Id).ToArray(), [], int.Parse(g[3])), s.MaxDurationSeconds);
+            // The rest: armor pieces go to their slots (by the item's head/body/leg slot), everything else is an accessory.
+            int[] items = g.Skip(4).Select(Id).ToArray();
+            Item Of(int t) => ContentSamples.ItemsByType[t];
+            int Piece(Func<Item, bool> f) => items.FirstOrDefault(t => f(Of(t)));
+            int head = Piece(it => it.headSlot > 0), body = Piece(it => it.bodySlot > 0), legs = Piece(it => it.legSlot > 0);
+            Kit.Apply(p, new Kit.Tier(Id(g[1]), Id(g[2]), 999, head, body, legs,
+                items.Where(t => t != head && t != body && t != legs).ToArray(), [], int.Parse(g[3])), s.MaxDurationSeconds);
             return;
         }
         Kit.Tier tier = s.Loadout switch { "min_preboss" => MinPreboss, "stage_plus" => StagePlus, _ => StageDefault };
