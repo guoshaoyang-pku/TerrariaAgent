@@ -399,7 +399,8 @@ internal sealed class Combat
             engaged.Remove(best.Npc);
             return null;
         }
-        if (best.Npc != lastTarget) Log?.Invoke($"target {Describe(best)} {(bestMelee ? "sword" : "bow")}");
+        if (best.Npc != lastTarget)
+            Log?.Invoke($"target {Describe(best)} {(bestMelee ? "sword" : "bow")} ({p.inventory[Kit.WeaponSlot].Name} {MeleeRate(p, bn):F0}/s, {p.inventory[Kit.BowSlot].Name} {(bow ? RangedRate(p, bn) : 0f):F0}/s)");
         lastTarget = best.Npc;
         aim = bestAim;
         melee = bestMelee;

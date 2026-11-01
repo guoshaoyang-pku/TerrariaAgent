@@ -358,6 +358,7 @@ internal sealed class Navigator
                     Align(p, cur.X);
                     break;
                 }
+                if (next.Move == Planner.Move.DigDown && CapShaft(p, new Point(cur.X, cur.Y))) break;
                 StartMine(cells);
                 DoAct(p, node, grounded);
                 break;
@@ -1090,6 +1091,29 @@ internal sealed class Navigator
                 break;
         }
         return cells;
+    }
+
+    /// <summary>
+    /// Digging straight down at night: a block two cells over the head once the pilot is in a walled shaft, unless
+    /// something already closes it within 12 rows. Zombies walking over the opening fell in onto the pilot with no
+    /// time for a shot (f4/dbg seed 34: five deaths in shafts by the house, every target first seen at contact 9).
+    /// </summary>
+    private bool CapShaft(Player p, Point cur)
+    {
+        if (Main.dayTime || Kit.Blocks(p) <= 0) return false;
+        int x = cur.X, y = cur.Y - 4;
+        for (int j = y; j >= y - 12; j--)
+            if (SolidTile(x, j) || SolidTile(x + 1, j)) return false;
+        if (!SolidTile(x - 1, y) || !SolidTile(x + 2, y)) return false;
+        // One block leaves a one-cell gap: no Zombie (18 px wide) falls through that.
+        Point cell = new(x, y);
+        Tile t = Main.tile[x, y];
+        if (t.HasTile || t.LiquidAmount > 0 || NavGrid.NoPlace.Contains(NavGrid.Key(x, y))) return false;
+        if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+        Aim(cell);
+        p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+        Mode = "cap";
+        return true;
     }
 
     private bool UnbanAround(Point node, int r)
