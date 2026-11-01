@@ -230,7 +230,9 @@ def main():
             r = json.loads(req.read_text())
             req.unlink()
             reloads += 1
-            print(f"reload {reloads}: {r['reloads'][-1]['Segment']} ({r['reloads'][-1]['Cause']}), from {Path(r['checkpoint']).name}", flush=True)
+            last = r['reloads'][-1]
+            cells = f", row {last['RowCells']} cells, {last['Cells']} this attempt" if last.get('Cells') is not None else ""
+            print(f"reload {reloads}: {last['Segment']} ({last['Cause']}){cells}, from {Path(r['checkpoint']).name}", flush=True)
             p, log, d = stage(run_dir, job, tmod, wld, r["checkpoint"], 1000 + reloads,
                               patch={"Ticks": r["ticks"], "Reloads": r["reloads"], "ReloadFrom": r["checkpoint"]})
             continue

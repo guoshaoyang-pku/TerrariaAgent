@@ -117,10 +117,28 @@ public sealed class CampaignRunner
         public bool Fallback { get; set; }
         /// <summary>Died on the walk back from the spawn point to the segment's checkpoint (counted for the segment).</summary>
         public bool WalkBack { get; set; }
+        /// <summary>The dirt row (wof_row): cells laid in the attempt that died (since its load), and laid in all.</summary>
+        public int? Cells { get; set; }
+        public int? RowCells { get; set; }
     }
 
     private const long ReloadCost = 600, RollingTicks = 3600;
     private const int MaxReloads = 4;
+    /// <summary>
+    /// The dirt row keeps what it lays (a rolling save every RowSection cells): reloaded up to MaxRowReloads times while
+    /// the attempts lay at least RowProgress new cells; two attempts under that, and the respawn takes over as elsewhere.
+    /// </summary>
+    private const int MaxRowReloads = 12, RowProgress = 20, RowSection = 30, MaxRowStalls = 2;
+    /// <summary>Row cells when this attempt loaded (or the row was planned), and at the last save.</summary>
+    private int rowAtLoad = -1, rowAtSave = -1;
+    private RowPlan rowCounted;
+
+    private RowPlan RowNow => cur?.Exec is HellBridgeTask { HellRow: true, Plan: not null } hb ? hb.Plan : hellRow;
+
+    private bool RowSegment(string label) => job.Segments.FirstOrDefault(x => x.Label == label)?.Type == "wof_row";
+
+    private static bool HostileNear(Player p, float tiles) => Main.npc.Any(n => n.active && !n.friendly && n.damage > 0 && n.lifeMax > 5
+        && Vector2.Distance(n.Center, p.Center) < tiles * 16f);
     private readonly List<ReloadEntry> reloads = [];
     private string lastCheckpoint;
     private long lastCheckpointTicks;
@@ -288,14 +306,25 @@ public sealed class CampaignRunner
                 bool walk = cur.Spec.Label.StartsWith("return_");
                 var e = new ReloadEntry { Segment = walk ? cur.Spec.Label["return_".Length..] : cur.Spec.Label, WalkBack = walk, Cause = lastHurt,
                     DeathTicks = ticks, CheckpointTicks = lastCheckpointTicks, Lost = ticks - lastCheckpointTicks + ReloadCost };
-                if (reloads.Count(r => !r.Fallback && r.Segment == e.Segment) < MaxReloads)
+                bool row = RowSegment(e.Segment) && RowNow != null;
+                if (row)
+                {
+                    e.RowCells = WofRow.LaidCells(RowNow);
+                    e.Cells = e.RowCells - Math.Max(0, rowAtLoad);
+                }
+                var mine = reloads.Where(r => !r.Fallback && r.Segment == e.Segment).ToList();
+                bool again = row
+                    ? mine.Count < MaxRowReloads && (e.Cells >= RowProgress || mine.Count(r => r.Cells < RowProgress) < MaxRowStalls)
+                    : mine.Count < MaxReloads;
+                if (again)
                 {
                     reloads.Add(e);
                     File.WriteAllText(Path.Combine(outDir, "reload_request.json"), JsonSerializer.Serialize(new
                     {
                         checkpoint = lastCheckpoint, ticks = ticks + ReloadCost, reloads,
                     }, new JsonSerializerOptions { WriteIndented = true }));
-                    Console.WriteLine($"[BossPilot] campaign: reload {lastCheckpoint} after a death in {e.Segment} ({e.Cause}), {e.Lost / 60.0:F0} game s lost");
+                    Console.WriteLine($"[BossPilot] campaign: reload {lastCheckpoint} after a death in {e.Segment} ({e.Cause}), {e.Lost / 60.0:F0} game s lost"
+                        + (row ? $", row {e.RowCells} cells, {e.Cells} this attempt" : ""));
                     EndSegment("death (reload)");
                     Finish("reload");
                     return;
@@ -303,13 +332,27 @@ public sealed class CampaignRunner
                 e.Fallback = true;
                 e.Lost = 0;
                 reloads.Add(e);
-                Console.WriteLine($"[BossPilot] campaign: {MaxReloads} reloads of {e.Segment} already: respawning instead ({e.Cause})");
+                Console.WriteLine($"[BossPilot] campaign: {mine.Count} reloads of {e.Segment} already{(row ? $" ({e.Cells} cells this attempt)" : "")}: respawning instead ({e.Cause})");
             }
+        }
+        // The dirt row: cells laid when this attempt began, and a rolling save every RowSection cells laid (healthy,
+        // on the ground, nothing hostile within 12 tiles), so a reload never lays much again.
+        if (RowNow is RowPlan rp && rp != rowCounted)
+        {
+            rowCounted = rp;
+            rowAtLoad = rowAtSave = WofRow.LaidCells(rp);
+        }
+        if (job.Reload && !p.dead && cur.Exec is HellBridgeTask { HellRow: true } rowTask && rowTask.Laid - rowAtSave >= RowSection
+            && Navigator.Grounded(p) && !p.wet && p.statLife >= p.statLifeMax2 * 0.6f && !HostileNear(p, 12) && Main.wofNPCIndex < 0 && SpawnHolds(p))
+        {
+            Console.WriteLine($"[BossPilot] campaign: row {rowTask.Laid} cells ({rowTask.Laid - rowAtLoad} this attempt): rolling save");
+            rowAtSave = rowTask.Laid;
+            SaveCheckpoint(segIndex, "rolling");
         }
         // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
-            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p))
+            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !(cur.Exec is HellBridgeTask { HellRow: true } && HostileNear(p, 12)))
             SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
@@ -1334,7 +1377,11 @@ public sealed class CampaignRunner
         var sw = Stopwatch.StartNew();
         // Mid-row (a rolling save in w_row): the row being laid, so a reload goes on with it (its shaft, dug by then, no
         // longer passes the site search's solid-column test).
-        if (kind == "rolling" && cur?.Exec is HellBridgeTask { Plan: not null } hb) hellRow = hb.Plan;
+        if (kind == "rolling" && cur?.Exec is HellBridgeTask { Plan: not null } hb)
+        {
+            hellRow = hb.Plan;
+            if (hb.HellRow) rowAtSave = hb.Laid;
+        }
         string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}{(kind == "rolling" ? "r" : "")}");
         try
         {

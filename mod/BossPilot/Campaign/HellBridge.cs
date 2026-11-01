@@ -279,6 +279,20 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 Nav.Log?.Invoke($"bed {bed} {(ok ? "holds" : "FAILS")} as the spawn; phase {phase}, pilot {Navigator.NodeOf(p)}\n{Navigator.Dump(bed.X, bed.Y, 10, 6)}");
             }
         }
+        if (walkBack != null)
+        {
+            walkBack.Control(p);
+            if (walkBack.Result == null && retreatTicks < 3600) return;
+            Nav.Log?.Invoke($"walked back: {walkBack.Result ?? "timeout"}, inside {HellHouseTask.Inside(p)}");
+            if (!HellHouseTask.Inside(p))
+            {
+                retreating = false;
+                GoToRow();
+            }
+            retreatTicks = 0;
+            walkBack = null;
+            return;
+        }
         if (Resting)
         {
             Brake(p);
@@ -358,7 +372,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
 
     private bool retreating;
-    private int retreatTicks, retreats;
+    private int retreatTicks, retreats, sectionFrom = -1;
+    private HellHouseTask walkBack;
+
+    /// <summary>Cells of the row laid so far (read off the world: a reload's row counts what its checkpoint kept).</summary>
+    public int Laid => Plan == null ? 0 : WofRow.LaidCells(Plan);
+
+    /// <summary>The dirt row in hell (w_row): its reload budget and rolling saves go by cells laid.</summary>
+    public bool HellRow => dirt && inHell;
 
     /// <summary>
     /// The dirt row in hell: under 65% life with nothing to drink (rc2: deaths from ~60% inside one fight), a Recall Potion (or mirror) back to the hell house's
@@ -374,15 +395,27 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (!dirt || !inHell || Plan == null || Result != null) return false;
         if (!retreating)
         {
-            if (retreats >= 4 || p.statLife >= p.statLifeMax2 * 0.65f || HellHouseTask.House == null || HellHouseTask.Inside(p)
-                || !p.HasBuff(BuffID.PotionSickness) && p.potionDelay == 0 && p.QuickHeal_GetItemToUse() != null || HomeTask.RecallSlot(p) < 0) return false;
+            // Between sections (30 cells laid since the last rest) under 60%: a rest, potions kept for the fights on the row.
+            bool section = phase == Phase.Extend && sectionFrom >= 0 && Laid - sectionFrom >= 30 && p.statLife < p.statLifeMax2 * 0.6f;
+            if (retreats >= 8 || p.statLife >= p.statLifeMax2 * (section ? 0.6f : 0.65f) || HellHouseTask.House == null || HellHouseTask.Inside(p)
+                || !section && !p.HasBuff(BuffID.PotionSickness) && p.potionDelay == 0 && p.QuickHeal_GetItemToUse() != null) return false;
+            // No recall item: walked back along the row (hell_house "back", which hangs the door again), the combat layer on.
+            bool walk = HomeTask.RecallSlot(p) < 0;
+            if (walk && (HellHouseTask.House is not Point hh || Math.Abs(p.Center.X / 16f - hh.X) > 120)) return false;
             retreating = true;
             retreatTicks = 0;
             retreats++;
-            note = $"retreat to the hell house at {p.statLife}/{p.statLifeMax2}";
+            note = $"retreat to the hell house at {p.statLife}/{p.statLifeMax2} ({(walk ? "walk" : "recall")}{(section ? $", section of {Laid - sectionFrom}" : "")})";
             Nav.Log?.Invoke(note);
+            if (walk)
+            {
+                walkBack = new HellHouseTask("back") { Combat = Combat };
+                walkBack.Nav.Log = Nav.Log;
+                walkBack.Start(p);
+            }
         }
         retreatTicks++;
+        if (walkBack != null) return false;
         if (!HellHouseTask.Inside(p))
         {
             int slot = HomeTask.RecallSlot(p);
@@ -403,6 +436,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (p.statLife < p.statLifeMax2 * 0.85f && retreatTicks < 5400) return false;
         // Rested: out by the door again, then the navigator back onto the laid row (or the shaft and pillar as before).
         retreating = false;
+        sectionFrom = Laid;
         left0 = false;
         leaveTicks = 0;
         // The pillar is picked again (a laid row near the start makes the navigator's way onto it the plan).
@@ -1223,6 +1257,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     private void Extend(Player p)
     {
+        if (sectionFrom < 0) sectionFrom = Laid;
         if (!extendLogged)
         {
             extendLogged = true;
@@ -1605,6 +1640,20 @@ internal static class WofRow
     }
 
     /// <summary>The wof_row step: the row laid with dirt from the bag, 8 rows of headroom, from a pilot already down.</summary>
+    /// <summary>Row cells laid (a block or platform at the row's height across its span).</summary>
+    public static int LaidCells(RowPlan plan)
+    {
+        int n = 0;
+        if (plan == null) return 0;
+        for (int x = plan.X0; x <= plan.X1; x++)
+        {
+            int y = plan.RowAt(x);
+            Tile t = Main.tile[x, y];
+            if (t.HasTile && (TileID.Sets.Platforms[t.TileType] || Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType]) && t.TileType != TileID.HellstoneBrick) n++;
+        }
+        return n;
+    }
+
     public static Step Task(Player p, int length = 160, RowPlan saved = null, int behind = 40)
     {
         // A row already under way (a reload from a rolling save, a retry): the same row, read off the world as laid.
