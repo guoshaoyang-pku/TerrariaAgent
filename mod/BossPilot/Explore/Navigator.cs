@@ -165,6 +165,7 @@ internal sealed class Navigator
         if (SuffocationReflex(p)) return;
         if (DrownReflex(p)) return;
         if (WebReflex(p)) return;
+        if (PlateReflex(p)) return;
         if (Watchdog(p, node, grounded) || Failure != null) return;
 
         if (act != Act.None)
@@ -515,6 +516,48 @@ internal sealed class Navigator
     }
 
     private int webTicks;
+    private Point plate = new(-1, -1);
+    private int plateTicks;
+    private readonly HashSet<Point> platesGiven = [];
+
+    /// <summary>
+    /// A pressure plate within the pickaxe's reach is mined (breaking one does not fire it; the temple walk does the
+    /// same). Routing round them was not enough: a hit's knockback or a dodge put the body on one two columns off the
+    /// path (seed 15: the boulder over the plate at 2069,539 killed the pilot in 5 of 9 batches, 146-160 damage).
+    /// </summary>
+    private bool PlateReflex(Player p)
+    {
+        if (plate.X >= 0)
+        {
+            Tile t = Main.tile[plate.X, plate.Y];
+            if (!t.HasTile || t.TileType != TileID.PressurePlates || ++plateTicks > 120 || !InReach(p, plate, PickBoost(p)))
+            {
+                if (t.HasTile && t.TileType == TileID.PressurePlates) platesGiven.Add(plate);
+                else Log?.Invoke($"plate at {plate} mined");
+                plate = new Point(-1, -1);
+                return false;
+            }
+            Brake(p);
+            if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+            Aim(plate);
+            p.controlUseItem = p.selectedItem == Kit.PickSlot;
+            Mode = "plate";
+            return true;
+        }
+        if (!Grounded(p) || committed || tick % 15 != 0) return false;
+        int px = (int)(p.Center.X / 16f), py = (int)(p.Center.Y / 16f);
+        for (int x = px - 6; x <= px + 6; x++)
+        for (int y = py - 5; y <= py + 5; y++)
+        {
+            var c = new Point(x, y);
+            if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.PressurePlates
+                || platesGiven.Contains(c) || !InReach(p, c, PickBoost(p))) continue;
+            plate = c;
+            plateTicks = 0;
+            return false;
+        }
+        return false;
+    }
 
     /// <summary>
     /// A cobweb holding the body (Player.StickyMovement: speed capped at 1 px/tick and damped every tick, no
