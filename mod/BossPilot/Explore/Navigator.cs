@@ -476,7 +476,9 @@ internal sealed class Navigator
         {
             // The body is two columns wide: both cells over it, or the column beside it at head and chest height.
             int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), top = (int)(p.position.Y / 16f);
-            var over = Enumerable.Range(x0, x1 - x0 + 1).Select(x => new Point(x, top - 1));
+            // Up to 4 rows: bobbing under a cave roof, the pilot spends the check at the bottom of the bob with water over
+            // its head (p5_s34_1: three rows of bobbing at 2207,344-347 and not one swing at the roof).
+            var over = Enumerable.Range(1, 4).SelectMany(dy => Enumerable.Range(x0, x1 - x0 + 1).Select(x => new Point(x, top - dy)));
             var side = drownDir == 0 ? [] : Enumerable.Range(top, 2).Select(y => new Point(drownDir < 0 ? x0 - 1 : x1 + 1, y));
             var cells = up ? over.Concat(side) : side.Concat(over);
             if (cells.Where(c => SolidTile(c.X, c.Y)).Cast<Point?>().FirstOrDefault() is Point dig)
