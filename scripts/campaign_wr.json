@@ -239,6 +239,64 @@
    "_why": "the hell house is built from the bag: Sawmill 10, Loom 12, bed 15, bench, chair, doors (wrn11_s55 was 87 Wood short); no trees down there"
   },
   {
+   "name": "x_mush",
+   "type": "plants",
+   "item": "Mushroom",
+   "count": 5,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "_why": "Lesser Healing Potions for hell (9-22 damage/s from its mobs, none held): 1 Mushroom + 2 Gel + 2 Bottles make 2"
+  },
+  {
+   "name": "x_gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 10
+   },
+   "skip_if": {
+    "Gel": 10
+   },
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "x_sand",
+   "type": "dig",
+   "item": "SandBlock",
+   "count": 6,
+   "skip_if": {
+    "SandBlock": 6
+   },
+   "max_seconds": 120,
+   "optional": true,
+   "attempts": 1,
+   "_why": "5 Glass (Sand at a furnace) make the 10 Bottles; one more stays as the placed Bottle the potions are crafted at"
+  },
+  {
+   "name": "x_plat",
+   "type": "craft",
+   "item": "WoodPlatform",
+   "count": 2,
+   "optional": true,
+   "attempts": 1,
+   "_why": "a placed Bottle stands on a table, bench or platform (pot_s34: none carried, 'no table, bench or platform for Bottle')"
+  },
+  {
+   "name": "x_potions",
+   "type": "craft",
+   "item": "LesserHealingPotion",
+   "count": 10,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "reserve": {
+    "Bottle": 1
+   }
+  },
+  {
    "name": "x_hellevator",
    "type": "dyn_hellevator",
    "max_seconds": 900,

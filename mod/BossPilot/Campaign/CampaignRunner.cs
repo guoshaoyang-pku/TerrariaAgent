@@ -1048,6 +1048,13 @@ public sealed class CampaignRunner
         Run r = cur;
         Player p = Main.LocalPlayer;
         Main.playerInventory = false;
+        if (r.Exec is HellevatorTask && result == "success")
+        {
+            int pots = 0;
+            for (int i = 0; i < 58; i++) if (p.inventory[i].healLife > 0 && p.inventory[i].potion) pots += p.inventory[i].stack;
+            Console.WriteLine($"[BossPilot] campaign: at hell ({r.Spec.Label}): {pots} healing potions, life {p.statLife}/{p.statLifeMax2}");
+            timeline.Add(new { at_hell = r.Spec.Label, potions = pots, life = p.statLifeMax2, game_seconds = Math.Round(ticks / 60.0, 1) });
+        }
         if (r.Exec is ArenaTask arena && result == "success") arenaSite = arena.Site;
         if (r.Exec is HallTask hall && hall.Site.X >= 0) arenaSite = hall.Site;
         if (r.Exec is GolemAltarTask altar && altar.Site.X >= 0) arenaSite = altar.Site;
