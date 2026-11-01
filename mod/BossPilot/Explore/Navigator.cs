@@ -539,24 +539,27 @@ internal sealed class Navigator
                 plate = new Point(-1, -1);
                 return false;
             }
-            Brake(p);
             if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
             Aim(plate);
             p.controlUseItem = p.selectedItem == Kit.PickSlot;
+            // In the air (a fall down a shaft onto one: f14_s15_1) the swing rides along and the move goes on.
+            if (!Grounded(p) || committed) return false;
+            Brake(p);
             Mode = "plate";
             return true;
         }
-        if (!Grounded(p) || committed || tick % 15 != 0) return false;
+        // Every tick: a fight that ended beside one handed back to a jump onto it before a slower scan saw it
+        // (p6_s34_1: the plate over Explosives at 2133,403).
         int px = (int)(p.Center.X / 16f), py = (int)(p.Center.Y / 16f);
         for (int x = px - 6; x <= px + 6; x++)
-        for (int y = py - 5; y <= py + 5; y++)
+        for (int y = py - 5; y <= py + 6; y++)
         {
             var c = new Point(x, y);
             if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.PressurePlates
                 || platesGiven.Contains(c) || !InReach(p, c, PickBoost(p))) continue;
             plate = c;
             plateTicks = 0;
-            return false;
+            return PlateReflex(p);
         }
         return false;
     }
