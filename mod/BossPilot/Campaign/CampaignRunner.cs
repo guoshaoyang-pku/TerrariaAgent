@@ -84,6 +84,8 @@ public sealed class CampaignRunner
         public int Segment { get; set; }
         /// <summary>Label of the segment to continue with (wins over the index when the route was edited since).</summary>
         public string SegmentName { get; set; }
+        /// <summary>start / rolling / end / attempt (SaveCheckpoint).</summary>
+        public string Kind { get; set; }
         public long Ticks { get; set; }
         public int[] ArenaSite { get; set; }
         public BridgePlan Bridge { get; set; }
@@ -308,7 +310,7 @@ public sealed class CampaignRunner
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
             && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p))
-            SaveCheckpoint(segIndex);
+            SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
         if (p.dead)
@@ -352,7 +354,7 @@ public sealed class CampaignRunner
         }
         bool ok = result == "success";
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
-        if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex);
+        if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex, "attempt");
         int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(batchStart, s => s.Label == cur.Spec.OnDeath) : -1;
         if (ok)
         {
@@ -493,17 +495,32 @@ public sealed class CampaignRunner
         if (detour != null)
         {
             detour.Control(p);
-            if (detour.Result == null && ++detourTicks < 1800) return true;
+            ++detourTicks;
+            // In the shaft: worth it only if the way is found fast and short (a plan within 2 s, at most ~40 steps:
+            // about 6 s each way); 7 of 18 untested detours ran out their 25 s behind rock.
+            if (detourLimit < 1800 && detour.Result == null)
+            {
+                int steps = detour.Nav.PathSteps;
+                if (steps < 0 && detourTicks > 120) detour.Result = "skipped: no plan in 2 s";
+                else if (steps > 40 && !detourChecked) detour.Result = $"skipped: {steps} steps away";
+                if (steps >= 0) detourChecked = true;
+            }
+            if (detour.Result == null && detourTicks < detourLimit) return true;
             Console.WriteLine($"[BossPilot] campaign: crystal detour in {cur.Spec.Label}: {detour.Result ?? "timeout"}");
             timeline.Add(new { crystal = cur.Spec.Label, result = detour.Result ?? "timeout", life = p.statLifeMax, game_seconds = Math.Round(ticks / 60.0, 1) });
             detour = null;
             return false;
         }
-        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
+        // The hellevator digging down through the cavern layer (where the crystals are) with no dynamite chain live:
+        // 40 tiles, 25 s each (the route reached hell at 100-180 life).
+        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals");
+        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || !shaft && cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
             or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
+        int r = shaft ? 40 : 25;
+        detourLimit = shaft ? 900 : 1800;
         Point n = Navigator.NodeOf(p);
-        for (int x = n.X - 25; x <= n.X + 25; x++)
-        for (int y = n.Y - 25; y <= n.Y + 25; y++)
+        for (int x = n.X - r; x <= n.X + r; x++)
+        for (int y = n.Y - r; y <= n.Y + r; y++)
         {
             if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.Heart) continue;
             // One key per 2x2 crystal (its top-left).
@@ -514,6 +531,7 @@ public sealed class CampaignRunner
             detour.Nav.Log = cur.Exec.Nav.Log;
             detour.Start(p);
             detourTicks = 0;
+            detourChecked = false;
             Console.WriteLine($"[BossPilot] campaign: crystal at {c.X},{c.Y} in {cur.Spec.Label}: detour");
             return true;
         }
@@ -521,7 +539,8 @@ public sealed class CampaignRunner
     }
 
     private GatherTask detour;
-    private int detourTicks;
+    private int detourTicks, detourLimit = 1800;
+    private bool detourChecked;
     private readonly HashSet<Point> crystalsTried = [];
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
@@ -663,7 +682,7 @@ public sealed class CampaignRunner
             SpawnsEnabled = s.Spawns ?? job.Spawns;
             NoteRoute(segIndex);
             // Not the walk back after a resume: its save would put the next resume at the spawn point.
-            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex);
+            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -1291,10 +1310,15 @@ public sealed class CampaignRunner
     // ---------------------------------------------------------------- checkpoints
 
     /// <summary>Saves the world and the player through the game's own save code, plus the campaign state.</summary>
-    private void SaveCheckpoint(int nextSegment)
+    /// <summary>
+    /// Saves a checkpoint. `kind`: "start" (before a segment, the reload's), "rolling" (mid-segment; its own slot "NNr",
+    /// so a segment's start save stays what it says: cry_s* first measured a mid-descent save as "before the
+    /// hellevator"), "end" (after a segment, the marked ones), "attempt" (after a failed attempt).
+    /// </summary>
+    private void SaveCheckpoint(int nextSegment, string kind = "end")
     {
         var sw = Stopwatch.StartNew();
-        string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}");
+        string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}{(kind == "rolling" ? "r" : "")}");
         try
         {
             Directory.CreateDirectory(dir);
@@ -1314,6 +1338,7 @@ public sealed class CampaignRunner
             {
                 Segment = nextSegment,
                 SegmentName = job.Segments.ElementAtOrDefault(nextSegment)?.Label,
+                Kind = kind,
                 Ticks = ticks,
                 ArenaSite = new[] { arenaSite.X, arenaSite.Y },
                 Bridge = bridge,
@@ -1332,8 +1357,8 @@ public sealed class CampaignRunner
             lastCheckpoint = dir;
             lastCheckpointTicks = ticks;
             Player sp = Main.LocalPlayer;
-            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({sw.ElapsedMilliseconds} ms), spawn {sp.SpawnX},{sp.SpawnY} check {(sp.SpawnX >= 0 && Player.CheckSpawn(sp.SpawnX, sp.SpawnY))}, pilot {(int)(sp.Center.X / 16)},{(int)(sp.Center.Y / 16)}");
-            timeline.Add(new { checkpoint = nextSegment, ms = sw.ElapsedMilliseconds });
+            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({kind} {job.Segments.ElementAtOrDefault(nextSegment)?.Label}, {sw.ElapsedMilliseconds} ms), spawn {sp.SpawnX},{sp.SpawnY} check {(sp.SpawnX >= 0 && Player.CheckSpawn(sp.SpawnX, sp.SpawnY))}, pilot {(int)(sp.Center.X / 16)},{(int)(sp.Center.Y / 16)}");
+            timeline.Add(new { checkpoint = nextSegment, kind, ms = sw.ElapsedMilliseconds });
         }
         catch (Exception e)
         {
