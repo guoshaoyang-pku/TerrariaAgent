@@ -39,6 +39,10 @@ internal sealed class HellevatorTask : TaskExec
     private int exposedTicks, idle, pocket;
     private Vector2 idleFrom;
     private readonly Dictionary<int, (Vector2 at, int fuse)> predicted = new();
+    private readonly Dictionary<string, int> blocked30 = new();
+
+    /// <summary>Counts a tick on which no stick could be thrown (logged every 30 ticks).</summary>
+    private void Block(string reason) => blocked30[reason] = blocked30.GetValueOrDefault(reason) + 1;
 
     public override string Mode => state;
 
@@ -129,6 +133,7 @@ internal sealed class HellevatorTask : TaskExec
             if (pr.timeLeft == 3)
             {
                 blasts++;
+                Nav.Log?.Invoke($"dbg blast {blasts} t{Tick}");
                 // The hole follows the blasts that stay near it (not a stick that bounced away).
                 if (Math.Abs(pr.Center.X - holeX) < 6 * 16f) holeX = pr.Center.X;
                 // A floor the blasts cannot break (a chest, a stuck stick): dig around it.
@@ -197,6 +202,7 @@ internal sealed class HellevatorTask : TaskExec
                 p.controlLeft = away > 0;
             }
             state = "duck";
+            Block("duck");
             return;
         }
         bool danger = threat is Vector2 tv && gap < Clear;
@@ -297,6 +303,7 @@ internal sealed class HellevatorTask : TaskExec
             if ((idle > 240 || plugged && idle > 30) && p.itemAnimation == 0)
             {
                 FloorBlast(p, feet, plugged ? "plug" : "ledge");
+                Block("floorblast");
                 return;
             }
             if (idle > 120 && live > 0)
@@ -308,6 +315,7 @@ internal sealed class HellevatorTask : TaskExec
                 state = "unstick";
                 if (idle > 200) { p.controlJump = !jumpHeld; }
                 jumpHeld = p.controlJump;
+                Block("unstick");
                 return;
             }
         }
@@ -348,9 +356,17 @@ internal sealed class HellevatorTask : TaskExec
         }
 
         // Throw: keep the chain fed; on the floor with nothing live, throw at the feet and jump.
-        if (p.controlHook || live >= MaxLive || state == "dig" || p.itemAnimation > 0 && p.selectedItem == Kit.DynamiteSlot) return;
+        if (Tick % 30 == 0 && blocked30.Count > 0)
+        {
+            Nav.Log?.Invoke($"dbg nothrow t{Tick} " + string.Join(" ", blocked30.Select(e => $"{e.Key}={e.Value}")));
+            blocked30.Clear();
+        }
+        if (p.controlHook) { Block("hooked"); return; }
+        if (live >= MaxLive) { Block("maxlive"); return; }
+        if (state == "dig") { Block("dig"); return; }
+        if (p.itemAnimation > 0 && p.selectedItem == Kit.DynamiteSlot) { Block("anim"); return; }
         if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
-        if (p.selectedItem != Kit.DynamiteSlot) return;
+        if (p.selectedItem != Kit.DynamiteSlot) { Block("select"); return; }
         if (grounded && live == 0)
         {
             // Start / restart: down at the feet, then the hover jump above takes it clear. Only
@@ -359,6 +375,7 @@ internal sealed class HellevatorTask : TaskExec
             int hc = (int)(holeX / 16f);
             bool atHole = Tick <= 10 || Math.Abs(holeX - p.Center.X) < 2.5f * 16f && FloorAt(hc, feet - 2) <= feet + 1;
             if (atHole && (Tick & 1) == 0) FloorBlast(p, feet, Tick <= 10 ? "start" : "restart");
+            if (!atHole) Block("restart-notathole");
             return;
         }
         // Throw only what the chain needs: none while open air (a cave) lies 20+ rows under the
@@ -367,11 +384,11 @@ internal sealed class HellevatorTask : TaskExec
         float front = float.MinValue;
         foreach (var (blastAt, _) in predicted.Values)
             if (Math.Abs(blastAt.X - holeX) < 6 * 16f) front = Math.Max(front, blastAt.Y);
-        if (live > 0 && (front - p.Bottom.Y) / 16f > 30f) return;
-        if (Tick - lastThrow < Period) return;
-        if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) return;
+        if (live > 0 && (front - p.Bottom.Y) / 16f > 30f) { Block("front>30"); return; }
+        if (Tick - lastThrow < Period) { Block("period"); return; }
+        if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) { Block("cave"); return; }
         float a = BestAim(p, holeX, out Vector2 at);
-        if (float.IsNaN(a)) return;
+        if (float.IsNaN(a)) { Block(grounded ? "aim-nan-grounded" : "aim-nan"); return; }
         Vector2 aim = StickSim.AimPoint(p.Center, a);
         Main.mouseX = (int)(aim.X - Main.screenPosition.X);
         Main.mouseY = (int)(aim.Y - Main.screenPosition.Y);
