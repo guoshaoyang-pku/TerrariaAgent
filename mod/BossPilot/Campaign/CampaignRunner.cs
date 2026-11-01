@@ -488,17 +488,22 @@ public sealed class CampaignRunner
         if (detour != null)
         {
             detour.Control(p);
-            if (detour.Result == null && ++detourTicks < 1800) return true;
+            if (detour.Result == null && ++detourTicks < detourLimit) return true;
             Console.WriteLine($"[BossPilot] campaign: crystal detour in {cur.Spec.Label}: {detour.Result ?? "timeout"}");
             timeline.Add(new { crystal = cur.Spec.Label, result = detour.Result ?? "timeout", life = p.statLifeMax, game_seconds = Math.Round(ticks / 60.0, 1) });
             detour = null;
             return false;
         }
-        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
+        // The hellevator digging down through the cavern layer (where the crystals are) with no dynamite chain live:
+        // 40 tiles, 25 s each (the route reached hell at 100-180 life).
+        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals");
+        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || !shaft && cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
             or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
+        int r = shaft ? 40 : 25;
+        detourLimit = shaft ? 1500 : 1800;
         Point n = Navigator.NodeOf(p);
-        for (int x = n.X - 25; x <= n.X + 25; x++)
-        for (int y = n.Y - 25; y <= n.Y + 25; y++)
+        for (int x = n.X - r; x <= n.X + r; x++)
+        for (int y = n.Y - r; y <= n.Y + r; y++)
         {
             if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.Heart) continue;
             // One key per 2x2 crystal (its top-left).
@@ -516,7 +521,7 @@ public sealed class CampaignRunner
     }
 
     private GatherTask detour;
-    private int detourTicks;
+    private int detourTicks, detourLimit = 1800;
     private readonly HashSet<Point> crystalsTried = [];
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
