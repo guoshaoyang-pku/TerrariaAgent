@@ -71,7 +71,7 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
 
     private readonly HashSet<Point> tried = [];
     private bool atDoor;
-    private int doorWalks, airTicks;
+    private int doorWalks, airTicks, retreat, retreatTicks, retreats;
 
     private void Next(Player p)
     {
@@ -126,6 +126,37 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
             Next(p);
             return;
         }
+        // Below half life (wrn13 seed 15: a Wooden Bow and 120 life against Angry Bones packs and Dark Caster bolts
+        // died 4 Bones in, and every respawn then died crossing the crimson): back to the entrance, out of the dungeon's
+        // spawns, and wait there until life is back.
+        if (retreat == 0 && atDoor && p.statLife < p.statLifeMax2 / 2)
+        {
+            retreat = 1;
+            retreats++;
+            log.Add(new { retreat = p.statLife, at = new[] { (int)(p.Center.X / 16f), (int)(p.Center.Y / 16f) } });
+            hunting = false;
+            Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = Main.dungeonX, Y = Main.dungeonY - 1, Start = "continue" }), p);
+            retreatTicks = 0;
+        }
+        if (retreat > 0)
+        {
+            retreatTicks++;
+            if (retreat == 1)
+            {
+                if (sub.Result == null && retreatTicks < 1800)
+                {
+                    sub.Control(p);
+                    return;
+                }
+                retreat = 2;
+                retreatTicks = 0;
+            }
+            Brake(p);
+            if (p.statLife < p.statLifeMax2 * 9 / 10 && retreatTicks < 60 * 150) return;
+            retreat = 0;
+            Next(p);
+            return;
+        }
         if (sub.Result == null) sub.Control(p);
         if (!hunting && !atDoor)
         {
@@ -171,5 +202,5 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
 
     public override bool UsesItem => sub?.UsesItem == true;
     public override string Mode => sub?.Mode ?? "bones";
-    public override object Detail => new { count, bones = Bag.Count(Main.LocalPlayer, ItemID.Bone) - bones0, kills = (Combat?.Kills ?? 0) - kills0, rooms, log };
+    public override object Detail => new { count, bones = Bag.Count(Main.LocalPlayer, ItemID.Bone) - bones0, kills = (Combat?.Kills ?? 0) - kills0, rooms, retreats, log };
 }
