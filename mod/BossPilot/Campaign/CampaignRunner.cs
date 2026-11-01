@@ -437,6 +437,11 @@ public sealed class CampaignRunner
             rescue.Control(p);
             return;
         }
+        if (cur.Exec is HellBridgeTask hb && hb.Retreat(p))
+        {
+            cur.Combat.Threats.Build(p);
+            return;
+        }
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
         if (cur.Fighting)
         {

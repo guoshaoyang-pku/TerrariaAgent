@@ -253,11 +253,24 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         return columns[x] = c;
     }
 
-    private static bool IsRow(int x, int y) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Hard(x, y));
+    private static bool IsRow(int x, int y) => Main.tile[x, y].HasTile && (TileID.Sets.Platforms[Main.tile[x, y].TileType] || Hard(x, y))
+        && Main.tile[x, y].TileType != TileID.HellstoneBrick;
+
+    /// <summary>
+    /// Hellstone Brick (the underworld's ruined houses): Burning on touch, ~30 life a second with no hurt event, yet any
+    /// pickaxe cuts it (rd1: rb1_r34's row ran over a brick floor at 1955,1048, 858 life drained there in 4 runs; rd1_r47's
+    /// shaft went down beside the house's bricks). Such a cell is not part of the row: it is mined and a block goes in.
+    /// </summary>
+    private static bool HotBrick(int x, int y) => Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.HellstoneBrick;
 
     public override void Control(Player p)
     {
         Tick++;
+        if (Resting)
+        {
+            Brake(p);
+            return;
+        }
         phaseTicks++;
         switch (phase)
         {
@@ -330,6 +343,61 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     private int regoes, linkTicks, goFails, lastGoFail = -1000, goTicks;
 
+    private bool retreating;
+    private int retreatTicks, retreats;
+
+    /// <summary>
+    /// The dirt row in hell: under half life with nothing to drink, a Recall Potion (or mirror) back to the hell house's
+    /// bed, rest there to 85% (nothing reaches into the sealed house), then out by the door and back onto the row
+    /// (rb1/rf1: most w_row deaths came at the end of a long fight already down to a third). At most 4 a step. Run
+    /// before the combat layer (CampaignRunner), so a fight does not keep the potion from being drunk. True while it
+    /// holds the controls.
+    /// </summary>
+    private bool Resting => retreating && HellHouseTask.Inside(Main.LocalPlayer);
+
+    public bool Retreat(Player p)
+    {
+        if (!dirt || !inHell || Plan == null || Result != null) return false;
+        if (!retreating)
+        {
+            if (retreats >= 4 || p.statLife >= p.statLifeMax2 / 2 || HellHouseTask.House == null || HellHouseTask.Inside(p)
+                || !p.HasBuff(BuffID.PotionSickness) && p.potionDelay == 0 && p.QuickHeal_GetItemToUse() != null || HomeTask.RecallSlot(p) < 0) return false;
+            retreating = true;
+            retreatTicks = 0;
+            retreats++;
+            note = $"retreat to the hell house at {p.statLife}/{p.statLifeMax2}";
+            Nav.Log?.Invoke(note);
+        }
+        retreatTicks++;
+        if (!HellHouseTask.Inside(p))
+        {
+            int slot = HomeTask.RecallSlot(p);
+            // One potion: a spawn point that is not the hell house's bed (the reload bug) sends it elsewhere.
+            if (slot < 0 || retreatTicks > 120)
+            {
+                retreating = false;
+                return false;
+            }
+            Brake(p);
+            if (p.itemAnimation > 0) return true;
+            Bag.Hold(p, slot);
+            p.controlUseItem = p.releaseUseItem;
+            return true;
+        }
+        // Inside: the combat layer keeps the controls for fights (Burning Spheres fly through the walls: rf2_r34_2 was hit
+        // twice standing by the bed); Control holds still otherwise (Resting).
+        if (p.statLife < p.statLifeMax2 * 0.85f && retreatTicks < 5400) return false;
+        // Rested: out by the door again, then the navigator back onto the laid row (or the shaft and pillar as before).
+        retreating = false;
+        left0 = false;
+        leaveTicks = 0;
+        // The pillar is picked again (a laid row near the start makes the navigator's way onto it the plan).
+        if (pillarX >= 0) pillarX = -1;
+        Nav.Log?.Invoke($"rested to {p.statLife}: back to the row");
+        GoToRow();
+        return false;
+    }
+
     private int digTicks;
     private bool digDone;
 
@@ -365,6 +433,21 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
         if (!Navigator.Grounded(p)) return true;
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        // Bricks the body would touch on the way down go first; Hellstone beside it hands the way to the navigator,
+        // which prices hot blocks as lava.
+        for (int x = x0 - 1; x <= x1 + 1; x++)
+        for (int y = feet - 3; y <= feet + 1; y++)
+        {
+            Tile ht = Main.tile[x, y];
+            if (!ht.HasTile) continue;
+            if (ht.TileType == TileID.Hellstone && !p.fireWalk) { digDone = true; note = $"dig down stopped by hellstone at {x},{y}"; return false; }
+            if (HotBrick(x, y) && Navigator.InReach(p, new Point(x, y)))
+            {
+                Brake(p);
+                UseAt(p, Kit.PickSlot, new Point(x, y));
+                return true;
+            }
+        }
         for (int x = x0; x <= x1; x++)
         {
             var c = new Point(x, feet);
@@ -1044,20 +1127,19 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         {
             var c = new Point(nextX, y);
             Tile t = Main.tile[c.X, c.Y];
-            if (!t.HasTile || y == rowHere && (Hard(c.X, c.Y) || TileID.Sets.Platforms[t.TileType]) || left.Contains(c)) continue;
+            if (!t.HasTile || y == rowHere && IsRow(c.X, c.Y) || left.Contains(c)) continue;
             if (y < rowHere && !Hard(c.X, c.Y) && (y < rowHere - 3 || !Main.tileCut[t.TileType] && !Main.tileFrameImportant[t.TileType])) continue;
-            // In hell a block that holds lava back, or Hellstone (it leaves lava when mined, and burns on touch), stays:
-            // over the body's rows it only takes headroom; in them the row cannot pass here (wofr8_s47: ~30 a second
-            // for 3 s after a mined cell at the row's start).
-            if (inHell && (t.TileType == TileID.Hellstone || HoldsLava(c.X, c.Y)))
+            // In hell Hellstone stays (the pick cannot cut it, it leaves lava when mined, and it burns on touch): over the
+            // body's rows it only takes headroom; in them the row cannot pass here. Lava beside a cell is sealed below.
+            if (inHell && t.TileType == TileID.Hellstone)
             {
                 if (y < rowHere - 3)
                 {
                     left.Add(c);
-                    note = $"left {TileID.Search.GetName(t.TileType)} at {c.X},{c.Y} (lava/hellstone)";
+                    note = $"left Hellstone at {c.X},{c.Y}";
                     continue;
                 }
-                Result = $"fail: {(t.TileType == TileID.Hellstone ? "hellstone" : "a block holding lava")} at {c.X},{c.Y} in the row's way";
+                Result = $"fail: hellstone at {c.X},{c.Y} in the row's way";
                 return;
             }
             if (!Navigator.InReach(p, c, Navigator.PickBoost(p)))
@@ -1146,7 +1228,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             else if (placeTicks == 1) placed++;
             return;
         }
-        int stand = nextX - Dir * 4;
+        // A block over the row out of the pick's reach from 4 back (a copper pick reaches one tile less): 2 back
+        // (rf1_r47_2: idle 6 min at x 2245 under a 6-high column at 2249, "walking the row stopped: timeout").
+        int stand = nextX - Dir * (farBlock ? 2 : 4);
         if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
             Nav.SetGoal(new BoxGoal(stand - 1, Plan.RowAt(stand) - 1, stand - 1, Plan.RowAt(stand) - 1));
         Nav.Control(p);
@@ -1155,17 +1239,6 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (++regoes > 8) Result = $"fail: walking the row stopped at x {nextX}: {Nav.Failure ?? "timeout"}";
             else GoToRow();
         }
-    }
-
-    /// <summary>Lava in a cell beside or over (x, y): mining it lets the lava in.</summary>
-    private static bool HoldsLava(int x, int y)
-    {
-        foreach (var (i, j) in new[] { (-1, 0), (1, 0), (0, -1), (-1, -1), (1, -1) })
-        {
-            Tile n = Main.tile[x + i, y + j];
-            if (n.LiquidAmount > 0 && n.LiquidType == LiquidID.Lava) return true;
-        }
-        return false;
     }
 
     private int offRow;
@@ -1203,7 +1276,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private readonly System.Collections.Generic.HashSet<Point> left = [];
 
     public override bool UsesItem => phase is Phase.Extend or Phase.Go;
-    public override bool HoldStill => phase == Phase.Extend;
+    // On the dirt row in hell the pilot dodges (Burning Spheres were rf2's top cause, 943 of ~4000 damage, most at a pilot
+    // standing to lay a cell); the evasive search keeps off lava and lands on the laid row.
+    public override bool HoldStill => phase == Phase.Extend && !(dirt && inHell);
     /// <summary>The trace's mode: the step's own phase (leaving the hell house, pillaring, laying) and the navigator's.</summary>
     public override string Mode => (phase == Phase.Go && dirt && inHell ? (!left0 && HellHouseTask.Door != null ? "leave:" : !digDone ? "dig:" : pillarX >= 0 ? "pillar:" : "go:")
         : phase == Phase.Extend ? $"lay{nextX}:" : phase + ":") + Nav.Mode;
