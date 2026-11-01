@@ -1,5 +1,5 @@
 {
- "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it).",
+ "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it). flags.dynamite_leg: the money leg (g_gate, g_topup) and x_dynamite; off, the hellevator runs on no sticks.",
  "spawns": true,
  "max_game_hours": 60,
  "max_deaths": 200,
@@ -108,6 +108,17 @@
    "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
   },
   {
+   "name": "g_gate",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true,
+   "flag": "dynamite_leg"
+  },
+  {
    "name": "j_stone",
    "type": "dig",
    "item": "StoneBlock",
@@ -174,6 +185,17 @@
    "_why": "the held torches and gel (median 11 each before the hellevator) into Flaming Arrows: 7 a hit + burning against 5; a Wooden Bow did ~5 a hit to cavern Skeletons. Shot first on the walks (Bag.SortArrows)"
   },
   {
+   "name": "g_topup",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true,
+   "flag": "dynamite_leg"
+  },
+  {
    "name": "x_dynamite",
    "type": "buy_dynamite",
    "count": 170,
@@ -181,7 +203,11 @@
    "optional": true,
    "attempts": 1,
    "checkpoint": true,
-   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land"
+   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land",
+   "sell": [
+    "auto"
+   ],
+   "flag": "dynamite_leg"
   },
   {
    "name": "x_home",
@@ -275,6 +301,63 @@
    "max_seconds": 300
   },
   {
+   "name": "k_bow_ore",
+   "type": "ore",
+   "ores": [
+    "lead",
+    "iron"
+   ],
+   "count": 21,
+   "items": {
+    "IronOre": 1,
+    "LeadOre": 1,
+    "IronBar": 3,
+    "LeadBar": 3,
+    "SilverOre": 1,
+    "TungstenOre": 1,
+    "GoldOre": 1,
+    "PlatinumOre": 1
+   },
+   "skip_any": {
+    "PlatinumBow": 1,
+    "GoldBow": 1,
+    "TungstenBow": 1,
+    "SilverBow": 1,
+    "LeadBow": 1,
+    "IronBow": 1
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "_why": "an ore bow (7-8 bars) only if the bag cannot make one already; the hellevator's ore went to the bed first"
+  },
+  {
+   "name": "k_bow",
+   "type": "craft",
+   "item": "PlatinumBow|GoldBow|TungstenBow|SilverBow|LeadBow|IronBow",
+   "optional": true,
+   "attempts": 1,
+   "_why": "the best ore bow the bars allow (harness, post-hellevator bags: Lead Bow 3/3 on seeds 15/47/55, about half the Wooden Bow's fight time)"
+  },
+  {
+   "name": "k_helmet",
+   "type": "craft",
+   "item": "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet",
+   "optional": true,
+   "attempts": 1,
+   "_why": "armor only from bars already held, helmet first"
+  },
+  {
+   "name": "k_jester",
+   "type": "craft",
+   "item": "JestersArrow",
+   "count": 300,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "from Fallen Stars picked up on night walks"
+  },
+  {
    "name": "k_wood",
    "type": "chop",
    "count": 60,
@@ -323,6 +406,15 @@
    "optional": true,
    "attempts": 1,
    "max_seconds": 1500
+  },
+  {
+   "name": "k_dawn",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 700,
+   "optional": true,
+   "attempts": 1,
+   "_why": "walk to the dungeon in daylight and wait for night at the door (death before the fight on night walks)"
   },
   {
    "name": "k_go",
@@ -483,5 +575,8 @@
    "target": "k_wood"
   }
  ],
- "reload": true
+ "reload": true,
+ "flags": {
+  "dynamite_leg": true
+ }
 }

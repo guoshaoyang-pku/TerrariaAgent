@@ -24,6 +24,8 @@ public sealed class CampaignJob
     /// its walk back from the spawn point included) fall back to the respawn.
     /// </summary>
     [JsonPropertyName("reload")] public bool Reload { get; init; }
+    /// <summary>Route switches (e.g. "dynamite_leg"): a segment naming a flag runs only when it is set true here.</summary>
+    [JsonPropertyName("flags")] public Dictionary<string, bool> Flags { get; init; } = [];
     /// <summary>Continue from the checkpoint the runner staged in the save dir (player file + state.json).</summary>
     [JsonPropertyName("resume")] public bool Resume { get; init; }
     /// <summary>Whole-campaign limits: game hours and deaths.</summary>
@@ -147,6 +149,8 @@ public sealed class CampaignSegment
     /// ("shield:pillar_solar", PillarArena.Holds).
     /// </summary>
     [JsonPropertyName("only")] public string Only { get; init; }
+    /// <summary>A route flag (CampaignJob.Flags) this segment belongs to: skipped unless the flag is on.</summary>
+    [JsonPropertyName("flag")] public string Flag { get; init; }
     /// <summary>"surface": skipped while the pilot is under the surface (in the underworld after a hellbridge).</summary>
     [JsonPropertyName("where")] public string Where { get; init; }
 

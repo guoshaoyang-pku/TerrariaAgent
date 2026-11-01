@@ -610,6 +610,12 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
+            if (s.Flag != null && !job.Flags.GetValueOrDefault(s.Flag))
+            {
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = $"skipped (flag {s.Flag} off)" });
+                segIndex++;
+                continue;
+            }
             if (s.Only == "day" && !Main.dayTime || s.Only == "night" && Main.dayTime || s.Only == "eclipse" && !Main.eclipse
                 || s.Only is "crimson" or "corruption" && s.Only != EvilName
                 || s.Only?.Contains(':') == true && !PillarArena.Holds(s.Only))
@@ -923,7 +929,7 @@ public sealed class CampaignRunner
             case "house":
                 return new HouseTask(s.Count, s.Label);
             // WrShopping.cs. jungle_accessories: max_seconds is the budget (the step ends itself 15 s short of it: a fight may hold the controls past the end),
-            // count the most chests (1 = no limit), items the targets that end it early, row the deepest chest in rows under rockLayer (default 40), target "any": every biome (the money crawl), until "gate": stop at 60 silver carried + an explosive.
+            // count the most chests (1 = no limit), items the targets that end it early, row the deepest chest in rows under rockLayer (default 40), target "any": every biome (the money crawl), until "gate": stop at 80 silver carried + an explosive.
             case "jungle_accessories":
                 return new JungleAccessoriesTask(s.MaxSeconds - 15, s.Count > 1 ? s.Count : 99, s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Row != 0 ? s.Row : 40, s.Target == "any", s.Until == "gate");
             // buy_dynamite: count Dynamite (default 170), sell what is named first ("auto": Purse.Junk); no explosive carried fails at once (no search: the jungle step's pots bring one).
@@ -1036,6 +1042,8 @@ public sealed class CampaignRunner
             hits = r.Hits,
             damage_taken = r.Damage,
             life = $"{p.statLife}/{p.statLifeMax2}",
+            // Coins carried at the segment's end, in copper (the Merchant moves in at 50 silver carried: wrn9 ended under it on every seed).
+            purse = Purse.Copper(p),
             defense = (int)p.statDefense,
             items_gained = gained,
             items_used = used,
