@@ -950,6 +950,11 @@ public sealed class CampaignRunner
             case "stub":
                 // A route step whose tool has not landed yet: logged and passed over (target: what it will do).
                 return new StubStep(s.Label, s.Target);
+            case "wof_site":
+                // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
+                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260);
+            case "dig_row":
+                return new DigToRowTask(() => hellRow ?? WofRow.Last);
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
@@ -1071,6 +1076,7 @@ public sealed class CampaignRunner
         }
         if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
         if (r.Exec is HellBridgeTask hb) hellRow = hb.Plan;
+        if (r.Exec is WofSiteTask ws && ws.Plan != null) hellRow = ws.Plan;
         Dictionary<int, int> inv = Bag.Counts(p);
         var gained = new SortedDictionary<string, int>();
         var used = new SortedDictionary<string, int>();

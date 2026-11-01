@@ -1570,6 +1570,12 @@ internal static class WofRow
         Point from = HellHouseTask.House is Point hh ? new Point(hh.X + 5, hh.Y - 1) : new Point((int)(p.Center.X / 16f), (int)(p.Bottom.Y / 16f));
         var r = Common.Tactics.DynamiteWall.Search(from.X, Main.UnderworldLayer + 50, length, behind, buildCost: true, from: from,
             door: HellHouseTask.Door is (int dx, int top, int dout) && HellHouseTask.House is Point hf ? (dx, dout, hf.Y - 1) : null);
+        return PlanFrom(r, length, behind);
+    }
+
+    /// <summary>The doll's lava behind a site's start and the row's span (the back end two columns short of it).</summary>
+    public static RowPlan PlanFrom(Common.Tactics.DynamiteWall.RowSite r, int length, int behind)
+    {
         int back = -r.Dir, lava = -1;
         for (int d = 8; d <= behind + 80; d++)
         {
@@ -1625,4 +1631,91 @@ internal sealed class StubStep(string name, string what) : Step
 
     public override void Control(Player p) { }
     public override object Detail => new { stub = what };
+}
+
+/// <summary>
+/// The WR route's Wall of Flesh site, chosen up top (wof_site, before the hellevator): DynamiteWall.SearchFloor from the
+/// spawn, the row on the underworld's floor; then a walk on the surface to the hellevator's column, three columns behind
+/// the row's start (shifted up to 8 columns off lava on the way down), so its foot lands at the row's level.
+/// </summary>
+internal sealed class WofSiteTask(int length) : Step
+{
+    public RowPlan Plan;
+    private int column = -1, walkTicks;
+    private string note;
+
+    public override void Start(Player p)
+    {
+        var r = Common.Tactics.DynamiteWall.SearchFloor(Main.spawnTileX, length);
+        Plan = WofRow.PlanFrom(r, length, 40);
+        if (Plan == null) { Result = "fail: no Wall of Flesh site: " + WofRow.Siting; return; }
+        WofRow.Last = Plan;
+        int lay = 0;
+        for (int x = Plan.X0; x <= Plan.X1; x++) if (!Navigator.SolidTile(x, Plan.Row)) lay++;
+        for (int k = 0; k <= 8 && column < 0; k++)
+            foreach (int c in new[] { r.Start - r.Dir * (3 + k), r.Start - r.Dir * (3 - k) })
+            {
+                bool lava = false;
+                for (int y = Main.UnderworldLayer - 20; y <= Plan.Row && !lava; y++)
+                    for (int x = c - 1; x <= c + 2 && !lava; x++)
+                        lava = Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava;
+                if (!lava) { column = c; break; }
+            }
+        if (column < 0) column = r.Start - r.Dir * 3;
+        note = $"site row {Plan.Row} start {Plan.Start} span {Plan.X0}..{Plan.X1}, mouth fit {r.Fit}, {lay} cells to lay; hellevator at column {column}";
+        Console.WriteLine("[BossPilot] wof site: " + note + "; " + WofRow.Siting);
+        int g = Landmarks.GroundY(column);
+        Nav.SetGoal(new BoxGoal(column - 1, g - 1, column + 1, g - 1));
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        walkTicks++;
+        if (Nav.Arrived || Math.Abs(p.Center.X / 16f - (column + 0.5f)) < 1.5f && Navigator.Grounded(p) && p.Bottom.Y / 16f < Main.worldSurface + 5) { Result = "success"; return; }
+        Nav.Control(p);
+        if (Nav.Failure != null) Result = "fail: cannot walk to the hellevator's column: " + Nav.Failure;
+    }
+
+    public override object Detail => new { note, column, walk_s = Math.Round(walkTicks / 60.0, 1) };
+}
+
+/// <summary>From the hellevator's foot straight down to the Wall of Flesh row's level (a 2-wide shaft, a row at a time).</summary>
+internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
+{
+    private int ticks;
+
+    public override void Start(Player p)
+    {
+        if (plan() == null) Result = "fail: no Wall of Flesh site";
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        RowPlan r = plan();
+        int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+        if (feet >= r.Row) { Result = "success"; return; }
+        if (++ticks > 3600) { Result = $"fail: dug to row {feet} of {r.Row} in a minute"; return; }
+        if (!Navigator.Grounded(p)) return;
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+        {
+            Tile t = Main.tile[x, feet];
+            if (!t.HasTile) continue;
+            for (int i = -1; i <= 1; i++)
+            for (int j = 0; j <= 2; j++)
+                if (Main.tile[x + i, feet + j].LiquidAmount > 0 && Main.tile[x + i, feet + j].LiquidType == LiquidID.Lava)
+                {
+                    Result = $"fail: lava under the shaft at row {feet + j}";
+                    return;
+                }
+            if (t.TileType == TileID.Hellstone) { Result = $"fail: hellstone under the shaft at row {feet}"; return; }
+            Brake(p);
+            UseAt(p, Kit.PickSlot, new Point(x, feet));
+            return;
+        }
+    }
+
+    public override object Detail => new { row = plan()?.Row, seconds = Math.Round(ticks / 60.0, 1) };
 }
