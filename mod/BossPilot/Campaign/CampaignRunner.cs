@@ -769,6 +769,11 @@ public sealed class CampaignRunner
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
             case "doll":
                 return new DollTask(() => hellRow);
+            case "hell_house":
+                // target: build | home | back | arm (HellHouseTask).
+                return new HellHouseTask(s.Target ?? "build");
+            case "dungeon_bones":
+                return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);
             case "loot":
                 return new LootTask(lastFightAt ?? p.Center, s.Radius);
             case "take_tile":

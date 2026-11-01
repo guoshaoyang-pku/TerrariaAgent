@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using BossPilot.Explore;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// A house in the underworld as the run's spawn point (the WR's dirt box at the hellevator's foot, video 10:15
+/// "Spawn point set!"), and the way between it and home. Kernel facts it rests on:
+/// - A bed click stores the spawn point (Player.ChangeSpawn) only if Player.CheckSpawn passes: a bed at (x, y-1),
+///   nothing solid in the 3x3 above (x-1..x+1, y-3..y-1), and WorldGen.StartRoomCheck from the bed: an enclosed
+///   room of 60..maxRoomTiles cells (boundary cells count), every cell within 2 of a house wall or solid tile
+///   both ways. No light, table, chair or door is needed for that (those are RoomNeeds, for town NPCs).
+/// - Every spawn (death, Recall Potion, Magic Mirror, Save &amp; Exit) runs FindSpawn and CheckSpawn again
+///   (Player.Spawn); a failing check sends the player to the world spawn for that one spawn, but the stored
+///   point stays (only a second click on the same bed removes it).
+/// So a hole in the house = the next recall goes home; the hole closed = the next recall comes here. The hole is
+/// the doorway on the shaft's side (an open door does not unseal a room: CheckRoom keeps the hinge column, frameX
+/// 0/54/72/126, as a boundary; a missing door does).
+/// The room is also a valid town NPC room (torch, bench, chair, doors: the Guide can be moved in, the WR's
+/// Guide-in-lava Wall of Flesh).
+/// Modes (segment "target"): "build" (house, bed, spawn point set), "home" (take the door out, recall: lands at
+/// the world spawn), "back" (walk back in through the doorway and hang the door again: the next recall comes
+/// here), "arm" (hang the door only, already there).
+/// </summary>
+internal sealed class HellHouseTask(string mode) : Step
+{
+    public const string Label = "hell_house";
+    private enum Phase { Site, Craft, Build, Spawn, Vent, Recall, Walk, Plug, Done }
+    private Phase phase;
+    private TaskExec sub;
+    private readonly List<(int item, int count)> needs = [];
+    private int x0 = -1, f, phaseTicks, wallItem, walks;
+    private Point spawn = new(-1, -1);
+    private Vector2 recallFrom;
+    private string note;
+    private readonly List<object> log = [];
+
+    /// <summary>The built house (x0, floor row) from HouseTask.Planned, kept across checkpoints.</summary>
+    public static Point? House => HouseTask.Planned.TryGetValue(Label, out int[] h) && h is { Length: 3 } ? new Point(h[0], h[1]) : null;
+
+    /// <summary>The door column on the hellevator's side (the shaft is dug from the spawn column): the way in and out.</summary>
+    private int DoorX => Main.spawnTileX < x0 + 5 ? x0 : x0 + 9;
+
+    /// <summary>Where the pilot stands inside, away from the door.</summary>
+    private int InsideX => DoorX == x0 ? x0 + 6 : x0 + 3;
+
+    public override void Start(Player p)
+    {
+        if (House is Point h) (x0, f) = (h.X, h.Y);
+        switch (mode)
+        {
+            case "build":
+                if (x0 >= 0 && BedSpawn() is Point s && p.SpawnX == s.X && p.SpawnY == s.Y && Player.CheckSpawn(s.X, s.Y))
+                {
+                    Result = "success";
+                    note = "already built, spawn point set";
+                    return;
+                }
+                Set(x0 >= 0 ? Phase.Craft : Phase.Site);
+                break;
+            case "home":
+                if (x0 < 0) { Result = "fail: no hell house"; return; }
+                Set(Phase.Vent);
+                break;
+            case "back":
+            case "arm":
+                if (x0 < 0) { Result = "fail: no hell house"; return; }
+                Set(mode == "arm" ? Phase.Plug : Phase.Walk);
+                break;
+            default:
+                Result = $"fail: unknown hell_house mode {mode}";
+                break;
+        }
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+        sub = null;
+    }
+
+    private void Begin(TaskExec t, Player p)
+    {
+        sub = t;
+        sub.Nav.Threats = Nav.Threats;
+        sub.Nav.Log = Nav.Log;
+        if (sub is Step st) st.Combat = Combat;
+        sub.Start(p);
+    }
+
+    /// <summary>Runs the sub-task; true once it has a result (left in sub.Result).</summary>
+    private bool RunSub(Player p)
+    {
+        if (sub.Result != null) return true;
+        sub.Control(p);
+        if (sub.Result != null && sub is Step st) Crafted.AddRange(st.Crafted);
+        return sub.Result != null;
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        phaseTicks++;
+        if (Result != null) return;
+        switch (phase)
+        {
+            case Phase.Site:
+                if (p.Center.Y / 16f < Main.UnderworldLayer)
+                {
+                    Result = "fail: not in the underworld";
+                    return;
+                }
+                var why = new Dictionary<string, int>();
+                if (!FindSite(p, out x0, out f, why))
+                {
+                    Result = "fail: no site for a house near the hellevator (" + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}")) + ")";
+                    return;
+                }
+                note = $"site {x0},{f}";
+                Set(Phase.Craft);
+                return;
+            case Phase.Craft:
+                Craft(p);
+                return;
+            case Phase.Build:
+                if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: true), p);
+                if (!RunSub(p)) return;
+                log.Add(new { house = sub.Result, detail = sub.Detail });
+                if (sub.Result != "success")
+                {
+                    Result = "fail: house: " + sub.Result;
+                    return;
+                }
+                Set(Phase.Spawn);
+                return;
+            case Phase.Spawn:
+                SetSpawn(p);
+                return;
+            case Phase.Vent:
+                if (!MineVent(p)) return;
+                recallFrom = p.Center;
+                Set(Phase.Recall);
+                return;
+            case Phase.Recall:
+                Recall(p);
+                return;
+            case Phase.Walk:
+                if (InHouse(p))
+                {
+                    Set(Phase.Plug);
+                    return;
+                }
+                // Into the house through the empty doorway (its blocks are no terrain to dig: HouseTask.Protect).
+                if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+                if (!RunSub(p)) return;
+                if (!InHouse(p))
+                {
+                    // A replan in mid-air (a featherfall drift down the shaft) finds no start: land, then again.
+                    if (!Navigator.Grounded(p) && phaseTicks < 60 * 600) return;
+                    if (++walks > 10 || phaseTicks > 60 * 600)
+                    {
+                        Result = "fail: walking back: " + sub.Result;
+                        return;
+                    }
+                    log.Add(new { walk = sub.Result, at = new[] { (int)(p.Center.X / 16f), (int)(p.Center.Y / 16f) } });
+                    sub = null;
+                    return;
+                }
+                Set(Phase.Plug);
+                return;
+            case Phase.Plug:
+                Plug(p);
+                return;
+        }
+    }
+
+    private bool InHouse(Player p)
+    {
+        float tx = p.Center.X / 16f, ty = p.Bottom.Y / 16f;
+        return tx > x0 + 0.5f && tx < x0 + 9.5f && ty > f - 4.5f && ty < f + 0.5f;
+    }
+
+    /// <summary>
+    /// Ground near the hellevator's foot that one room fits on: the floor row is the highest ground under the 10
+    /// columns and one each side, dips of up to 4 rows (HouseTask fills them), no liquid in or around the volume or
+    /// the dips, no tiles the pickaxe cannot break (hellstone, obsidian, ruin bricks) in the rooms, clear of the
+    /// shaft's columns; the nearest, most even one. `why` counts the rejections.
+    /// </summary>
+    private static bool FindSite(Player p, out int bx, out int bf, Dictionary<string, int> why)
+    {
+        int px = (int)(p.Center.X / 16f), py = (int)(p.Bottom.Y / 16f);
+        float best = float.MaxValue;
+        bx = bf = -1;
+        void No(string r) => why[r] = why.GetValueOrDefault(r) + 1;
+        for (int dx = -100; dx <= 100; dx++)
+        {
+            int s = px + dx;
+            if (s + 9 >= px - 3 && s <= px + 3) continue;
+            var gs = new List<int>();
+            for (int x = s - 1; x <= s + 10; x++)
+            {
+                int g = Floor(x, py - 12, py + 30);
+                if (g < 0) break;
+                gs.Add(g);
+            }
+            if (gs.Count < 12) { No("no ground"); continue; }
+            // The floor row: bumps of up to 2 rows are mined (HouseTask clears the rooms), dips of up to 4 filled.
+            int m = Enumerable.Range(gs.Min(), 3).FirstOrDefault(r => gs.Max() - r <= 4, -1);
+            if (m < 0) { No("uneven"); continue; }
+            bool ok = true;
+            for (int x = s - 2; x <= s + 11 && ok; x++)
+            for (int y = m - 7; y <= m + 5 && ok; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.LiquidAmount > 0) { ok = false; No("liquid"); }
+                else if (x >= s && x <= s + 9 && y >= m - 5 && y < m && t.HasTile
+                    && t.TileType is TileID.Hellstone or TileID.Obsidian or TileID.ObsidianBrick or TileID.HellstoneBrick or TileID.Containers)
+                { ok = false; No("hard tiles"); }
+            }
+            if (!ok) continue;
+            float score = gs.Sum(v => v - m) * 2f + Math.Abs(dx) + Math.Abs(m - py) * 2f;
+            if (score < best)
+            {
+                best = score;
+                bx = s;
+                bf = m;
+            }
+        }
+        return bx >= 0;
+    }
+
+    /// <summary>First row from y0 down that is solid with two open rows above it and no liquid there, or -1 (rock over the pilot is skipped).</summary>
+    private static int Floor(int x, int y0, int y1)
+    {
+        for (int y = y0; y < y1; y++)
+            if (Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && !Navigator.SolidTile(x, y - 2) && Main.tile[x, y - 1].LiquidAmount == 0)
+                return y;
+        return -1;
+    }
+
+    /// <summary>
+    /// What the house takes from the bag: walls (Dirt Walls from the hellevator's dirt, else Stone Walls), a work
+    /// bench, a chair, two doors, a torch and a bed. Missing pieces are crafted (CraftTask: stations placed
+    /// from the bag and taken back).
+    /// </summary>
+    private void Craft(Player p)
+    {
+        if (sub == null && phaseTicks == 1)
+        {
+            wallItem = Bag.Count(p, ItemID.DirtWall) >= 32 || Bag.Count(p, ItemID.DirtBlock) >= 30 ? ItemID.DirtWall
+                : Bag.Count(p, ItemID.StoneWall) >= 32 || Bag.Count(p, ItemID.StoneBlock) >= 10 ? ItemID.StoneWall : ItemID.WoodWall;
+            needs.Clear();
+            needs.Add((wallItem, 32));
+            needs.Add((ItemID.WorkBench, 1));
+            needs.Add((ItemID.WoodenChair, 1));
+            needs.Add((ItemID.WoodenDoor, 2));
+            needs.Add((ItemID.Torch, 1));
+            needs.Add((ItemID.Bed, 1));
+        }
+        if (sub != null)
+        {
+            if (!RunSub(p)) return;
+            log.Add(new { craft = sub.Detail, result = sub.Result });
+            if (sub.Result != "success")
+            {
+                Result = $"fail: crafting for the house: {sub.Result}";
+                return;
+            }
+            sub = null;
+        }
+        // The house's own work bench is placed by HouseTask; the walls are crafted at it first, so it is kept.
+        var next = needs.FirstOrDefault(n => Bag.Count(p, n.item) < n.count);
+        if (next.item == 0)
+        {
+            Set(Phase.Build);
+            return;
+        }
+        Begin(new CraftTask([next.item], next.count, carry: true), p);
+    }
+
+    /// <summary>
+    /// The bed's spawn coordinates as the bed click computes them (Player's bed branch: left column + 2, or
+    /// + 1 for a bed facing the other way; bottom row + 1), from the bed tile in the house.
+    /// </summary>
+    private Point? BedSpawn()
+    {
+        for (int x = x0 + 1; x <= x0 + 8; x++)
+        {
+            Tile t = Main.tile[x, f - 1];
+            if (!t.HasTile || t.TileType != TileID.Beds) continue;
+            int sx = x - t.TileFrameX / 18 + (t.TileFrameX >= 72 ? 5 : 2);
+            int fy = t.TileFrameY / 18;
+            while (fy > 1) fy -= 2;
+            return new Point(sx, f - 1 - fy + 2);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Right-click on the bed from beside it: what Player's bed branch does on a click that is not on the bed's
+    /// bottom side (headless the tile-interaction path does not fire, as for HouseTask's doors): FindSpawn, then
+    /// ChangeSpawn when CheckSpawn passes (the game's "Spawn point set!").
+    /// </summary>
+    private void SetSpawn(Player p)
+    {
+        if (BedSpawn() is not Point s)
+        {
+            Result = "fail: no bed in the house";
+            return;
+        }
+        spawn = s;
+        var bedCell = new Point(x0 + 4, f - 1);
+        if (!InHouse(p) || !Navigator.InReach(p, bedCell))
+        {
+            if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = x0 + 2, Y = f - 1, Start = "continue" }), p);
+            if (RunSub(p) && !InHouse(p))
+            {
+                Result = "fail: cannot get to the bed: " + sub.Result;
+                return;
+            }
+            if (phaseTicks > 1800) Result = "fail: cannot get to the bed";
+            return;
+        }
+        Brake(p);
+        Navigator.Aim(bedCell);
+        p.controlUseTile = phaseTicks % 2 == 1;
+        if (phaseTicks < 20) return;
+        p.FindSpawn();
+        bool room = WorldGen.StartRoomCheck(s.X, s.Y - 1);
+        log.Add(new { bed_spawn = new[] { s.X, s.Y }, check_spawn = Player.CheckSpawn(s.X, s.Y), room, room_tiles = WorldGen.numRoomTiles, reason = WorldGen.roomCheckFailureReason.ToString() });
+        if (p.SpawnX != s.X || p.SpawnY != s.Y)
+        {
+            if (!Player.CheckSpawn(s.X, s.Y))
+            {
+                Result = "fail: the bed's room fails CheckSpawn";
+                return;
+            }
+            p.ChangeSpawn(s.X, s.Y);
+            Main.NewText(Terraria.Localization.Language.GetTextValue("Game.SpawnPointSet"), 255, 240, 20);
+        }
+        Result = "success";
+        note = $"house {x0},{f}, spawn point {s.X},{s.Y}";
+    }
+
+    /// <summary>Takes the shaft-side door out (from inside): the room leaks, CheckSpawn fails. True once it is out.</summary>
+    private bool MineVent(Player p)
+    {
+        Tile d = Main.tile[DoorX, f - 2];
+        if (!d.HasTile)
+        {
+            if (BedSpawn() is Point s && Player.CheckSpawn(s.X, s.Y))
+            {
+                Result = "fail: the house still passes CheckSpawn without its door";
+                return false;
+            }
+            // The dropped door back into the bag (a short walk; it comes to the pilot within reach anyway).
+            return phaseTicks > 30 || Bag.Count(p, ItemID.WoodenDoor) > 0;
+        }
+        if (phaseTicks > 1800)
+        {
+            Result = "fail: cannot take the door out";
+            return false;
+        }
+        if (!InHouse(p) || Math.Abs(p.Center.X / 16f - (InsideX + 0.5f)) > 2f)
+        {
+            if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+            RunSub(p);
+            return false;
+        }
+        Brake(p);
+        if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) return false;
+        UseAt(p, Kit.PickSlot, new Point(DoorX, f - 2));
+        return false;
+    }
+
+    /// <summary>Recall item (Magic Mirror, Recall Potion...): done once the player stands near the world spawn.</summary>
+    private void Recall(Player p)
+    {
+        if (Vector2.Distance(p.Center, recallFrom) > 400f * 16f || p.Center.Y / 16f < Main.worldSurface && Math.Abs(p.Center.X / 16f - Main.spawnTileX) < 100)
+        {
+            Result = "success";
+            note = $"recalled to {(int)(p.Center.X / 16f)},{(int)(p.Center.Y / 16f)} (world spawn {Main.spawnTileX},{Main.spawnTileY})";
+            return;
+        }
+        int slot = HomeTask.RecallSlot(p);
+        if (slot < 0 || phaseTicks > 900)
+        {
+            Result = slot < 0 ? "fail: no recall item" : "fail: recall did not take";
+            return;
+        }
+        Brake(p);
+        if (p.itemAnimation > 0) return;
+        Bag.Hold(p, slot);
+        p.controlUseItem = p.selectedItem == slot && p.releaseUseItem;
+    }
+
+    /// <summary>Hangs the door again from inside, standing clear of it; done when the bed passes CheckSpawn.</summary>
+    private void Plug(Player p)
+    {
+        Tile d = Main.tile[DoorX, f - 2];
+        if (d.HasTile && d.TileType is TileID.ClosedDoor or TileID.OpenDoor)
+        {
+            if (d.TileType == TileID.OpenDoor) WorldGen.CloseDoor(DoorX, f - 3);
+            Point? s = BedSpawn();
+            bool ok = s is Point b && Player.CheckSpawn(b.X, b.Y);
+            p.FindSpawn();
+            log.Add(new { armed = ok, stored_spawn = new[] { p.SpawnX, p.SpawnY } });
+            Result = ok && p.SpawnX == s.Value.X && p.SpawnY == s.Value.Y ? "success" : ok ? "fail: the stored spawn point is not this bed" : "fail: the house still fails CheckSpawn";
+            note = $"door back, recall target {p.SpawnX},{p.SpawnY}";
+            return;
+        }
+        if (phaseTicks > 1800)
+        {
+            Result = "fail: cannot hang the door";
+            return;
+        }
+        int slot = Bag.Find(p, it => it.type == ItemID.WoodenDoor);
+        if (slot < 0)
+        {
+            Result = "fail: no door in the bag";
+            return;
+        }
+        if (!InHouse(p) || Math.Abs(p.Center.X / 16f - (InsideX + 0.5f)) > 1.5f || !Navigator.Grounded(p))
+        {
+            if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+            RunSub(p);
+            return;
+        }
+        Brake(p);
+        if (p.itemAnimation > 0 && p.selectedItem != slot) return;
+        // A door's placement origin is its top cell (HouseTask).
+        UseAt(p, slot, new Point(DoorX, f - 3));
+    }
+
+    public override bool UsesItem => phase is Phase.Spawn or Phase.Vent or Phase.Recall or Phase.Plug || sub?.UsesItem == true;
+    public override string Mode => sub?.Result == null && sub != null ? sub.Mode : phase.ToString();
+    public override object Detail => new { mode, phase = phase.ToString(), house = x0 >= 0 ? new[] { x0, f } : null, spawn = new[] { spawn.X, spawn.Y }, wall = wallItem > 0 ? Bag.Name(wallItem) : null, note, log };
+}

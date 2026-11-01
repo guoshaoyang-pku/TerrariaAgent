@@ -1,0 +1,30 @@
+{
+ "_doc": "dungeon_bones alone, resumed from a post-Skeletron checkpoint of the WR route (run_campaign.py --resume <cp> --at b_bones): into the dungeon, kill skeletons until 30 Bones. b_day: the checkpoint is at home; the walk to the dungeon goes in daylight (in the route the step starts at the dungeon door right after Skeletron).",
+ "spawns": true,
+ "max_game_hours": 6,
+ "max_deaths": 30,
+ "goal": "skeletron",
+ "segments": [
+  {
+   "name": "b_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "b_bones",
+   "type": "dungeon_bones",
+   "count": 30,
+   "row": 20,
+   "max_seconds": 2400,
+   "attempts": 4,
+   "on_death": "b_bones"
+  },
+  {
+   "name": "b_end",
+   "type": "end"
+  }
+ ]
+}
