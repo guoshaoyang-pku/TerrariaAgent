@@ -1,0 +1,194 @@
+{
+ "_doc": "Coin test (round 4): scripts/campaign_wr.json up to x_dynamite with the two gate crawls: g_gate after the house (nearest non-evil chests and pots until the Merchant lives here or 80 silver is carried, and an explosive) and g_topup before x_dynamite (ends at once when the Merchant is here), and sell 'auto' at the Demolitionist. Seeds 15/34/55/47, reload on.",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "none",
+ "segments": [
+  {
+   "name": "o_wood",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 1200
+  },
+  {
+   "name": "o_bench",
+   "type": "craft",
+   "item": "WorkBench"
+  },
+  {
+   "name": "o_sword",
+   "type": "craft",
+   "item": "WoodenSword",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "o_bow",
+   "type": "craft",
+   "item": "WoodenBow"
+  },
+  {
+   "name": "d_bottle",
+   "type": "desert_bottle",
+   "max_seconds": 600,
+   "attempts": 3
+  },
+  {
+   "name": "d_equip",
+   "type": "equip"
+  },
+  {
+   "name": "h_home",
+   "type": "home",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_wood",
+   "type": "chop",
+   "count": 280,
+   "max_seconds": 1200
+  },
+  {
+   "name": "h_walls",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 160
+  },
+  {
+   "name": "h_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 5
+  },
+  {
+   "name": "h_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 4
+  },
+  {
+   "name": "h_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 5
+  },
+  {
+   "name": "h_gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 3
+   },
+   "skip_if": {
+    "Torch": 8
+   },
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_torch",
+   "type": "craft",
+   "item": "Torch",
+   "count": 8,
+   "optional": true,
+   "attempts": 1,
+   "_why": "a room needs a light (wrn2: 3 of 4 houses stopped 'out of Torch')"
+  },
+  {
+   "name": "h_house",
+   "type": "house",
+   "count": 4,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "checkpoint": true,
+   "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
+  },
+  {
+   "name": "g_gate",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "j_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 30,
+   "skip_if": {
+    "WoodenArrow": 500
+   },
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)"
+  },
+  {
+   "name": "j_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 750,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "25 per Wood + Stone Block at the Work Bench (f2_s34: 300 were gone by the night at the home shaft)"
+  },
+  {
+   "name": "j_chests",
+   "type": "jungle_accessories",
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "j_equip",
+   "type": "equip"
+  },
+  {
+   "name": "x_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 500,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the jungle's stone into more arrows for the night at the home shaft"
+  },
+  {
+   "name": "g_topup",
+   "type": "jungle_accessories",
+   "target": "any",
+   "until": "gate",
+   "max_seconds": 615,
+   "optional": true,
+   "attempts": 2,
+   "checkpoint": true
+  },
+  {
+   "name": "x_dynamite",
+   "type": "buy_dynamite",
+   "count": 170,
+   "max_seconds": 2400,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true,
+   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land",
+   "sell": [
+    "auto"
+   ]
+  },
+  {
+   "name": "z_end",
+   "type": "end"
+  }
+ ],
+ "reload": true
+}

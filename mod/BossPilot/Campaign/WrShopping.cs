@@ -231,8 +231,26 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
 
     private static bool InJungle(int x, int y) => Share(x, y, JungleTiles);
 
+    /// <summary>
+    /// The straight line from the pilot to the chest passes evil ground (sampled every 8 tiles): the walk there goes
+    /// through it (cg1/cg2_s47: eight reloads to Face Monsters on the way from home to chests behind the crimson).
+    /// </summary>
+    private static bool CrossesEvil(Player p, int x, int y)
+    {
+        Vector2 a = p.Center / 16f, b = new(x, y);
+        int n = (int)(Vector2.Distance(a, b) / 8f);
+        for (int k = 1; k < n; k++)
+        {
+            Vector2 q = Vector2.Lerp(a, b, k / (float)n);
+            // Any noticeable evil ground (1 block in 20) near the line (cg3_s47: the drop from spawn to a chest under the
+            // crimson's edge passed the 1-in-5 test and met Face Monsters six times).
+            if (Share((int)q.X, (int)q.Y, EvilTiles, 20)) return true;
+        }
+        return false;
+    }
+
     /// <summary>A fifth or more of the blocks within 15 tiles are of these types (ChestTask's biome test).</summary>
-    private static bool Share(int x, int y, int[] types)
+    private static bool Share(int x, int y, int[] types, int fraction = 5)
     {
         if (y > Main.UnderworldLayer) return false;
         int hit = 0, solid = 0;
@@ -245,7 +263,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             solid++;
             if (Array.IndexOf(types, (int)t.TileType) >= 0) hit++;
         }
-        return solid > 0 && hit * 5 >= solid;
+        return solid > 0 && hit * fraction >= solid;
     }
 
     private uint start;
@@ -270,7 +288,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             // the gate crawl kept none and opened 0 chests in 8 runs).
             if (anyBiome && !Main.dayTime && c.y < Main.worldSurface) return null;
             // The money crawl keeps out of the crimson/corruption: jm2, six of ten deaths to Face Monsters and Blood Crawlers.
-            if (anyBiome) return Share(c.x, c.y, EvilTiles) ? null : 1f;
+            if (anyBiome) return Share(c.x, c.y, EvilTiles) || CrossesEvil(Main.LocalPlayer, c.x, c.y) ? null : 1f;
             int style = t.TileFrameX / 36;
             return style is 8 or 10 ? 0.6f : 1f;
         });
@@ -290,7 +308,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
         if (explosiveAt == null && !NeedExplosive(p)) explosiveAt = Math.Round(t, 1);
         if (gate && GateMet(p) && detour.X < 0 && (crawl.Chest < 0 || !Nav.Arrived))
         {
-            Finish(p, "success", "gate: 60 silver and an explosive");
+            Finish(p, "success", "gate: the Merchant (or 80 silver) and an explosive");
             return;
         }
         if (!outside)
@@ -334,9 +352,9 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             return;
         }
         if (Targets(p)) Finish(p, "success", "targets held");
-        // until "gate": what the Demolitionist needs and nothing more, 60 silver carried (the Merchant's 50 with a margin)
+        // until "gate": what the Demolitionist needs and nothing more, 80 silver carried (the Merchant's 50 with a margin)
         // and an explosive (jr1/jr2: the Merchant gate failed in 12 of 16 runs, no explosive in 4).
-        else if (gate && GateMet(p)) Finish(p, "success", "gate: 60 silver and an explosive");
+        else if (gate && GateMet(p)) Finish(p, "success", "gate: the Merchant (or 80 silver) and an explosive");
         // Under 15 s left reaches no other chest: done.
         else if (budgetSeconds - t < 15) Finish(p, "success", "time budget");
         else if (crawl.Opened >= maxChests) Finish(p, "success", $"{maxChests} chests");
@@ -404,7 +422,9 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
     private double? explosiveAt;
     private readonly HashSet<Point> skippedPots = [];
 
-    private static bool GateMet(Player p) => Purse.Copper(p) >= 6000 && !NeedExplosive(p);
+    /// <summary>The Merchant living here (his coin check is behind us; a reload to an older checkpoint can undo him: cg2_s34)
+    /// or 80 silver carried for him, and an explosive for the Demolitionist.</summary>
+    private static bool GateMet(Player p) => (NPC.AnyNPCs(NPCID.Merchant) || NPC.AnyNPCs(NPCID.Demolitionist) || Purse.Copper(p) >= 8000) && !NeedExplosive(p);
 
     private static bool NeedExplosive(Player p) => !NPC.unlockedDemolitionistSpawn && !NPC.AnyNPCs(NPCID.Demolitionist)
         && !p.inventory.Take(58).Any(it => !it.IsAir && ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]);
@@ -628,6 +648,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                 if (merchantShop != null)
                 {
                     if (!ToShopRoom(p, NPCID.Merchant)) return;
+                    Idle();
                     merchantShop.Control(p);
                     if (merchantShop.Result == null) return;
                     gunSale = merchantShop.Detail;
@@ -686,6 +707,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                 return;
             case Phase.Buy:
                 if (!ToShopRoom(p, NPCID.Demolitionist)) return;
+                Idle();
                 // The price while talking to him (Player.GetItemExpectedPrice: his happiness adjusts it).
                 if (p.talkNPC >= 0 && Main.npc[p.talkNPC].type == NPCID.Demolitionist)
                 {
@@ -716,13 +738,39 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         // Demolitionist"), and walking out to chase him got the pilot stuck (jm5/je8: three rescues).
         int room = HouseDoor.RoomOf(n);
         if (room < 0 && !HouseDoor.Inside(p)) return true;
-        // A homeless one (no free room) never comes in (jm6_s55: 40 min): after a minute ShopTask tries the walk.
+        // A homeless one (no free room) never comes in (jm6_s55: 40 min): after a minute out of the house (right door)
+        // and ShopTask walks to him.
         if (room < 0 && ++outdoorTicks < 3600 && !n.homeless)
         {
+            Idle();
             Brake(p);
             return false;
         }
-        return room < 0 || door.To(p, Nav, room);
+        return door.To(p, Nav, room < 0 ? rooms : room);
+    }
+
+    /// <summary>The game's own room check per room of the house (read-only), and who calls it home.</summary>
+    private static object[] RoomChecks()
+    {
+        if (!HouseDoor.Find(out int x0, out int f, out int rooms)) return null;
+        var list = new object[rooms];
+        for (int k = 0; k < rooms; k++)
+        {
+            int cx = x0 + k * 9 + 4, cy = f - 2;
+            bool ok = WorldGen.StartRoomCheck(cx, cy) && WorldGen.RoomNeeds(NPCID.Demolitionist);
+            NPC home = Main.npc.FirstOrDefault(n => n.active && n.townNPC && !n.homeless && n.homeTileX >= x0 + k * 9 && n.homeTileX <= x0 + k * 9 + 9 && Math.Abs(n.homeTileY - f) < 6);
+            list[k] = new { room = k, valid = ok, home = home == null ? null : Lang.GetNPCNameValue(home.type) };
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// No goal while standing still or while ShopTask walks: the runner's stuck rescue reads this step's navigator, and a
+    /// goal left over from the walk home looked like 90 s of navigating without moving (cg4: three rescues mid-purchase).
+    /// </summary>
+    private void Idle()
+    {
+        if (Nav.Goal != null) Nav.SetGoal(null);
     }
 
     private int shelterNights, outdoorTicks;
@@ -741,6 +789,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         {
             if (!sheltered) shelterNights++;
             sheltered = true;
+            Idle();
             Brake(p);
             door.Shut(p);
         }
@@ -772,7 +821,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                 merchant_at_s = merchantAt.HasValue ? Math.Round(merchantAt.Value, 1) : (double?)null,
                 demolitionist_at_s = demoAt.HasValue ? Math.Round(demoAt.Value, 1) : (double?)null,
                 shop_at_s = shopAt.HasValue ? Math.Round(shopAt.Value, 1) : (double?)null,
-                rooms, town = Main.npc.Where(n => n.active && n.townNPC).Select(n => $"{Lang.GetNPCNameValue(n.type)}{(n.homeless ? " (homeless)" : "")}").ToArray(),
+                rooms, room_checks = RoomChecks(), town = Main.npc.Where(n => n.active && n.townNPC).Select(n => $"{Lang.GetNPCNameValue(n.type)}{(n.homeless ? " (homeless)" : "")}").ToArray(),
                 explosive_search = crawl?.Log, note, gun_sale = gunSale, shelter_nights = shelterNights, shop = shop?.Detail,
             };
         }
@@ -806,7 +855,7 @@ internal sealed class HouseDoor
     }
 
     /// <summary>One tick; true once on the far side (inward: in the last room; outward: right of the house).</summary>
-    public bool Pass(Player p, Navigator nav, bool inward) => Find(out _, out _, out int rooms) ? To(p, nav, inward ? rooms - 1 : rooms) : true;
+    public bool Pass(Player p, Navigator nav, bool inward) => !Find(out _, out _, out int rooms) || !inward && !Inside(p) || To(p, nav, inward ? rooms - 1 : rooms);
 
     /// <summary>The room an NPC stands in (0..rooms-1), or -1 outside the house.</summary>
     public static int RoomOf(NPC n)
@@ -825,7 +874,9 @@ internal sealed class HouseDoor
         int right = x0 + rooms * 9;
         float px = p.Center.X / 16f;
         bool inside = Inside(p);
-        int at = inside ? Math.Clamp((int)((px - x0) / 9f), 0, rooms - 1) : px > right + 0.5f ? rooms : px < x0 - 0.5f ? -1 : int.MinValue;
+        // Outside the walls on either side counts at once (the 1-tile bands at the wall columns made goals alternate,
+        // jm1_s15, or sent the pilot at the left door round to the right one through the shut house, cg1_s34).
+        int at = inside ? Math.Clamp((int)((px - x0) / 9f), 0, rooms - 1) : px > right - 0.5f ? rooms : px < x0 + 0.5f ? -1 : int.MinValue;
         if (at == room) return true;
         if (at == int.MinValue)
         {
@@ -868,8 +919,35 @@ internal sealed class HouseDoor
         }
     }
 
-    private static void Go(Player p, Navigator nav, int x, int f)
+    private Vector2 lastAt;
+    private int stillTicks, nudge, nudgeDir;
+
+    /// <summary>
+    /// Walks to (x, floor). On the floor row (doorways, rooms) a body that has not moved half a tile in 3 s is walked
+    /// straight at the target for a second instead: the planner would not cross an open door's tiles and stood in the
+    /// doorway for minutes (cg5b_s55: rescued mid-purchase).
+    /// </summary>
+    private void Go(Player p, Navigator nav, int x, int f)
     {
+        float px = p.Center.X / 16f;
+        if (nudge > 0)
+        {
+            nudge--;
+            p.controlLeft = nudgeDir < 0;
+            p.controlRight = nudgeDir > 0;
+            return;
+        }
+        if (Vector2.Distance(p.Center, lastAt) > 8f)
+        {
+            lastAt = p.Center;
+            stillTicks = 0;
+        }
+        if (++stillTicks > 180 && Math.Abs(p.Bottom.Y / 16f - f) < 2.5f && Math.Abs(px - x) > 0.8f)
+        {
+            (nudge, nudgeDir, stillTicks) = (60, Math.Sign(x + 0.5f - px), 0);
+            nav.Log?.Invoke($"door nudge toward {x}");
+            return;
+        }
         if (nav.Goal is not BoxGoal b || b.X0 != x || nav.Failure != null || nav.Arrived) nav.SetGoal(new BoxGoal(x, f - 1, x + 1, f - 1));
         nav.Control(p);
     }
