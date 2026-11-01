@@ -614,6 +614,8 @@ internal sealed class Combat
                 vulnerable = k + Immunity;
             }
             if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) hazard++;
+            // A dodge onto a pressure plate fires its trap (f8_s34_2: one step right onto the plate over Explosives).
+            if (OnPlate(s.Pos, m.Width, m.Height)) return float.MaxValue;
         }
         int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
         float moved = Vector2.Distance(start, s.Pos) / 16f;
@@ -621,6 +623,15 @@ internal sealed class Combat
         float dropped = (s.Pos.Y - start.Y) / 16f;
         float drop = dropped > 4f ? 400f + dropped * 20f : 0f;
         return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f) + drop;
+    }
+
+    private static bool OnPlate(Vector2 pos, int w, int h)
+    {
+        int x0 = (int)(pos.X / 16f), x1 = (int)((pos.X + w - 1) / 16f), y0 = (int)(pos.Y / 16f), y1 = (int)((pos.Y + h + 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++)
+            if (WorldGen.InWorld(x, y) && Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.PressurePlates) return true;
+        return false;
     }
 
     private static int ArrowsHeld(Player p, int only = 0)

@@ -256,9 +256,13 @@ internal sealed class NavGrid
                 // (one underground killed a 400-life pilot outright). Walk around them; the flanking columns too: a
                 // body off center by half a tile steps on them (f1-f6 seed 15: a node beside the plate at 2069,539,
                 // the body drifted 8 px onto it, and the boulder 27 rows up killed it four times).
-                if (In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 4000;
+                // f8_s34: 4000 still let a frontier plan land beside one (Explosives under it): a wall now.
+                if (In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType == TileID.PressurePlates) p += 100000;
             }
             if (core && j <= 0 && (f & Water) != 0) p += j == -2 ? 40 : 5;
+            // Lava beside or under the body (the cells themselves are walls): a lava surface rises into the feet cell and
+            // an off-center body grazes the flank (f7/f8 seed 15: two deaths walking a ledge over the pool at 2103,916).
+            if ((f & Lava) != 0) p += core ? 3000 : 1500;
         }
         // Under a sand ceiling any nearby dig brings it down.
         if ((F(x, y - 3) & Falls) != 0 || (F(x + 1, y - 3) & Falls) != 0) p += 15;
