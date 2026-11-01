@@ -304,6 +304,8 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
     /// Short of a station here but one stands within 40 tiles (the anvil on the house's other floor):
     /// walk over to it; the plan is made there.
     /// </summary>
+    private int stationWalks;
+
     private bool WalkToStation(Player p)
     {
         if (walked || CraftPlan.Make(Available(p), Nearby(p), item, count).Ok) return false;
@@ -399,6 +401,10 @@ internal sealed class CraftTask(int[] alternatives, int count, bool carry, Dicti
                 int slot = Bag.Find(p, it => it.createTile == missing);
                 if (slot < 0)
                 {
+                    // Placed for an earlier step where there was room and left out of this box (wrn12 seeds 34/55:
+                    // the Sawmill for the Loom, then again for the Bed): back over to it.
+                    walked = false;
+                    if (stationWalks++ < 3 && WalkToStation(p)) break;
                     Fail(p, $"no station {CraftPlan.TileName(missing)} to place");
                     break;
                 }
