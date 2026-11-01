@@ -62,6 +62,8 @@ internal sealed class PlantTask(int item, int count, bool mow = false) : Step
         // A grown pumpkin (2x2 tile 254, frameX 36 * stage, stage 4 = 144 and its right half 162) drops 5-10
         // Pumpkins to a pickaxe (WorldGen.KillTile_GetItemDrops); stage 3 only 2-5. The pumpkin set takes 90.
         [ItemID.Pumpkin] = [(TileID.Pumpkins, 144), (TileID.Pumpkins, 162)],
+        // Cobwebs (tileCut, any frame; -1 = every frame) for Silk (7 at a Loom): the hell house's bed takes 5 Silk.
+        [ItemID.Cobweb] = [(TileID.Cobweb, -1)],
     };
 
     private enum Phase { Select, Approach, Cut, Collect }
@@ -80,7 +82,7 @@ internal sealed class PlantTask(int item, int count, bool mow = false) : Step
     private bool IsPlant(int x, int y)
     {
         Tile t = Main.tile[x, y];
-        return t.HasTile && Sources[item].Any(s => s.tile == t.TileType && (mow || s.frameX == t.TileFrameX));
+        return t.HasTile && Sources[item].Any(s => s.tile == t.TileType && (mow || s.frameX < 0 || s.frameX == t.TileFrameX));
     }
 
     private Point? Nearest(Player p)
@@ -90,7 +92,8 @@ internal sealed class PlantTask(int item, int count, bool mow = false) : Step
         float bestD = float.MaxValue;
         seen = 0;
         // Fireblossom grows in the underworld: the whole map for it, else the surface.
-        int y1 = item == ItemID.Fireblossom ? Main.maxTilesY - 20 : (int)Main.worldSurface + 20;
+        // Cobwebs hang in the caves (cabins, spider nests): down into the cavern layer.
+        int y1 = item == ItemID.Fireblossom ? Main.maxTilesY - 20 : item == ItemID.Cobweb ? (int)Main.rockLayer + 150 : (int)Main.worldSurface + 20;
         for (int x = 45; x < Main.maxTilesX - 45; x++)
         for (int y = 40; y < y1; y++)
         {

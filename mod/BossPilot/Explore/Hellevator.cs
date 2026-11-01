@@ -120,7 +120,12 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             Result = "success";
             return;
         }
-        if (p.inventory[Kit.DynamiteSlot].stack <= 0) { Result = "fail: out of dynamite"; return; }
+        // A budget of what is held (a campaign that could buy few or none): spent means the navigator goes on down.
+        if (!Spent && p.inventory[Kit.DynamiteSlot].stack <= 0)
+        {
+            if (budget == int.MaxValue) { Result = "fail: out of dynamite"; return; }
+            budget = thrown;
+        }
         if (p.statLife < p.statLifeMax2 / 2 && p.potionDelay == 0) p.QuickHeal();
 
         // The live sticks, by where each will go off (StickSim from its position, velocity and fuse;

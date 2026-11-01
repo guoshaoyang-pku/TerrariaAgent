@@ -1108,10 +1108,20 @@ internal static class WofRow
         if (lava < 0)
         {
             Siting += $"; no lava under the row within {behind + 80} columns back";
+            Console.WriteLine("[BossPilot] wof row: " + Siting);
             return Last = null;
         }
         int backEnd = lava - back * 2, front = r.Start + r.Dir * length;
         Siting += $"; doll into the lava at {lava} ({Math.Abs(lava - r.Start)} back)";
+        // The WR's way: the Guide, living in the hell house, dies in lava beside it (NPC.SpawnWOF from where he died,
+        // moved away from the center until no player is within 75 tiles). From a pilot at the row's start the wall
+        // then comes from behind it only if the house is not more than ~75 tiles ahead of the start along the run.
+        if (HellHouseTask.House is Point h)
+        {
+            int ahead = (h.X - r.Start) * r.Dir;
+            Siting += $"; hell house {ahead:+#;-#;0} tiles along the run from the start: a Guide death there puts the wall {(ahead < 75 ? "behind the start, as the row expects" : "ahead of the start (wrong side)")}";
+        }
+        Console.WriteLine("[BossPilot] wof row: " + Siting);
         return Last = new RowPlan { Row = r.Row, X0 = Math.Min(backEnd, front), X1 = Math.Max(backEnd, front), Start = r.Start, ThrowX = lava };
     }
 

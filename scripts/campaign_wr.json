@@ -130,18 +130,36 @@
    "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land"
   },
   {
+   "name": "x_webs",
+   "type": "plants",
+   "item": "Cobweb",
+   "count": 20,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the hell house's bed: 5 Silk = 35 Cobweb at a Loom; the hellevator picks up 15-18"
+  },
+  {
    "name": "x_hellevator",
    "type": "dyn_hellevator",
    "max_seconds": 900,
    "optional": true,
    "attempts": 1,
-   "checkpoint": true
+   "checkpoint": true,
+   "_why": "budget = the Dynamite held (buy_dynamite's purchase); past it the navigator digs on down"
   },
   {
    "name": "hl_house",
-   "type": "stub",
-   "target": "hell: a house for going back and forth (housing-invalidation mechanic)",
-   "_tool": "hell house + Skeletron bones session"
+   "type": "hell_house",
+   "target": "build",
+   "max_seconds": 900,
+   "attempts": 2
+  },
+  {
+   "name": "hl_home",
+   "type": "hell_house",
+   "target": "home",
+   "max_seconds": 300
   },
   {
    "name": "k_wood",
@@ -256,9 +274,12 @@
   },
   {
    "name": "k_bones",
-   "type": "stub",
-   "target": "dungeon: collect 30 Bones",
-   "_tool": "hell house + Skeletron bones session"
+   "type": "dungeon_bones",
+   "count": 30,
+   "row": 20,
+   "max_seconds": 2400,
+   "attempts": 4,
+   "on_death": "k_bones"
   },
   {
    "name": "k_home2",
@@ -270,9 +291,9 @@
   },
   {
    "name": "w_hell",
-   "type": "stub",
-   "target": "back to hell (the hell house / a second hellevator)",
-   "_tool": "hell house + Skeletron bones session"
+   "type": "hell_house",
+   "target": "back",
+   "max_seconds": 900
   },
   {
    "name": "w_row",
