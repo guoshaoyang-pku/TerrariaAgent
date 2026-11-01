@@ -433,7 +433,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
         int row = Plan.Row, sx = Plan.Start;
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
-        if (feet >= row - 1 || ++digTicks > 3600) { digDone = true; return false; }
+        // Down to standing on the row's own cell (the shaft's floor at the row: the row is laid out of its side wall from
+        // there, OnRow). A shaft of 45 rows takes a while: 2 min.
+        if (feet >= row || ++digTicks > 7200) { digDone = true; return false; }
         int px = (int)(p.Center.X / 16f);
         // Walk over to the start's column along the floor the house stands on.
         if (Math.Abs(px - sx) > 1)
@@ -1464,7 +1466,8 @@ internal static class WofRow
     public static RowPlan Plan(Player p, int length = 160, int behind = 40)
     {
         Point from = HellHouseTask.House is Point hh ? new Point(hh.X + 5, hh.Y - 1) : new Point((int)(p.Center.X / 16f), (int)(p.Bottom.Y / 16f));
-        var r = Common.Tactics.DynamiteWall.Search(from.X, Main.UnderworldLayer + 50, length, behind, buildCost: true, from: from);
+        var r = Common.Tactics.DynamiteWall.Search(from.X, Main.UnderworldLayer + 50, length, behind, buildCost: true, from: from,
+            door: HellHouseTask.Door is (int dx, int top, int dout) && HellHouseTask.House is Point hf ? (dx, dout, hf.Y - 1) : null);
         int back = -r.Dir, lava = -1;
         for (int d = 8; d <= behind + 80; d++)
         {
@@ -1494,9 +1497,10 @@ internal static class WofRow
     }
 
     /// <summary>The wof_row step: the row laid with dirt from the bag, 8 rows of headroom, from a pilot already down.</summary>
-    public static Step Task(Player p, int length = 160, int behind = 40)
+    public static Step Task(Player p, int length = 160, RowPlan saved = null, int behind = 40)
     {
-        RowPlan plan = Plan(p, length, behind);
+        // A row already under way (a reload from a rolling save, a retry): the same row, read off the world as laid.
+        RowPlan plan = saved != null && saved.PierRow == 0 && saved.Row > Main.UnderworldLayer ? Last = saved : Plan(p, length, behind);
         return plan == null ? new FailStep("no Wall of Flesh row: " + Siting) : new HellBridgeTask(length, plan, 0, headroom: 8, dirt: true, inHell: true);
     }
 }

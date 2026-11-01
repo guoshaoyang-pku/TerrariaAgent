@@ -951,7 +951,7 @@ public sealed class CampaignRunner
                 return new StubStep(s.Label, s.Target);
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
-                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160);
+                return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
             case "doll":
                 return new DollTask(() => hellRow);
             case "desert_bottle":
@@ -1318,6 +1318,9 @@ public sealed class CampaignRunner
     private void SaveCheckpoint(int nextSegment, string kind = "end")
     {
         var sw = Stopwatch.StartNew();
+        // Mid-row (a rolling save in w_row): the row being laid, so a reload goes on with it (its shaft, dug by then, no
+        // longer passes the site search's solid-column test).
+        if (kind == "rolling" && cur?.Exec is HellBridgeTask { Plan: not null } hb) hellRow = hb.Plan;
         string dir = Path.Combine(outDir, "checkpoints", $"{nextSegment:D2}{(kind == "rolling" ? "r" : "")}");
         try
         {

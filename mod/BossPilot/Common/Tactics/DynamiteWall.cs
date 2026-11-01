@@ -94,10 +94,38 @@ public sealed class DynamiteWall : BossPlan
     /// the underworld from the shaft's bottom for a better stretch, on the same side of the center), every row
     /// of the band; `fallbackRow` when nothing scores. Callable from a run (the campaign's wof_row step).
     /// </summary>
-    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false, Point? from = null)
+    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false, Point? from = null,
+        (int x, int outDir, int floor)? door = null)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
+        // From the hell house (the campaign's w_row): the start is a 2-wide shaft dug straight down 2-9 columns outside the
+        // door, through solid ground all the way to the row, whose wall at the row's height the row is laid out of.
+        // No pillar from the lava shore (rc1/rc3_s47: 25 of 36 deaths pillaring up the 12 rows from the shore under the
+        // house). Only when no such column exists does the open search below run.
+        if (door is (int dx, int dout, int floor))
+        {
+            for (int k = 2; k <= 9; k++)
+            {
+                int sx = dx + dout * k;
+                for (int r = Math.Max(floor + 6, Main.maxTilesY - 165); r <= Main.maxTilesY - 95; r++)
+                {
+                    if (!ShaftSolid(sx, floor, r)) break;
+                    int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
+                    int score = Score(x0, x1, r, out int fit, out _) - BuildCost(x0, x1, r, pillarFree: true) - (k + 2 * (r - floor)) / 4;
+                    if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
+                }
+            }
+            if (best > int.MinValue) return Site(bestX, bestRow, bestFit, dir, length, behind);
+            var depths = new System.Text.StringBuilder();
+            for (int k = 2; k <= 9; k++)
+            {
+                int sx = dx + dout * k, y = floor + 1;
+                while (y < floor + 120 && ShaftSolid(sx, floor, y)) y++;
+                depths.Append($" {sx}:{y - floor - 1}");
+            }
+            Console.WriteLine($"[BossPilot] wof row: no solid shaft column by the door (floor {floor}, rows solid under it per column:{depths}); open search");
+        }
         for (int off = -400; off <= 400; off += 50)
         {
             int sx = cx + off;
@@ -127,12 +155,36 @@ public sealed class DynamiteWall : BossPlan
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }
+        return Site(bestX, bestRow, bestFit, dir, length, behind);
+    }
+
+    private static RowSite Site(int bestX, int bestRow, int bestFit, int dir, int length, int behind)
+    {
         int bx0 = Math.Min(bestX - dir * behind, bestX + dir * length), bx1 = Math.Max(bestX - dir * behind, bestX + dir * length);
         var dig = new System.Collections.Generic.List<Point>();
         for (int x = bx0; x <= bx1; x++)
             for (int y = bestRow - 8; y < bestRow; y++)
                 if (Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) dig.Add(new Point(x, y));
         return new RowSite(bestRow, bx0, bx1, bestX, dir, bestFit, dig);
+    }
+
+    /// <summary>
+    /// Columns sx, sx+1 solid from under the floor down to row r (r itself too: the cell the pilot ends up standing on),
+    /// none of it Hellstone (the pick cannot cut it, and it burns), no lava in the cells beside the shaft.
+    /// </summary>
+    private static bool ShaftSolid(int sx, int floor, int r)
+    {
+        for (int y = floor + 1; y <= r; y++)
+        {
+            for (int x = sx; x <= sx + 1; x++)
+            {
+                Tile t = Main.tile[x, y];
+                if (!t.HasTile || !Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType] || t.TileType == TileID.Hellstone) return false;
+            }
+            foreach (int x in new[] { sx - 1, sx + 2 })
+                if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) return false;
+        }
+        return true;
     }
 
     private static int siteWorld = -1;
@@ -144,7 +196,7 @@ public sealed class DynamiteWall : BossPlan
     /// Blocks a run spends on the row at r over x0..x1: the cells not solid already, plus (when none is) the shortest
     /// dirt pillar from the floor up to it. The mouth fit still dominates: a row through open cavern costs ~200 here.
     /// </summary>
-    private static int BuildCost(int x0, int x1, int r)
+    private static int BuildCost(int x0, int x1, int r, bool pillarFree = false)
     {
         int dirt = 0, ground = 0, pillar = 60, hell = 0;
         for (int x = x0; x <= x1; x += 4)
@@ -164,7 +216,7 @@ public sealed class DynamiteWall : BossPlan
                 shore = Main.tile[x + k, y - 1].LiquidAmount > 0 && Main.tile[x + k, y - 1].LiquidType == LiquidID.Lava;
             if (Main.tile[x, y].LiquidAmount == 0) pillar = Math.Min(pillar, y - r + (shore ? 40 : 0));
         }
-        return dirt + (ground == 0 ? pillar : 0) + 30 * hell;
+        return dirt + (ground == 0 && !pillarFree ? pillar : 0) + 30 * hell;
     }
 
     /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>
