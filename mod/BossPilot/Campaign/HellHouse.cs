@@ -34,7 +34,7 @@ internal sealed class HellHouseTask(string mode) : Step
     private Phase phase;
     private TaskExec sub;
     private readonly List<(int item, int count)> needs = [];
-    private int x0 = -1, f, phaseTicks, wallItem, walks;
+    private int x0 = -1, f, phaseTicks, wallItem, walks, descents;
     private Point spawn = new(-1, -1);
     private Vector2 recallFrom;
     private string note;
@@ -125,7 +125,18 @@ internal sealed class HellHouseTask(string mode) : Step
                 // reload's walk back stood the pilot just above it): near it is enough, FindSite looks around the pilot.
                 if (p.Center.Y / 16f < Main.UnderworldLayer - 40)
                 {
-                    Result = "fail: not in the underworld";
+                    // Above it (a reload's walk back from the world spawn stopped short: wrn14 seed 55): down the way the
+                    // hellevator goes, with the sticks held (none: the navigator digs and walks), then site the house.
+                    if (descents >= 2)
+                    {
+                        Result = "fail: not in the underworld";
+                        return;
+                    }
+                    if (sub == null) Begin(new HellevatorTask(Bag.Count(p, ItemID.Dynamite)), p);
+                    if (!RunSub(p)) return;
+                    log.Add(new { descent = sub.Result });
+                    descents++;
+                    sub = null;
                     return;
                 }
                 var why = new Dictionary<string, int>();
