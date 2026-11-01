@@ -7,85 +7,211 @@ using BossPilot.Bosses;
 namespace BossPilot.Common.Tactics;
 
 /// <summary>
-/// The runners' Wall of Flesh kill (Classic WR, Sn0wMak3r 48:12, video 16:09-16:40): run the
-/// hellbridge ahead of the wall and leave lit Dynamite on the bridge behind, so the wall walks
-/// into each stick as its fuse ends (8000 -> 0 in ~20 s). A stick explodes ~295 ticks after the
-/// throw into a 250 x 250 px box doing 250 (the mouth has 12 defense, the eyes 0; all share one
-/// life), so it only lands if the wall reaches it within the fuse: the pilot keeps no further
-/// ahead than the wall travels in a fuse (1.5 px/tick at full life, faster as its life drops) and
-/// throws back toward it once it is close enough. The wrapped WallOfFlesh plan does the running
-/// and dodging; this only takes over the hands.
+/// The runners' Wall of Flesh kill (Classic WR, Sn0wMak3r 48:12, video 16:09-16:40): run a short
+/// bridge ahead of the wall and leave lit Dynamite on it behind, so the wall walks into each stick
+/// as its fuse ends (8000 -> 0 in ~20 s). A stick explodes ~295 ticks after the throw into a
+/// 250 x 250 px box doing 250 (the mouth has 12 defense, the eyes 0; all share one life), so it
+/// only lands if the wall reaches it within the fuse: the pilot keeps no further ahead than the
+/// wall travels in a fuse (1.5 px/tick at full life, faster as its life drops) and throws back
+/// toward it once it is close enough. The wrapped WallOfFlesh plan does the running and dodging;
+/// this picks the row, lays the bridge and takes over the hands.
+///
+/// The bridge is what a runner builds from the dirt the hellevator dug: one row of blocks `length`
+/// tiles long (platforms are no use, a stick falls through them), laid only where the row is not
+/// natural ash already, no roof, no deck. Sticks lie on it and the blasts crater it behind the
+/// pilot. The row is the one where the wall's own height rule puts its mouth within a stick's box:
+/// AI_027 scans from 7 rows under its center down (and up) until it has counted 15 solid-or-liquid
+/// cells across its 7 columns, adds 4, and centers itself between the two; so the mouth sits at
+/// mid-cavern, and the bridge goes 4-9 rows under where that will be (Mouth: the same scan on the
+/// world with the bridge in it). A 1-row bridge adds 7 cells to the scan and barely moves it.
 /// </summary>
 public sealed class DynamiteWall : BossPlan
 {
     public readonly WallOfFlesh Inner;
-    private int ticks, throws, lastLife = -1;
+    private readonly int length, behind;
+    private int ticks, throws, lastLife = -1, dirt, row;
     private bool moved;
     private const int Fuse = 295, Slot = 9;
-    /// <summary>How far behind the pilot a stick thrown back at a run comes to rest (blast log: ~8 tiles).</summary>
-    private const float Toss = 128f;
 
-    public DynamiteWall(BossPlan inner)
+    public DynamiteWall(BossPlan inner, int length = 160, int behind = 40)
     {
         Inner = inner as WallOfFlesh ?? throw new ArgumentException("dynamite_wall wraps the Wall of Flesh plan");
+        this.length = length;
+        this.behind = behind;
+    }
+
+    public static DynamiteWall Parse(string tactic, BossPlan inner)
+    {
+        int l = 160, b = 40;
+        foreach (string f in tactic.Split(':')[1..])
+        {
+            int v = int.Parse(f[1..]);
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; }
+        }
+        return new DynamiteWall(inner, l, b);
     }
 
     public override string Boss => Inner.Boss;
-    public override string Name => $"DynamiteWall({Inner.Name})";
-    public override Point ArenaSite(ScenarioConfig s) => Inner.ArenaSite(s);
+    public override string Name => $"DynamiteWall({Inner.Name},l{length},b{behind})";
+
+    private static int FleeDir(Point site) => site.X >= Main.maxTilesX / 2 ? -1 : 1;
+
     /// <summary>
-    /// The plan's bridge, then a Hellstone deck under it and a Hellstone roof `Roof` rows over it.
-    /// Explosions cannot break Hellstone before Hardmode, so sticks stay on the deck (on platforms
-    /// they fell through the holes the first blasts made). The wall centers itself between the
-    /// floor and ceiling it finds (scanning from 7 rows off its center, 15 solid cells across its
-    /// width), so a 3-row deck and roof 16 rows apart hold its mouth ~8 rows over the deck, inside
-    /// a stick's blast box; over the open lava it rode ~18 rows up, out of reach.
+    /// The site: the plan's hellbridge x (the spawn column) on the row whose bridge the wall's mouth
+    /// would ride 4-9 rows over along the run (Score), ties to the least digging. The plan's site
+    /// convention is 6 rows under the bridge row.
+    /// </summary>
+    public override Point ArenaSite(ScenarioConfig s)
+    {
+        Point inner = Inner.ArenaSite(s);
+        if (siteWorld == Main.worldID && siteFor == (length, behind)) { WallOfFlesh.RunSpan = span; return site; }
+        int dir = FleeDir(inner);
+        int bestRow = inner.Y - 6, bestX = inner.X, best = int.MinValue, bestFit = 0, bestDig = 0;
+        // A runner walks a little along the underworld from the shaft's bottom for a better stretch:
+        // start columns within 400 tiles (on the same side of the center), every row of the band.
+        for (int off = -400; off <= 400; off += 50)
+        {
+            int sx = inner.X + off;
+            if (sx < 100 || sx > Main.maxTilesX - 100 || FleeDir(new Point(sx, 0)) != dir) continue;
+            int x0 = Math.Min(sx - dir * behind, sx + dir * length), x1 = Math.Max(sx - dir * behind, sx + dir * length);
+            for (int r = Main.maxTilesY - 165; r <= Main.maxTilesY - 95; r++)
+            {
+                int score = Score(x0, x1, r, out int fit, out int dig) - Math.Abs(off) / 25;
+                if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; bestDig = dig; }
+            }
+        }
+        row = bestRow;
+        span = (Math.Min(bestX - dir * behind, bestX + dir * length), Math.Max(bestX - dir * behind, bestX + dir * length));
+        JoustLog.Line($"dynamite_wall row {row} from column {bestX} ({bestX - inner.X:+#;-#;0} from the plan's {inner.X}, its row {inner.Y - 6}): {bestFit} of {(length + behind) / 4} sampled columns put the mouth 4-9 rows over the row, {bestDig} cells to dig");
+        WallOfFlesh.RunSpan = span;
+        siteWorld = Main.worldID;
+        siteFor = (length, behind);
+        // The site is the row itself: the pilot spawns and runs on it (the plan's own site is 6 rows under its bridge).
+        site = new Point(bestX, row);
+        return site;
+    }
+
+    private static int siteWorld = -1;
+    private static (int, int) siteFor;
+    private static (int x0, int x1) span;
+    private static Point site;
+
+    /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>
+    private static int Score(int x0, int x1, int r, out int fit, out int dig)
+    {
+        fit = dig = 0;
+        for (int x = x0; x <= x1; x += 4)
+        {
+            int m = Mouth(x, r);
+            if (m <= r - 4 && m >= r - 9) fit++;
+            for (int y = r - 8; y < r; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if ((t.HasTile && Main.tileSolid[t.TileType]) || t.LiquidAmount > 0) dig++;
+            }
+        }
+        return fit * 8 - dig;
+    }
+
+    /// <summary>
+    /// The row the wall's center settles on with its left edge at column x and a bridge row at r:
+    /// AI_027's scan (15 solid-or-liquid cells across 7 columns from 7 rows off the center, +4 each
+    /// way, span clamped to UnderworldLayer+10..+80 and at least 10 rows), iterated from the row
+    /// 6 over the bridge to its fixed point.
+    /// </summary>
+    private static int Mouth(int x, int r)
+    {
+        int lo = Main.UnderworldLayer + 10, hi = lo + 70;
+        int c = r - 6;
+        for (int it = 0; it < 4; it++)
+        {
+            int bottom = Scan(x, r, c + 7, +1, lo, hi) + 4;
+            int top = Scan(x, r, c - 7, -1, lo, hi) - 4;
+            bottom = Math.Clamp(bottom, lo, hi);
+            top = Math.Clamp(top, lo, hi);
+            if (top > bottom - 10) top = bottom - 10;
+            int next = (top + bottom) / 2;
+            if (next == c) break;
+            c = next;
+        }
+        return c;
+    }
+
+    private static int Scan(int x, int r, int from, int step, int lo, int hi)
+    {
+        int cells = 0, y = from;
+        while (cells < 15)
+        {
+            y += step;
+            if (y <= 10 || y >= Main.maxTilesY - 10) break;
+            if (step > 0 && y < lo || step < 0 && y > hi) continue;
+            if (step < 0 && y < lo) return lo;
+            for (int i = x; i <= x + 6; i++)
+            {
+                if (y == r) { cells++; continue; } // the bridge row: solid once laid
+                Tile t = Main.tile[i, y];
+                if (t.HasTile && Main.tileSolid[t.TileType] || t.LiquidAmount > 0) cells++;
+            }
+        }
+        return y;
+    }
+
+    /// <summary>
+    /// The plan's bridge over the short span (8 rows of headroom dug, as runners blast the ash
+    /// pillars), then every platform of it becomes a dirt block; natural solid cells on the row stay.
     /// </summary>
     public override void DecorateArena(Point site, ScenarioConfig s)
     {
-        ticks = throws = 0;
+        ticks = throws = dirt = 0;
         lastLife = -1;
-        // One fuse of wall travel plus the ~8 tiles a stick lands behind the pilot; at the late wall
-        // speeds (3.25 px/tick) that is ~70 tiles, and the fight covers ~600: a 900-tile run.
-        Inner.KeepCap = wof => Math.Abs(wof.velocity.X) * Fuse + Toss;
-        Inner.AheadTiles = Ahead;
-        Inner.DecorateArena(site, s);
-        int f = site.Y - 2;
-        while (f < site.Y + 12 && !Main.tile[site.X, f].HasTile) f++;
-        for (int x = site.X - Ahead - 20; x <= site.X + Ahead + 20; x++)
+        // One fuse of wall travel plus the ~8 tiles a stick lands behind the pilot: ~40 tiles at
+        // 1.5 px/tick, ~70 at the late speeds.
+        // The pilot is where the mouth will be when a stick thrown now goes off: throws back land up
+        // to ~10 tiles behind it, forward ones ~10 ahead, so the sticks can alternate sides of the
+        // mouth. Never inside the Hungry's reach, though (300/500/700 px by life, x1.3 surge): at
+        // 32 tiles the pilot spent its time dodging them, the wall caught up and its own sticks
+        // went off beside it. From further out the sticks land at full range behind the pilot and
+        // the mouth is a few tiles short of them when they go off, still inside the box.
+        Inner.KeepCap = wof =>
         {
-            if (!WorldGen.InWorld(x, f, 20)) continue;
-            for (int y = f - Roof - 3; y <= f + 2; y++)
+            float f = (float)wof.life / wof.lifeMax;
+            float reach = f < 0.5f ? 700f : f < 0.75f ? 500f : 300f;
+            return Math.Max(Math.Abs(wof.velocity.X) * Fuse, reach * 1.3f + 40f);
+        };
+        Inner.AheadTiles = length;
+        WallOfFlesh.RunSpan = span;
+        Inner.DecorateArena(new Point(site.X, site.Y + 6), s);
+        int r = site.Y;
+        var (x0, x1) = span;
+        for (int x = x0; x <= x1; x++)
+        {
+            Tile t = Main.tile[x, r];
+            if (t.HasTile && t.TileType == TileID.Platforms)
             {
-                Tile t = Main.tile[x, y];
-                t.ClearEverything();
-                if (y >= f || y < f - Roof) WorldGen.PlaceTile(x, y, TileID.Hellstone, mute: true, forced: true);
+                t.ClearTile();
+                WorldGen.PlaceTile(x, r, TileID.Dirt, mute: true, forced: true);
+                dirt++;
             }
         }
-        deck = f;
-        JoustLog.Line($"dynamite_wall deck row {f}, roof rows {f - Roof - 3}..{f - Roof - 1}, site {site}");
+        row = r;
+        JoustLog.Line($"dynamite_wall dirt row {r} over {x0}..{x1}: {dirt} dirt blocks laid, {x1 - x0 + 1 - dirt} cells were ground");
     }
 
-    private const int Roof = 16, Ahead = 900;
-    private int deck;
     public override void SpawnBoss(Player p, ScenarioConfig s) { moved = false; Inner.SpawnBoss(p, s); }
 
     /// <summary>
     /// Moves the wall (once it has its index) 40 tiles behind the pilot: the WR burns the Guide
-    /// Voodoo Doll in a lava pocket beside its start, not 400 tiles back.
+    /// Voodoo Doll in a lava pocket beside its start, not 400 tiles back. Its height is its own.
     /// </summary>
     private void PullIn(Player p, NPC wof)
     {
         moved = true;
-        // The wall spawns behind the run, on the side it then sweeps from.
         int dir = Math.Sign(p.Center.X - wof.Center.X);
         float dx = p.Center.X - 40 * 16f * dir - wof.Center.X;
-        // And down to where the deck and roof hold it: from higher up its ceiling scan (which starts
-        // 7 rows over its center) passes the roof and it never comes down.
-        float dy = (deck - 8) * 16f - wof.Center.Y;
         foreach (NPC n in Main.npc)
-            if (n.active && n.type is NPCID.WallofFlesh or NPCID.WallofFleshEye or NPCID.TheHungry) n.position += new Vector2(dx, dy);
+            if (n.active && n.type is NPCID.WallofFlesh or NPCID.WallofFleshEye or NPCID.TheHungry) n.position.X += dx;
         Main.wofDrawAreaTop = Main.wofDrawAreaBottom = -1;
+        JoustLog.Line($"dynamite_wall wall pulled to {wof.Center / 16f}, pilot {p.Center / 16f}, bridge row {row}, predicted mouth row {Mouth((int)(wof.position.X / 16f), row)}");
     }
 
     public override NPC Focus(Player p) => Inner.Focus(p);
@@ -98,7 +224,7 @@ public sealed class DynamiteWall : BossPlan
     }
 
     /// <summary>The sticks thrown and when they go off: each expected hit takes ~490 (mouth + an eye) then.</summary>
-    private readonly System.Collections.Generic.List<(int tick, bool hit)> pending = new();
+    private readonly System.Collections.Generic.List<(int tick, bool hit, float x)> pending = new();
 
     /// <summary>
     /// The mouth's center x `t` ticks from now: |vx| = 1.5, +0.25 under 75% life, +0.4 under 50%,
@@ -131,7 +257,7 @@ public sealed class DynamiteWall : BossPlan
         if (!moved) PullIn(p, wof);
         if (ticks % 60 == 0)
         {
-            JoustLog.Line($"dynamite_wall t {ticks / 60}s life {wof.life} (-{(lastLife < 0 ? 0 : lastLife - wof.life)}/s) throws {throws} gap {(p.Center.X - wof.Center.X) * wof.direction / 16f:F0} tiles wall v {wof.velocity.X:F2} pilot {p.statLife}/{p.statLifeMax2}");
+            JoustLog.Line($"dynamite_wall t {ticks / 60}s life {wof.life} (-{(lastLife < 0 ? 0 : lastLife - wof.life)}/s) throws {throws} gap {(p.Center.X - wof.Center.X) * wof.direction / 16f:F0} tiles wall v {wof.velocity.X:F2} mouth row {wof.Center.Y / 16f:F1} (bridge {row}) pilot {p.statLife}/{p.statLifeMax2} at {p.Center / 16f}");
             lastLife = wof.life;
         }
         foreach (Projectile pr in Main.projectile)
@@ -141,7 +267,7 @@ public sealed class DynamiteWall : BossPlan
                 foreach (NPC n in Main.npc)
                     if (n.active && n.type is NPCID.WallofFlesh or NPCID.WallofFleshEye)
                         parts += $" {(n.type == NPCID.WallofFlesh ? "mouth" : "eye")}({(n.Center.X - pr.Center.X) / 16f:F0},{(n.Center.Y - pr.Center.Y) / 16f:F0}){(n.Hitbox.Intersects(new Rectangle((int)pr.Center.X - 125, (int)pr.Center.Y - 125, 250, 250)) ? "HIT" : "")}";
-                JoustLog.Line($"dynamite_wall blast t {ticks} pilot dx {(p.Center.X - pr.Center.X) / 16f:F0} dy {(p.Center.Y - pr.Center.Y) / 16f:F0}:{parts}");
+                JoustLog.Line($"dynamite_wall blast t {ticks} at row {pr.Center.Y / 16f:F1} pilot dx {(p.Center.X - pr.Center.X) / 16f:F0} dy {(p.Center.Y - pr.Center.Y) / 16f:F0}:{parts}");
             }
         // Planned throws: for each angle, where the stick goes off (StickSim) against where the mouth
         // will be then (WallX: its speed steps with its life, and the sticks already thrown take
@@ -151,18 +277,25 @@ public sealed class DynamiteWall : BossPlan
         float best = float.NaN, bestErr = float.MaxValue;
         Vector2 bestAt = Vector2.Zero;
         float mouthAt = WallX(wof, Fuse);
+        // A blast breaks the dirt within 7 tiles, and every stick still lying there falls to the
+        // ground under the row and misses: a new stick rests 8+ tiles from each stick still lit.
+        // The box (125 px) plus the mouth's half-width (50) less a margin is how far off it may be.
+        float reach = 125f + wof.width / 2f - 10f;
         if (p.inventory[Slot].stack > 0)
             for (int k = 0; k < 36; k++)
             {
                 float a = k * MathHelper.TwoPi / 36f;
                 var res = StickSim.Throw(p.Center + p.velocity, a);
                 float err = Math.Abs(res.At.X - mouthAt);
+                if (err > reach) continue;
                 // The 250 px box must also reach the mouth's 100 px hitbox in height.
                 if (Math.Abs(res.At.Y - wof.Center.Y) > 125f + wof.height / 2f - 8f) continue;
-                // And never the pilot, wherever it runs meanwhile (it keeps ahead of the wall).
+                bool crater = false;
+                foreach (var e in pending) if (Math.Abs(e.x - res.At.X) < 8 * 16f) crater = true;
+                if (crater) continue;
                 if (err < bestErr) { bestErr = err; best = a; bestAt = res.At; }
             }
-        bool planned = !float.IsNaN(best) && bestErr < 125f + wof.width / 2f - 30f;
+        bool planned = !float.IsNaN(best);
         if (p.itemAnimation == 0) p.selectedItem = planned ? Slot : 0;
         if (p.selectedItem != Slot) return r;
         if (planned)
@@ -175,9 +308,11 @@ public sealed class DynamiteWall : BossPlan
         if (press)
         {
             throws++;
-            pending.Add((ticks + Fuse, true));
+            // Counted as a hit in WallX only when it lands close: a miss counted as 490 off its life
+            // made the model run ahead of the wall by 5-7 tiles and the next sticks miss too.
+            pending.Add((ticks + Fuse, bestErr < 6 * 16f, bestAt.X));
             if (throws % 5 == 1)
-                JoustLog.Line($"dynamite_wall throw {throws} angle {MathHelper.ToDegrees(best):F0} lands {bestAt.X / 16f:F1} mouth then {mouthAt / 16f:F1} (err {bestErr / 16f:F1} tiles)");
+                JoustLog.Line($"dynamite_wall throw {throws} angle {MathHelper.ToDegrees(best):F0} lands {bestAt / 16f} mouth then {mouthAt / 16f:F1} (err {bestErr / 16f:F1} tiles)");
         }
         return true;
     }

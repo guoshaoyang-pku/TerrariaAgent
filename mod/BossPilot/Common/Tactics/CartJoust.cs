@@ -43,6 +43,8 @@ public static class TacticCatalog
         // The WR's look-alike: a shaft under an 18-tile perch; the summon usually lands 70-140 tiles away.
         // The Wall of Flesh's runner kill: lit Dynamite left on the hellbridge for the wall to walk into.
         "dynamite_wall" when plan != null => new DynamiteWall(plan),
+        // Sweep form: dynamite_wall:l<dirt row length in tiles>:b<tiles of row behind the start>.
+        _ when plan != null && tactic.StartsWith("dynamite_wall:") => DynamiteWall.Parse(tactic, plan),
         "dynamite_shaft" when plan != null => new DynamiteShaft(plan, 10),
         "dynamite_late" when plan != null => new DynamiteShaft(plan, 10, preThrow: 1),
         "dynamite_deep" when plan != null => new DynamiteShaft(plan, 60),
