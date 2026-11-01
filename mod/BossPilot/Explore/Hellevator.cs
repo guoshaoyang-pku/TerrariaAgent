@@ -30,7 +30,8 @@ internal sealed class HellevatorTask : TaskExec
     private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
     private Dictionary<int, int> before;
-    private const int Near = 16, Clear = 10, MaxLive = 8;
+    private const int Near = 16, Clear = 10, MaxLive = 8, Period = 40;
+    private int lastThrow = -1000;
     private string state = "start";
     private float holeX, deepest;
     private int stuck, shift, blocked;
@@ -80,7 +81,7 @@ internal sealed class HellevatorTask : TaskExec
     {
         float best = float.NaN, bestY = float.MinValue;
         at = Vector2.Zero;
-        float floorY = p.Bottom.Y + Clear * 16f;
+        float minY = p.Bottom.Y + Clear * 16f;
         // The throw leaves a tick later from where the pilot has moved by then, and near a ledge's
         // edge a few pixels decide between falling past it and resting on it beside the pilot: an
         // angle scores by its worst outcome over small shifts of the start and the angle.
@@ -94,7 +95,7 @@ internal sealed class HellevatorTask : TaskExec
                 var r = StickSim.Throw(from + new Vector2(dx, 0), a + da);
                 if (r.At.Y < worst.Y) worst = r.At;
             }
-            if (worst.Y - 125f < floorY || Math.Abs(worst.X - holeX) > 5 * 16f) continue;
+            if (worst.Y < minY || Math.Abs(worst.X - holeX) > 5 * 16f) continue;
             if (worst.Y > bestY + 8f) { bestY = worst.Y; best = a; at = worst; }
         }
         return best;
@@ -216,7 +217,9 @@ internal sealed class HellevatorTask : TaskExec
             // hover's ~1.5 px/tick at least) is inside that stick's box. Checking only where it is
             // now let a hover sink into a blast in the last ticks of the fuse.
             bool exposed = gap < Clear && !Safe(p.Hitbox) || FutureHit(p);
-            if (exposed && Tick % 12 == 0)
+            // Once escaping, no more hooks: seed 9 hooked the wall behind it every 12 ticks, which pulled
+            // it back from each dodge for 140 ticks, into the blast.
+            if (exposed && Tick % 12 == 0 && exposedTicks <= 20)
             {
                 Point? hp = HookPoint(p);
                 noHook = hp == null;
@@ -265,7 +268,14 @@ internal sealed class HellevatorTask : TaskExec
                 if ((gap > Near + 4 || live == 0) && Safe(p.Hitbox)) { p.controlJump = !jumpHeld; state = "release"; }
             }
             else if (gap < Near) { p.controlUp = true; state = "hover"; }
-            else if (gap > 3 * Near) { p.controlDown = true; state = "dive"; }
+            else if (gap > 3 * Near)
+            {
+                // Hopping on a ledge beside the hole while the chain digs on far below counts as idle
+                // too (seed 5 hopped 6000 ticks, the hop's air ticks never reaching the ledge blast).
+                TrackIdle(p);
+                p.controlDown = true;
+                state = "dive";
+            }
             else state = "fall";
             if (!p.controlHook && !(hooked && p.controlJump)) p.controlJump = p.controlUp && jumpHeld && p.velocity.Y < 0f;
         }
@@ -280,8 +290,7 @@ internal sealed class HellevatorTask : TaskExec
             // Standing still on a ledge while the chain digs on elsewhere: step off toward it.
             // Idle is time without going anywhere (2+ tiles): the nudges below gave the pilot a
             // 0.16 px/tick twitch every 120 ticks that kept resetting a velocity-based count.
-            if (idle == 0 || Vector2.Distance(p.Center, idleFrom) > 32f) { idle = 1; idleFrom = p.Center; }
-            else idle++;
+            TrackIdle(p);
             // On a solid plug over the chain (the sticks found a side path down; the pilot's floor
             // did not go): blast it now rather than after the whole unstick sequence.
             bool plugged = live > 0 && gap > 15f && Math.Abs(holeX - p.Center.X) < 2 * 16f && WorldGen.SolidTile((int)(holeX / 16f), feet) && WorldGen.SolidTile((int)(holeX / 16f), feet + 1);
@@ -312,10 +321,25 @@ internal sealed class HellevatorTask : TaskExec
         float tx = holeX;
         if (threat is Vector2 th && gap < Clear && !hooked)
         {
-            int away = Math.Sign(p.Center.X - th.X);
-            if (away == 0) away = OpenSide(p);
+            // Right over the stick, "away" is a coin flip: take the side with room (seed 9 dodged
+            // into a hillside 2 columns off and stood in the box).
+            int away = Math.Abs(p.Center.X - th.X) < 3 * 16f ? OpenSide(p) : Math.Sign(p.Center.X - th.X);
+            // A wall on that side (seed 9 stood beside a stick against a hillside): the other way.
+            if (!SideFree(p, away, 3) && SideFree(p, -away, 3)) away = -away;
             tx = th.X + away * 11 * 16f;
             state += "+dodge";
+        }
+        else
+        {
+            // Walking back to the hole must not enter the box of a stick stranded beside it (seed 9
+            // returned from a dodge and stepped into a ledge stick's box 34 ticks before it went off).
+            foreach (var (blastAt, _) in predicted.Values)
+            {
+                float dxp = blastAt.X - p.Center.X;
+                if (Math.Abs(dxp) < 9.5f * 16f || Math.Abs(blastAt.Y - p.Center.Y) > 12f * 16f) continue;
+                float limit = blastAt.X - Math.Sign(dxp) * 10.5f * 16f;
+                if (dxp > 0 ? tx > limit : tx < limit) tx = limit;
+            }
         }
         if (!hooked)
         {
@@ -344,6 +368,7 @@ internal sealed class HellevatorTask : TaskExec
         foreach (var (blastAt, _) in predicted.Values)
             if (Math.Abs(blastAt.X - holeX) < 6 * 16f) front = Math.Max(front, blastAt.Y);
         if (live > 0 && (front - p.Bottom.Y) / 16f > 30f) return;
+        if (Tick - lastThrow < Period) return;
         if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) return;
         float a = BestAim(p, holeX, out Vector2 at);
         if (float.IsNaN(a)) return;
@@ -354,8 +379,15 @@ internal sealed class HellevatorTask : TaskExec
         if (p.controlUseItem)
         {
             thrown++;
+            lastThrow = Tick;
             Nav.Log?.Invoke($"dbg throw {thrown} angle {MathHelper.ToDegrees(a):F0} predicted {at / 16f} from {p.Center / 16f}");
         }
+    }
+
+    private void TrackIdle(Player p)
+    {
+        if (idle == 0 || Vector2.Distance(p.Center, idleFrom) > 32f) { idle = 1; idleFrom = p.Center; }
+        else idle++;
     }
 
     /// <summary>
@@ -454,6 +486,16 @@ internal sealed class HellevatorTask : TaskExec
         for (int y = from; y < Main.maxTilesY - 10; y++)
             if (WorldGen.SolidTile(x, y)) return y;
         return Main.maxTilesY - 10;
+    }
+
+    /// <summary>Whether the `n` columns beside the pilot's body on that side are open air.</summary>
+    private static bool SideFree(Player p, int dir, int n)
+    {
+        int cx = (int)(p.Center.X / 16f), cy = (int)(p.Center.Y / 16f);
+        for (int k = 1; k <= n; k++)
+        for (int y = cy - 1; y <= cy + 1; y++)
+            if (WorldGen.SolidTile(cx + dir * k, y)) return false;
+        return true;
     }
 
     /// <summary>The side with more open air at the pilot's height (for a sideways dodge).</summary>
