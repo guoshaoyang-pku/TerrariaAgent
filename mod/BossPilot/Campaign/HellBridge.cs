@@ -340,10 +340,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         {
             // Already a cell of the row near the start: the navigator gets there itself.
             for (int x = Plan.Start - 3; x <= Plan.Start + 3; x++) if (IsRow(x, row)) return false;
-            for (int k = 0; k <= 30 && pillarX < 0; k++)
-            foreach (int x in new[] { Plan.Start + k, Plan.Start - k })
+            // The row grows both ways from its pillar, so any column of the span will do: the one nearest the pilot
+            // with the shortest pillar (wrn13_s47 wandered the cavern toward one picked beside the run's start).
+            int px = (int)(p.Center.X / 16f), bestCost = int.MaxValue;
+            for (int x = Plan.X0 + 2; x <= Plan.X1 - 3; x++)
             {
-                if (x <= Plan.X0 || x >= Plan.X1 - 1) continue;
                 int floor = -1;
                 for (int y = row; y <= row + 50; y++)
                 {
@@ -353,20 +354,23 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     if (Main.tile[x, y].HasTile || Main.tile[x + 1, y].HasTile) break;
                 }
                 if (floor <= row) continue;
+                int cost = Math.Abs(x - px) + 2 * (floor - row);
+                if (cost >= bestCost) continue;
+                bestCost = cost;
                 pillarX = x;
                 pillarFloor = floor;
-                Plan.Start = x;
-                note = $"pillar up at {x} from row {floor} to the row {row}";
-                Nav.SetGoal(new BoxGoal(x - 1, floor - 1, x + 1, floor - 1));
-                break;
             }
             if (pillarX < 0) return false;
+            Plan.Start = pillarX;
+            note = $"pillar up at {pillarX} from row {pillarFloor} to the row {row}";
+            Nav.SetGoal(new BoxGoal(pillarX - 1, pillarFloor - 1, pillarX + 1, pillarFloor - 1));
         }
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
         bool over = Math.Abs(p.Center.X / 16f - (pillarX + 1)) < 1.6f && feet <= pillarFloor && feet >= row;
-        if (over && feet == row && Navigator.Grounded(p) && IsRow(pillarX, row))
+        if (over && feet == row && Navigator.Grounded(p) && (IsRow(pillarX, row) || IsRow(pillarX + 1, row)))
         {
             // On the pillar's top at the row's height: the row grows from here.
+            if (!IsRow(pillarX, row)) Plan.Start = pillarX + 1;
             nextX = Origin + Dir;
             phase = Phase.Extend;
             phaseTicks = 0;
@@ -386,11 +390,13 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (Navigator.Grounded(p))
         {
             standRow = feet;
-            p.controlJump = true;
+            // A held key jumps once (Player.releaseJump): press only after a release.
+            p.controlJump = p.releaseJump;
             return true;
         }
         p.controlJump = p.velocity.Y < 0f;
-        var cell = new Point(pillarX, standRow - 1);
+        // Under the body, wherever it drifted (wrn13_s47's pillar went into the column beside the feet).
+        var cell = new Point((int)(p.Center.X / 16f), standRow - 1);
         if (!Main.tile[cell.X, cell.Y].HasTile && p.position.Y + p.height <= cell.Y * 16 - 1) UseAt(p, slot, cell);
         return true;
     }
@@ -1167,7 +1173,7 @@ internal static class WofRow
 
     public static RowPlan Plan(Player p, int length = 160, int behind = 40)
     {
-        var r = Common.Tactics.DynamiteWall.Search((int)(p.Center.X / 16f), Main.UnderworldLayer + 50, length, behind);
+        var r = Common.Tactics.DynamiteWall.Search((int)(p.Center.X / 16f), Main.UnderworldLayer + 50, length, behind, buildCost: true);
         int back = -r.Dir, lava = -1;
         for (int d = 8; d <= behind + 80; d++)
         {

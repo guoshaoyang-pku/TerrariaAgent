@@ -90,7 +90,7 @@ public sealed class DynamiteWall : BossPlan
     /// the underworld from the shaft's bottom for a better stretch, on the same side of the center), every row
     /// of the band; `fallbackRow` when nothing scores. Callable from a run (the campaign's wof_row step).
     /// </summary>
-    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40)
+    public static RowSite Search(int cx, int fallbackRow, int length = 160, int behind = 40, bool buildCost = false)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = fallbackRow, bestX = cx, best = int.MinValue, bestFit = 0;
@@ -102,6 +102,9 @@ public sealed class DynamiteWall : BossPlan
             for (int r = Main.maxTilesY - 165; r <= Main.maxTilesY - 95; r++)
             {
                 int score = Score(x0, x1, r, out int fit, out _) - Math.Abs(off) / 25;
+                // A run lays the row itself: every cell of it not ground already is a block of dirt, and with no ground
+                // on it at all the pilot first pillars up to it from the floor (the cheapest pillar in the span).
+                if (buildCost) score -= BuildCost(x0, x1, r);
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
             }
         }
@@ -117,6 +120,25 @@ public sealed class DynamiteWall : BossPlan
     private static (int, int) siteFor;
     private static (int x0, int x1) span;
     private static Point site;
+
+    /// <summary>
+    /// Blocks a run spends on the row at r over x0..x1: the cells not solid already, plus (when none is) the shortest
+    /// dirt pillar from the floor up to it. The mouth fit still dominates: a row through open cavern costs ~200 here.
+    /// </summary>
+    private static int BuildCost(int x0, int x1, int r)
+    {
+        int dirt = 0, ground = 0, pillar = 60;
+        for (int x = x0; x <= x1; x += 4)
+        {
+            Tile t = Main.tile[x, r];
+            if (t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType]) ground++;
+            else dirt += 4;
+            int y = r + 1;
+            while (y < r + 60 && !(Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]) && Main.tile[x, y].LiquidAmount == 0) y++;
+            if (Main.tile[x, y].LiquidAmount == 0) pillar = Math.Min(pillar, y - r);
+        }
+        return dirt + (ground == 0 ? pillar : 0);
+    }
 
     /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>
     private static int Score(int x0, int x1, int r, out int fit, out int dig)
