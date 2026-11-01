@@ -30,7 +30,7 @@ internal sealed class HellevatorTask : TaskExec
     private bool jumpHeld;
     private readonly Dictionary<string, int> picked = new();
     private Dictionary<int, int> before;
-    private const int Near = 16, Clear = 10, MaxLive = 8, Period = 40;
+    private const int Near = 16, Clear = 10, MaxLive = 8, Period = 40, FrontMax = 60;
     private int lastThrow = -1000;
     private string state = "start";
     private float holeX, deepest;
@@ -384,7 +384,7 @@ internal sealed class HellevatorTask : TaskExec
         float front = float.MinValue;
         foreach (var (blastAt, _) in predicted.Values)
             if (Math.Abs(blastAt.X - holeX) < 6 * 16f) front = Math.Max(front, blastAt.Y);
-        if (live > 0 && (front - p.Bottom.Y) / 16f > 30f) { Block("front>30"); return; }
+        if (live > 0 && (front - p.Bottom.Y) / 16f > FrontMax) { Block("front>30"); return; }
         if (Tick - lastThrow < Period) { Block("period"); return; }
         if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) { Block("cave"); return; }
         float a = BestAim(p, holeX, out Vector2 at);
