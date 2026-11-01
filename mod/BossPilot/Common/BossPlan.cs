@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.ID;
 
 namespace BossPilot.Common;
 
@@ -138,6 +139,52 @@ public static class ArenaSites
     {
         int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
         return new Point(x, SurfaceAt(x));
+    }
+
+    /// <summary>
+    /// Ground in front of the dungeon for a fight kited sideways (Skeletron's spin): of the columns 20-160 tiles
+    /// from the entrance toward the world center, the one with the fewest steps of more than 2 rows within `half`
+    /// tiles each side (each one a jump while the head closes in; a gentle slope is no trouble), then the smallest
+    /// height range, nearer the door on a tie; dry, natural ground (a living tree's canopy reads as the surface:
+    /// seed 3 first got a site on leaves 24 rows over the ground, 1/6), not the dungeon's bricks, above the
+    /// surface line. The fixed 40 tiles was the foot of a 32-row slope with five such steps on seed 11 (early
+    /// kit 0/3 there).
+    /// </summary>
+    public static Point DungeonRun(int half = 40)
+    {
+        int dir = Main.dungeonX < Main.maxTilesX / 2 ? 1 : -1;
+        int bestX = Main.dungeonX + dir * 40, best = int.MinValue;
+        for (int d = 20; d <= 160; d += 2)
+        {
+            int x = Main.dungeonX + dir * d;
+            if (x - half < 50 || x + half > Main.maxTilesX - 50) continue;
+            int g = SurfaceAt(x);
+            if (g >= Main.worldSurface || !NaturalGround(x, g)) continue;
+            int steps = 0, bad = 0, lo = g, hi = g, prev = SurfaceAt(x - half);
+            for (int i = x - half; i <= x + half; i++)
+            {
+                int gi = SurfaceAt(i);
+                if (Math.Abs(gi - prev) > 2) steps++;
+                if (Main.tile[i, gi - 1].LiquidAmount > 0 || !NaturalGround(i, gi)) bad++;
+                lo = Math.Min(lo, gi);
+                hi = Math.Max(hi, gi);
+                prev = gi;
+            }
+            int score = -10 * steps - 3 * bad - Math.Max(0, hi - lo - 12) - d / 4;
+            if (score > best)
+            {
+                best = score;
+                bestX = x;
+            }
+        }
+        Console.WriteLine($"[BossPilot] dungeon run site {bestX},{SurfaceAt(bestX)} ({Math.Abs(bestX - Main.dungeonX)} tiles from the entrance at {Main.dungeonX}, score {best}, surface line {Main.worldSurface:F0})");
+        return new Point(bestX, SurfaceAt(bestX));
+    }
+
+    private static bool NaturalGround(int x, int y)
+    {
+        int t = Main.tile[x, y].TileType;
+        return !Main.tileDungeon[t] && t is not (TileID.LeafBlock or TileID.LivingWood or TileID.LivingMahogany or TileID.LivingMahoganyLeaves);
     }
 
     /// <summary>

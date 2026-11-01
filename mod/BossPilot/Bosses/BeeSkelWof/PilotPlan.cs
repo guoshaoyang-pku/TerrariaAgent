@@ -47,7 +47,10 @@ public abstract class PilotPlan : BossPlan
         }
         Planner.Drive(p, g, ctx.Tick);
         Gun.Fire(p, aim, shoot);
-        if (p.statLife < p.statLifeMax2 * 0.45f && p.potionDelay == 0) p.controlQuickHeal = true;
+        // Player.Update reads controlQuickHeal after ResetControls and before PlayerLoader.SetControls, so a key set
+        // here is cleared before it is read: it never drank a potion (no fight trace before this shows a heal).
+        // Drink directly, as the other pilots do.
+        if (p.statLife < p.statLifeMax2 * 0.45f && p.potionDelay == 0) p.QuickHeal();
         if (Trace.Verbose && ctx.Tick % 120 == 1)
             Trace.Line($"zones jungle {p.ZoneJungle} dungeon {p.ZoneDungeon} uw {p.ZoneUnderworldHeight} wet {p.wet} lava {p.lavaWet} counts jungle {Main.SceneMetrics.JungleTileCount} dungeon {Main.SceneMetrics.DungeonTileCount} npcs {CountHostiles()} calm {p.calmed}");
         if (Trace.Verbose && ctx.Tick % 3 == 0)

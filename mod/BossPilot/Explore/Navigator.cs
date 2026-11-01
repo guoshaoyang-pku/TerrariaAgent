@@ -164,6 +164,7 @@ internal sealed class Navigator
         if (FallReflex(p, grounded)) return;
         if (SuffocationReflex(p)) return;
         if (DrownReflex(p)) return;
+        if (WebReflex(p)) return;
         if (Watchdog(p, node, grounded) || Failure != null) return;
 
         if (act != Act.None)
@@ -407,17 +408,26 @@ internal sealed class Navigator
         return true;
     }
 
-    /// <summary>Buried by falling sand (Suffocation drains life without a hit): mine out the tiles in the body.</summary>
+    private int frozenTicks;
+
+    /// <summary>
+    /// Buried by falling sand (Suffocation drains life without a hit), or wedged a few pixels into a wall for a
+    /// second without moving (wr8a_s3 at 1577,231: half the body over a one-cell pool beside a slope, 3 px into the
+    /// column at 1578, every planned move "no progress" for the rest of the run): mine out the tiles in the body.
+    /// </summary>
     private bool SuffocationReflex(Player p)
     {
-        if (!p.HasBuff(BuffID.Suffocation)) return false;
+        frozenTicks = p.position == p.oldPosition ? frozenTicks + 1 : 0;
+        bool buried = p.HasBuff(BuffID.Suffocation);
+        if (!buried && frozenTicks < 60) return false;
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
         int y0 = (int)(p.position.Y / 16f), y1 = (int)((p.position.Y + p.height - 1) / 16f);
         for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++)
-            if (SolidTile(x, y))
+            // Wedged: full blocks only (feet standing on a half block or a slope share its cell).
+            if (SolidTile(x, y) && (buried || !Main.tile[x, y].IsHalfBlock && Main.tile[x, y].Slope == Terraria.ID.SlopeType.Solid))
             {
-                if (path != null) Replan("suffocating");
+                if (path != null) Replan(p.HasBuff(BuffID.Suffocation) ? "suffocating" : $"wedged in {x},{y}");
                 if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
                 Aim(new Point(x, y));
                 p.controlUseItem = p.selectedItem == Kit.PickSlot;
@@ -448,6 +458,46 @@ internal sealed class Navigator
         p.controlRight = p.direction > 0;
         Mode = "swim";
         return true;
+    }
+
+    private int webTicks;
+
+    /// <summary>
+    /// A cobweb holding the body (Player.StickyMovement: speed capped at 1 px/tick and damped every tick, no
+    /// jump) breaks only after 20-100 ticks of the body moving through it; a pilot whose planned step needs it
+    /// to fall or walk out gets no velocity to break it with (wr3_s3: "air" in a web at 1577,231 for 2000+ s,
+    /// every later step stuck). A web is tileCut: a pickaxe swing at it cuts it, as at a mushroom.
+    /// </summary>
+    private bool WebReflex(Player p)
+    {
+        if (WebOnBody(p) is not Point w)
+        {
+            webTicks = 0;
+            return false;
+        }
+        if (webTicks++ == 0) Log?.Invoke($"web at {w}: cutting it");
+        // Moving through it breaks it too; a minute of cutting without that is a web out of reach: leave it to the planner.
+        if (webTicks > 3600) return false;
+        Mode = "web";
+        if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+        Aim(w);
+        p.controlUseItem = p.selectedItem == Kit.PickSlot;
+        return true;
+    }
+
+    /// <summary>A cobweb the body overlaps, by Collision.StickyTiles' own test (which also rolls dust, so not called here).</summary>
+    private static Point? WebOnBody(Player p)
+    {
+        for (int i = (int)(p.position.X / 16f); i <= (int)((p.position.X + p.width) / 16f); i++)
+        for (int j = (int)(p.position.Y / 16f); j <= (int)((p.position.Y + p.height) / 16f); j++)
+        {
+            if (!WorldGen.InWorld(i, j)) continue;
+            Tile t = Main.tile[i, j];
+            if (!t.HasTile || t.IsActuated || t.TileType != TileID.Cobweb) continue;
+            if (p.position.X + p.width > i * 16 && p.position.X < i * 16 + 16f && p.position.Y + p.height > j * 16 && p.position.Y < j * 16 + 16.01f)
+                return new Point(i, j);
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- stall watchdog

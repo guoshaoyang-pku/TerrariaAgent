@@ -189,6 +189,16 @@
           "name": "sk_wr_life_dungeon",
           "loadout": "wr_life",
           "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_boots_dungeon",
+          "loadout": "wr_boots",
+          "biome": "dungeon"
+        },
+        {
+          "name": "sk_wr_pumpkin_dungeon",
+          "loadout": "wr_pumpkin",
+          "biome": "dungeon"
         }
       ]
     },

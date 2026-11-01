@@ -719,6 +719,9 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         "midnight" => !Main.dayTime && Main.time > 16200.0,
         // A whole night ahead for a slow mech fight (yd1: the Destroyer left at dawn with 30% of its life).
         "early_night" => !Main.dayTime && Main.time < 8000.0,
+        // Four minutes of night left (a night is 32400 ticks): Skeletron turns 1000-damage at dawn (Main.IsItDay),
+        // and a slow kill is 150-250 s (wr6_s3: summoned late, hit for 876 at 196 s).
+        "night_4min" => !Main.dayTime && Main.time < 32400.0 - 4 * 3600.0,
         // No solar eclipse or blood moon; a Plantera's Bulb has grown somewhere.
         "calm" => !Main.eclipse && !Main.bloodMoon,
         "bulb" => HallTask.AnyBulb(),
@@ -726,6 +729,9 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         "ritual" => NPC.AnyNPCs(NPCID.CultistTablet) || NPC.AnyNPCs(NPCID.CultistBoss),
         // Moon Lord has come (60 s after the last celestial pillar, WorldGen.StartImpendingDoom).
         "moonlord" => NPC.AnyNPCs(NPCID.MoonLordCore),
+        // The Old Man is back at the dungeon door: after a lost Skeletron he returns only on a daytime
+        // town-NPC check (Main.UpdateTime_SpawnTownNPCs, every 7200 ticks), so "day" alone is up to 2 minutes early.
+        "old_man" => NPC.AnyNPCs(NPCID.OldMan),
         _ => false,
     };
 
@@ -1512,16 +1518,52 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         p.selectedItem = slot;
         var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds, Until = until };
         parts = [e.NpcId, .. e.ExtraPartIds];
-        string msg = TrialRunner.Instance.Adopt(s, site());
+        Point at = site();
+        // A fight site away from where the summon left the pilot (Skeletron's "dungeon" ground, up to 160 tiles from
+        // the Old Man's door): the plan's controller only steps and jumps, so the navigator walks there first
+        // (wr9b_s11: summoned 95 tiles off, the pilot spent the fight at the foot of a 5-row step on the way).
+        if (arena == "dungeon" && Math.Abs(at.X - Navigator.NodeOf(p).X) > 16)
+        {
+            pending = s;
+            pendingSite = at;
+            Nav.SetGoal(new BoxGoal(at.X - 4, at.Y - 1, at.X + 4, at.Y - 1));
+            return;
+        }
+        Adopt(s, at);
+    }
+
+    private ScenarioConfig pending;
+    private Point pendingSite;
+    private int walkTicks;
+
+    private void Adopt(ScenarioConfig s, Point at)
+    {
+        pending = null;
+        string msg = TrialRunner.Instance.Adopt(s, at);
         adopted = msg.StartsWith("adopted");
         if (!adopted) Result = "fail: " + msg;
     }
 
-    public override void Control(Player p) { }
+    public override void Control(Player p)
+    {
+        if (pending == null) return;
+        Nav.Control(p);
+        // Arrived or lost: the fight starts wherever the pilot is (Poll caps the walk at half a minute).
+        if (Nav.Arrived || Nav.Failure != null) Adopt(pending, pendingSite);
+    }
 
     /// <summary>Called after every tick: the fight's own end (victory, death, despawn, timeout).</summary>
     public void Poll()
     {
+        if (pending != null && Result == null)
+        {
+            // Walking to the site (the combat layer may hold the controls meanwhile): the runner marks no death
+            // for a fight step, so this one does; half a minute at most, then the fight starts where the pilot is.
+            if (Main.LocalPlayer.dead) Result = "fail: death before the fight";
+            else if (!parts.Any(NPC.AnyNPCs)) Result = "fail: the boss left before the fight";
+            else if (++walkTicks > 1800) Adopt(pending, pendingSite);
+            return;
+        }
         if (!adopted || Result != null) return;
         foreach (NPC n in Main.npc)
             if (n.active && parts.Contains(n.type))

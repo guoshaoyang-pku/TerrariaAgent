@@ -59,6 +59,9 @@ internal sealed class PlantTask(int item, int count, bool mow = false) : Step
         [ItemID.Blinkroot] = [(TileID.MatureHerbs, 36), (TileID.BloomingHerbs, 36)],
         [ItemID.Waterleaf] = [(TileID.MatureHerbs, 72), (TileID.BloomingHerbs, 72)],
         [ItemID.Fireblossom] = [(TileID.MatureHerbs, 90), (TileID.BloomingHerbs, 90)],
+        // A grown pumpkin (2x2 tile 254, frameX 36 * stage, stage 4 = 144 and its right half 162) drops 5-10
+        // Pumpkins to a pickaxe (WorldGen.KillTile_GetItemDrops); stage 3 only 2-5. The pumpkin set takes 90.
+        [ItemID.Pumpkin] = [(TileID.Pumpkins, 144), (TileID.Pumpkins, 162)],
     };
 
     private enum Phase { Select, Approach, Cut, Collect }

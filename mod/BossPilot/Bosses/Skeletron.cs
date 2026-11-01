@@ -75,6 +75,11 @@ public sealed class Skeletron : PilotPlan
 
     private static readonly Kit.Tier WrLife = WrBare with { Life = 240 };
 
+    // The early kit's two halves at its 200 life: Hermes Boots alone, pumpkin armor alone.
+    private static readonly Kit.Tier WrBoots = WrBare with { Accessories = [ItemID.HermesBoots], Life = 200 };
+
+    private static readonly Kit.Tier WrPumpkin = WrEarly with { Accessories = [] };
+
     // The WR's own kit at 12:45 (video frame): 95 Grenades from the Demolitionist, 180 life, no armor seen.
     private static readonly Kit.Tier WrGrenade = new(
         ItemID.Grenade, 0, 0, ItemID.None, ItemID.None, ItemID.None, [ItemID.HermesBoots], [], Life: 180);
@@ -86,7 +91,7 @@ public sealed class Skeletron : PilotPlan
         {
             "min_preboss" => MinPreboss, "stage_plus" => StagePlus, "campaign" => Campaign, "wr_early" => WrEarly,
             "wr_early_jester" => WrEarlyJester, "wr_grenade" => WrGrenade, "wr_bare" => WrBare,
-            "wr_bare_jester" => WrBareJester, "wr_iron" => WrIron, "wr_life" => WrLife, _ => StageDefault,
+            "wr_bare_jester" => WrBareJester, "wr_iron" => WrIron, "wr_life" => WrLife, "wr_boots" => WrBoots, "wr_pumpkin" => WrPumpkin, _ => StageDefault,
         };
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
     }
@@ -102,7 +107,8 @@ public sealed class Skeletron : PilotPlan
         int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
         // Expert/Master need the long runway (WideHalf): a skybridge over the ground there.
         if (Main.expertMode) return new Point(x, Terrain.SkyRow(x - WideHalf, x + WideHalf, 8));
-        return new Point(x, ArenaSites.SurfaceAt(x));
+        // Classic: the flattest ground near the door (the campaign's "dungeon" arena fights on the same).
+        return ArenaSites.DungeonRun();
     }
 
     /// <summary>The terrain in front of the dungeon as it is (wider platform rows in Expert), first-kill world state.</summary>

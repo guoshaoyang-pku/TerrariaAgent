@@ -1,5 +1,5 @@
 {
- "_doc": "The Classic WR's order (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb) replicated on new seeds (3, 7, 11, Crimson) with the campaign's own tools, then shortened segment by segment: the opening (campaign_eoc.json up to 'equip', no Eye of Cthulhu), Skeletron at the dungeon door at night (the Old Man's curse), then the Wall of Flesh, hardmode, and the dynamite Destroyer (later stages). Harness check of this Skeletron with the opening's gear: Platinum Bow + Flaming Arrows + pumpkin armor, 200 life, 3/4 (sk_wr_early_dungeon), with Jester's Arrows 4/4. A lost fight takes the Old Man with it; Main.UpdateTime_SpawnTownNPCs puts him back at the dungeon door only in the daytime (every 7200 ticks), so a retry goes home and waits for day first (k_regroup, k_day).",
+ "_doc": "The Classic WR's order (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb) replicated on new seeds (3, 7, 11, Crimson) with the campaign's own tools, then shortened segment by segment: the opening (campaign_eoc.json up to 'equip', no Eye of Cthulhu), Skeletron at the dungeon door at night (the Old Man's curse), then the Wall of Flesh, hardmode, and the dynamite Destroyer (later stages). Harness check of this Skeletron with the opening's gear: Platinum Bow + Flaming Arrows + pumpkin armor, 200 life, 3/4 (sk_wr_early_dungeon), with Jester's Arrows 4/4. Before it, the route adds what the harness (sk_wr11, sk_wr12) says the fight needs: the pumpkin set (grown pumpkins, PlantTask) and up to six more chests until a pair of boots turns up; ~1000 arrows (a 150 s fight fires ~300, wr4_s7 ran dry with the boss at 33%), restocked on every retry. A lost fight takes the Old Man with it; Main.UpdateTime_SpawnTownNPCs puts him back at the dungeon door only in the daytime (every 7200 ticks), so a retry goes home and waits for day first (k_regroup, k_day).",
  "include": "campaign_eoc.json",
  "include_to": "equip",
  "spawns": true,
@@ -7,6 +7,136 @@
  "max_deaths": 200,
  "goal": "skeletron",
  "segments": [
+  {
+   "name": "k_pumpkins",
+   "type": "plants",
+   "item": "Pumpkin",
+   "count": 90,
+   "skip_if": {
+    "PumpkinHelmet": 1,
+    "PumpkinBreastplate": 1,
+    "PumpkinLeggings": 1
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_pumpkin_helmet",
+   "type": "craft",
+   "item": "PumpkinHelmet",
+   "skip_if": {
+    "PumpkinHelmet": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_pumpkin_body",
+   "type": "craft",
+   "item": "PumpkinBreastplate",
+   "skip_if": {
+    "PumpkinBreastplate": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_pumpkin_legs",
+   "type": "craft",
+   "item": "PumpkinLeggings",
+   "skip_if": {
+    "PumpkinLeggings": 1
+   },
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_chests1",
+   "type": "chests",
+   "count": 2,
+   "skip_any": {
+    "HermesBoots": 1,
+    "FlurryBoots": 1,
+    "SailfishBoots": 1
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_chests2",
+   "type": "chests",
+   "count": 2,
+   "skip_any": {
+    "HermesBoots": 1,
+    "FlurryBoots": 1,
+    "SailfishBoots": 1
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_chests3",
+   "type": "chests",
+   "count": 2,
+   "skip_any": {
+    "HermesBoots": 1,
+    "FlurryBoots": 1,
+    "SailfishBoots": 1
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_equip",
+   "type": "equip"
+  },
+  {
+   "name": "k_wood",
+   "type": "chop",
+   "count": 60,
+   "skip_if": {
+    "WoodenArrow": 700
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "_why": "25 Wooden Arrows per Wood + Stone Block; 3 Torches per Wood + Gel for the Flaming Arrows"
+  },
+  {
+   "name": "k_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 40,
+   "skip_if": {
+    "WoodenArrow": 700
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 700,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 400,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
   {
    "name": "k_jester",
    "type": "craft",
@@ -35,11 +165,12 @@
   {
    "name": "k_wait",
    "type": "wait",
-   "until": "night",
-   "max_seconds": 1500,
+   "until": "night_4min",
+   "max_seconds": 1800,
    "optional": true,
    "attempts": 1,
-   "on_death": "k_go"
+   "on_death": "k_go",
+   "_why": "a late arrival waits out the rest of the night and the day (up to ~1440 s)"
   },
   {
    "name": "k_back",
@@ -69,8 +200,7 @@
    "name": "k_fight",
    "type": "fight",
    "boss": "skeletron",
-   "arena": "here",
-   "site_dy": 0,
+   "arena": "dungeon",
    "max_seconds": 600,
    "attempts": 1,
    "on_fail": "k_regroup",
@@ -106,7 +236,7 @@
   {
    "name": "k_day",
    "type": "wait",
-   "until": "day",
+   "until": "old_man",
    "max_seconds": 1500,
    "optional": true,
    "attempts": 1
@@ -114,7 +244,7 @@
   {
    "name": "k_again",
    "type": "jump",
-   "target": "k_go"
+   "target": "k_wood"
   }
  ]
 }

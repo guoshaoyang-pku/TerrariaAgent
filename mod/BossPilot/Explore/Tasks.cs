@@ -456,7 +456,23 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
     /// <summary>Ticks the navigator gets to reach one chest before it is skipped.</summary>
     private const int ChestBudget = 240 * 60;
 
-    public override void Start(Player p) => Next(p);
+    /// <summary>
+    /// Chests the navigator gave up on stay skipped by the next chests step on this world (wr3_s3: the same two
+    /// chests up a cliff were the nearest for three steps in a row, each ending stuck and rescued).
+    /// </summary>
+    private static readonly HashSet<int> Unreachable = [];
+    private static int unreachableWorld = -1;
+
+    public override void Start(Player p)
+    {
+        if (unreachableWorld != Main.worldID)
+        {
+            Unreachable.Clear();
+            unreachableWorld = Main.worldID;
+        }
+        skipped.UnionWith(Unreachable);
+        Next(p);
+    }
 
     private void Next(Player p)
     {
@@ -505,6 +521,7 @@ internal sealed class ChestTask(int count, string biome = null) : TaskExec
             if (Nav.Failure != null || ++chestTicks > ChestBudget)
             {
                 skipped.Add(chest);
+                Unreachable.Add(chest);
                 string why = Nav.Failure != null ? "unreachable: " + Nav.Failure : $"not reached in {ChestBudget / 60} s";
                 log.Add(new { chest, at = new[] { c.x, c.y }, result = why });
                 Nav.Log?.Invoke($"chest {chest} at {c.x},{c.y}: skipped, {why}");

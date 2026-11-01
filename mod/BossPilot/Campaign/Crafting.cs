@@ -276,8 +276,10 @@ internal static class Placing
                     else if (t.HasTile)
                     {
                         // TileObject.CanPlace refuses any tile in the area, plants included (only single blocks
-                        // replace grass): those and diggable blocks are cleared with the pickaxe first.
-                        bool clearable = Main.tileCut[t.TileType] || Main.tileSolid[t.TileType] && miner?.Ticks(x, y) > 0;
+                        // replace grass): those and diggable blocks are cleared with the pickaxe first. So is minecart
+                        // track (a pickaxe picks it up; wr5_s7 crafted its anvil in a track tunnel, every floor cell railed).
+                        bool clearable = Main.tileCut[t.TileType] || t.TileType == TileID.MinecartTrack
+                            || Main.tileSolid[t.TileType] && miner?.Ticks(x, y) > 0;
                         if (miner != null && clearable && Navigator.InReach(p, new Point(x, y), Navigator.PickBoost(p))) dig.Add(new Point(x, y));
                         else ok = false;
                     }

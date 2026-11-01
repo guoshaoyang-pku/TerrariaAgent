@@ -756,7 +756,10 @@ public sealed class CampaignRunner
             case "summon":
                 return new SummonTask(Item(), BossCatalog.Bosses[s.Boss ?? "eye_of_cthulhu"].NpcId);
             case "fight":
+                // "dungeon": Skeletron where the harness fights it (ArenaSites.DungeonRun, the flattest ground near the
+                // entrance toward the world's center), not at the Old Man's door (wr5_s11: a Dungeon Guardian's 1000-damage hit).
                 return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point((hellRow.X0 + hellRow.X1) / 2, hellRow.Row)
+                    : s.Arena == "dungeon" ? Common.ArenaSites.DungeonRun()
                     : arenaSite.X >= 0 && s.Arena != "here" ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
                     : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena, s.Until);
             case "hellbridge":
