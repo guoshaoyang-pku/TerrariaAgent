@@ -508,10 +508,11 @@
   {
    "name": "w_row",
    "type": "wof_row",
-   "length": 160,
+   "length": 260,
    "max_seconds": 1800,
    "attempts": 2,
-   "checkpoint": true
+   "checkpoint": true,
+   "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s)"
   },
   {
    "name": "w_voodoo",
@@ -533,7 +534,7 @@
    "type": "fight",
    "boss": "wall_of_flesh",
    "arena": "bridge",
-   "tactic": "dynamite_wall:l160:b40",
+   "tactic": "dynamite_wall:l260:b40",
    "max_seconds": 600,
    "attempts": 1,
    "checkpoint": true
