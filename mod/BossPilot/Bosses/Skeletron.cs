@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -87,6 +88,15 @@ public sealed class Skeletron : PilotPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Main.hardMode = s.Loadout == "campaign"; // pre-hardmode boss; JobRunner never resets world progression
+        // "gear:<bow>:<ammo>:<life>[:<accessory>...]": a run's actual bag, no armor (the WR route's post-hellevator check).
+        if (s.Loadout?.StartsWith("gear:") == true)
+        {
+            string[] g = s.Loadout.Split(':');
+            int Id(string n) => ItemID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown item {n}");
+            var gear = WrBare with { Weapon = Id(g[1]), Ammo = Id(g[2]), Life = int.Parse(g[3]), Accessories = g.Skip(4).Select(Id).ToArray() };
+            Kit.Apply(p, gear, s.MaxDurationSeconds);
+            return;
+        }
         Kit.Tier tier = s.Loadout switch
         {
             "min_preboss" => MinPreboss, "stage_plus" => StagePlus, "campaign" => Campaign, "wr_early" => WrEarly,
