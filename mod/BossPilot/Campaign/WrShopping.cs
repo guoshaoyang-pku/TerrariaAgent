@@ -34,6 +34,12 @@ internal static class Purse
         return (rows.Sum(r => r.value), rows.OrderByDescending(r => r.value).Take(8).Select(r => (object)new { item = r.name, sells_for = Text(r.value) }).ToList());
     }
 
+    /// <summary>What an item stack fetches at a shop (Player.SellItem: Item.value / 5; coins at face value).</summary>
+    public static long Value(Item it) => it == null || it.IsAir ? 0 : (long)it.value / 5 * it.stack;
+
+    /// <summary>The whole bag at shop prices, coins included (the audit's running total).</summary>
+    public static long BagValue(Player p) => p.inventory.Take(58).Sum(Value);
+
     /// <summary>Accessories worth keeping in the bag even unworn (the WR route wears or swaps these later).</summary>
     private static readonly HashSet<int> KeepAccessories =
     [
@@ -63,9 +69,11 @@ internal static class Purse
                 || it.damage > 0 && it.ammo == AmmoID.None
                 || it.ammo == AmmoID.Bullet || it.useAmmo == AmmoID.Bullet
                 || it.fishingPole > 0
-                || it.type is ItemID.CopperBar or ItemID.TinBar or ItemID.IronBar or ItemID.LeadBar or ItemID.SilverBar or ItemID.TungstenBar
-                    or ItemID.GoldBar or ItemID.PlatinumBar or ItemID.CopperOre or ItemID.TinOre or ItemID.IronOre or ItemID.LeadOre
-                    or ItemID.SilverOre or ItemID.TungstenOre or ItemID.GoldOre or ItemID.PlatinumOre
+                // Iron/Lead and up stay: the hell house's anvil and the ore bow (hl_ore, k_bow_ore) are made from them.
+                || it.type is ItemID.CopperBar or ItemID.TinBar or ItemID.CopperOre or ItemID.TinOre
+                    // Jungle and desert drops a runner sells (Item.value / 5: Bee Wax 5 s, Vine 2 s, Stinger 40 c).
+                    or ItemID.Stinger or ItemID.Vine or ItemID.BeeWax or ItemID.JungleRose or ItemID.Bezoar or ItemID.AntlionMandible
+                    or ItemID.Feather or ItemID.Lens or ItemID.AmberMosquito or ItemID.FossilOre
                     or ItemID.Amethyst or ItemID.Topaz or ItemID.Sapphire or ItemID.Emerald or ItemID.Ruby or ItemID.Diamond or ItemID.Amber
                     or ItemID.GoodieBag or ItemID.HoneyDispenser or ItemID.SandcastleBucket or ItemID.SharkBait or ItemID.HerbBag
                     or ItemID.FlareGun or ItemID.AncientChisel or ItemID.Radar;
@@ -85,6 +93,8 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
     public readonly List<string> Accessories = [];
     public int Opened, Skipped;
     public int Chest = -1;
+    /// <summary>Shop value (Purse.Value) of everything looted so far.</summary>
+    public long Value;
     private readonly HashSet<int> done = [];
     private int openTicks, reachTicks, stuckTicks;
     private float bestDist;
@@ -179,7 +189,8 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
             if (openTicks > 30) p.OpenChest(c.x, c.y, Chest);
             return false;
         }
-        long before = Purse.Copper(p);
+        long before = Purse.Copper(p), value = c.item.Sum(Purse.Value);
+        Value += value;
         var items = c.item.Where(it => it != null && !it.IsAir).Select(it => it.stack > 1 ? $"{Bag.Name(it.type)} x{it.stack}" : Bag.Name(it.type)).ToList();
         foreach (Item it in c.item)
             if (it != null && !it.IsAir && it.accessory) Accessories.Add(Bag.Name(it.type));
@@ -192,6 +203,7 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         Log.Add(new
         {
             chest = Chest, at = new[] { c.x, c.y }, style = tile.TileFrameX / 36, t = Math.Round(t, 1), coins = Purse.Text(Purse.Copper(p) - before), items,
+            sells = Purse.Text(value),
             // For the money curve: the purse and what the bag would sell for (Purse.Junk) after this chest, in copper.
             purse = Purse.Copper(p), sellable = Purse.Sellable(p).total,
         });
@@ -206,7 +218,7 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
 /// accessories) until the time budget runs out, `count` chests are open or every `target` item is held; then
 /// the accessories go on, mobility first. Coins and everything else in the chests come along (Loot All).
 /// </summary>
-internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests, Dictionary<int, int> target, int maxDepth = 40, bool anyBiome = false, bool gate = false) : Step
+internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests, Dictionary<int, int> target, int maxDepth = 40, bool anyBiome = false, bool gate = false, long valueTarget = 0) : Step
 {
     private static readonly int[] JungleTiles = [TileID.JungleGrass, TileID.Mud, TileID.Hive, TileID.RichMahogany, TileID.LivingMahogany, TileID.LivingMahoganyLeaves];
     private ChestCrawl crawl;
@@ -274,6 +286,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
     {
         start = Main.GameUpdateCount;
         coins0 = Purse.Copper(p);
+        value0 = lastValue = Purse.BagValue(p);
         // Containers style 8 Rich Mahogany, 10 Ivy: the jungle's own chests count as 60% of their distance.
         crawl = new ChestCrawl(Nav, (_, c) =>
         {
@@ -290,7 +303,9 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             // The money crawl keeps out of the crimson/corruption: jm2, six of ten deaths to Face Monsters and Blood Crawlers.
             if (anyBiome) return Share(c.x, c.y, EvilTiles) || CrossesEvil(Main.LocalPlayer, c.x, c.y) ? null : 1f;
             int style = t.TileFrameX / 36;
-            return style is 8 or 10 ? 0.6f : 1f;
+            // A value crawl (until "value:N"): wooden chests sell for a third of the others (wrn/cg runs, 73 chests: wood
+            // 0.8 gold, gold 2.1, Ivy 2.3, Rich Mahogany 2.2), so they count as 1.6 times as far.
+            return style is 8 or 10 ? 0.6f : valueTarget > 0 && style == 0 ? 1.6f : 1f;
         });
     }
 
@@ -305,6 +320,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
         Tick++;
         double t = Seconds;
         arrivals.Update(t);
+        Audit(p);
         if (explosiveAt == null && !NeedExplosive(p)) explosiveAt = Math.Round(t, 1);
         if (gate && GateMet(p) && detour.X < 0 && (crawl.Chest < 0 || !Nav.Arrived))
         {
@@ -351,7 +367,11 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             if (!Nav.Arrived && !HopAntlion(p)) Pots(p);
             return;
         }
+        // The chest's loot is in crawl.Value, not in the audit's other sources.
+        lastValue = Purse.BagValue(p);
         if (Targets(p)) Finish(p, "success", "targets held");
+        // until "value:N": the coins plus what Purse.Junk would sell for reach N silver (the Dynamite money).
+        else if (valueTarget > 0 && Purse.Copper(p) + Purse.Sellable(p).total >= valueTarget) Finish(p, "success", "value target");
         // until "gate": what the Demolitionist needs and nothing more, 80 silver carried (the Merchant's 50 with a margin)
         // and an explosive (jr1/jr2: the Merchant gate failed in 12 of 16 runs, no explosive in 4).
         else if (gate && GateMet(p)) Finish(p, "success", "gate: the Merchant (or 80 silver) and an explosive");
@@ -376,6 +396,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             if (Main.tile[pot.X, pot.Y].TileType != TileID.Pots || !Main.tile[pot.X, pot.Y].HasTile)
             {
                 pots++;
+                potAt = Main.GameUpdateCount;
                 Nav.Log?.Invoke($"pot at {pot.X},{pot.Y} broken");
                 pot = new(-1, -1);
             }
@@ -417,6 +438,41 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
         if (pot.X >= 0) UseAt(p, Kit.PickSlot, pot);
     }
 
+    private long value0, lastValue;
+    private uint potAt, killAt;
+    private string lastKill;
+    private readonly Dictionary<int, int> alive = [];
+    private readonly Dictionary<string, long> gains = [];
+    private readonly Dictionary<string, int> kills = [];
+
+    /// <summary>
+    /// Where the bag's shop value (Purse.BagValue) comes from outside chests: a rise within 4 s of a broken pot is the
+    /// pot's, within 5 s of a kill nearby the enemy's (drops are picked up on the walk), the rest "other". Spending
+    /// (arrows, potions, blocks) is not counted. Control skips the ticks fights take, so kills are found by the NPC
+    /// slots seen alive near the pilot that are gone or dead since.
+    /// </summary>
+    private void Audit(Player p)
+    {
+        uint now = Main.GameUpdateCount;
+        foreach (var (i, type) in alive.ToList())
+        {
+            NPC n = Main.npc[i];
+            if (n.active && n.type == type && n.life > 0) continue;
+            alive.Remove(i);
+            if (n.type != type || Vector2.Distance(n.Center, p.Center) > 50 * 16) continue;
+            string k = Lang.GetNPCNameValue(type);
+            kills[k] = kills.GetValueOrDefault(k) + 1;
+            (lastKill, killAt) = (k, now);
+        }
+        foreach (NPC n in Main.ActiveNPCs)
+            if (!n.friendly && !n.townNPC && n.lifeMax > 5 && n.life > 0 && Vector2.Distance(n.Center, p.Center) < 40 * 16) alive.TryAdd(n.whoAmI, n.type);
+        long v = Purse.BagValue(p), d = v - lastValue;
+        lastValue = v;
+        if (d <= 0) return;
+        string src = now - potAt < 240 ? "pots" : lastKill != null && now - killAt < 300 ? lastKill : "other";
+        gains[src] = gains.GetValueOrDefault(src) + d;
+    }
+
     private Point detour = new(-1, -1);
     private int detourTicks, potScan, detours;
     private double? explosiveAt;
@@ -440,6 +496,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             {
                 pots++;
                 detours++;
+                potAt = Main.GameUpdateCount;
             }
             else skippedPots.Add(detour);
             detour = new(-1, -1);
@@ -533,7 +590,10 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
         worn = Main.LocalPlayer.armor.Skip(3).Take(7).Where(a => !a.IsAir).Select(a => Bag.Name(a.type)).ToArray(),
         accessories_in_bag = bagOnly,
         coins_gained = crawl == null ? null : Purse.Text(Purse.Copper(Main.LocalPlayer) - coins0), coins = Purse.Text(Purse.Copper(Main.LocalPlayer)),
-        pots, pot_detours = detours, explosive_at_s = explosiveAt, antlion_hops = hops, town_arrivals_s = arrivals.Seen, chests = crawl?.Log,
+        pots, pot_detours = detours, explosive_at_s = explosiveAt,
+        // The value audit, copper at shop prices: the bag before and after, the chests' loot, the other pickups by source.
+        value_start = value0, value_end = Purse.BagValue(Main.LocalPlayer), chest_value = crawl?.Value, gains, kills,
+        sellable = Purse.Sellable(Main.LocalPlayer).total, value_target = valueTarget, antlion_hops = hops, town_arrivals_s = arrivals.Seen, chests = crawl?.Log,
     };
 }
 
@@ -732,22 +792,44 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
     private bool ToShopRoom(Player p, int type)
     {
         NPC n = Main.npc.FirstOrDefault(x => x.active && x.type == type);
-        if (n == null || !HouseDoor.Find(out _, out _, out int rooms)) return true;
-        // Outdoors (the yard in the daytime) while the pilot is in the shut room: wait there until he walks back into a
-        // room (town NPCs go home by dusk). ShopTask could not walk out to him (je7a_s34, jm4a_s55: "cannot reach the
-        // Demolitionist"), and walking out to chase him got the pilot stuck (jm5/je8: three rescues).
+        if (n == null || !HouseDoor.Find(out int x0, out int f, out int rooms)) return true;
+        float dx = Math.Abs(n.Center.X - p.Center.X) / 16f, dy = Math.Abs(n.Center.Y - p.Center.Y) / 16f;
+        if (++diagTicks % 600 == 0)
+            Nav.Log?.Invoke($"shop wait: {Lang.GetNPCNameValue(type)} at {n.Center.X / 16:F0},{n.Center.Y / 16:F0} room {HouseDoor.RoomOf(n)} homeless {n.homeless}; "
+                + $"pilot at {p.Center.X / 16:F1},{p.Bottom.Y / 16:F1} inside {HouseDoor.Inside(p)} grounded {Navigator.Grounded(p)} v {p.velocity.X:F1},{p.velocity.Y:F1} goal {Nav.Goal != null} day {Main.dayTime}");
+        // Already in talk range (through a wall counts): ShopTask talks at once.
+        if (dx < Player.tileRangeX && dy < Player.tileRangeY && Navigator.Grounded(p)) return true;
+        // Far from the house (the shop step started where the jungle left the pilot; cg6b_s15: door walking 440 tiles
+        // out, "cannot reach the Demolitionist"): to the yard first.
+        float hx = x0 + rooms * 4.5f;
+        if (Math.Abs(p.Center.X / 16f - hx) > rooms * 4.5f + 25)
+        {
+            if (Nav.Goal == null || Nav.Arrived || Nav.Failure != null) Nav.SetGoal(new BoxGoal(x0 + rooms * 9 + 3, f - 1, x0 + rooms * 9 + 6, f - 1));
+            Nav.Control(p);
+            return false;
+        }
         int room = HouseDoor.RoomOf(n);
-        if (room < 0 && !HouseDoor.Inside(p)) return true;
-        // A homeless one (no free room) never comes in (jm6_s55: 40 min): after a minute out of the house (right door)
-        // and ShopTask walks to him.
-        if (room < 0 && ++outdoorTicks < 3600 && !n.homeless)
+        if (room >= 0) return door.To(p, Nav, room);
+        // Outdoors. A homeless one (no free room) never comes in (jm6_s55: 40 min): ShopTask walks to him.
+        if (n.homeless) return HouseDoor.Inside(p) ? door.To(p, Nav, rooms) : true;
+        // In the daytime town NPCs roam up to 50 tiles either side of home (NPC.AI_007), and a newcomer spawns off-screen
+        // and walks in: chasing him across the surface got the pilot stuck (cg6a_s47: 80 tiles after a fresh Demolitionist,
+        // rescued). He is walked to only when near (12 tiles, 18 once on the way); otherwise the pilot waits where it is,
+        // outside by day, in the shut house at night (he comes home by dusk: the resting-spot rule).
+        bool near = dx < (chasing ? 18 : 12) && dy < 8;
+        chasing = near && Main.dayTime;
+        if (chasing) return HouseDoor.Inside(p) ? door.To(p, Nav, n.Center.X / 16f < hx ? -1 : rooms) : true;
+        if (!Main.dayTime) Shelter(p);
+        else
         {
             Idle();
             Brake(p);
-            return false;
         }
-        return door.To(p, Nav, room < 0 ? rooms : room);
+        return false;
     }
+
+    private bool chasing;
+    private int diagTicks;
 
     /// <summary>The game's own room check per room of the house (read-only), and who calls it home.</summary>
     private static object[] RoomChecks()
@@ -773,7 +855,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         if (Nav.Goal != null) Nav.SetGoal(null);
     }
 
-    private int shelterNights, outdoorTicks;
+    private int shelterNights;
     private bool sheltered;
     private readonly HouseDoor door = new();
 
@@ -837,7 +919,8 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
 /// </summary>
 internal sealed class HouseDoor
 {
-    private int ticks;
+    private int ticks, fails;
+    private readonly bool[] stuck = new bool[2];
 
     public static bool Find(out int x0, out int f, out int rooms)
     {
@@ -878,6 +961,12 @@ internal sealed class HouseDoor
         // jm1_s15, or sent the pilot at the left door round to the right one through the shut house, cg1_s34).
         int at = inside ? Math.Clamp((int)((px - x0) / 9f), 0, rooms - 1) : px > right - 0.5f ? rooms : px < x0 + 0.5f ? -1 : int.MinValue;
         if (at == room) return true;
+        // An outer door that would not open (stuck[0] left, stuck[1] right): round to the other one.
+        if (at == -1 && room >= 0 && stuck[0] || at == rooms && room < rooms && stuck[1])
+        {
+            Go(p, nav, at == -1 ? right + 3 : x0 - 4, f);
+            return false;
+        }
         if (at == int.MinValue)
         {
             // On the roof or under the floor: round to the nearer end.
@@ -888,7 +977,8 @@ internal sealed class HouseDoor
         int dx = room < at ? x0 + at * 9 : x0 + (at + 1) * 9;
         int side = room < at ? 1 : -1;
         Tile d = Main.tile[dx, f - 3];
-        if (d.HasTile && d.TileType == TileID.OpenDoor)
+        // An open door, or none left in the doorway (cv1a_s15: 40 min at the left doorway "opening" a door that was gone).
+        if (d.HasTile && d.TileType == TileID.OpenDoor || !d.HasTile || d.TileType != TileID.ClosedDoor)
         {
             Go(p, nav, dx - side * 4, f);
             return false;
@@ -903,7 +993,13 @@ internal sealed class HouseDoor
         else if (p.velocity.X < -0.3f) p.controlRight = true;
         Navigator.Aim(new Point(dx, f - 2));
         p.controlUseTile = ++ticks % 2 == 1;
-        if (ticks % 40 == 39 && !WorldGen.OpenDoor(dx, f - 3, -side)) WorldGen.OpenDoor(dx, f - 3, side);
+        if (ticks % 40 == 39 && !WorldGen.OpenDoor(dx, f - 3, -side) && !WorldGen.OpenDoor(dx, f - 3, side) && ++fails % 5 == 0 && (dx == x0 || dx == right))
+        {
+            // Both swings blocked: room 0's Work Bench inside the left door, a terrain step outside it (cv1a_s15, cv1a_s55:
+            // 40 minutes at the left door, no Dynamite).
+            stuck[dx == x0 ? 0 : 1] = true;
+            nav.Log?.Invoke($"door at {dx},{f - 3} does not open: round to the other one");
+        }
         return false;
     }
 
@@ -942,7 +1038,8 @@ internal sealed class HouseDoor
             lastAt = p.Center;
             stillTicks = 0;
         }
-        if (++stillTicks > 180 && Math.Abs(p.Bottom.Y / 16f - f) < 2.5f && Math.Abs(px - x) > 0.8f)
+        // Only by the house (cg6b_s15: nudged blind 440 tiles away from it).
+        if (++stillTicks > 180 && Math.Abs(p.Bottom.Y / 16f - f) < 2.5f && Math.Abs(px - x) > 0.8f && Math.Abs(px - x) < 15f)
         {
             (nudge, nudgeDir, stillTicks) = (60, Math.Sign(x + 0.5f - px), 0);
             nav.Log?.Invoke($"door nudge toward {x}");
