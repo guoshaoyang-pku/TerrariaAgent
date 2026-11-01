@@ -1027,6 +1027,20 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             Tile t = Main.tile[c.X, c.Y];
             if (!t.HasTile || y == rowHere && (Hard(c.X, c.Y) || TileID.Sets.Platforms[t.TileType]) || left.Contains(c)) continue;
             if (y < rowHere && !Hard(c.X, c.Y) && (y < rowHere - 3 || !Main.tileCut[t.TileType] && !Main.tileFrameImportant[t.TileType])) continue;
+            // In hell a block that holds lava back, or Hellstone (it leaves lava when mined, and burns on touch), stays:
+            // over the body's rows it only takes headroom; in them the row cannot pass here (wofr8_s47: ~30 a second
+            // for 3 s after a mined cell at the row's start).
+            if (inHell && (t.TileType == TileID.Hellstone || HoldsLava(c.X, c.Y)))
+            {
+                if (y < rowHere - 3)
+                {
+                    left.Add(c);
+                    note = $"left {TileID.Search.GetName(t.TileType)} at {c.X},{c.Y} (lava/hellstone)";
+                    continue;
+                }
+                Result = $"fail: {(t.TileType == TileID.Hellstone ? "hellstone" : "a block holding lava")} at {c.X},{c.Y} in the row's way";
+                return;
+            }
             if (!Navigator.InReach(p, c, Navigator.PickBoost(p)))
             {
                 farBlock = true;
@@ -1109,6 +1123,17 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (++regoes > 8) Result = $"fail: walking the row stopped at x {nextX}: {Nav.Failure ?? "timeout"}";
             else GoToRow();
         }
+    }
+
+    /// <summary>Lava in a cell beside or over (x, y): mining it lets the lava in.</summary>
+    private static bool HoldsLava(int x, int y)
+    {
+        foreach (var (i, j) in new[] { (-1, 0), (1, 0), (0, -1), (-1, -1), (1, -1) })
+        {
+            Tile n = Main.tile[x + i, y + j];
+            if (n.LiquidAmount > 0 && n.LiquidType == LiquidID.Lava) return true;
+        }
+        return false;
     }
 
     private int offRow;
