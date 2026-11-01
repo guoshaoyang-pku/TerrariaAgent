@@ -382,7 +382,8 @@ public sealed class CampaignRunner
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             return;
         }
-        cur.Exec.Control(p);
+        if (CrystalDetour(p)) { }
+        else cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
         UseLifeCrystal(p);
@@ -392,17 +393,53 @@ public sealed class CampaignRunner
             cur.Trashed.AddRange(Bag.MakeRoom(p, 3));
     }
 
+    /// <summary>
+    /// A Life Crystal passed on the way (travel steps only: the desert, jungle and cave legs, walks home and to
+    /// arenas): within 25 tiles, not tried before, the step pauses while a one-crystal gather mines it (30 s at
+    /// most), then goes on where it was; UseLifeCrystal drinks it in at once (+20 life each).
+    /// </summary>
+    private bool CrystalDetour(Player p)
+    {
+        if (detour != null)
+        {
+            detour.Control(p);
+            if (detour.Result == null && ++detourTicks < 1800) return true;
+            Console.WriteLine($"[BossPilot] campaign: crystal detour in {cur.Spec.Label}: {detour.Result ?? "timeout"}");
+            timeline.Add(new { crystal = cur.Spec.Label, result = detour.Result ?? "timeout", life = p.statLifeMax, game_seconds = Math.Round(ticks / 60.0, 1) });
+            detour = null;
+            return false;
+        }
+        if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
+            or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
+        Point n = Navigator.NodeOf(p);
+        for (int x = n.X - 25; x <= n.X + 25; x++)
+        for (int y = n.Y - 25; y <= n.Y + 25; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 2) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.Heart) continue;
+            // One key per 2x2 crystal (its top-left).
+            Point c = new(x - Main.tile[x, y].TileFrameX / 18 % 2, y - Main.tile[x, y].TileFrameY / 18 % 2);
+            if (!crystalsTried.Add(c)) continue;
+            detour = new GatherTask([TileID.Heart], 1);
+            detour.Nav.Threats = cur.Combat.Threats;
+            detour.Nav.Log = cur.Exec.Nav.Log;
+            detour.Start(p);
+            detourTicks = 0;
+            Console.WriteLine($"[BossPilot] campaign: crystal at {c.X},{c.Y} in {cur.Spec.Label}: detour");
+            return true;
+        }
+        return false;
+    }
+
+    private GatherTask detour;
+    private int detourTicks;
+    private readonly HashSet<Point> crystalsTried = [];
+
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
-    private bool? waitsForDemolitionist;
 
     private void UseLifeCrystal(Player p)
     {
         if (p.controlUseItem || p.itemAnimation > 0 || cur.Exec.UsesItem || cur.Exec.Nav.ItemBusy || p.ConsumedLifeCrystals >= 15
             || cur.Combat.Threats.Contact < 90 || cur.Exec is SummonTask or UseTask) return;
-        // A route that buys dynamite keeps its crystals until the Demolitionist lives here: past 100 life the Nurse
-        // may come (NPC.SpawnAllowed_Nurse) and take the room he needs.
-        waitsForDemolitionist ??= job.Segments.Any(s => s.Type == "buy_dynamite");
-        if (waitsForDemolitionist == true && !NPC.AnyNPCs(NPCID.Demolitionist)) return;
         int slot = Bag.Find(p, it => it.type == ItemID.LifeCrystal);
         if (slot < 0) return;
         Bag.Hold(p, slot);

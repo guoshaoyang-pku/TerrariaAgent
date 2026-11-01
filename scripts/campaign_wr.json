@@ -48,32 +48,32 @@
   {
    "name": "h_wood",
    "type": "chop",
-   "count": 220,
+   "count": 280,
    "max_seconds": 1200
   },
   {
    "name": "h_walls",
    "type": "craft",
    "item": "WoodWall",
-   "count": 120
+   "count": 160
   },
   {
    "name": "h_bench",
    "type": "craft",
    "item": "WorkBench",
-   "count": 4
+   "count": 5
   },
   {
    "name": "h_chair",
    "type": "craft",
    "item": "WoodenChair",
-   "count": 3
+   "count": 4
   },
   {
    "name": "h_door",
    "type": "craft",
    "item": "WoodenDoor",
-   "count": 4
+   "count": 5
   },
   {
    "name": "h_gel",
@@ -82,7 +82,7 @@
     "Gel": 3
    },
    "skip_if": {
-    "Torch": 6
+    "Torch": 8
    },
    "max_seconds": 400,
    "optional": true,
@@ -92,7 +92,7 @@
    "name": "h_torch",
    "type": "craft",
    "item": "Torch",
-   "count": 6,
+   "count": 8,
    "optional": true,
    "attempts": 1,
    "_why": "a room needs a light (wrn2: 3 of 4 houses stopped 'out of Torch')"
@@ -100,12 +100,12 @@
   {
    "name": "h_house",
    "type": "house",
-   "count": 3,
+   "count": 4,
    "max_seconds": 1800,
    "attempts": 2,
    "optional": true,
    "checkpoint": true,
-   "_why": "three rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here)"
+   "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
   },
   {
    "name": "j_chests",
