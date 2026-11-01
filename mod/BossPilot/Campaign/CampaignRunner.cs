@@ -125,6 +125,27 @@ public sealed class CampaignRunner
 
     /// <summary>Segments a reload checkpoint goes before: everything that walks or fights out there, not the bench
     /// work, and not a boss fight itself (a saved world keeps no boss: the summon's checkpoint covers it).</summary>
+    /// <summary>
+    /// A reload checkpoint must load with the spawn point it relies on: in the underworld, a stored bed (the hell house)
+    /// whose room is open right now (its door out to leave, a block over the bed) fails CheckSpawn on load and the
+    /// reload lands at the world spawn (spawn1_s47: a rolling save just after the row step took the door out). Such
+    /// moments are skipped; on the surface the world spawn is where a reload should land anyway.
+    /// </summary>
+    private static bool SpawnHolds(Player p) =>
+        p.Center.Y / 16f < Main.UnderworldLayer - 40 || StoredSpawn(p) is not Point b || Player.CheckSpawn(b.X, b.Y);
+
+    /// <summary>
+    /// The bed this world's spawn list holds for the pilot (Player.spX/spY by world name and id), whatever SpawnX says
+    /// right now: a spawn that failed CheckSpawn sets SpawnX to -1 for that once (spawn4_s47: a rescue recall with
+    /// the hell house's door out), but the list keeps the bed, and the next load tries it again.
+    /// </summary>
+    private static Point? StoredSpawn(Player p)
+    {
+        for (int i = 0; i < 200 && p.spN[i] != null; i++)
+            if (p.spN[i] == Main.worldName && p.spI[i] == Main.worldID) return new Point(p.spX[i], p.spY[i]);
+        return null;
+    }
+
     private static bool Risky(CampaignSegment s) => s.Type is not ("craft" or "equip" or "stub" or "end" or "jump" or "fight" or "use" or "buffs" or "loot");
 
     private CampaignRunner(CampaignJob job, string outDir)
@@ -286,7 +307,7 @@ public sealed class CampaignRunner
         // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
-            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss))
+            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p))
             SaveCheckpoint(segIndex);
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
@@ -588,6 +609,14 @@ public sealed class CampaignRunner
                 returnTo = null;
                 s = new CampaignSegment { Name = "return_" + s.Label, Type = "goto", X = back.X, Y = back.Y, MaxSeconds = 900, Attempts = 1, Optional = true };
                 job.Segments.Insert(segIndex, s);
+                // The checkpoint stood in the underworld but the pilot came in up top: the hell house's bed failed
+                // CheckSpawn on load (its room open when saved). Down into the house and its door hung first, so the
+                // next reload lands there again.
+                if (back.Y > Main.UnderworldLayer - 40 && p.Center.Y / 16f < Main.UnderworldLayer - 40 && HellHouseTask.House != null)
+                {
+                    s = new CampaignSegment { Name = "return_hell_" + job.Segments[segIndex + 1].Label, Type = "hell_house", Target = "back", MaxSeconds = 900, Attempts = 1, Optional = true };
+                    job.Segments.Insert(segIndex, s);
+                }
             }
             // on_fail loops (a craft failing back to its gathering step) must not spin forever.
             if (visits.GetValueOrDefault(s.Label) > s.MaxVisits)
@@ -634,7 +663,7 @@ public sealed class CampaignRunner
             SpawnsEnabled = s.Spawns ?? job.Spawns;
             NoteRoute(segIndex);
             // Not the walk back after a resume: its save would put the next resume at the spawn point.
-            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss)) SaveCheckpoint(segIndex);
+            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex);
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -1302,7 +1331,8 @@ public sealed class CampaignRunner
             File.WriteAllText(Path.Combine(dir, "resume_state.json"), JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
             lastCheckpoint = dir;
             lastCheckpointTicks = ticks;
-            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({sw.ElapsedMilliseconds} ms)");
+            Player sp = Main.LocalPlayer;
+            Console.WriteLine($"[BossPilot] campaign: checkpoint {dir} ({sw.ElapsedMilliseconds} ms), spawn {sp.SpawnX},{sp.SpawnY} check {(sp.SpawnX >= 0 && Player.CheckSpawn(sp.SpawnX, sp.SpawnY))}, pilot {(int)(sp.Center.X / 16)},{(int)(sp.Center.Y / 16)}");
             timeline.Add(new { checkpoint = nextSegment, ms = sw.ElapsedMilliseconds });
         }
         catch (Exception e)
