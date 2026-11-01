@@ -398,7 +398,11 @@ internal sealed class Planner
         int idx = Grid.Index(x, y);
         if (closed[idx]) return;
         if (BannedEdges.Count > 0 && BannedEdges.Contains((NavGrid.Key(Grid.X0 + from % Grid.W, Grid.Y0 + from / Grid.W), NavGrid.Key(x, y)))) return;
-        float ng = g[from] + cost + Grid.BodyPenalty(x, y);
+        int body = Grid.BodyPenalty(x, y);
+        // A pressure plate in reach of the body (NavGrid prices it 100000) is never a node: a frontier plan whose
+        // only way down ended on one still took it (p3_s34_1: the plate over Explosives at 2133,403, 520 damage).
+        if (body >= 100000) return;
+        float ng = g[from] + cost + body;
         if (m >= Move.DigWalk) ng += 2 * Grid.Danger(x, y); // terrain work stands still next to the hostile
         if (ng >= g[idx]) return;
         g[idx] = ng;
