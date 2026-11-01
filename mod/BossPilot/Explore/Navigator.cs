@@ -440,9 +440,8 @@ internal sealed class Navigator
         return false;
     }
 
-    private int drownTicks, drownDir;
+    private int drownTicks, drownDir, drownBreath;
     private Point? drownAir;
-    private Vector2 drownFrom;
 
     /// <summary>
     /// Under water with half the breath gone (a pond the path dug down from, a flooded pit): swim
@@ -461,7 +460,7 @@ internal sealed class Navigator
         {
             drownAir = NearestAir(head, 14);
             drownDir = drownAir is Point a ? Math.Sign(a.X - head.X) : p.direction;
-            drownFrom = p.position;
+            drownBreath = p.breath;
         }
         if (drownTicks++ == 0)
         {
@@ -470,8 +469,9 @@ internal sealed class Navigator
         }
         Mode = "swim";
         bool up = drownAir is not Point g || g.Y < head.Y;
-        // Stuck: under a second at this spot since the last search (60+ ticks in, under 12 px moved).
-        if (drownTicks % 90 > 60 && Vector2.Distance(p.position, drownFrom) < 12f)
+        // Stuck: no breath back a second after the last search (bobbing up and down under a ceiling counts:
+        // f9_s34_1 drowned 3 rows under the roof of the web cave at 2207,344).
+        if (drownTicks % 90 > 60 && p.breath <= drownBreath)
         {
             // The body is two columns wide: both cells over it, or the column beside it at head and chest height.
             int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), top = (int)(p.position.Y / 16f);

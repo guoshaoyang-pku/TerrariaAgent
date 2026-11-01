@@ -266,6 +266,10 @@ internal sealed class NavGrid
         }
         // Under a sand ceiling any nearby dig brings it down.
         if ((F(x, y - 3) & Falls) != 0 || (F(x + 1, y - 3) & Falls) != 0) p += 15;
+        // The underground desert's walls are where Antlion Chargers and Tomb Crawlers spawn (NPC.SpawnNPC on
+        // AllowsUndergroundDesertEnemiesToSpawn): 80-110 life, 20-38 a hit, beyond a wooden bow (p1/f9 seed 15: the
+        // jungle leg tunnelled under the desert, 4 of 4 deaths there). Routes keep to the surface where they can.
+        if (In(x, y - 1) && WallID.Sets.AllowsUndergroundDesertEnemiesToSpawn[Main.tile[x, y - 1].WallType]) p += 40;
         return p + Danger(x, y);
     }
 
