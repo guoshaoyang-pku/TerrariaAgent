@@ -106,6 +106,12 @@ public static class PlayerSim
     public static float[] Bottles = [];
     /// <summary>The live pilot, for Minecart.TrackCollision.</summary>
     public static Player Pilot;
+    /// <summary>
+    /// Opt-in: Player.SlopingCollision after the tile collision (Collision.SlopeCollision, gravity 0.4), as the kernel
+    /// runs it after DryCollision. Without it a walk down a sloped surface drifts off the real body (Skeletron's
+    /// entrance slope: a throw while walking left ~0.9 tiles off). Off by default: the tested boss plans keep theirs.
+    /// </summary>
+    public static bool Slopes;
 
     public static SimState From(Player p)
     {
@@ -189,6 +195,12 @@ public static class PlayerSim
         if (PilotPhysics.WaterWalk) v = Collision.WaterCollision(s.Pos, v, W, H, down, false, true);
         s.Vel = v;
         s.Pos += v;
+        if (Slopes)
+        {
+            Vector4 sc = Collision.SlopeCollision(s.Pos, s.Vel, W, H, PilotPhysics.Gravity, down);
+            s.Pos = new Vector2(sc.X, sc.Y);
+            s.Vel = new Vector2(sc.Z, sc.W);
+        }
         if (s.Vel.Y == 0f && !s.Cart) s.Used = 0;
     }
 }

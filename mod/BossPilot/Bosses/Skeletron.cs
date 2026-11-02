@@ -121,6 +121,8 @@ public sealed class Skeletron : PilotPlan
             Kit.Apply(p, b[1] == "blast100" ? WrGrenade100 : b[1] == "blast320" ? WrGrenade with { Life = 320 } : WrGrenade, s.MaxDurationSeconds);
             p.inventory[9].SetDefaults(ItemID.Dynamite);
             p.inventory[9].stack = int.Parse(b[2]);
+            // "_l<n>": Lambda = n / 10 (the self-damage weight, harness tuning).
+            Lambda = b.Length > 3 && b[3].StartsWith('l') ? int.Parse(b[3][1..]) / 10f : 1f;
             return;
         }
         Kit.Tier tier = s.Loadout switch
@@ -474,9 +476,9 @@ public sealed class Skeletron : PilotPlan
         // grenade's 45-tick use went off 48 ticks late, by the pilot running on into its blast (bc2: 149 -> 0).
         // On the ground (StickSim throws from a standing body) and 2 s into the fight (sh1: a throw on tick 0, the pilot
         // still dropping in, blew it up 5 s in).
-        // Standing still: walking down the entrance slope the body drops each tick and the throw left ~0.9 tiles off
-        // its planned point; the stick then lay 3 tiles off and caught the pilot (ef3: 245 -> 75).
-        bool ready = p.itemAnimation == 0 && p.itemTime == 0 && p.releaseUseItem && p.velocity.Y == 0f && Math.Abs(p.velocity.X) < 0.1f && tick > 120 && tick % 3 == 0;
+        // Walking too: the throw's start comes from PlayerSim with the kernel's slope collision (a walk down the
+        // entrance slope had left ~0.9 tiles off without it, ef3).
+        bool ready = p.itemAnimation == 0 && p.itemTime == 0 && p.releaseUseItem && p.velocity.Y == 0f && tick > 120 && tick % 3 == 0;
         if (dyn >= 0 && ready && Search(p, head, tick, committed, goal.MinX, goal.MaxX, out float angle, out int wait, out int dir, out Vector2[] track))
         {
             if (!committed)
@@ -487,16 +489,16 @@ public sealed class Skeletron : PilotPlan
                 planned = track;
             }
             p.selectedItem = dyn;
-            aim = StickSim.AimPoint(p.Center + p.velocity, angle);
+            aim = StickSim.AimPoint(throwOrigin, angle);
             pendingAngle = angle;
             pendingUntil = tick + 10;
             holdUntil = Math.Max(holdUntil, tick + StickSim.Fuse + 2);
             sticks++;
             var tr = new Vector2[StickSim.Fuse + 1];
             var lit0 = Lit(p).Select(l => (l.left, l.at)).ToList();
-            predicted.Enqueue(StickSim.Engine(p, p.Center + p.velocity, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, StickSim.Fuse - 1, 0, -1, lit0, tr).At);
+            predicted.Enqueue(StickSim.Engine(p, throwOrigin, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, StickSim.Fuse - 1, 0, -1, lit0, tr).At);
             tracks.Enqueue((tr, p.velocity.X, Main.GameUpdateCount));
-            throwFrom.Enqueue((p.Center + p.velocity, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, p.Center, p.velocity));
+            throwFrom.Enqueue((throwOrigin, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, p.Center, p.velocity));
             JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0} lands {predicted.Last() / 16f}, script wait {scriptWait - (tick - scriptStart)} dir {scriptDir}, head {(head.Center - p.Center) / 16f} spin {head.ai[1]:F0}/{head.ai[2]:F0}");
             return true;
         }
@@ -706,6 +708,7 @@ public sealed class Skeletron : PilotPlan
     /// <summary>The script's planned body position, by tick since it started: a pilot off it by 2 tiles has left the plan.</summary>
     private Vector2[] planned = [];
     private float pendingAngle;
+    private Vector2 throwOrigin;
     private int pendingUntil;
     private readonly System.Collections.Generic.HashSet<int> seenSticks = [];
     private readonly System.Collections.Generic.Queue<Vector2> predicted = new();
@@ -747,22 +750,30 @@ public sealed class Skeletron : PilotPlan
         dir = 0;
         track = null;
         var lit = Lit(p);
+        float floor = p.statLifeMax2 * 0.25f;
         if (safeOnly)
         {
-            // The safe script with the most room from the blasts (the widest margin over every lit stick).
-            float room = -1f;
+            // A knock's replan: the script that costs the least.
+            float least = float.MaxValue;
             for (int w = -150; w <= 150; w += 15)
                 for (int d = -1; d <= 1; d += 2)
                 {
-                    if (!Play(p, head, w, d, minX, maxX, lit, out _, out _, out Vector2[] path, out float m) || m <= room) continue;
-                    room = m;
+                    if (!Play(p, head, w, d, minX, maxX, lit, out _, out _, out Vector2[] path, out float h) || h >= least) continue;
+                    least = h;
                     wait = w;
                     dir = d;
                     track = path;
                 }
-            return room >= 0f;
+            return least < float.MaxValue && p.statLife - least >= floor;
         }
-        Vector2 from = p.Center + p.velocity;
+        // Thrown from where this tick's move puts the body (PlayerSim, slopes on, the script's input or the current run).
+        var st0 = PlayerSim.From(p);
+        bool sl = PlayerSim.Slopes;
+        PlayerSim.Slopes = true;
+        PlayerSim.Step(ref st0, committed ? ScriptDir(tick) : Math.Abs(p.velocity.X) > 0.1f ? Math.Sign(p.velocity.X) : 0, false, false);
+        PlayerSim.Slopes = sl;
+        Vector2 from = st0.Center;
+        throwOrigin = from;
         var landing = new (Vector2 at, bool ok)[72];
         var blasts = lit.Select(l => (l.left, l.at)).ToList();
         var tr = new Vector2[StickSim.Fuse + 1];
@@ -774,7 +785,10 @@ public sealed class Skeletron : PilotPlan
             var r = StickSim.Engine(p, from, new Vector2(MathF.Cos(a), MathF.Sin(a)) * StickSim.Speed, StickSim.Fuse - 1, 0, -1, blasts, tr);
             landing[k] = (r.At, !r.Wet);
         }
-        float best = 8f;
+        // The best by score: the boss damage of a hit (250 spinning, 240 hovering) less Lambda times the expected
+        // self-damage (the script's hits, and this stick's own blast on the body), never a plan whose worst case
+        // leaves under a quarter of max life. The WR takes ~100 damage and throws 14 sticks in 16 s: no zero-risk wait.
+        float best = 0f;
         var scripts = new System.Collections.Generic.List<(int w, int d)>();
         int el = tick - scriptStart;
         if (committed) scripts.Add((scriptWait >= 0 ? Math.Max(0, scriptWait - el) : Math.Min(0, scriptWait + el), scriptDir));
@@ -784,22 +798,23 @@ public sealed class Skeletron : PilotPlan
                     scripts.Add((w, d));
         foreach (var (w, d) in scripts)
         {
-            if (!Play(p, head, w, d, minX, maxX, lit, out Rectangle body, out Rectangle at, out Vector2[] path, out _)) continue;
+            if (!Play(p, head, w, d, minX, maxX, lit, out Rectangle body, out Rectangle at, out Vector2[] path, out float hurt)) continue;
             for (int k = 0; k < 72; k++)
             {
                 if (!landing[k].ok) continue;
                 var box = new Rectangle((int)landing[k].at.X - 125, (int)landing[k].at.Y - 125, 250, 250);
-                if (Inflate(box, 24).Intersects(body)) continue;
-                // A blast craters the ground within ~7 tiles and a stick lying there drops in (om3: sticks 3-9 tiles off
-                // their prediction on the slope's dirt): 8 tiles from every lit one, as DynamiteWall keeps.
+                float ox = Math.Min(box.Right, at.Right) - Math.Max(box.Left, at.Left), oy = Math.Min(box.Bottom, at.Bottom) - Math.Max(box.Top, at.Top);
+                if (Math.Min(ox, oy) < 8f) continue;
+                float self = hurt + (Inflate(box, 8).Intersects(body) ? StickHurt : 0f);
+                if (p.statLife - self < floor) continue;
+                // A crater under a lit stick moves it (8 tiles, as DynamiteWall keeps).
                 bool crater = false;
                 foreach (var (sat, _) in lit) if (Vector2.Distance(sat, landing[k].at) < 8 * 16f) crater = true;
                 if (crater) continue;
-                float ox = Math.Min(box.Right, at.Right) - Math.Max(box.Left, at.Left), oy = Math.Min(box.Bottom, at.Bottom) - Math.Max(box.Top, at.Top);
-                float m = Math.Min(ox, oy);
-                if (m > best)
+                float score = (head.ai[1] == 1f ? 250f : 240f) - Lambda * self + Math.Min(ox, oy) * 0.05f;
+                if (score > best)
                 {
-                    best = m;
+                    best = score;
                     angle = k * MathHelper.TwoPi / 72f;
                     wait = w;
                     dir = d;
@@ -829,26 +844,38 @@ public sealed class Skeletron : PilotPlan
         return lit;
     }
 
+    /// <summary>Self-damage per contact (Classic, no defense): own stick (measured 170-188), head (32, x1.3 spinning), hand.</summary>
+    private const float StickHurt = 180f, HeadHurt = 40f, HandHurt = 22f;
+    /// <summary>Weight of expected self-damage against expected boss damage (tuned in the harness).</summary>
+    public static float Lambda = 1f;
+
+    /// <summary>
+    /// Plays the script (Script) for a fuse against the head, both hands and the lit sticks, with PlayerSim.Slopes
+    /// on: false only when the pilot would leave the arena (the Guardians past its ends). `hurt` adds what it takes,
+    /// one hit per 40-tick immunity; `body`/`at` are the pilot and the head on the blast tick.
+    /// </summary>
     private static bool Play(Player p, NPC head, int wait, int dir, float minX, float maxX, System.Collections.Generic.List<(Vector2 at, int left)> lit,
-        out Rectangle body, out Rectangle at, out Vector2[] path, out float room)
+        out Rectangle body, out Rectangle at, out Vector2[] path, out float hurt)
     {
-        body = at = default;
-        room = float.MaxValue;
         var undo = new System.Collections.Generic.List<Point>();
+        bool slopes = PlayerSim.Slopes;
+        PlayerSim.Slopes = true;
         try
         {
-            return PlayOut(p, head, wait, dir, minX, maxX, lit, undo, out body, out at, out path, ref room);
+            return PlayOut(p, head, wait, dir, minX, maxX, lit, undo, out body, out at, out path, out hurt);
         }
         finally
         {
+            PlayerSim.Slopes = slopes;
             StickSim.Restore(undo);
         }
     }
 
     private static bool PlayOut(Player p, NPC head, int wait, int dir, float minX, float maxX, System.Collections.Generic.List<(Vector2 at, int left)> lit,
-        System.Collections.Generic.List<Point> undo, out Rectangle body, out Rectangle at, out Vector2[] path, ref float room)
+        System.Collections.Generic.List<Point> undo, out Rectangle body, out Rectangle at, out Vector2[] path, out float hurt)
     {
         body = at = default;
+        hurt = 0f;
         path = new Vector2[StickSim.Fuse + 1];
         var st = PlayerSim.From(p);
         path[0] = st.Pos;
@@ -858,35 +885,40 @@ public sealed class Skeletron : PilotPlan
         foreach (NPC n in Main.npc)
             if (n.active && n.type == NPCID.SkeletronHand && (int)n.ai[1] == head.whoAmI)
                 hands.Add((SkeletronPart.Hand(n, head), n.position, n.velocity, n.Size));
+        int immune = p.immune ? p.immuneTime : 0;
         for (int t = 1; t <= StickSim.Fuse; t++)
         {
             foreach (var (sat, left) in lit) if (left == t - 1) StickSim.Crater(sat, undo);
             PlayerSim.Step(ref st, Script(t - 1, wait, dir), false, false);
             path[t] = st.Pos;
             Vector2 pc = st.Center;
-            // In the arena: past its ends lie the dungeon's Guardians (bc1: four deaths at 26 s, the run 40-54 tiles
-            // out). Up and down is the point: a stick uphill of the pilot is where the hovering head comes down to (the
-            // WR throws from the grass slope at the entrance, sh2's slab 11 tiles up: 19 of 30 sticks hit).
+            // In the arena: past its ends lie the dungeon's Guardians (bc1: four deaths at 26 s, the run 40-54 tiles out).
             if (pc.X < minX || pc.X > maxX) return false;
-            // Every stick already lit goes off clear of the body (a knock's replan, and a new throw on a running script).
+            if (immune > 0) immune--;
+            var me = new Rectangle((int)st.Pos.X, (int)st.Pos.Y, PlayerSim.W, PlayerSim.H);
             foreach (var (sat, left) in lit)
-            {
-                if (left != t) continue;
-                var me0 = new Rectangle((int)st.Pos.X, (int)st.Pos.Y, PlayerSim.W, PlayerSim.H);
-                var bx = new Rectangle((int)sat.X - 125, (int)sat.Y - 125, 250, 250);
-                if (Inflate(bx, 24).Intersects(me0)) return false;
-                room = Math.Min(room, Math.Max(Math.Abs(pc.X - sat.X) - 135f, Math.Abs(pc.Y - sat.Y) - 146f));
-            }
+                if (left == t && immune == 0 && new Rectangle((int)sat.X - 125, (int)sat.Y - 125, 250, 250).Intersects(Inflate(me, 8)))
+                {
+                    hurt += StickHurt;
+                    immune = 40;
+                }
             bool spin = hp.Spin;
             hp.StepHead(ref hPos, ref hVel, hSize, st.Pos, pc);
-            var me = new Rectangle((int)st.Pos.X - 6, (int)st.Pos.Y - 6, PlayerSim.W + 12, PlayerSim.H + 12);
-            if (me.Intersects(new Rectangle((int)hPos.X, (int)hPos.Y, (int)hSize.X, (int)hSize.Y))) return false;
+            if (immune == 0 && Inflate(me, 4).Intersects(new Rectangle((int)hPos.X, (int)hPos.Y, (int)hSize.X, (int)hSize.Y)))
+            {
+                hurt += HeadHurt;
+                immune = 40;
+            }
             for (int i = 0; i < hands.Count; i++)
             {
                 var h = hands[i];
                 h.part.StepHand(ref h.pos, ref h.vel, h.size, hPos, hSize, spin, st.Pos, pc);
                 hands[i] = h;
-                if (me.Intersects(new Rectangle((int)h.pos.X, (int)h.pos.Y, (int)h.size.X, (int)h.size.Y))) return false;
+                if (immune == 0 && Inflate(me, 4).Intersects(new Rectangle((int)h.pos.X, (int)h.pos.Y, (int)h.size.X, (int)h.size.Y)))
+                {
+                    hurt += HandHurt;
+                    immune = 40;
+                }
             }
         }
         body = new Rectangle((int)st.Pos.X, (int)st.Pos.Y, PlayerSim.W, PlayerSim.H);
