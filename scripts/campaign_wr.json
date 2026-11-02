@@ -1,5 +1,5 @@
 {
- "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it). flags.dynamite_leg: the money leg (g_gate, g_topup) and x_dynamite; off, the hellevator runs on no sticks. flags.shaft_crystals: Life Crystal detours (40 tiles, 25 s) while the hellevator's navigator digs down.",
+ "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it). flags.dynamite_leg: the money leg (g_gate, g_topup) and x_dynamite; off, the hellevator runs on no sticks. flags.shaft_crystals: Life Crystal detours (40 tiles, 25 s) while the hellevator's navigator digs down, only while max life is under 160.",
  "spawns": true,
  "max_game_hours": 60,
  "max_deaths": 200,
@@ -719,6 +719,6 @@
  "flags": {
   "dynamite_leg": false,
   "wof_sticks": true,
-  "shaft_crystals": false
+  "shaft_crystals": true
  }
 }

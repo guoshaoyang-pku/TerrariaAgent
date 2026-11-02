@@ -430,10 +430,13 @@ public sealed class CampaignRunner
             rowAtSave = rowTask.Laid;
             SaveCheckpoint(segIndex, "rolling");
         }
-        // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
+        // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around, nothing hostile within
+        // 12 tiles and nothing that hurts on touch within a tile: the load puts the pilot back right there (sk5_s55: a
+        // save beside a dungeon spike pit, three reloads in a row dead 1.4 s after the load).
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
-            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !(cur.Exec is HellBridgeTask { HellRow: true } && HostileNear(p, 12)))
+            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !HostileNear(p, 12)
+            && Collision.HurtTiles(p.position - new Vector2(16f), p.width + 32, p.height + 32, p).type < 0)
             SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
@@ -653,7 +656,9 @@ public sealed class CampaignRunner
         }
         // The hellevator digging down through the cavern layer (where the crystals are) with no dynamite chain live:
         // 40 tiles, 25 s each (the route reached hell at 100-180 life).
-        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals");
+        // Only while max life is under 160: seeds that already carry the WR's life pay nothing (sg1_s34 reached
+        // Skeletron at 100 and lost every fight; seeds 47/55 at 180-200 won).
+        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals") && p.statLifeMax < 160;
         if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || !shaft && cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
             or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
         int r = shaft ? 40 : 25;
@@ -677,6 +682,12 @@ public sealed class CampaignRunner
         }
         return false;
     }
+
+    private readonly HashSet<string> hopeless = [];
+
+    /// <summary>What a boss fight's outcome rests on: max life, defense, the bow and the weapon, 60+ grenades.</summary>
+    private static string KitSignature(Player p) =>
+        $"life {p.statLifeMax2} def {p.statDefense} bow {p.inventory[Kit.BowSlot].type} weapon {p.inventory[Kit.WeaponSlot].type} grenades {(p.CountItem(ItemID.Grenade, 60) >= 60 ? 1 : 0)}";
 
     private GatherTask detour;
     private int detourTicks, detourLimit = 1800;
@@ -776,6 +787,14 @@ public sealed class CampaignRunner
                     s = new CampaignSegment { Name = "return_hell_" + job.Segments[segIndex + 1].Label, Type = "hell_house", Target = "back", MaxSeconds = 900, Attempts = 1, Optional = true };
                     job.Segments.Insert(segIndex, s);
                 }
+            }
+            // A boss that won with more than half its life left against this very kit (life, defense, weapon, grenades)
+            // wins again: the route's retry loop only walks out and dies on the way (sg1/sg2_s34: 100 life against
+            // Skeletron at 87% each time, about 30 times, 57 more deaths on the walk to the dungeon).
+            if (s.Type == "fight" && hopeless.Contains(s.Boss + "|" + KitSignature(p)))
+            {
+                Finish($"failed: {s.Label}: lost to {s.Boss} with more than half its life left, kit unchanged ({KitSignature(p)})");
+                return;
             }
             // on_fail loops (a craft failing back to its gathering step) must not spin forever.
             if (visits.GetValueOrDefault(s.Label) > s.MaxVisits)
@@ -1236,6 +1255,8 @@ public sealed class CampaignRunner
             if (result == "success") arenaSite = sky.Site;
         }
         if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
+        if (r.Exec is FightTask lost && result != "success" && lost.BossHp > 0.5f)
+            hopeless.Add(r.Spec.Boss + "|" + KitSignature(p));
         if (r.Exec is HellBridgeTask hb) hellRow = hb.Plan;
         if (r.Exec is WofSiteTask ws && ws.Plan != null) hellRow = ws.Plan;
         Dictionary<int, int> inv = Bag.Counts(p);
@@ -1573,7 +1594,9 @@ public sealed class CampaignRunner
         string verdict = diff.Count == 0 ? "exact" + (native > 0 ? $" (load settled {native} cells)" : "") : "MISMATCH: " + string.Join("; ", diff);
         Console.WriteLine($"[BossPilot] campaign: restore check {verdict}");
         timeline.Add(new { restore = verdict, from = resumed.ReloadFrom });
-        if (diff.Count > 0) CheatAudit.Flag("reload restore mismatch", diff.Count);
+        // A print from before WorldPrint version 2 cannot be compared column by column: a note, not a mismatch.
+        int real = diff.Count(l => !l.StartsWith("tiles: not compared"));
+        if (real > 0) CheatAudit.Flag("reload restore mismatch", real);
         string probe = Path.Combine(outDir, "reload_probe.json");
         if (resumed.ReloadFrom != null && File.Exists(probe))
         {

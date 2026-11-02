@@ -273,6 +273,10 @@ internal sealed class NavGrid
                 // fire-walking or under Obsidian Skin.
                 else if (!FireWalk && In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && TileID.Sets.TouchDamageHot[Main.tile[x + i, y + j].TileType])
                     p += core ? 3000 : j <= 0 ? 1500 : 0;
+                // Dungeon spikes hit for 50-65 a touch, every 40 ticks while in them (sk4_s55: a plan dropped through a
+                // spike pit by the first hunting room and died in it on 6 of 7 first attempts; thorns stay at 240).
+                else if (In(x + i, y + j) && Main.tile[x + i, y + j].HasTile && Main.tile[x + i, y + j].TileType is TileID.Spikes or TileID.WoodenSpikes)
+                    p += core ? 3000 : j <= 0 ? 1500 : 0;
             }
             if (core && j <= 0 && (f & Water) != 0) p += j == -2 ? 40 : 5;
             // Lava beside or under the body (the cells themselves are walls): a lava surface rises into the feet cell and
