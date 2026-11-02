@@ -134,6 +134,12 @@ internal sealed class Combat
     /// </summary>
     public bool NoRest;
 
+    /// <summary>Set by the guard while the pilot stands in its box: fights hold still there (no evasive moves).</summary>
+    public bool Hold;
+
+    /// <summary>The guard layer runs over this combat layer (job flag "guard"): grenades at worms too.</summary>
+    public bool Guarded;
+
     private bool Rest(Player p, TaskExec task)
     {
         bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown && !NoRest && !p.ZoneDungeon
@@ -219,7 +225,7 @@ internal sealed class Combat
             return false;
         bool imminent = Threats.Contact <= Imminent && !(p.immune && p.immuneTime > Threats.Contact + 10);
         // Nothing to hit: stop only for an evasive move that beats holding still, else keep the task going.
-        holdStill = task.HoldStill;
+        holdStill = task.HoldStill || Hold;
         if (imminent && (target == null || target.Turret))
         {
             if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
@@ -527,7 +533,10 @@ internal sealed class Combat
         // A miss rolls for the rest of the 3 s fuse and its blast hits the thrower for 50-66 (sk1_s34: 9 of 29 reloads
         // were its own grenades, mostly at Crimeras and Demon Eyes it missed, thrown under 70 life): flyers dodge the
         // arc, and only a pilot that survives one is let throw.
-        if (p.wet || t.Flyer || p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f || d > 22f * 16f) return false;
+        // Guarded: a worm too (its body is a string of targets that share one life, and a grenade bursts on the first
+        // segment it touches: the Bone Serpent's 300 life against a Lead Bow's 11 a second, gq0).
+        bool worm = Guarded && n.aiStyle == NPCAIStyleID.Worm;
+        if (p.wet || t.Flyer && !worm || p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f || d > 22f * 16f) return false;
         float speed = p.inventory[grenadeSlot].shootSpeed;
         Vector2 goal = t.Track[0].Center, dir = default;
         int ticks = 0;

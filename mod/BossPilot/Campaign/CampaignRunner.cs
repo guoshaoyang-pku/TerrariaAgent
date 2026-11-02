@@ -68,6 +68,7 @@ public sealed class CampaignRunner
         public CampaignSegment Spec;
         public TaskExec Exec;
         public Combat Combat;
+        public Guard Guard;
         public bool Fighting;
         public int Ticks, Hits, Damage, Deaths;
         public Dictionary<int, int> Inv0;
@@ -609,10 +610,18 @@ public sealed class CampaignRunner
             return;
         }
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
+        // The guard's box under construction outranks the fight (its blocks need the item channel for a few seconds).
+        if (cur.Guard is { Urgent: true } && cur.Exec is not null)
+        {
+            cur.Exec.Control(p);
+            cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
+            return;
+        }
         if (cur.Fighting)
         {
             cur.Combat.Fight(p);
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
+            cur.Guard?.Veto(p);
             return;
         }
         if (CrystalDetour(p)) { }
@@ -620,6 +629,7 @@ public sealed class CampaignRunner
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
         cur.Combat.KeepBuffs(p, cur.Exec, slot => Bag.Hold(p, slot));
+        cur.Guard?.Veto(p);
         UseLifeCrystal(p);
         if (cur.Ticks % 30 == 0) Bag.RefillBlocks(p);
         if (cur.Ticks % 30 == 15) Bag.RefillWeapons(p);
@@ -868,6 +878,11 @@ public sealed class CampaignRunner
             }
             run.Exec.Nav.Threats = run.Combat.Threats;
             if (run.Exec is Step step) step.Combat = run.Combat;
+            if (job.Flags.GetValueOrDefault("guard"))
+            {
+                run.Guard = new Guard(run.Combat);
+                if (run.Exec is Step gs) gs.Guard = run.Guard;
+            }
             if (job.Trace)
             {
                 string name = string.Concat(s.Label.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
@@ -879,6 +894,7 @@ public sealed class CampaignRunner
                 run.Trace = new StreamWriter(Path.Combine(outDir, $"trace-{++runs:D3}-{segIndex:D2}-{name}.jsonl")) { AutoFlush = true };
                 run.Exec.Nav.Log = msg => run.Trace.WriteLine(JsonSerializer.Serialize(new { t = run.Ticks, log = msg }));
                 run.Combat.Log = run.Exec.Nav.Log;
+                if (run.Guard != null) run.Guard.Log = run.Exec.Nav.Log;
             }
             cur = run;
             NavGrid.Blacklist.Clear();
@@ -1230,6 +1246,8 @@ public sealed class CampaignRunner
                 return new ClearTask(Enumerable.Range(1, 4).Select(k => new Point(bridge.TowerX, bridge.Row - k)).ToList());
             case "probe":
                 return new ProbeTask(s.Items.Keys.ToList(), outDir);
+            case "guard_bench":
+                return new GuardBenchTask(s.Target ?? "hellbats", s.Mode ?? "wait", s.Count);
             case "dev_spawn_test":
                 return new DevSpawnTest();
             default:

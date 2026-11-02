@@ -59,7 +59,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     private enum Phase { Wait, Fill, Pour, Done }
     private Phase phase;
     private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick;
-    private bool poured;
+    private bool poured, idling;
     private Point lava = new(-1, -1);
     private string note;
 
@@ -106,7 +106,12 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         switch (phase)
         {
             case Phase.Wait:
-                if (g != null && InHouse(g)) { Set(Phase.Fill); return; }
+                if (g != null && InHouse(g))
+                {
+                    if (Guard != null && Guard.Release(p, this)) return;
+                    Set(Phase.Fill);
+                    return;
+                }
                 if (g == null && phaseTicks % 1800 == 1) Nav.Log?.Invoke("guide_lava: no Guide (dead): waiting off the row for his respawn");
                 // By day he does not go home (AI_007: night, rain, an eclipse or a slime rain only): off along the row
                 // until dusk, then 90 s more (wg_s47_2: assigned at noon, the step gave up and the doll hunt died). A
@@ -115,9 +120,18 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 if (waitLimit > 54000 + 5400) { Result = $"fail: the Guide is not in the hell house (at {g?.Center / 16f})"; return; }
                 // Off along the row, out of his and the home's screen, until he is home.
                 int away = r.Start + side * 80;
-                if (Nav.Goal is not BoxGoal b || b.X0 != away) Nav.SetGoal(new BoxGoal(away, r.RowAt(away) - 1, away, r.RowAt(away) - 1));
-                Nav.Control(p);
-                if (Nav.Arrived || Nav.Failure != null) Brake(p);
+                // Arrived, a guarded run waits in the guard's box there (Guard.Idle) instead of in the open.
+                if (idling && Guard != null) Guard.Idle(p, this);
+                else
+                {
+                    if (Nav.Goal is not BoxGoal b || b.X0 != away) Nav.SetGoal(new BoxGoal(away, r.RowAt(away) - 1, away, r.RowAt(away) - 1));
+                    Nav.Control(p);
+                    if (Nav.Arrived || Nav.Failure != null)
+                    {
+                        idling = true;
+                        Brake(p);
+                    }
+                }
                 if (phaseTicks > waitLimit) Result = g == null ? "fail: the Guide did not respawn" : $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
                 return;
             case Phase.Fill:
