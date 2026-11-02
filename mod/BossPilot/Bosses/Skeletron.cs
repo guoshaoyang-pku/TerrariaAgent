@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
 using BossPilot.Common;
+using BossPilot.Common.Tactics;
 using BossPilot.Bosses.BeeSkelWof;
 using Grenades = BossPilot.Bosses.EvilDeer.Grenades;
 
@@ -85,9 +86,13 @@ public sealed class Skeletron : PilotPlan
     private static readonly Kit.Tier WrGrenade = new(
         ItemID.Grenade, 0, 0, ItemID.None, ItemID.None, ItemID.None, [ItemID.HermesBoots], [], Life: 180);
 
+    // The WR route's seed 34 at the dungeon door (sg1_s34): 100 Grenades bought, 100 life, no boots.
+    private static readonly Kit.Tier WrGrenade100 = WrGrenade with { Accessories = [], Life = 100 };
+
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Main.hardMode = s.Loadout == "campaign"; // pre-hardmode boss; JobRunner never resets world progression
+        Blasting = false;
         // "gear:<bow>:<ammo>:<life>[:<accessory>...]": a run's actual bag, no armor (the WR route's post-hellevator check).
         if (s.Loadout?.StartsWith("gear:") == true)
         {
@@ -97,10 +102,20 @@ public sealed class Skeletron : PilotPlan
             Kit.Apply(p, gear, s.MaxDurationSeconds);
             return;
         }
+        // "wr_blast_<n>" / "wr_blast100_<n>": the grenade kit (180 life and boots / 100 life, none) plus n Dynamite.
+        if (s.Loadout?.StartsWith("wr_blast") == true)
+        {
+            Blasting = true;
+            string[] b = s.Loadout.Split('_');
+            Kit.Apply(p, b[1] == "blast100" ? WrGrenade100 : WrGrenade, s.MaxDurationSeconds);
+            p.inventory[9].SetDefaults(ItemID.Dynamite);
+            p.inventory[9].stack = int.Parse(b[2]);
+            return;
+        }
         Kit.Tier tier = s.Loadout switch
         {
             "min_preboss" => MinPreboss, "stage_plus" => StagePlus, "campaign" => Campaign, "wr_early" => WrEarly,
-            "wr_early_jester" => WrEarlyJester, "wr_grenade" => WrGrenade, "wr_bare" => WrBare,
+            "wr_early_jester" => WrEarlyJester, "wr_grenade" => WrGrenade, "wr_grenade_100" => WrGrenade100, "wr_bare" => WrBare,
             "wr_bare_jester" => WrBareJester, "wr_iron" => WrIron, "wr_life" => WrLife, "wr_boots" => WrBoots, "wr_pumpkin" => WrPumpkin, _ => StageDefault,
         };
         Kit.Apply(p, Main.masterMode ? Kit.Master(tier) : tier, s.MaxDurationSeconds);
@@ -198,6 +213,19 @@ public sealed class Skeletron : PilotPlan
         AddGenericHazards(p, n => head && (n.whoAmI == boss.whoAmI || n.type == NPCID.SkeletronHand && (int)n.ai[1] == boss.whoAmI));
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
+        if (!Main.expertMode && Blasting)
+        {
+            AddOwnSticks(p);
+            if (Blast(p, boss, ctx, ref goal, out Vector2 bAim))
+            {
+                aim = bAim;
+                shoot = p.HeldItem.type == ItemID.Dynamite || p.HeldItem.type == ItemID.Grenade && GrenadeAim(p, boss, out aim);
+                return goal;
+            }
+            // Grenades in hand when the bag has 60+ (the WR's 95): the grenade mode below.
+            int g = Slot(p, ItemID.Grenade);
+            if (g >= 0 && p.itemAnimation == 0 && (p.inventory[g].stack >= 60 || p.HeldItem.type == ItemID.Grenade)) p.selectedItem = g;
+        }
 
         // Expert/Master on the long runway: wait out the hover near the end the pilot is on, and set
         // off for the far end ~1.5 s before the spin (hover clock 700 of 800), so the head starts
@@ -269,9 +297,14 @@ public sealed class Skeletron : PilotPlan
             target = head.Center + part + head.velocity * ticks;
         }
         Vector2 hit = Grenades.At(c, dir * speed, ticks);
-        // The blast is a 128 px box where the shell meets the head (sooner than predicted on a head coming
-        // closer): its own grenades dealt ~60% of the damage the pilot took at 140 px.
-        if (Vector2.Distance(hit, c) < 180f) return false;
+        // The blast is a 128 px box where the shell meets the head (sooner than predicted on a head coming closer):
+        // clear of the body by a margin of 24 px. A 180 px radius here refused every throw that could reach the
+        // hovering head (its lower edge ~190 px over the pilot, a throw from a jump's apex meets it ~130 px up:
+        // gr0, one throw in 140 s, 0/4).
+        if (Math.Abs(hit.X - c.X) < 64f + p.width / 2f + 24f && Math.Abs(hit.Y - c.Y) < 64f + p.height / 2f + 24f) return false;
+        // A hand on the way sets the shell off beside the pilot.
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type == NPCID.SkeletronHand && Vector2.Distance(n.Center, c) < 140f) return false;
         if (!Collision.CanHitLine(c, 1, 1, target, 1, 1)) return false;
         aim = c + dir * 160f;
         return true;
@@ -291,6 +324,239 @@ public sealed class Skeletron : PilotPlan
             else
                 Planner.AddProjectile(pr, 58f, 0.2f, 0, 16f);
         }
+    }
+
+    // ---------------------------------------------------------------- dynamite (Classic)
+
+    /// <summary>
+    /// The current Classic WR's Skeletron is mostly dynamite. A stick (projectile 29) lies where it lands and goes off
+    /// StickSim.Fuse ticks after the throw as a 250 px box doing 250; the head's movement is exact (AI_011, Classic):
+    /// hovering, its top springs toward 250 px over the pilot's top; spinning, it flies straight at the pilot's center at
+    /// 1.5 px/tick for 400 ticks with 0 defense. So with the pilot standing still, where the head will be at a stick's
+    /// blast is known: the hover keeps it ~220 px over the pilot (a stick on the floor 240 px under it misses), the
+    /// spin brings it down. A throw is taken when, the pilot holding its spot until the blast, the box meets the head,
+    /// misses the pilot by a margin, and the head never touches the pilot before; the pilot then holds still until it
+    /// goes off. Grenades fill the time between.
+    /// </summary>
+    private bool Blast(Player p, NPC head, FightContext ctx, ref Goal goal, out Vector2 aim)
+    {
+        aim = head.Center;
+        int tick = ctx.Tick;
+        int dyn = Slot(p, ItemID.Dynamite);
+        if (holdUntil > tick)
+        {
+            // A displaced pilot (a hand's knockback) breaks the prediction: the sticks out are left to chance.
+            if (Math.Abs(p.Center.X - holdAt.X) > 24f || Math.Abs(p.Center.Y - holdAt.Y) > 24f)
+            {
+                JoustLog.Line($"skeletron blast: hold broken at t {tick} ({(p.Center - holdAt) / 16f} tiles off)");
+                holdUntil = 0;
+                return false;
+            }
+            Hold(ref goal, holdAt);
+            if (dyn >= 0 && p.itemAnimation == 0 && Plan(p, head, out float a2))
+            {
+                Throw(p, dyn, a2, tick, out aim);
+                return true;
+            }
+            int g = Slot(p, ItemID.Grenade);
+            if (g >= 0 && p.itemAnimation == 0) p.selectedItem = g;
+            return true;
+        }
+        if (dyn < 0) return false;
+        bool still = p.velocity.Y == 0f && Math.Abs(p.velocity.X) < 0.3f;
+        // The head tracks the pilot within 1-2 tiles while hovering (running aside first gave no offset, bl3): the
+        // throw is the one landing ~9-10 tiles aside, taken late enough that the spin has brought the head down to it.
+        float ai2 = head.ai[2];
+        bool window = head.ai[1] == 0f && ai2 >= 800 - StickSim.Fuse + 40 && ai2 <= 800 - StickSim.Fuse + 130;
+        if (window && !still)
+        {
+            Hold(ref goal, p.Center);
+            return false;
+        }
+        if (window && ctx.Tick % 30 == 0)
+            JoustLog.Line($"skeletron blast window t {ctx.Tick} ai2 {ai2:F0} still {still} head {(head.Center - p.Center) / 16f} plan {Explain(p, head)}");
+        if (!still || p.itemAnimation != 0 || !Plan(p, head, out float a)) return false;
+        holdAt = p.Center;
+        Hold(ref goal, holdAt);
+        Throw(p, dyn, a, tick, out aim);
+        return true;
+    }
+
+    /// <summary>
+    /// The dynamite + grenade layer, on for the wr_blast harness loadouts only: 1 hit in 7 sticks so far (bl5, 0/4 kills);
+    /// the route keeps its bow fight until it wins in the harness.
+    /// </summary>
+    public static bool Blasting;
+
+    private Vector2 holdAt;
+    private int holdUntil, sticks, blasts, hits;
+
+    /// <summary>While a stick is out, the pilot stands: the planner's hop away from a hand broke every hold (bl4).</summary>
+    public override bool Control(Player p, NPC boss, FightContext ctx)
+    {
+        bool r = base.Control(p, boss, ctx);
+        if (holdUntil > ctx.Tick)
+        {
+            // Brake to a stop, no jump.
+            p.controlJump = p.controlDown = false;
+            p.controlLeft = p.velocity.X > 0.1f;
+            p.controlRight = p.velocity.X < -0.1f;
+        }
+        return r;
+    }
+
+    private static void Hold(ref Goal goal, Vector2 at)
+    {
+        goal.X = at.X;
+        goal.Tol = 2f;
+        goal.WX = 1f;
+        goal.KeepJump = false;
+    }
+
+    private void Throw(Player p, int slot, float angle, int tick, out Vector2 aim)
+    {
+        p.selectedItem = slot;
+        aim = StickSim.AimPoint(p.Center, angle);
+        holdUntil = Math.Max(holdUntil, tick + StickSim.Fuse + 2);
+        sticks++;
+        JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0}, hold {p.Center / 16f} until t {holdUntil}");
+    }
+
+    /// <summary>The throw angle whose blast meets the head with the pilot held where it is; the widest margin.</summary>
+    private static bool Plan(Player p, NPC head, out float angle)
+    {
+        angle = float.NaN;
+        Vector2 c = p.Center;
+        Rectangle body = p.Hitbox;
+        var track = HeadTrack(head, p, StickSim.Fuse);
+        // The head must not reach the pilot before the blast (contact, plus a margin for the hands' knock).
+        foreach (Rectangle h in track)
+            if (Inflate(h, 8).Intersects(body)) return false;
+        Rectangle at = track[^1];
+        float best = 0f;
+        for (int k = 0; k < 72; k++)
+        {
+            float a = k * MathHelper.TwoPi / 72f;
+            var r = StickSim.Throw(c, a);
+            if (r.Wet) continue;
+            var box = new Rectangle((int)r.At.X - 125, (int)r.At.Y - 125, 250, 250);
+            if (Inflate(box, 4).Intersects(body)) continue;
+            // Overlap of the box with the head, the smaller of the two axes: the margin left for error.
+            float ox = Math.Min(box.Right, at.Right) - Math.Max(box.Left, at.Left), oy = Math.Min(box.Bottom, at.Bottom) - Math.Max(box.Top, at.Top);
+            float m = Math.Min(ox, oy);
+            if (m > Math.Max(best, 8f))
+            {
+                best = m;
+                angle = a;
+            }
+        }
+        return !float.IsNaN(angle);
+    }
+
+    private static string Explain(Player p, NPC head)
+    {
+        var track = HeadTrack(head, p, StickSim.Fuse);
+        int touch = Array.FindIndex(track, h => Inflate(h, 8).Intersects(p.Hitbox));
+        Rectangle at = track[^1];
+        float bestM = -999f; Vector2 bestS = default;
+        for (int k = 0; k < 72; k++)
+        {
+            var r = StickSim.Throw(p.Center, k * MathHelper.TwoPi / 72f);
+            var box = new Rectangle((int)r.At.X - 125, (int)r.At.Y - 125, 250, 250);
+            if (Inflate(box, 4).Intersects(p.Hitbox)) continue;
+            float m = Math.Min(Math.Min(box.Right, at.Right) - Math.Max(box.Left, at.Left), Math.Min(box.Bottom, at.Bottom) - Math.Max(box.Top, at.Top));
+            if (m > bestM) { bestM = m; bestS = r.At; }
+        }
+        return $"touch at {touch}, head at blast {(at.Center.ToVector2() - p.Center) / 16f}, best safe stick {(bestS - p.Center) / 16f} margin {bestM:F0}";
+    }
+
+    private static Rectangle Inflate(Rectangle r, int d) => new(r.X - d, r.Y - d, r.Width + 2 * d, r.Height + 2 * d);
+
+    /// <summary>
+    /// The head's hitbox for the next `ticks` ticks with the pilot standing where it is (AI_011, Classic: hover spring
+    /// 0.02/2 vertical, 0.05/8 horizontal, 0.98 braking, 800 ticks; spin 1.5 px/tick at the pilot's center, 400 ticks).
+    /// </summary>
+    private static Rectangle[] HeadTrack(NPC head, Player p, int ticks)
+    {
+        var track = new Rectangle[ticks];
+        Vector2 pos = head.position, v = head.velocity, pp = p.position;
+        float ai1 = head.ai[1], ai2 = head.ai[2];
+        Vector2 pc = pp + new Vector2(p.width / 2f, p.height / 2f);
+        for (int t = 0; t < ticks; t++)
+        {
+            if (ai1 == 0f)
+            {
+                if (++ai2 >= 800f)
+                {
+                    ai2 = 0f;
+                    ai1 = 1f;
+                }
+                if (pos.Y > pp.Y - 250f)
+                {
+                    if (v.Y > 0f) v.Y *= 0.98f;
+                    v.Y -= 0.02f;
+                    if (v.Y > 2f) v.Y = 2f;
+                }
+                else if (pos.Y < pp.Y - 250f)
+                {
+                    if (v.Y < 0f) v.Y *= 0.98f;
+                    v.Y += 0.02f;
+                    if (v.Y < -2f) v.Y = -2f;
+                }
+                float hx = pos.X + head.width / 2, px = pp.X + p.width / 2;
+                if (hx > px)
+                {
+                    if (v.X > 0f) v.X *= 0.98f;
+                    v.X -= 0.05f;
+                    if (v.X > 8f) v.X = 8f;
+                }
+                if (hx < px)
+                {
+                    if (v.X < 0f) v.X *= 0.98f;
+                    v.X += 0.05f;
+                    if (v.X < -8f) v.X = -8f;
+                }
+            }
+            else
+            {
+                if (++ai2 >= 400f)
+                {
+                    ai2 = 0f;
+                    ai1 = 0f;
+                }
+                Vector2 d = pc - (pos + new Vector2(head.width / 2f, head.height / 2f));
+                float len = d.Length();
+                v = len > 0f ? d * (1.5f / len) : Vector2.Zero;
+            }
+            pos += v;
+            track[t] = new Rectangle((int)pos.X, (int)pos.Y, head.width, head.height);
+        }
+        return track;
+    }
+
+    /// <summary>The pilot's own lit sticks as hazards near their blast: the 250 px box, a margin for the body.</summary>
+    private void AddOwnSticks(Player p)
+    {
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI) continue;
+            if (pr.timeLeft == 3)
+            {
+                blasts++;
+                NPC h = Main.npc.FirstOrDefault(n => n.active && n.type == NPCID.SkeletronHead);
+                bool hit = h != null && h.Hitbox.Intersects(new Rectangle((int)pr.Center.X - 125, (int)pr.Center.Y - 125, 250, 250));
+                if (hit) hits++;
+                JoustLog.Line($"skeletron blast: {(hit ? "HIT" : "miss")} {hits}/{blasts}, head {(h == null ? "-" : $"{(h.Center - pr.Center) / 16f}")} tiles from the stick, pilot {(p.Center - pr.Center) / 16f}, head life {h?.life}");
+            }
+            if (pr.timeLeft < 40) Planner.AddProjectile(pr, 140f);
+        }
+    }
+
+    private static int Slot(Player p, int type)
+    {
+        for (int i = 0; i < 58; i++)
+            if (p.inventory[i].type == type && p.inventory[i].stack > 0) return i;
+        return -1;
     }
 
     private static NPC NearestHand(Player p, NPC head)
