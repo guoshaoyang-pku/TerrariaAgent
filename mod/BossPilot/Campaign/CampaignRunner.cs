@@ -427,10 +427,13 @@ public sealed class CampaignRunner
             rowAtSave = rowTask.Laid;
             SaveCheckpoint(segIndex, "rolling");
         }
-        // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around.
+        // Rolling reload checkpoint: a minute of game time on the ground, healthy, no boss around, nothing hostile within
+        // 12 tiles and nothing that hurts on touch within a tile: the load puts the pilot back right there (sk5_s55: a
+        // save beside a dungeon spike pit, three reloads in a row dead 1.4 s after the load).
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
-            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !(cur.Exec is HellBridgeTask { HellRow: true } && HostileNear(p, 12)))
+            && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !HostileNear(p, 12)
+            && Collision.HurtTiles(p.position - new Vector2(16f), p.width + 32, p.height + 32, p).type < 0)
             SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();
         if (!p.dead && Rescue(p)) return;
