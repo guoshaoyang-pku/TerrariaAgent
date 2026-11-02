@@ -279,27 +279,7 @@ public sealed class Skeletron : PilotPlan
             shoot = GrenadeAim(p, boss, out aim);
             return goal;
         }
-        if (ExtraGrenades && !Blasting && !Mine && head && Slot(p, ItemID.Grenade) is int gs && gs >= 0 && p.inventory[gs].stack > 0
-            && (p.inventory[gs].stack >= 10 || p.selectedItem == gs))
-        {
-            AddOwnGrenades(p);
-            if (p.itemAnimation > 0 && p.selectedItem == gs)
-            {
-                shoot = false; // a throw on its way out
-                return goal;
-            }
-            if (p.itemAnimation == 0)
-            {
-                if (p.statLife >= p.statLifeMax2 / 2 && GrenadeAim(p, boss, out Vector2 gAim))
-                {
-                    p.selectedItem = gs;
-                    aim = gAim;
-                    shoot = true;
-                    return goal;
-                }
-                if (p.selectedItem == gs && bowSlot != gs) p.selectedItem = bowSlot;
-            }
-        }
+        // ExtraGrenades (claude/wr-survive e70b9e5) needs 614455e's Skeletron dynamite layer, which this branch leaves out; off there too.
         // Expert/Master: each living hand gives the head +25 defense, so the hands go first.
         aim = LeadAt(p, Main.expertMode ? NearestHand(p, boss) ?? boss : boss);
         return goal;
