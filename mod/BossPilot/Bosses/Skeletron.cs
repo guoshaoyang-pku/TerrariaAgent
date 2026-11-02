@@ -460,7 +460,10 @@ public sealed class Skeletron : PilotPlan
             aim = StickSim.AimPoint(p.Center + p.velocity, angle);
             holdUntil = Math.Max(holdUntil, tick + StickSim.Fuse + 2);
             sticks++;
-            predicted.Enqueue(StickSim.Throw(p.Center + p.velocity, angle, slopes: true).At);
+            var tr = new Vector2[StickSim.Fuse + 1];
+            var lit0 = Lit(p).Select(l => (l.left, l.at)).ToList();
+            predicted.Enqueue(StickSim.Run(p.Center + p.velocity, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, StickSim.Fuse, slopes: true, blasts: lit0, track: tr).At);
+            tracks.Enqueue((tr, p.velocity.X, Main.GameUpdateCount));
             JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0} lands {predicted.Last() / 16f}, script wait {scriptWait - (tick - scriptStart)} dir {scriptDir}, head {(head.Center - p.Center) / 16f} spin {head.ai[1]:F0}/{head.ai[2]:F0}");
             return true;
         }
@@ -515,6 +518,9 @@ public sealed class Skeletron : PilotPlan
     private Vector2[] planned = [];
     private readonly System.Collections.Generic.HashSet<int> seenSticks = [];
     private readonly System.Collections.Generic.Queue<Vector2> predicted = new();
+    private readonly System.Collections.Generic.Queue<(Vector2[] tr, float vx, uint at)> tracks = new();
+    private readonly System.Collections.Generic.HashSet<int> diverged = [];
+    private readonly System.Collections.Generic.Dictionary<int, (Vector2[] tr, float vx, int left0)> trackOf = [];
     private readonly System.Collections.Generic.Dictionary<int, Vector2> restAt = [];
     private int holdUntil, sticks, blasts, hits, scriptStart, scriptWait, scriptDir;
 
@@ -566,10 +572,17 @@ public sealed class Skeletron : PilotPlan
         }
         Vector2 from = p.Center + p.velocity;
         var landing = new (Vector2 at, bool ok)[72];
+        var blasts = lit.Select(l => (l.left, l.at)).ToList();
+        var tr = new Vector2[StickSim.Fuse + 1];
         for (int k = 0; k < 72; k++)
         {
-            var r = StickSim.Throw(from, k * MathHelper.TwoPi / 72f, slopes: true);
-            landing[k] = (r.At, !r.Wet);
+            float a = k * MathHelper.TwoPi / 72f;
+            var r = StickSim.Run(from, new Vector2(MathF.Cos(a), MathF.Sin(a)) * StickSim.Speed, StickSim.Fuse, slopes: true, blasts: blasts, track: tr);
+            // Only sticks that settle: the flight matches the game to ~0.3 tiles, a roll does not (sv2: rolling sticks
+            // 12-15 tiles off by the blast, faster than StickSim's friction). Still from tick 120, and under half a
+            // tile of roll between 60 and 120.
+            bool settles = Vector2.Distance(tr[120], r.At) < 2f && Vector2.Distance(tr[60], tr[120]) < 8f;
+            landing[k] = (r.At, !r.Wet && settles);
         }
         float best = 8f;
         var scripts = new System.Collections.Generic.List<(int w, int d)>();
@@ -615,9 +628,14 @@ public sealed class Skeletron : PilotPlan
     private static System.Collections.Generic.List<(Vector2 at, int left)> Lit(Player p)
     {
         var lit = new System.Collections.Generic.List<(Vector2, int)>();
-        foreach (Projectile pr in Main.projectile)
-            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft > 3)
-                lit.Add((StickSim.Run(pr.Center, pr.velocity, pr.timeLeft, flying: true, slopes: true).At, pr.timeLeft));
+        var blasts = new System.Collections.Generic.List<(int, Vector2)>();
+        foreach (Projectile pr in Main.projectile.Where(q => q.active && q.type == ProjectileID.Dynamite && q.owner == p.whoAmI && q.timeLeft > 3).OrderBy(q => q.timeLeft))
+        {
+            // In fuse order: each lies where the earlier ones' craters leave it.
+            Vector2 at = StickSim.Run(pr.Center, pr.velocity, pr.timeLeft - 3, flying: true, slopes: true, blasts: blasts).At;
+            lit.Add((at, pr.timeLeft - 3));
+            blasts.Add((pr.timeLeft - 3, at));
+        }
         return lit;
     }
 
@@ -626,6 +644,21 @@ public sealed class Skeletron : PilotPlan
     {
         body = at = default;
         room = float.MaxValue;
+        var undo = new System.Collections.Generic.List<Point>();
+        try
+        {
+            return PlayOut(p, head, wait, dir, minX, maxX, lit, undo, out body, out at, out path, ref room);
+        }
+        finally
+        {
+            StickSim.Restore(undo);
+        }
+    }
+
+    private static bool PlayOut(Player p, NPC head, int wait, int dir, float minX, float maxX, System.Collections.Generic.List<(Vector2 at, int left)> lit,
+        System.Collections.Generic.List<Point> undo, out Rectangle body, out Rectangle at, out Vector2[] path, ref float room)
+    {
+        body = at = default;
         path = new Vector2[StickSim.Fuse + 1];
         var st = PlayerSim.From(p);
         path[0] = st.Pos;
@@ -637,6 +670,7 @@ public sealed class Skeletron : PilotPlan
                 hands.Add((SkeletronPart.Hand(n, head), n.position, n.velocity, n.Size));
         for (int t = 1; t <= StickSim.Fuse; t++)
         {
+            foreach (var (sat, left) in lit) if (left == t - 1) StickSim.Crater(sat, undo);
             PlayerSim.Step(ref st, Script(t - 1, wait, dir), false, false);
             path[t] = st.Pos;
             Vector2 pc = st.Center;
@@ -681,15 +715,30 @@ public sealed class Skeletron : PilotPlan
             if (seenSticks.Add(pr.identity))
             {
                 // The nearest prediction to where it starts its flight (a planned throw that did not go out leaves one).
-                if (predicted.Count > 0)
+                // The throw of this game tick (or the 2 before): a planned throw that did not go out is dropped.
+                while (tracks.Count > 0 && tracks.Peek().at + 2 < Main.GameUpdateCount) { tracks.Dequeue(); if (predicted.Count > 0) predicted.Dequeue(); }
+                if (tracks.Count > 0)
                 {
-                    Vector2 best = predicted.OrderBy(v => Vector2.Distance(v, pr.Center)).First();
-                    restAt[pr.identity] = best;
-                    var keep = predicted.Where(v => v != best).ToList();
-                    predicted.Clear();
-                    foreach (Vector2 v in keep) predicted.Enqueue(v);
+                    restAt[pr.identity] = predicted.Dequeue();
+                    var (tr, vx, _) = tracks.Dequeue();
+                    trackOf[pr.identity] = (tr, vx, pr.timeLeft);
                 }
                 JoustLog.Line($"skeletron blast: stick out at t {Main.GameUpdateCount}, timeLeft {pr.timeLeft}, from {pr.Center / 16f}");
+            }
+            // Validation: actual against predicted, at fixed points of the flight.
+            if (trackOf.TryGetValue(pr.identity, out var tk))
+            {
+                int age = tk.left0 - pr.timeLeft + 1;
+                if (age is 10 or 30 or 60 or 120 or 200 or 290 && age < tk.tr.Length && tk.tr[age] != Vector2.Zero)
+                    JoustLog.Line($"stickcheck id {pr.identity} age {age} vx0 {tk.vx:F1} off {(pr.Center - tk.tr[age]).Length() / 16f:F2} tiles ({(pr.Center - tk.tr[age]) / 16f})");
+                // Where it first leaves the prediction by a quarter tile: actual position and velocity against it.
+                if (age > 0 && age < tk.tr.Length && !diverged.Contains(pr.identity) && (pr.Center - tk.tr[age]).Length() > 4f)
+                {
+                    diverged.Add(pr.identity);
+                    Vector2 pv = age > 1 ? tk.tr[age] - tk.tr[age - 1] : Vector2.Zero;
+                    Point tl = (pr.Bottom / 16f).ToPoint();
+                    JoustLog.Line($"stickdiverge id {pr.identity} age {age} actual {pr.Center / 16f} v {pr.velocity} predicted {tk.tr[age] / 16f} v {pv}; tile under {Main.tile[tl.X, tl.Y].HasTile}/{Main.tile[tl.X, tl.Y].TileType} slope {Main.tile[tl.X, tl.Y].Slope} half {Main.tile[tl.X, tl.Y].IsHalfBlock}; wet {pr.wet}; lit {Main.projectile.Count(q => q.active && q.type == ProjectileID.Dynamite)}");
+                }
             }
             if (pr.timeLeft == 3)
             {

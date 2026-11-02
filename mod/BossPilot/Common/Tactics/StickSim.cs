@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.ID;
 
 namespace BossPilot.Common.Tactics;
 
@@ -25,8 +26,56 @@ public static class StickSim
     }
 
     /// <summary>The stick's center on its blast tick (or after `ticks`), thrown from `from` at `angle`.</summary>
-    public static Result Throw(Vector2 from, float angle, int ticks = Fuse, bool slopes = false) =>
-        Run(from, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Speed, ticks, slopes: slopes);
+    public static Result Throw(Vector2 from, float angle, int ticks = Fuse, bool slopes = false, System.Collections.Generic.IReadOnlyList<(int tick, Vector2 at)> blasts = null) =>
+        Run(from, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Speed, ticks, slopes: slopes, blasts: blasts);
+
+    /// <summary>
+    /// The tiles a stick's blast at `at` (its center) destroys (Projectile.Kill, type 29): the projectile is resized to
+    /// 200 x 200 about its center and ExplodeTiles takes its `position`, so the circle (radius 7 tiles) is centred
+    /// 100 px up and left of the stick; dungeon bricks, chests and Projectile.CanExplodeTile's list survive. They are
+    /// cleared in the world for the length of a simulation and restored by Restore.
+    /// </summary>
+    public static void Crater(Vector2 at, System.Collections.Generic.List<Point> undo)
+    {
+        Vector2 c = at - new Vector2(100f);
+        int i0 = Math.Max(0, (int)(c.X / 16f - 7)), i1 = Math.Min(Main.maxTilesX - 1, (int)(c.X / 16f + 7));
+        int j0 = Math.Max(0, (int)(c.Y / 16f - 7)), j1 = Math.Min(Main.maxTilesY - 1, (int)(c.Y / 16f + 7));
+        for (int i = i0; i <= i1; i++)
+            for (int j = j0; j <= j1; j++)
+            {
+                float dx = i - c.X / 16f, dy = j - c.Y / 16f;
+                if (Math.Sqrt(dx * dx + dy * dy) >= 7) continue;
+                Tile t = Main.tile[i, j];
+                if (!t.HasTile || !Explodes(i, j)) continue;
+                t.HasTile = false;
+                undo.Add(new Point(i, j));
+            }
+    }
+
+    public static void Restore(System.Collections.Generic.List<Point> undo)
+    {
+        foreach (Point q in undo)
+        {
+            Tile t = Main.tile[q.X, q.Y];
+            t.HasTile = true;
+        }
+        undo.Clear();
+    }
+
+    /// <summary>Projectile.CanExplodeTile, Classic before hardmode.</summary>
+    private static bool Explodes(int x, int y)
+    {
+        ushort type = Main.tile[x, y].TileType;
+        if (Main.tileDungeon[type] || TileID.Sets.BasicChest[type]) return false;
+        return type switch
+        {
+            26 or 88 or 107 or 108 or 111 or 211 or 221 or 222 or 223 or 226 or 237 or 470 or 475 => false,
+            37 or 58 => Main.hardMode,
+            77 => Main.hardMode || y < Main.UnderworldLayer,
+            137 => NPC.downedGolemBoss || (uint)(Main.tile[x, y].TileFrameY / 18 - 1) > 3u,
+            _ => true,
+        };
+    }
 
     /// <summary>
     /// A stick from `center` at `v`; `flying` for one already past its first 5 straight ticks. `slopes`: the kernel's
@@ -34,12 +83,18 @@ public static class StickSim
     /// slides a stick down sloped tiles: without it sticks on the dungeon's grass slope came to rest 5-10 tiles off
     /// the prediction (om2). Off by default: the Wall of Flesh's flat bridge keeps its tested numbers.
     /// </summary>
-    public static Result Run(Vector2 center, Vector2 v, int ticks, bool flying = false, bool slopes = false)
+    public static Result Run(Vector2 center, Vector2 v, int ticks, bool flying = false, bool slopes = false,
+        System.Collections.Generic.IReadOnlyList<(int tick, Vector2 at)> blasts = null, Vector2[] track = null)
     {
         Vector2 pos = center - new Vector2(Size / 2f);
         bool wet = false;
+        var undo = new System.Collections.Generic.List<Point>();
         for (int t = 1; t <= ticks; t++)
         {
+            // Earlier sticks go off on their ticks: the ground under this one may go with them.
+            if (blasts != null)
+                foreach (var (bt, bat) in blasts)
+                    if (bt == t) Crater(bat, undo);
             if (flying || t > 5)
             {
                 if (v.Y == 0f && v.X != 0f)
@@ -62,8 +117,10 @@ public static class StickSim
             v = c;
             if (v.X != last.X) v.X = -last.X * 0.32f;
             if (v.Y != last.Y && last.Y > 0.7f) v.Y = -last.Y * 0.32f;
+            if (track != null && t < track.Length) track[t] = pos + new Vector2(Size / 2f);
             if (pos.Y > (Main.maxTilesY - 20) * 16) break;
         }
+        Restore(undo);
         return new Result { At = pos + new Vector2(Size / 2f), Wet = wet };
     }
 
