@@ -38,6 +38,13 @@ internal sealed class Guard
     public readonly Combat Combat;
     public Action<string> Log;
 
+    /// <summary>
+    /// The box at waits (job flag "guard_box"). Off by default: a shut box gathers what it cannot shoot, and the pilot meets
+    /// all of it when the wait ends (GuardBench with an exit, 48 trials: hell mix 73% deaths vs 21% standing; campaign
+    /// w_guide replays worse); waits then stand, out of every rooted biter's reach, as elsewhere.
+    /// </summary>
+    public bool Boxes;
+
     public Guard(Combat combat)
     {
         Combat = combat;
@@ -73,7 +80,7 @@ internal sealed class Guard
         // Only in the underworld: its killers (Hellbats, Lava Slimes, Demons' bodies) keep to tiles, while the dungeon's
         // Cursed Skulls and Water Spheres pass walls (gb5: casters 9/12 deaths in the box, 0/12 standing), and a jungle
         // Man Eater's reach leaves no box spot (gb4/gb5: 8-12/12 against 5/12 standing). Elsewhere it stands as before.
-        if (!p.ZoneUnderworldHeight && !InDungeon(p) && phase is Phase.Find)
+        if ((!Boxes || !p.ZoneUnderworldHeight && !InDungeon(p)) && phase is Phase.Find)
         {
             Combat.Hold = false;
             OutOfReach(p, step);
@@ -618,9 +625,10 @@ internal sealed class Guard
             if (s.Lava) return 3;
             if (s.Damage >= p.statLife - 10) worst = Math.Max(worst, 2);
             top = Math.Min(top, s.Pos.Y);
-            // Off a ledge onto spikes or thorns (two rows or more down): vetoed whatever the life, unlike walking a spiked
-            // floor the navigator priced (dungeon spike pits, jungle thorn drops).
-            if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) worst = Math.Max(worst, s.Pos.Y - top >= 32f ? 2 : 1);
+            // Off a ledge onto spikes or thorns (two rows or more down): vetoed under half life (at any life it froze the
+            // navigator, which crosses priced spike pits on purpose: rp4 k_bones, 16000 vetoes, 1.6-2x slower).
+            if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0)
+                worst = Math.Max(worst, s.Pos.Y - top >= 32f && p.statLife < p.statLifeMax2 / 2 ? 2 : 1);
         }
         return worst;
     }

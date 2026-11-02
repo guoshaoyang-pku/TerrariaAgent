@@ -890,7 +890,7 @@ public sealed class CampaignRunner
             // won 3 of 10 guarded, wg_s47 8/10 against 10/10 unguarded in wu_s47).
             if (job.Flags.GetValueOrDefault("guard") && s.Type != "fight")
             {
-                run.Guard = new Guard(run.Combat);
+                run.Guard = new Guard(run.Combat) { Boxes = job.Flags.GetValueOrDefault("guard_box") };
                 if (run.Exec is Step gs) gs.Guard = run.Guard;
             }
             if (job.Trace)
