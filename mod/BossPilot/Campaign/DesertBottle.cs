@@ -18,6 +18,8 @@ namespace BossPilot.Campaign;
 internal sealed class DesertBottleTask(int? x, int? y) : Step
 {
     private int chest = -1, openTicks, fallbacks, reachTicks = -1, hop, hopDir, hops;
+    /// <summary>The bottle chest (a chest detour leaves it alone).</summary>
+    public int TargetChest => chest;
     /// <summary>Game ticks (Main.GameUpdateCount), not Tick: the combat layer's turns count too.</summary>
     private uint startTick;
     private readonly List<string> taken = [];

@@ -248,6 +248,8 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
 {
     private static readonly int[] JungleTiles = [TileID.JungleGrass, TileID.Mud, TileID.Hive, TileID.RichMahogany, TileID.LivingMahogany, TileID.LivingMahoganyLeaves];
     private ChestCrawl crawl;
+    /// <summary>The chest the crawl is walking to (a chest detour leaves it alone).</summary>
+    public int TargetChest => crawl?.Chest ?? -1;
     private long coins0;
     private string why;
     private readonly Arrivals arrivals = new();
@@ -1077,4 +1079,72 @@ internal sealed class HouseDoor
         if (nav.Goal is not BoxGoal b || b.X0 != x || nav.Failure != null || nav.Arrived) nav.SetGoal(new BoxGoal(x, f - 1, x + 1, f - 1));
         nav.Control(p);
     }
+}
+
+/// <summary>
+/// What a chest is worth to the WR route before it is opened: coins plus the shop price of the items the route sells
+/// (Purse.Junk), averaged by chest tile, style and depth layer over 116 generated Classic small worlds (seeds
+/// 3-11, 61-180 less the test seeds; scripts/wr_money.py --table). A runner knows the chest type and depth, not
+/// the contents, so the detour rule prices a chest by this table, never by Chest.item.
+/// </summary>
+internal static class ChestValue
+{
+    /// <summary>Copper by (tile type, style, layer 0 surface / 1 underground / 2 cavern / 3 underworld).</summary>
+    private static readonly Dictionary<(int, int, int), int> Expected = new()
+    {
+        [(21, 0, 0)] = 5447, [(21, 0, 1)] = 5252, [(21, 1, 1)] = 11228, [(21, 1, 2)] = 14900, [(21, 4, 3)] = 45254,
+        [(21, 8, 1)] = 12074, [(21, 8, 2)] = 15337, [(21, 10, 1)] = 20902, [(21, 10, 2)] = 22988,
+        [(21, 11, 1)] = 12372, [(21, 11, 2)] = 15863, [(21, 12, 0)] = 7091, [(21, 13, 0)] = 6310,
+        [(21, 15, 2)] = 9337, [(21, 16, 2)] = 7038, [(21, 17, 0)] = 19259, [(21, 17, 1)] = 21533, [(21, 17, 2)] = 24767,
+        [(21, 32, 2)] = 16855, [(21, 50, 2)] = 18598, [(21, 51, 2)] = 14341,
+        [(467, 4, 1)] = 12282, [(467, 4, 2)] = 14691, [(467, 10, 1)] = 6959, [(467, 10, 2)] = 10041,
+    };
+
+    /// <summary>Any other chest: the layer's mean.</summary>
+    private static readonly int[] ByLayer = [7382, 13536, 15860, 45254];
+
+    public static int Layer(int y) => y < Main.worldSurface ? 0 : y < Main.rockLayer ? 1 : y < Main.UnderworldLayer ? 2 : 3;
+
+    public static int Of(int x, int y)
+    {
+        Tile t = Main.tile[x, y];
+        int layer = Layer(y);
+        return Expected.TryGetValue((t.TileType, t.TileFrameX / 36, layer), out int v) ? v : ByLayer[layer];
+    }
+
+    /// <summary>
+    /// Seconds a there-and-back detour to a chest costs: Resources.TravelEstimate both ways at 25 units a second
+    /// (the jungle crawl's mean 5 tiles/s across; digging down ~2, up ~1.4 tiles/s) plus 3 s to open it.
+    /// </summary>
+    public static float DetourSeconds(Point at, Point c) => (Resources.TravelEstimate(at, c) + Resources.TravelEstimate(c, at)) / 25f + 3f;
+}
+
+/// <summary>One chest off the way (ChestCrawl's walk-reach-open-Loot All on that chest only); the step resumes after.</summary>
+internal sealed class ChestDetourTask(int chest, int budgetTicks) : TaskExec
+{
+    private ChestCrawl crawl;
+    private int ticks;
+    public long Coins;
+    private long before;
+
+    public long Value => crawl?.Value ?? 0;
+
+    public override void Start(Player p)
+    {
+        before = Purse.Copper(p);
+        crawl = new ChestCrawl(Nav, (i, _) => i == chest ? 1f : null);
+        if (!crawl.Next(p)) Result = "fail: no chest";
+    }
+
+    public override void Control(Player p)
+    {
+        if (Result != null) return;
+        if (crawl.Step(p, budgetTicks, ++ticks / 60.0))
+            Result = crawl.Opened > 0 ? "success" : "skipped";
+        Coins = Purse.Copper(p) - before;
+    }
+
+    public override object Detail => new { chest, crawl?.Log };
+
+    public override bool UsesItem => crawl?.Chest >= 0 && Nav.Arrived;
 }

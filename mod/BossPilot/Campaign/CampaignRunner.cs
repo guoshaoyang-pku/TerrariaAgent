@@ -612,7 +612,7 @@ public sealed class CampaignRunner
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             return;
         }
-        if (CrystalDetour(p)) { }
+        if (CrystalDetour(p) || ChestDetour(p)) { }
         else cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
@@ -677,6 +677,77 @@ public sealed class CampaignRunner
         }
         return false;
     }
+
+    /// <summary>
+    /// flags.chest_detours: a chest passed on a travel step (the crystal detour's steps) is
+    /// opened (the jungle crawls: chests their pick leaves out, wooden ones, others' biomes) when its expected value (ChestValue: by chest type and depth, as a runner judges it, never the
+    /// contents) pays at least 0.03 gold (300 copper) per second of the there-and-back detour, within 30 tiles.
+    /// </summary>
+    private bool ChestDetour(Player p)
+    {
+        if (chestDetour != null)
+        {
+            if (chestDetourSeg != cur)
+            {
+                chestDetour = null;
+                return false;
+            }
+            chestDetour.Control(p);
+            if (chestDetour.Result == null) return true;
+            double s = Math.Round((ticks - chestDetourStart) / 60.0, 1);
+            timeline.Add(new { chest_detour = cur.Spec.Label, chest = chestDetourChest, ev = chestDetourEv, est_s = chestDetourEst, seconds = s,
+                result = chestDetour.Result, value = chestDetour.Value, coins = chestDetour.Coins, game_seconds = Math.Round(ticks / 60.0, 1) });
+            Console.WriteLine($"[BossPilot] campaign: chest detour in {cur.Spec.Label}: {chestDetour.Result} in {s} s, {chestDetour.Value} c of loot (expected {chestDetourEv})");
+            chestDetour = null;
+            return false;
+        }
+        if (cur.Ticks % 60 != 45 || !job.Flags.GetValueOrDefault("chest_detours") || cur.Exec.UsesItem || cur.Spec.Type is not ("desert_bottle"
+            or "jungle_accessories" or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
+        // The step's own chest (the bottle, the crawl's next one) is the step's business.
+        int own = cur.Exec switch { DesertBottleTask d => d.TargetChest, JungleAccessoriesTask j => j.TargetChest, _ => -1 };
+        Point n = Navigator.NodeOf(p);
+        int best = -1;
+        float bestRate = 300f, bestEst = 0;
+        int bestEv = 0;
+        for (int i = 0; i < Main.maxChests; i++)
+        {
+            Chest c = Main.chest[i];
+            if (c == null || i == own || Math.Abs(c.x - n.X) > 30 || Math.Abs(c.y - n.Y) > 30 || chestsTried.Contains(i)) continue;
+            Tile t = Main.tile[c.x, c.y];
+            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Chest.IsLocked(c.x, c.y)) continue;
+            // Opened already (by the route or before a reload's checkpoint): a runner remembers.
+            if (!c.item.Any(it => it != null && !it.IsAir)) continue;
+            Point at = new(c.x, c.y);
+            if (Vector2.Distance(n.ToVector2(), at.ToVector2()) > 30) continue;
+            int ev = ChestValue.Of(c.x, c.y);
+            float est = ChestValue.DetourSeconds(n, at), rate = ev / est;
+            if (rate < bestRate) continue;
+            best = i;
+            bestRate = rate;
+            bestEst = est;
+            bestEv = ev;
+        }
+        if (best < 0) return false;
+        chestsTried.Add(best);
+        chestDetour = new ChestDetourTask(best, (int)Math.Clamp(bestEst * 2 * 60, 600, 3600));
+        chestDetour.Nav.Threats = cur.Combat.Threats;
+        chestDetour.Nav.Log = cur.Exec.Nav.Log;
+        chestDetour.Start(p);
+        chestDetourSeg = cur;
+        chestDetourStart = ticks;
+        chestDetourChest = best;
+        chestDetourEv = bestEv;
+        chestDetourEst = Math.Round(bestEst, 1);
+        Console.WriteLine($"[BossPilot] campaign: chest {best} at {Main.chest[best].x},{Main.chest[best].y} in {cur.Spec.Label}: detour (expected {bestEv} c, ~{bestEst:F0} s)");
+        return true;
+    }
+
+    private ChestDetourTask chestDetour;
+    private object chestDetourSeg;
+    private long chestDetourStart;
+    private int chestDetourChest, chestDetourEv;
+    private double chestDetourEst;
+    private readonly HashSet<int> chestsTried = [];
 
     private GatherTask detour;
     private int detourTicks, detourLimit = 1800;

@@ -23,6 +23,10 @@ far too deep for the opening.
 Seeds 1-60 (scripts/wr_seeds.json): 8 worlds hold a bottle, every one in a pyramid chest 54 rows above to 18 rows below the
 surface line (no underground desert chest had one); 6 within the bound (10%), 36 and 52 too far (dx -637, -778).
 
+Accepted worlds also get a money score (scripts/wr_money.py score: coins and shop value of the pyramid's chests,
+chests and Gold Coin Piles within 30 tiles of the walks to the pyramid and the jungle, and the jungle crawl's 5
+nearest chests) against MONEY_GOAL, the Demolitionist's dynamite and grenades; it is reported, not a filter.
+
 Usage:
     python3 scripts/desert_prefilter.py --seeds 1-40               # generate + scan, writes scripts/wr_seeds.json
     python3 scripts/desert_prefilter.py --wld path/to/world.wld    # scan one existing world, print it
@@ -42,8 +46,11 @@ import run_trials as rt  # noqa: E402
 BOTTLE = 857  # ItemID.SandstorminaBottle
 OUT = Path(__file__).resolve().parent / "wr_seeds.json"
 MAX_DX, CAVERN_MARGIN = 600, 150
+# Skeletron's 25 Dynamite + 25 for the Wall of Flesh (20 s each) and 100 Grenades (75 c): 10 g 75 s, in copper.
+MONEY_GOAL = 50 * 2000 + 100 * 75
 PYRAMID_WALLS = {34}  # WallID.SandstoneBrick
 DESERT_WALLS = {187, 216, 217, 218, 219, 220, 221, 222, 275, 304, 305, 306, 307, 308, 309, 310}  # sandstone / hardened sand walls
+CHEST_TILES = (21, 467)  # TileID.Containers, Containers2: style = frameX / 36
 ITEM_NAMES = {857: "SandstorminaBottle", 848: "PharaohsMask", 866: "PharaohsRobe", 934: "FlyingCarpet",
               4056: "AncientChisel", 4276: "SandBoots", 4262: "MagicConch", 4263: "DemonConch", 4341: "ThunderZapper",
               5053: "MysticCoilSnake", 3017: "Flamelash"}
@@ -105,6 +112,7 @@ def read_world(path):
     walls = array("H", bytes(2 * mx * my))
     tiles = array("H", bytes(2 * mx * my))  # tile type + 1 (0 = no tile)
     d, p = r.d, positions[1]
+    frames = {}  # chest tiles (x, y) -> (type, frameX)
     for x in range(mx):
         y = 0
         base = x * my
@@ -124,6 +132,8 @@ def read_world(path):
                 else:
                     t = d[p]; p += 1
                 if importance[t]:
+                    if t in CHEST_TILES:
+                        frames[(x, y)] = (t, d[p] | (d[p + 1] << 8))
                     p += 4
                 if b2 & 8:
                     p += 1
@@ -160,7 +170,8 @@ def read_world(path):
             if stack != 0:
                 iid, _prefix = r.take("<i"), r.take("<B")
                 items.append((iid, max(stack, 1)))
-        chests.append({"x": cx, "y": cy, "items": items})
+        tile, fx = frames.get((cx, cy), (None, 0))
+        chests.append({"x": cx, "y": cy, "items": items, "tile": tile, "style": fx // 36})
     return h, walls, tiles, chests
 
 
@@ -194,9 +205,15 @@ def scan(path):
             "reachable": abs(dx) <= MAX_DX and c["y"] <= h["rock"] + CAVERN_MARGIN,
         })
     found.sort(key=lambda f: (not f["reachable"], abs(f["dx"]) + max(0, f["dy"])))
+    money = None
+    if any(f["reachable"] for f in found):
+        import wr_money  # noqa: E402 (imports this module)
+        if wr_money.KB_ITEMS.exists():
+            money = wr_money.score(path)
+            money["enough"] = money["total"] >= MONEY_GOAL
     return {"seed": h["seed"], "crimson": h["crimson"], "mode": h["mode"], "spawn": [h["spawnX"], h["spawnY"]],
             "surface": round(h["surface"]), "rock": round(h["rock"]), "size": [h["maxX"], my], "bottles": found,
-            "accepted": any(f["reachable"] for f in found)}
+            "accepted": any(f["reachable"] for f in found), "money": money}
 
 
 def seeds_arg(s):
@@ -230,7 +247,8 @@ def main():
         best = row["bottles"][0] if row["bottles"] else None
         print(f"seed {seed:>4}: {len(row['bottles'])} bottle chest(s)"
               + (f"; best {best['kind']} at ({best['x']},{best['y']}) dx {best['dx']:+d} below surface {best['depth_below_surface']}"
-                 f" below rock {best['below_rock']}" if best else "") + ("  ACCEPT" if row["accepted"] else ""), flush=True)
+                 f" below rock {best['below_rock']}" if best else "") + ("  ACCEPT" if row["accepted"] else "")
+              + (f"  money {row['money']['total'] / 1e4:.1f} g" + (" ENOUGH" if row["money"]["enough"] else "") if row.get("money") else ""), flush=True)
     acc = [r for r in rows if r["accepted"]]
     print(f"\naccepted {len(acc)}/{len(rows)} ({100 * len(acc) / max(1, len(rows)):.0f}%)")
     a.out.write_text(json.dumps({
