@@ -1585,9 +1585,11 @@ public sealed class CampaignRunner
         if (resumed?.Print == null) return;
         var diff = WorldPrint.Take(p).Diff(resumed.Print);
         // Tiles by the checkpoint's dump, cell by cell: what the game's own load changes is not counted (Classify).
-        string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
+        // A run's own reload: the checkpoint it saved; a --resume: the dump staged beside resume_state.json (rsmoke_1 on
+        // a Linux node: one column settled on load, counted as foreign with no dump to classify it).
+        string tiles = Path.Combine(resumed.ReloadFrom ?? Path.Combine(outDir, ".."), "tiles.gz");
         int native = 0;
-        if (resumed.ReloadFrom != null && File.Exists(tiles) && diff.RemoveAll(d => d.StartsWith("tiles:")) > 0)
+        if (File.Exists(tiles) && diff.RemoveAll(d => d.StartsWith("tiles:")) > 0)
         {
             var (foreign, nat, lines) = WorldPrint.Classify(tiles);
             native = nat;

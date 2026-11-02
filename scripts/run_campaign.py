@@ -99,6 +99,9 @@ def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None, patch=None
             if (cp / ("Pilot" + ext)).exists():
                 shutil.copy2(cp / ("Pilot" + ext), d / "Players" / ("Pilot" + ext))
         shutil.copy2(cp / "resume_state.json", d / "resume_state.json")
+        if (cp / "tiles.gz").exists():
+            # The checkpoint's cell dump: CheckRestore tells the load's own settling from a real difference with it.
+            shutil.copy2(cp / "tiles.gz", d / "tiles.gz")
         if at and retry == 0:
             # Resume at another segment than the checkpoint's own next one (a branch's stage start).
             st = json.loads((d / "resume_state.json").read_text())
