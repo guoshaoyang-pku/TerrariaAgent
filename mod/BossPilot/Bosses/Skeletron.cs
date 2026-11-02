@@ -256,7 +256,12 @@ public sealed class Skeletron : PilotPlan
     public override void SpawnBoss(Player p, ScenarioConfig s)
     {
         ClearHostiles();
-        int i = SpawnAbove(p, NPCID.SkeletronHead, 22);
+        // The dynamite trials summon as the route does: NPC.SpawnSkeletron puts the head at the Old Man's center, who
+        // stands beside the pilot at the door; its first rise to hover height is the WR's window (14 sticks in ~16 s).
+        int i = Blasting
+            ? NPC.NewNPC(new Terraria.DataStructures.EntitySource_BossSpawn(p), (int)p.Center.X + 3 * 16 * (Main.dungeonX > p.Center.X / 16 ? 1 : -1), (int)p.Bottom.Y - 21, NPCID.SkeletronHead, Start: 1)
+            : SpawnAbove(p, NPCID.SkeletronHead, 22);
+        if (Blasting && i < Main.maxNPCs) Main.npc[i].target = p.whoAmI;
         if (i < Main.maxNPCs) p.nearbyActiveNPCs += Main.npc[i].npcSlots;
     }
 
@@ -421,9 +426,21 @@ public sealed class Skeletron : PilotPlan
         bool committed = holdUntil > tick;
         if (committed && tick - scriptStart < planned.Length && Vector2.Distance(p.position, planned[tick - scriptStart]) > 32f)
         {
-            JoustLog.Line($"skeletron blast: script broken at t {tick} ({(p.position - planned[tick - scriptStart]) / 16f} tiles off the plan)");
-            holdUntil = 0;
-            committed = false;
+            // A knock is a new start: replan from where the pilot is, every lit stick's blast kept off the body.
+            bool re = Search(p, head, tick, false, goal.MinX, goal.MaxX, out _, out int rw, out int rd, out Vector2[] rt, safeOnly: true);
+            JoustLog.Line($"skeletron blast: knocked at t {tick} ({(p.position - planned[tick - scriptStart]) / 16f} tiles off the plan): {(re ? $"replanned, wait {rw} dir {rd}" : "no safe script")}");
+            if (re)
+            {
+                scriptStart = tick;
+                scriptWait = rw;
+                scriptDir = rd;
+                planned = rt;
+            }
+            else
+            {
+                holdUntil = 0;
+                committed = false;
+            }
         }
         // Only on a tick the throw goes out now (no use cooldown, the key released): a throw that waited out a
         // grenade's 45-tick use went off 48 ticks late, by the pilot running on into its blast (bc2: 149 -> 0).
@@ -443,7 +460,8 @@ public sealed class Skeletron : PilotPlan
             aim = StickSim.AimPoint(p.Center + p.velocity, angle);
             holdUntil = Math.Max(holdUntil, tick + StickSim.Fuse + 2);
             sticks++;
-            JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0}, script wait {scriptWait - (tick - scriptStart)} dir {scriptDir}, head {(head.Center - p.Center) / 16f} spin {head.ai[1]:F0}/{head.ai[2]:F0}");
+            predicted.Enqueue(StickSim.Throw(p.Center + p.velocity, angle, slopes: true).At);
+            JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0} lands {predicted.Last() / 16f}, script wait {scriptWait - (tick - scriptStart)} dir {scriptDir}, head {(head.Center - p.Center) / 16f} spin {head.ai[1]:F0}/{head.ai[2]:F0}");
             return true;
         }
         if (!committed)
@@ -496,6 +514,8 @@ public sealed class Skeletron : PilotPlan
     /// <summary>The script's planned body position, by tick since it started: a pilot off it by 2 tiles has left the plan.</summary>
     private Vector2[] planned = [];
     private readonly System.Collections.Generic.HashSet<int> seenSticks = [];
+    private readonly System.Collections.Generic.Queue<Vector2> predicted = new();
+    private readonly System.Collections.Generic.Dictionary<int, Vector2> restAt = [];
     private int holdUntil, sticks, blasts, hits, scriptStart, scriptWait, scriptDir;
 
     /// <summary>The script's input at tick `t` of the fight: 0 (stand, braking) before its wait, then its direction.</summary>
@@ -522,17 +542,33 @@ public sealed class Skeletron : PilotPlan
     /// The best throw now: over the scripts (stand 0-150 ticks, then run left or right; while committed only the
     /// running script) and 72 angles, the widest overlap of the stick's box with the head at its blast.
     /// </summary>
-    private bool Search(Player p, NPC head, int tick, bool committed, float minX, float maxX, out float angle, out int wait, out int dir, out Vector2[] track)
+    private bool Search(Player p, NPC head, int tick, bool committed, float minX, float maxX, out float angle, out int wait, out int dir, out Vector2[] track, bool safeOnly = false)
     {
         angle = float.NaN;
         wait = 0;
         dir = 0;
         track = null;
+        var lit = Lit(p);
+        if (safeOnly)
+        {
+            // The safe script with the most room from the blasts (the widest margin over every lit stick).
+            float room = -1f;
+            for (int w = -150; w <= 150; w += 15)
+                for (int d = -1; d <= 1; d += 2)
+                {
+                    if (!Play(p, head, w, d, minX, maxX, lit, out _, out _, out Vector2[] path, out float m) || m <= room) continue;
+                    room = m;
+                    wait = w;
+                    dir = d;
+                    track = path;
+                }
+            return room >= 0f;
+        }
         Vector2 from = p.Center + p.velocity;
         var landing = new (Vector2 at, bool ok)[72];
         for (int k = 0; k < 72; k++)
         {
-            var r = StickSim.Throw(from, k * MathHelper.TwoPi / 72f);
+            var r = StickSim.Throw(from, k * MathHelper.TwoPi / 72f, slopes: true);
             landing[k] = (r.At, !r.Wet);
         }
         float best = 8f;
@@ -545,12 +581,17 @@ public sealed class Skeletron : PilotPlan
                     scripts.Add((w, d));
         foreach (var (w, d) in scripts)
         {
-            if (!Play(p, head, w, d, minX, maxX, out Rectangle body, out Rectangle at, out Vector2[] path)) continue;
+            if (!Play(p, head, w, d, minX, maxX, lit, out Rectangle body, out Rectangle at, out Vector2[] path, out _)) continue;
             for (int k = 0; k < 72; k++)
             {
                 if (!landing[k].ok) continue;
                 var box = new Rectangle((int)landing[k].at.X - 125, (int)landing[k].at.Y - 125, 250, 250);
                 if (Inflate(box, 6).Intersects(body)) continue;
+                // A blast craters the ground within ~7 tiles and a stick lying there drops in (om3: sticks 3-9 tiles off
+                // their prediction on the slope's dirt): 8 tiles from every lit one, as DynamiteWall keeps.
+                bool crater = false;
+                foreach (var (sat, _) in lit) if (Vector2.Distance(sat, landing[k].at) < 8 * 16f) crater = true;
+                if (crater) continue;
                 float ox = Math.Min(box.Right, at.Right) - Math.Max(box.Left, at.Left), oy = Math.Min(box.Bottom, at.Bottom) - Math.Max(box.Top, at.Top);
                 float m = Math.Min(ox, oy);
                 if (m > best)
@@ -570,9 +611,21 @@ public sealed class Skeletron : PilotPlan
     /// Plays the script (stand `wait`, then run `dir`) for a fuse against the head and both hands. False when any of
     /// them touches the pilot first; else the pilot's and the head's hitboxes on the blast tick.
     /// </summary>
-    private static bool Play(Player p, NPC head, int wait, int dir, float minX, float maxX, out Rectangle body, out Rectangle at, out Vector2[] path)
+    /// <summary>The pilot's lit sticks: where each will lie (StickSim from its flight now) and ticks to its blast.</summary>
+    private static System.Collections.Generic.List<(Vector2 at, int left)> Lit(Player p)
+    {
+        var lit = new System.Collections.Generic.List<(Vector2, int)>();
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft > 3)
+                lit.Add((StickSim.Run(pr.Center, pr.velocity, pr.timeLeft, flying: true, slopes: true).At, pr.timeLeft));
+        return lit;
+    }
+
+    private static bool Play(Player p, NPC head, int wait, int dir, float minX, float maxX, System.Collections.Generic.List<(Vector2 at, int left)> lit,
+        out Rectangle body, out Rectangle at, out Vector2[] path, out float room)
     {
         body = at = default;
+        room = float.MaxValue;
         path = new Vector2[StickSim.Fuse + 1];
         var st = PlayerSim.From(p);
         path[0] = st.Pos;
@@ -591,6 +644,15 @@ public sealed class Skeletron : PilotPlan
             // out). Up and down is the point: a stick uphill of the pilot is where the hovering head comes down to (the
             // WR throws from the grass slope at the entrance, sh2's slab 11 tiles up: 19 of 30 sticks hit).
             if (pc.X < minX || pc.X > maxX) return false;
+            // Every stick already lit goes off clear of the body (a knock's replan, and a new throw on a running script).
+            foreach (var (sat, left) in lit)
+            {
+                if (left != t) continue;
+                var me0 = new Rectangle((int)st.Pos.X, (int)st.Pos.Y, PlayerSim.W, PlayerSim.H);
+                var bx = new Rectangle((int)sat.X - 125, (int)sat.Y - 125, 250, 250);
+                if (Inflate(bx, 6).Intersects(me0)) return false;
+                room = Math.Min(room, Math.Max(Math.Abs(pc.X - sat.X) - 135f, Math.Abs(pc.Y - sat.Y) - 146f));
+            }
             bool spin = hp.Spin;
             hp.StepHead(ref hPos, ref hVel, hSize, st.Pos, pc);
             var me = new Rectangle((int)st.Pos.X - 6, (int)st.Pos.Y - 6, PlayerSim.W + 12, PlayerSim.H + 12);
@@ -618,6 +680,15 @@ public sealed class Skeletron : PilotPlan
             if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI) continue;
             if (seenSticks.Add(pr.identity))
             {
+                // The nearest prediction to where it starts its flight (a planned throw that did not go out leaves one).
+                if (predicted.Count > 0)
+                {
+                    Vector2 best = predicted.OrderBy(v => Vector2.Distance(v, pr.Center)).First();
+                    restAt[pr.identity] = best;
+                    var keep = predicted.Where(v => v != best).ToList();
+                    predicted.Clear();
+                    foreach (Vector2 v in keep) predicted.Enqueue(v);
+                }
                 JoustLog.Line($"skeletron blast: stick out at t {Main.GameUpdateCount}, timeLeft {pr.timeLeft}, from {pr.Center / 16f}");
             }
             if (pr.timeLeft == 3)
@@ -626,7 +697,8 @@ public sealed class Skeletron : PilotPlan
                 NPC h = Main.npc.FirstOrDefault(n => n.active && n.type == NPCID.SkeletronHead);
                 bool hit = h != null && h.Hitbox.Intersects(new Rectangle((int)pr.Center.X - 125, (int)pr.Center.Y - 125, 250, 250));
                 if (hit) hits++;
-                JoustLog.Line($"skeletron blast: {(hit ? "HIT" : "miss")} {hits}/{blasts}, head {(h == null ? "-" : $"{(h.Center - pr.Center) / 16f}")} tiles from the stick, pilot {(p.Center - pr.Center) / 16f}, head life {h?.life}");
+                string off = restAt.TryGetValue(pr.identity, out Vector2 want) ? $" (predicted {want / 16f}, off {(pr.Center - want) / 16f})" : "";
+                JoustLog.Line($"skeletron blast: at {pr.Center / 16f}{off} {(hit ? "HIT" : "miss")} {hits}/{blasts}, head {(h == null ? "-" : $"{(h.Center - pr.Center) / 16f}")} tiles from the stick, pilot {(p.Center - pr.Center) / 16f}, head life {h?.life}");
             }
             // From 1.5 s before: a script broken by a knock leaves its sticks lit, and the plan's own goal walked the
             // pilot back into one (sh2: two of four deaths, 97 -> 0 and 2.6 tiles from the stick).

@@ -25,11 +25,16 @@ public static class StickSim
     }
 
     /// <summary>The stick's center on its blast tick (or after `ticks`), thrown from `from` at `angle`.</summary>
-    public static Result Throw(Vector2 from, float angle, int ticks = Fuse) =>
-        Run(from, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Speed, ticks);
+    public static Result Throw(Vector2 from, float angle, int ticks = Fuse, bool slopes = false) =>
+        Run(from, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Speed, ticks, slopes: slopes);
 
-    /// <summary>A stick from `center` at `v`; `flying` for one already past its first 5 straight ticks.</summary>
-    public static Result Run(Vector2 center, Vector2 v, int ticks, bool flying = false)
+    /// <summary>
+    /// A stick from `center` at `v`; `flying` for one already past its first 5 straight ticks. `slopes`: the kernel's
+    /// Collision.SlopeCollision after the tile collision (Projectile.HandleMovement, every non-pet projectile), which
+    /// slides a stick down sloped tiles: without it sticks on the dungeon's grass slope came to rest 5-10 tiles off
+    /// the prediction (om2). Off by default: the Wall of Flesh's flat bridge keeps its tested numbers.
+    /// </summary>
+    public static Result Run(Vector2 center, Vector2 v, int ticks, bool flying = false, bool slopes = false)
     {
         Vector2 pos = center - new Vector2(Size / 2f);
         bool wet = false;
@@ -46,6 +51,12 @@ public static class StickSim
             }
             Vector2 last = v;
             Vector2 c = Collision.TileCollision(pos, v, Size, Size, true, true);
+            if (slopes)
+            {
+                Vector4 sc = Collision.SlopeCollision(pos, c, Size, Size, 0f, fall: true);
+                pos = new Vector2(sc.X, sc.Y);
+                c = new Vector2(sc.Z, sc.W);
+            }
             wet = Collision.WetCollision(pos, Size, Size);
             pos += wet ? c * 0.5f : c;
             v = c;
