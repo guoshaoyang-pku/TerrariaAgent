@@ -21,9 +21,9 @@ namespace BossPilot.Explore;
 /// wall, blocks from the bag or dug from under the floor. A worm (it bores through) opens the wall toward it and the roof for
 /// grenades and jumps, and the box is shut again 5 s after it is gone. <see cref="Release"/> mines the box when the wait ends.</item>
 /// </list>
-/// GuardBench (scripts/guard_bench.py, 12 trials a scenario, 145 s of waves every 20 s): deaths 21 standing -> 9 guarded;
-/// Hellbats 4 -> 0, Bone Serpent 7 -> 1, hell mix 4 -> 2, Demons 0 -> 0 (95 -> 0 damage a trial); dungeon and jungle
-/// unchanged (they stand as before). Tried and dropped: a nook (back wall and roof, open front: it hid the Demons and bats
+/// GuardBench (scripts/guard_bench.py on pro5k, 24 trials a scenario, 145 s of waves every 20 s): deaths 44 standing ->
+/// 22 guarded; Hellbats 7 -> 0, Bone Serpent 14 -> 1 (18/24 in a second base run), hell mix 9 -> 3, Demons 0 -> 0
+/// (73 -> 0 damage a trial); dungeon and jungle stand as before (Man Eaters 11 vs 9-17 across identical runs: noise). Tried and dropped: a nook (back wall and roof, open front: it hid the Demons and bats
 /// from the bow, 8/12 deaths), the box in the dungeon (Cursed Skulls and Water Spheres pass walls: 9-12/12), escaping a
 /// Man Eater's reach (the way out passes the other: 8-12/12), opening the box for Fire Imps (the bats come in), casters
 /// first in the target order (the bats chew on a pilot shooting at a far Demon).
