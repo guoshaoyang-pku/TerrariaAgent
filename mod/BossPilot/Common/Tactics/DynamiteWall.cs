@@ -163,7 +163,7 @@ public sealed class DynamiteWall : BossPlan
     /// gaps (no ground in the row or the two under it for more than 8 columns), lava at the start, and the surface walk.
     /// From the hell house's level instead (WofRow.Plan) the trip down to an open-cavern row cost every run (wr-survive).
     /// </summary>
-    public static RowSite SearchFloor(int cx, int length = 260, int behind = 40)
+    public static RowSite SearchFloor(int cx, int length = 260, int behind = 40, int range = 400, bool shaftCheck = true)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = Main.UnderworldLayer + 50, bestX = cx, best = int.MinValue, bestFit = 0;
@@ -171,8 +171,9 @@ public sealed class DynamiteWall : BossPlan
         // with 18 of 75 sampled columns lost 0/3 with the wall at 96%).
         int topFit = 0;
         var cands = new System.Collections.Generic.List<(int score, int sx, int r, int fit, int lay)>();
+        int houseStarts = 0;
         for (int pass = 0; pass < 2; pass++)
-        for (int off = -400; off <= 400; off += 10)
+        for (int off = -range; off <= range; off += 10)
         {
             int sx = cx + off;
             if (sx < 100 || sx > Main.maxTilesX - 100 || FleeDir(new Point(sx, 0)) != dir) continue;
@@ -195,9 +196,15 @@ public sealed class DynamiteWall : BossPlan
                 for (int x = sx - 4; x <= sx + 4; x++)
                     for (int y = r - 3; y <= r; y++)
                         if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) lavaStart++;
-                score -= lay + 3 * longGaps + 20 * lavaStart + Math.Abs(off) / 10;
+                // The WR route's hell house stands on the row behind the start (HellHouseTask.RowSite): a start without
+                // ground for it there loses to any that has it (wg1_s55: open air on both sides of 2160).
+                bool house = Campaign.HellHouseTask.HouseGround(dir > 0 ? sx - 10 : sx + 1, r, sx) == null;
+                // ... and a shaft behind it the pickaxe can dig (sa2_s34: crimstone at 223 in every column near 2508).
+                bool shaft = house && !shaftCheck || house && Enumerable.Range(0, 31).Any(k => Campaign.WofSiteTask.Uncut(sx - dir * (11 + k) - (dir > 0 ? 1 : 0)) == 0);
+                score -= lay + 3 * longGaps + 20 * lavaStart + Math.Abs(off) / 10 + (house ? 0 : 400) + (shaft ? 0 : 300);
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
+                if (house) houseStarts++;
             }
         }
         // The best three (distinct starts): mouth fit, cells to lay and what each lies over (the floor fraction: cells
@@ -220,7 +227,7 @@ public sealed class DynamiteWall : BossPlan
             }
             lines.Add($"row {c.r} from {c.sx} : fit {c.fit}, {c.lay} cells to lay ({overLava} over lava, {overAir} over a deeper floor), floor fraction {floorCells * 100 / (x1 - x0 + 1)}%, score {c.score}");
         }
-        Console.WriteLine($"[BossPilot] wof floor search (top fit {topFit}, 70% floor {topFit * 7 / 10}): " + string.Join(" | ", lines));
+        Console.WriteLine($"[BossPilot] wof floor search (top fit {topFit}, 70% floor {topFit * 7 / 10}, {houseStarts} candidates with house ground): " + string.Join(" | ", lines));
         return Site(bestX, bestRow, bestFit, dir, length, behind);
     }
 

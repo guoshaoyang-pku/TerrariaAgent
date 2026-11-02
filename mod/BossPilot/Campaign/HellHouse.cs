@@ -25,16 +25,20 @@ namespace BossPilot.Campaign;
 /// Guide-in-lava Wall of Flesh).
 /// Modes (segment "target"): "build" (house, bed, spawn point set), "home" (take the door out, recall: lands at
 /// the world spawn), "back" (walk back in through the doorway and hang the door again: the next recall comes
-/// here), "arm" (hang the door only, already there).
+/// here), "arm" (hang the door only, already there), "row" (build again on the Wall of Flesh row's start, as "build"
+/// does when the row is known: a bench from a checkpoint whose house went up elsewhere).
+/// On the row (RowSide): the house stands on the row's level on its behind side (the side the wall comes from),
+/// its front door one cell from the row's start, so the pilot walks out of that door onto the row; the back door is the
+/// hellevator's side, the way in from the shaft.
 /// </summary>
-internal sealed class HellHouseTask(string mode) : Step
+internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Step
 {
     public const string Label = "hell_house";
     private enum Phase { Site, Craft, Build, Spawn, Vent, Recall, Walk, Plug, Done }
     private Phase phase;
     private TaskExec sub;
     private readonly List<(int item, int count)> needs = [];
-    private int x0 = -1, f, phaseTicks, wallItem, walks, descents;
+    private int x0 = -1, f, phaseTicks, wallItem, walks, descents, toRow;
     private Point spawn = new(-1, -1);
     private Vector2 recallFrom;
     private string note;
@@ -43,8 +47,15 @@ internal sealed class HellHouseTask(string mode) : Step
     /// <summary>The built house (x0, floor row) from HouseTask.Planned, kept across checkpoints.</summary>
     public static Point? House => HouseTask.Planned.TryGetValue(Label, out int[] h) && h is { Length: 3 } ? new Point(h[0], h[1]) : null;
 
-    /// <summary>The door column on the hellevator's side (the shaft is dug from the spawn column): the way in and out.</summary>
-    private int DoorX => Main.spawnTileX < x0 + 5 ? x0 : x0 + 9;
+    /// <summary>
+    /// The house on the row's start (0: elsewhere): the way its front door faces, the row's long side. Kept across
+    /// checkpoints (ResumeState.HellRowSide).
+    /// </summary>
+    public static int RowSide;
+
+    /// <summary>The door column on the hellevator's side (the shaft is dug from the spawn column): the way in and out.
+    /// On the row: the back door.</summary>
+    private int DoorX => RowSide != 0 ? (RowSide > 0 ? x0 : x0 + 9) : Main.spawnTileX < x0 + 5 ? x0 : x0 + 9;
 
     /// <summary>Where the pilot stands inside, away from the door.</summary>
     private int InsideX => DoorX == x0 ? x0 + 6 : x0 + 3;
@@ -57,6 +68,12 @@ internal sealed class HellHouseTask(string mode) : Step
         if (House is Point h) (x0, f) = (h.X, h.Y);
         switch (mode)
         {
+            case "row":
+                x0 = f = -1;
+                HouseTask.Planned.Remove(Label);
+                RowSide = 0;
+                Set(Phase.Site);
+                break;
             case "build":
                 if (x0 >= 0 && BedSpawn() is Point s && p.SpawnX == s.X && p.SpawnY == s.Y && Player.CheckSpawn(s.X, s.Y))
                 {
@@ -140,7 +157,36 @@ internal sealed class HellHouseTask(string mode) : Step
                     return;
                 }
                 var why = new Dictionary<string, int>();
-                if (!FindSite(p, out x0, out f, why))
+                // Away from the row's start (a reload's walk back from the world spawn stopped at the shaft's top part:
+                // wh1_s55 at 2169,961 for a row at 1052): walked there first, down the shaft, twice at most.
+                if (row?.Invoke() is RowPlan far && toRow < 2 && (Math.Abs(p.Center.X / 16f - far.Start) > 80 || Math.Abs(p.Bottom.Y / 16f - far.Row) > 40))
+                {
+                    int side0 = LongSide(far), gx = far.Start - side0 * 5;
+                    if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = gx, Y = far.Row - 1, Start = "continue" }), p);
+                    if (!RunSub(p)) return;
+                    log.Add(new { to_row = sub.Result, at = Navigator.NodeOf(p) });
+                    toRow++;
+                    sub = null;
+                    return;
+                }
+                if (row?.Invoke() is RowPlan rp && RowSite(p, rp, out x0, out f, out int side, why))
+                {
+                    RowSide = side;
+                    note = $"site {x0},{f} on the row's start {rp.Start}, front door toward {side}";
+                    Set(Phase.Craft);
+                    return;
+                }
+                if (mode == "row")
+                {
+                    Result = "fail: no house site on the row's start (" + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}")) + ")";
+                    return;
+                }
+                RowSide = 0;
+                if (row?.Invoke() != null) log.Add(new { row_site = string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}")) });
+                why.Clear();
+                // On the row over the lava sea (wrn16/17 seed 15: no ground within 30 rows under the dig's foot): a ledge
+                // higher up, 25 and then 50 rows over the pilot.
+                if (!FindSite(p, out x0, out f, why) && !FindSite(p, out x0, out f, why, 25) && !FindSite(p, out x0, out f, why, 50))
                 {
                     Result = "fail: no site for a house near the hellevator (" + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}")) + ")";
                     return;
@@ -189,9 +235,58 @@ internal sealed class HellHouseTask(string mode) : Step
         }
     }
 
-    /// <summary>The built house's door: column and top row (a door's placement origin), and which way is out.</summary>
-    public static (int x, int top, int outDir)? Door => House is Point h
-        ? (Main.spawnTileX < h.X + 5 ? h.X : h.X + 9, h.Y - 3, Main.spawnTileX < h.X + 5 ? -1 : 1) : null;
+    /// <summary>The built house's door: column and top row (a door's placement origin), and which way is out. On the
+    /// row: the front door, onto the row.</summary>
+    public static (int x, int top, int outDir)? Door => House is not Point h ? null
+        : RowSide != 0 ? (RowSide > 0 ? h.X + 9 : h.X, h.Y - 3, RowSide)
+        : (Main.spawnTileX < h.X + 5 ? h.X : h.X + 9, h.Y - 3, Main.spawnTileX < h.X + 5 ? -1 : 1);
+
+    /// <summary>
+    /// Whether a house fits columns x0..x0+9 with its floor on row f: ground (a block at f..f+4: HouseTask fills dips
+    /// and clears the rooms) under every column and just outside both ends (but `open`, the row's start cell, laid from
+    /// the doorway), no liquid in the rooms or the row over them, nothing in the rooms the pickaxe cannot cut. Null when
+    /// it fits, else why not.
+    /// </summary>
+    public static string HouseGround(int x0, int f, int open = -1)
+    {
+        // Two columns outside each end: the step out, and on the back side the hellevator's foot (WofSiteTask).
+        for (int x = x0 - 2; x <= x0 + 11; x++)
+        {
+            if (x == open || open >= 0 && Math.Abs(x - open) == 1 && x != x0 && x != x0 + 9) continue;
+            int y = f;
+            while (y <= f + 4 && !(Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType] && !Main.tileSolidTop[Main.tile[x, y].TileType])) y++;
+            if (y > f + 4) return $"row ground {x} (house {x0}..{x0 + 9}, row {f})";
+        }
+        for (int x = x0; x <= x0 + 9; x++)
+            for (int y = f - 6; y <= f; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.LiquidAmount > 0) return "row liquid";
+                if (y < f && t.HasTile && t.TileType is TileID.Hellstone or TileID.Obsidian or TileID.ObsidianBrick or TileID.HellstoneBrick or TileID.Containers) return "row hard tiles";
+            }
+        return null;
+    }
+
+    /// <summary>The row's long side (the way the pilot runs): away from the end nearer its start.</summary>
+    public static int LongSide(RowPlan r) => r.Start - r.X0 >= r.X1 - r.Start ? -1 : 1;
+
+    /// <summary>
+    /// The house on the row's start: on the behind side, its front door column one cell from the start (the start's
+    /// cell the step out lands on), floor on the row's level (bumps of 2 mined, dips of 4 filled: HouseTask), ground
+    /// outside both ends, no liquid or hard tiles in the rooms. The pilot within 80 columns.
+    /// </summary>
+    private static bool RowSite(Player p, RowPlan r, out int bx, out int bf, out int side, Dictionary<string, int> why)
+    {
+        void No(string k) => why[k] = why.GetValueOrDefault(k) + 1;
+        side = LongSide(r);
+        bf = r.Row;
+        int door = r.Start - side;
+        bx = side > 0 ? door - 9 : door;
+        if (Math.Abs(p.Center.X / 16f - r.Start) > 80 || Math.Abs(p.Bottom.Y / 16f - r.Row) > 40) { No($"row far (pilot {(int)(p.Center.X / 16f)},{(int)(p.Bottom.Y / 16f)}, start {r.Start},{r.Row})"); return false; }
+        if (HouseGround(bx, bf, r.Start) is string bad) { No(bad); return false; }
+        if (NaturalWalls(bx, bf) < 0) { No("row natural wall"); return false; }
+        return true;
+    }
 
     /// <summary>The pilot stands inside the built house (its bed spawn: where a reload or a death puts it).</summary>
     public static bool Inside(Player p) => House is Point h && p.Center.X / 16f > h.X + 0.5f && p.Center.X / 16f < h.X + 9.5f
@@ -209,9 +304,9 @@ internal sealed class HellHouseTask(string mode) : Step
     /// the dips, no tiles the pickaxe cannot break (hellstone, obsidian, ruin bricks) in the rooms, clear of the
     /// shaft's columns, no natural background wall inside; the nearest, most even one. `why` counts the rejections.
     /// </summary>
-    private static bool FindSite(Player p, out int bx, out int bf, Dictionary<string, int> why)
+    private static bool FindSite(Player p, out int bx, out int bf, Dictionary<string, int> why, int up = 0)
     {
-        int px = (int)(p.Center.X / 16f), py = (int)(p.Bottom.Y / 16f);
+        int px = (int)(p.Center.X / 16f), py = (int)(p.Bottom.Y / 16f) - up;
         float best = float.MaxValue;
         bx = bf = -1;
         void No(string r) => why[r] = why.GetValueOrDefault(r) + 1;

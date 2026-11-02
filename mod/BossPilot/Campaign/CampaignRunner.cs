@@ -94,6 +94,8 @@ public sealed class CampaignRunner
         public int[] House { get; set; }
         public Dictionary<string, int[]> Houses { get; set; }
         public RowPlan HellRow { get; set; }
+        /// <summary>HellHouseTask.RowSide: the hell house stands on the row's start, its front door this way.</summary>
+        public int HellRowSide { get; set; }
         /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
         public int[] Position { get; set; }
         public List<JsonElement> Timeline { get; set; } = [];
@@ -282,6 +284,7 @@ public sealed class CampaignRunner
             HouseTask.Planned = resumed.Houses ?? [];
             if (resumed.House is { Length: 3 } old) HouseTask.Planned.TryAdd("house", old);
             hellRow = resumed.HellRow;
+            HellHouseTask.RowSide = resumed.HellRowSide;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             resumed.Pilot?.Apply(p);
             bool placed = resumed.Pilot != null && Vector2.Distance(p.position, new Vector2(resumed.Pilot.Pos[0], resumed.Pilot.Pos[1])) < 1f
@@ -514,6 +517,12 @@ public sealed class CampaignRunner
                 }
                 segIndex = to;
             }
+            else if (cur.Spec.Optional && job.StopAfter?.Split('|').Contains(cur.Spec.Label) == true)
+            {
+                // A staged test stops at its last segment whatever came of it (sa1: a failed x_hellevator ran on for hours).
+                Finish($"failed: {cur.Spec.Label} ({result})");
+                return;
+            }
             else if (cur.Spec.Optional) segIndex++;
             else if (director != null)
             {
@@ -588,7 +597,7 @@ public sealed class CampaignRunner
         // A boss fight belongs to the plan (AutoPilot.SetControls): leave its controls alone.
         if (TrialRunner.Instance.Current == TrialRunner.Phase.Fighting) return;
         Navigator.ClearControls(p);
-        Combat.ShaftRules = cur.Exec is HellevatorTask;
+        Combat.ShaftRules = cur.Exec is HellevatorTask or DigToRowTask;
         if (rescue != null)
         {
             rescue.Control(p);
@@ -816,7 +825,10 @@ public sealed class CampaignRunner
             SpawnsEnabled = s.Spawns ?? job.Spawns;
             NoteRoute(segIndex);
             // Not the walk back after a resume: its save would put the next resume at the spawn point.
-            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
+            // A retry of the dirt row (after a timeout or a failure) saves only as its rolling saves do: healthy, nothing
+            // hostile within 12 tiles (rprobe3: a retry's save kept 59 cells laid at whatever life and fight).
+            bool rowRetry = s.Type == "wof_row" && attempt > 0 && (p.statLife < p.statLifeMax2 * 0.6f || HostileNear(p, 12));
+            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !rowRetry && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -1090,9 +1102,9 @@ public sealed class CampaignRunner
                 return new StubStep(s.Label, s.Target);
             case "wof_site":
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
-                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260);
+                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here");
             case "dig_row":
-                return new DigToRowTask(() => hellRow ?? WofRow.Last);
+                return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
@@ -1101,8 +1113,8 @@ public sealed class CampaignRunner
             case "desert_bottle":
                 return new DesertBottleTask(s.X, s.Y);
             case "hell_house":
-                // target: build | home | back | arm (HellHouseTask).
-                return new HellHouseTask(s.Target ?? "build");
+                // target: build | home | back | arm (HellHouseTask); built on the Wall of Flesh row's start when there is one.
+                return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
             case "dungeon_bones":
                 return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);
             case "loot":
@@ -1505,6 +1517,7 @@ public sealed class CampaignRunner
                 Avoid = GatherTask.Avoid.Select(a => new[] { a.X, a.Y }).ToList(),
                 Houses = HouseTask.Planned,
                 HellRow = hellRow,
+                HellRowSide = HellHouseTask.RowSide,
                 LastFightAt = lastFightAt is Vector2 f ? new[] { f.X, f.Y } : null,
                 Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },
                 Timeline = timeline,
@@ -1537,14 +1550,22 @@ public sealed class CampaignRunner
     {
         if (resumed?.Print == null) return;
         var diff = WorldPrint.Take(p).Diff(resumed.Print);
-        Console.WriteLine($"[BossPilot] campaign: restore check {(diff.Count == 0 ? "exact" : "MISMATCH: " + string.Join("; ", diff))}");
-        timeline.Add(new { restore = diff.Count == 0 ? "exact" : string.Join("; ", diff), from = resumed.ReloadFrom });
+        // Tiles by the checkpoint's dump, cell by cell: what the game's own load changes is not counted (Classify).
+        string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
+        int native = 0;
+        if (resumed.ReloadFrom != null && File.Exists(tiles) && diff.RemoveAll(d => d.StartsWith("tiles:")) > 0)
+        {
+            var (foreign, nat, lines) = WorldPrint.Classify(tiles);
+            native = nat;
+            if (foreign > 0) diff.Add($"tiles: {foreign} cells differ");
+            Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", lines));
+        }
+        string verdict = diff.Count == 0 ? "exact" + (native > 0 ? $" (load settled {native} cells)" : "") : "MISMATCH: " + string.Join("; ", diff);
+        Console.WriteLine($"[BossPilot] campaign: restore check {verdict}");
+        timeline.Add(new { restore = verdict, from = resumed.ReloadFrom });
         // A print from before WorldPrint version 2 cannot be compared column by column: a note, not a mismatch.
         int real = diff.Count(l => !l.StartsWith("tiles: not compared"));
         if (real > 0) CheatAudit.Flag("reload restore mismatch", real);
-        string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
-        if (diff.Count > 0 && resumed.ReloadFrom != null && File.Exists(tiles))
-            Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", WorldPrint.DiffDump(tiles, 40, liquids: false)));
         string probe = Path.Combine(outDir, "reload_probe.json");
         if (resumed.ReloadFrom != null && File.Exists(probe))
         {

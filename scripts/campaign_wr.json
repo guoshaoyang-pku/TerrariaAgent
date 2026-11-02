@@ -231,12 +231,12 @@
   {
    "name": "x_wood",
    "type": "chop",
-   "count": 100,
+   "count": 116,
    "max_seconds": 600,
    "optional": true,
    "attempts": 1,
    "where": "surface",
-   "_why": "the hell house is built from the bag: Sawmill 10, Loom 12, bed 15, bench, chair, doors (wrn11_s55 was 87 Wood short); no trees down there"
+   "_why": "Wood the bag needs from here to the Wall of Flesh: hell house walls 8 (32 Wood Walls), Work Bench 10, Wooden Chair 4, 2 Wooden Doors 12, Torch 1, Bed 15, Sawmill 10, Loom 12 = 72; w_bench 10 and w_door 6 later = 88 in all; +20% = 106, plus the Wooden Hammer 8 for natural walls (+20%: 10) = 116"
   },
   {
    "name": "x_mush",
@@ -297,32 +297,6 @@
    }
   },
   {
-   "name": "w_site",
-   "type": "wof_site",
-   "length": 260,
-   "max_seconds": 900,
-   "optional": true,
-   "attempts": 1,
-   "_why": "the Wall of Flesh row chosen before the hellevator (on the underworld's floor, mouth fit >= 70% of the best) and the walk to the column over its start: the hellevator lands at the row's level"
-  },
-  {
-   "name": "x_hellevator",
-   "type": "dyn_hellevator",
-   "max_seconds": 900,
-   "optional": true,
-   "attempts": 1,
-   "checkpoint": true,
-   "_why": "budget = the Dynamite held (buy_dynamite's purchase); past it the navigator digs on down"
-  },
-  {
-   "name": "w_dig",
-   "type": "dig_row",
-   "max_seconds": 120,
-   "optional": true,
-   "attempts": 1,
-   "_why": "from the hellevator's foot down to the row's level (the hell house is built there)"
-  },
-  {
    "name": "hl_ore",
    "type": "ore",
    "ores": [
@@ -339,7 +313,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 2,
-   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short"
+   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short; before the site walk now (wg2: a top-up climb out of the underworld came back down by the navigator, off the shaft)"
   },
   {
    "name": "hl_webs",
@@ -352,12 +326,23 @@
    "_why": "5 Silk = 35 Cobweb: tops up what x_webs and the hellevator's pickups left short (a hold target)"
   },
   {
-   "name": "hl_down",
+   "name": "x_hellevator",
    "type": "dyn_hellevator",
    "max_seconds": 900,
    "optional": true,
    "attempts": 1,
-   "_why": "back down if the ore or cobweb top-up climbed out of the underworld (done at once when already there)"
+   "checkpoint": true,
+   "_why": "the navigating hellevator (budget = the Dynamite held; past it the navigator digs on down): it reached hell on all 4 seeds, the straight column on 0/24 (sa2-sa4)"
+  },
+  {
+   "name": "w_site",
+   "type": "wof_site",
+   "length": 260,
+   "max_seconds": 60,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the Wall of Flesh row chosen in the underworld from where the hellevator landed (within 150 columns, room for the hell house behind its start, mouth fit >= 70% of the best): hl_house then builds there and the pilot walks out of its front door onto the row",
+   "target": "here"
   },
   {
    "name": "hl_house",
@@ -591,6 +576,19 @@
    "attempts": 1,
    "flag": "wof_sticks",
    "_why": "the Wall of Flesh's dynamite (harness, l260 at the route's gear: 20-24 thrown); Skeletron's drop (value 50000 = 5 gold) pays for 25; waits for the Demolitionist ~300 s at most"
+  },
+  {
+   "name": "w_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1,
+    "WoodenDoor": 1
+   },
+   "_why": "w_door's station when the bag holds none (wg1_s55: 'no station WorkBenches', then w_hell had no door to hang)"
   },
   {
    "name": "w_door",
