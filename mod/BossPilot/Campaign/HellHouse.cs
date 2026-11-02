@@ -140,7 +140,9 @@ internal sealed class HellHouseTask(string mode) : Step
                     return;
                 }
                 var why = new Dictionary<string, int>();
-                if (!FindSite(p, out x0, out f, why))
+                // On the row over the lava sea (wrn16/17 seed 15: no ground within 30 rows under the dig's foot): a ledge
+                // higher up, 25 and then 50 rows over the pilot.
+                if (!FindSite(p, out x0, out f, why) && !FindSite(p, out x0, out f, why, 25) && !FindSite(p, out x0, out f, why, 50))
                 {
                     Result = "fail: no site for a house near the hellevator (" + string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}")) + ")";
                     return;
@@ -209,9 +211,9 @@ internal sealed class HellHouseTask(string mode) : Step
     /// the dips, no tiles the pickaxe cannot break (hellstone, obsidian, ruin bricks) in the rooms, clear of the
     /// shaft's columns, no natural background wall inside; the nearest, most even one. `why` counts the rejections.
     /// </summary>
-    private static bool FindSite(Player p, out int bx, out int bf, Dictionary<string, int> why)
+    private static bool FindSite(Player p, out int bx, out int bf, Dictionary<string, int> why, int up = 0)
     {
-        int px = (int)(p.Center.X / 16f), py = (int)(p.Bottom.Y / 16f);
+        int px = (int)(p.Center.X / 16f), py = (int)(p.Bottom.Y / 16f) - up;
         float best = float.MaxValue;
         bx = bf = -1;
         void No(string r) => why[r] = why.GetValueOrDefault(r) + 1;

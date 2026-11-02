@@ -1768,7 +1768,10 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
         if (feet >= r.Row) { Result = "success"; return; }
         // Six minutes, or 20 s without a new row (wrn16 seeds 15 and 47 ran out of the old minute 65 and ~790 rows short).
+        // From high up (no hellevator under it: wrn17_s47 fell 4 times digging from row 261) the old minute.
+        if (ticks == 0) far = r.Row - feet > 150;
         if (feet > deepest) { deepest = feet; deepestAt = ticks; }
+        if (far && ticks > 3600) { Result = $"fail: dug to row {feet} of {r.Row} in a minute"; return; }
         if (++ticks > 21600 || ticks - deepestAt > 1200) { Result = $"fail: dug to row {feet} of {r.Row} in {ticks / 60} s"; return; }
         if (!Navigator.Grounded(p)) return;
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
@@ -1805,6 +1808,7 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
     }
 
     private int seals, sealTicks, deepest, deepestAt;
+    private bool far;
     private string note;
 
     public override object Detail => new { row = plan()?.Row, seconds = Math.Round(ticks / 60.0, 1), seals, note };

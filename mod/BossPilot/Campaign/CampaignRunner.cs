@@ -1449,12 +1449,20 @@ public sealed class CampaignRunner
     {
         if (resumed?.Print == null) return;
         var diff = WorldPrint.Take(p).Diff(resumed.Print);
-        Console.WriteLine($"[BossPilot] campaign: restore check {(diff.Count == 0 ? "exact" : "MISMATCH: " + string.Join("; ", diff))}");
-        timeline.Add(new { restore = diff.Count == 0 ? "exact" : string.Join("; ", diff), from = resumed.ReloadFrom });
-        if (diff.Count > 0) CheatAudit.Flag("reload restore mismatch", diff.Count);
+        // Tiles by the checkpoint's dump, cell by cell: what the game's own load changes is not counted (Classify).
         string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
-        if (diff.Count > 0 && resumed.ReloadFrom != null && File.Exists(tiles))
-            Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", WorldPrint.DiffDump(tiles, 40, liquids: false)));
+        int native = 0;
+        if (resumed.ReloadFrom != null && File.Exists(tiles) && diff.RemoveAll(d => d.StartsWith("tiles:")) > 0)
+        {
+            var (foreign, nat, lines) = WorldPrint.Classify(tiles);
+            native = nat;
+            if (foreign > 0) diff.Add($"tiles: {foreign} cells differ");
+            Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", lines));
+        }
+        string verdict = diff.Count == 0 ? "exact" + (native > 0 ? $" (load settled {native} cells)" : "") : "MISMATCH: " + string.Join("; ", diff);
+        Console.WriteLine($"[BossPilot] campaign: restore check {verdict}");
+        timeline.Add(new { restore = verdict, from = resumed.ReloadFrom });
+        if (diff.Count > 0) CheatAudit.Flag("reload restore mismatch", diff.Count);
         string probe = Path.Combine(outDir, "reload_probe.json");
         if (resumed.ReloadFrom != null && File.Exists(probe))
         {

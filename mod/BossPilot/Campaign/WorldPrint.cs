@@ -90,6 +90,33 @@ public sealed class WorldPrint
             }
     }
 
+    /// <summary>
+    /// The tiles that differ from a checkpoint's Dump, split: `native` the game's own load did (a load settles liquid:
+    /// lava meeting water turns to obsidian, plants in liquid are cut; a slope on a tile that is not solid is not saved:
+    /// wrn17), every other one `foreign` (a tile placed or dug after the save). Lines for the first `max` of each.
+    /// </summary>
+    public static (int foreign, int native, List<string> lines) Classify(string path, int max = 20)
+    {
+        int foreign = 0, native = 0;
+        var lines = new List<string>();
+        using var r = new System.IO.BinaryReader(new System.IO.Compression.GZipStream(System.IO.File.OpenRead(path), System.IO.Compression.CompressionMode.Decompress));
+        for (int x = 0; x < Main.maxTilesX; x++)
+            for (int y = 0; y < Main.maxTilesY; y++)
+            {
+                short type = r.ReadInt16(); ushort wall = r.ReadUInt16(); byte liq = r.ReadByte(), bits = r.ReadByte();
+                Tile t = Main.tile[x, y];
+                int now = t.HasTile ? t.TileType : -1, shape = (int)t.Slope * 2 + (t.IsHalfBlock ? 1 : 0);
+                if (type == now && wall == t.WallType && (bits & 15) == shape) continue;
+                bool liquid = liq > 0 || t.LiquidAmount > 0;
+                bool slopeOnly = type == now && wall == t.WallType && now >= 0 && (!Main.tileSolid[now] || Main.tileFrameImportant[now]);
+                bool isNative = wall == t.WallType && (liquid || slopeOnly);
+                if (isNative) native++; else foreign++;
+                if ((isNative ? native : foreign) <= max)
+                    lines.Add($"{(isNative ? "native" : "FOREIGN")} {x},{y}: tile {type}->{now} wall {wall}->{t.WallType} liquid {liq}->{t.LiquidAmount} shape {bits & 15}->{shape}");
+            }
+        return (foreign, native, lines);
+    }
+
     /// <summary>The tiles that differ from a Dump: (x, y, then, now), the first `max`.</summary>
     public static List<string> DiffDump(string path, int max = 40, bool liquids = true)
     {
