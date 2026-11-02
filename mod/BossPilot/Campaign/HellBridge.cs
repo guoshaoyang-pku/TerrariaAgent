@@ -29,8 +29,14 @@ public sealed class RowPlan
     /// <summary>The hellevator's planned column (left of its two; WofSiteTask). 0: not planned.</summary>
     public int Shaft { get; set; }
 
-    /// <summary>The platform row at column x.</summary>
-    public int RowAt(int x) => Row;
+    /// <summary>
+    /// The stepped runway (DynamiteWall.Profile): the cell's row offset from Row at each column X0..X1 (negative: up),
+    /// following ground near the row's height so fewer cells are laid. Null: flat.
+    /// </summary>
+    public int[] Heights { get; set; }
+
+    /// <summary>The runway's row at column x.</summary>
+    public int RowAt(int x) => Heights != null && x >= X0 && x - X0 < Heights.Length ? Row + Heights[x - X0] : Row;
 
 }
 
@@ -335,6 +341,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             case Phase.Go:
             {
                 // On the row, or arrived and standing at its height (at an end the doll's gap took away).
+                // The row house's floor is on the row: its front door opened first (wb4: on the row inside, the door shut,
+                // "no path" to the first stand point outside).
+                if (RowHouse && !left0 && LeaveRowHouse(p)) break;
                 if (OnRow(p) || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
                 {
                     // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
@@ -672,20 +681,15 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             Brake(p);
             Navigator.Aim(new Point(dx, top + 1));
             p.controlUseTile = leaveTicks % 2 == 1;
-            if (leaveTicks % 40 == 39) WorldGen.OpenDoor(dx, top, outDir);
+            // Into the house: swung out it stands in the start's column over the row's first cells (wb3_s47/s55: "no
+            // path" one cell out, 2 cells laid).
+            if (leaveTicks % 40 == 39 && !WorldGen.OpenDoor(dx, top, -outDir)) WorldGen.OpenDoor(dx, top, outDir);
             return true;
         }
-        if (!outside)
-        {
-            if (Nav.Goal is not BoxGoal g || g.X0 != dx + outDir * 2) Nav.SetGoal(new BoxGoal(dx + outDir * 2, top + 2, dx + outDir * 2, top + 2));
-            Nav.Control(p);
-            return true;
-        }
-        if (CampaignRunner.StoredSpawn(p) is Point bed && !Player.CheckSpawn(bed.X, bed.Y) && Main.tile[dx, top].TileType == TileID.OpenDoor)
-        {
-            WorldGen.CloseDoor(dx, top);
-            note = "row house door shut behind (the bed fails with it open)";
-        }
+        // Open: the row is laid from the doorway on (Extend's stand points); no step out over cells not laid yet (wb3_s15:
+        // two cells out stood in the start's lava gap and the body took the cell to place).
+        if (CampaignRunner.StoredSpawn(p) is Point bed && !Player.CheckSpawn(bed.X, bed.Y))
+            note = "the bed fails as the spawn with the row house's door open";
         left0 = true;
         Nav.Log?.Invoke($"out of the row house at {Navigator.NodeOf(p)}");
         GoToRow();
@@ -706,7 +710,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             Brake(p);
             Navigator.Aim(new Point(dx, h.Y - 2));
             p.controlUseTile = Tick % 2 == 1;
-            if (Tick % 40 == 39) WorldGen.OpenDoor(dx, h.Y - 3, Dir);
+            // Swung into the house (its far side is the way on): the row's cells outside stay clear.
+            if (Tick % 40 == 39 && !WorldGen.OpenDoor(dx, h.Y - 3, dx == h.X ? 1 : -1)) WorldGen.OpenDoor(dx, h.Y - 3, dx == h.X ? -1 : 1);
             return true;
         }
         return false;
@@ -1388,8 +1393,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         int b = a;
         while (a - 1 >= Plan.X0 && IsRow(a - 1, Plan.RowAt(a - 1))) a--;
         while (b + 1 <= Plan.X1 && IsRow(b + 1, Plan.RowAt(b + 1))) b++;
-        int top = Plan.PierRow > 0 ? Math.Min(Plan.PierRow, Plan.Row) : Plan.Row;
-        Nav.SetGoal(new BoxGoal(a - 1, top - 1, Math.Max(a - 1, b - 2), Plan.Row - 1));
+        int lo = Plan.RowAt(a), hi = lo;
+        for (int x = a; x <= b; x++) { lo = Math.Min(lo, Plan.RowAt(x)); hi = Math.Max(hi, Plan.RowAt(x)); }
+        int top = Plan.PierRow > 0 ? Math.Min(Plan.PierRow, lo) : lo;
+        Nav.SetGoal(new BoxGoal(a - 1, top - 1, Math.Max(a - 1, b - 2), hi - 1));
         phase = Phase.Go;
         phaseTicks = 0;
     }
@@ -1427,7 +1434,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
         if (Dir > 0 ? nextX > end : nextX < end)
         {
-            if (pass == 0)
+            // The row house stands on the behind side: its long side is the row (wb5_s47: 279 cells laid, then every
+            // attempt died going out the back door for the behind cells); the doll goes off the house's side as laid.
+            if (pass == 0 && !RowHouse)
             {
                 pass = 1;
                 nextX = Origin + Dir;
@@ -1647,8 +1656,8 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
         // on ground instead of lava, a gap is opened in the row right over the lava column and the doll
         // goes down through it from four tiles in.
         int end = r.Start;
-        while (Row(end + dirOut, r.Row) || Row(end + 2 * dirOut, r.Row) || Row(end + 3 * dirOut, r.Row)) end += dirOut;
-        if (!Row(end, r.Row)) end -= dirOut;
+        while (Row(end + dirOut, r.RowAt(end + dirOut)) || Row(end + 2 * dirOut, r.RowAt(end + 2 * dirOut)) || Row(end + 3 * dirOut, r.RowAt(end + 3 * dirOut))) end += dirOut;
+        if (!Row(end, r.RowAt(end))) end -= dirOut;
         // The walk there runs the runway's length: the time allowed with it.
         if (walkLimit == 0) walkLimit = 7200 + (int)Math.Abs(p.Center.X / 16f - end) * 10;
         // Lava moves (the hellstone dug around it, a flow): the column to throw over is the nearest one to
@@ -1659,7 +1668,7 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
             for (int k = 0; k < 80; k++)
             {
                 int x = end + dirOut * 2 - dirOut * k;
-                if (LavaUnder(x, r.Row) && LavaUnder(x + 1, r.Row))
+                if (LavaUnder(x, r.RowAt(x)) && LavaUnder(x + 1, r.RowAt(x + 1)))
                 {
                     lavaX = x;
                     break;
@@ -1672,17 +1681,17 @@ internal sealed class DollTask(Func<RowPlan> plan) : Step
         if (Bag.Count(p, ItemID.GuideVoodooDoll) == 0 && Tick - thrownAt > 150 && Collect(p, [ItemID.GuideVoodooDoll], p.Center, 40f)) return;
         if (Math.Abs(p.Center.X / 16f - standX) > 1.5f || !Navigator.Grounded(p))
         {
-            if (Nav.Goal is not BoxGoal b || b.X0 != standX - 1) Nav.SetGoal(new BoxGoal(standX - 1, r.Row - 1, standX - 1, r.Row - 1));
+            if (Nav.Goal is not BoxGoal b || b.X0 != standX - 1) Nav.SetGoal(new BoxGoal(standX - 1, r.RowAt(standX) - 1, standX - 1, r.RowAt(standX) - 1));
             Nav.Control(p);
             if (Nav.Failure != null || Tick > walkLimit) Result = "fail: cannot reach the throw spot: " + (Nav.Failure ?? "timeout");
             return;
         }
         if (gap)
             for (int x = throwX - dirOut; x != throwX + dirOut * 2; x += dirOut)
-                if (Row(x, r.Row))
+                if (Row(x, r.RowAt(x)))
                 {
                     Brake(p);
-                    UseAt(p, Kit.PickSlot, new Point(x, r.Row));
+                    UseAt(p, Kit.PickSlot, new Point(x, r.RowAt(x)));
                     return;
                 }
         // Face out: a tap of the direction key, then stand.
@@ -1778,7 +1787,11 @@ internal static class WofRow
             Siting += $"; hell house {ahead:+#;-#;0} tiles along the run from the start: a Guide death there puts the wall {(ahead < 75 ? "behind the start, as the row expects" : "ahead of the start (wrong side)")}";
         }
         Console.WriteLine("[BossPilot] wof row: " + Siting);
-        return Last = new RowPlan { Row = r.Row, X0 = Math.Min(backEnd, front), X1 = Math.Max(backEnd, front), Start = r.Start, ThrowX = lava };
+        int px0 = Math.Min(backEnd, front), px1 = Math.Max(backEnd, front);
+        int[] heights = Common.Tactics.DynamiteWall.Profile(px0, px1, r.Start, r.Dir, r.Row, out int stepLay, out int flatLay);
+        Siting += $"; stepped runway {stepLay} cells to lay (flat {flatLay}), rows {r.Row + heights.Min()}..{r.Row + heights.Max()}";
+        Console.WriteLine("[BossPilot] wof row profile: " + Siting);
+        return Last = new RowPlan { Row = r.Row, X0 = px0, X1 = px1, Start = r.Start, ThrowX = lava, Heights = heights };
     }
 
     /// <summary>The wof_row step: the row laid with dirt from the bag, 8 rows of headroom, from a pilot already down.</summary>
@@ -1859,7 +1872,7 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
         if (Plan == null) { Result = "fail: no Wall of Flesh site: " + WofRow.Siting; return; }
         WofRow.Last = Plan;
         int lay = 0;
-        for (int x = Plan.X0; x <= Plan.X1; x++) if (!Navigator.SolidTile(x, Plan.Row)) lay++;
+        for (int x = Plan.X0; x <= Plan.X1; x++) if (!Navigator.SolidTile(x, Plan.RowAt(x))) lay++;
         // The hell house goes on the row's start (HellHouseTask.RowSite: behind side, columns Start-side*1..10): the shaft
         // lands just outside its back door, so the pilot walks in from the shaft and out of the front door onto the row.
         int side = HellHouseTask.LongSide(Plan);

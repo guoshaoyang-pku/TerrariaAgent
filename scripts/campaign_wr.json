@@ -303,7 +303,7 @@
     "iron",
     "lead"
    ],
-   "count": 27,
+   "count": 109,
    "items": {
     "IronOre": 1,
     "LeadOre": 1,
@@ -313,7 +313,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 2,
-   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short; before the site walk now (wg2: a top-up climb out of the underworld came back down by the navigator, off the shaft)"
+   "_why": "the route's one iron/lead bar budget, all crafted at the hell house's anvil and furnace: anvil 5, Sawmill 2 + Chain 1, ore bow 7, Empty Bucket 3, helmet 15 = 33 bars = 99 ore, +10% = 109; hellevator pickups count toward it; before the site walk (wg2: a top-up climb out of the underworld came back down off the shaft)"
   },
   {
    "name": "hl_webs",
@@ -353,7 +353,15 @@
    "items": {
     "Cobweb": 35
    },
-   "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on)"
+   "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on); its craft phase also makes the ore bow, the Empty Bucket and the helmet at the same stations (HellHouseTask.Extras)"
+  },
+  {
+   "name": "hl_guide",
+   "type": "guide_home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "the Guide assigned to the hell house's room (the housing menu): he teleports home on a night with the pilot away (NPC.AI_007), for the lava kill that spawns the wall"
   },
   {
    "name": "hl_home",
@@ -403,6 +411,19 @@
    "optional": true,
    "attempts": 1,
    "_why": "armor only from bars already held, helmet first"
+  },
+  {
+   "name": "k_kit",
+   "type": "require",
+   "items": {
+    "PlatinumBow|GoldBow|TungstenBow|SilverBow|LeadBow|IronBow": 1,
+    "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet": 1,
+    "EmptyBucket|LavaBucket": 1
+   },
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 900,
+   "_why": "the kit Skeletron and the Guide need, fixed before the fight when missing: ore for the bars, then the crafts (wj_s47: the Wooden Bow, 160 life and 1 defense lost 3/3)"
   },
   {
    "name": "k_jester",
@@ -596,14 +617,58 @@
    "item": "WoodenDoor",
    "count": 1,
    "optional": true,
+   "attempts": 2,
+   "_why": "hell_house back hangs a door again (wrn11_s47: 'no door in the bag' after the walk home)",
+   "items": {
+    "WorkBench": 1
+   }
+  },
+  {
+   "name": "w_bench2",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
    "attempts": 1,
-   "_why": "hell_house back hangs a door again (wrn11_s47: 'no door in the bag' after the walk home)"
+   "skip_any": {
+    "WorkBench": 1,
+    "EmptyBucket": 1
+   },
+   "_why": "the bucket's station (w_door's bench stays where it went down: wi_s47 'no station WorkBenches to place')"
+  },
+  {
+   "name": "w_bucket",
+   "type": "craft",
+   "item": "EmptyBucket",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "EmptyBucket": 1,
+    "LavaBucket": 1
+   },
+   "_why": "3 iron/lead bars at an anvil, crafted on the surface (in the hell house it took a furnace into the back doorway and the bed out: wg_s47_2): the lava for the Guide",
+   "items": {
+    "WorkBench": 1
+   }
   },
   {
    "name": "w_hell",
    "type": "hell_house",
    "target": "back",
-   "max_seconds": 900
+   "max_seconds": 900,
+   "items": {
+    "WoodenDoor": 1
+   },
+   "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
+  },
+  {
+   "name": "w_guide_home",
+   "type": "guide_home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "the Guide's home again: hl_home's vent (the back door out) makes the room invalid and the game drops his home (wn_s47_1/2: not home at w_guide, two runs died waiting); assigned now, he teleports in on a night while the row is laid away from the house"
   },
   {
    "name": "w_row",
@@ -615,19 +680,34 @@
    "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s)"
   },
   {
+   "name": "w_guide",
+   "type": "guide_lava",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1100,
+   "items": {
+    "EmptyBucket": 1
+   },
+   "_why": "the WR's wall: the Guide, at home in the hell house on the row's behind side, killed with a bucket of lava (NPC.checkDead type 22 in lava -> SpawnWOF; the wall comes from 75+ tiles behind, toward the center, along the row)"
+  },
+  {
    "name": "w_voodoo",
    "type": "hunt",
    "items": {
     "GuideVoodooDoll": 1
    },
    "max_seconds": 2400,
-   "attempts": 1
+   "attempts": 1,
+   "where": "no_wof",
+   "_why": " (fallback: skipped when w_guide raised the wall)"
   },
   {
    "name": "w_doll",
    "type": "doll",
    "max_seconds": 600,
-   "attempts": 2
+   "attempts": 2,
+   "where": "no_wof",
+   "_why": " (fallback: skipped when w_guide raised the wall)"
   },
   {
    "name": "w_fight",
