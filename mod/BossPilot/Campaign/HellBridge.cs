@@ -62,7 +62,13 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     /// <summary>Pass 0 lays the row from the pier to the doll's end, pass 1 from the pier to the other end.</summary>
     private int pass;
     private int FarDir => Plan.ThrowX < Plan.Start ? -1 : 1;
-    private int Dir => pass == 0 ? FarDir : -FarDir;
+    /// <summary>The hell house on the row's start (HellHouseTask.RowSide): the long side is laid first, out of its front door.</summary>
+    private bool RowHouse => dirt && inHell && HellHouseTask.RowSide != 0 && HellHouseTask.House != null;
+    private int First => RowHouse ? HellHouseTask.RowSide : FarDir;
+    private int Dir => pass == 0 ? First : -First;
+
+    /// <summary>A column of the hell house on the row (its floor is the row there; its walls and furniture stay).</summary>
+    private bool HouseCol(int x) => RowHouse && HellHouseTask.House is Point h && x >= h.X && x <= h.X + 9;
     private int End => Dir < 0 ? Plan.X0 : Plan.X1;
 
     public override void Start(Player p)
@@ -279,6 +285,15 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 Nav.Log?.Invoke($"bed {bed} {(ok ? "holds" : "FAILS")} as the spawn; phase {phase}, pilot {Navigator.NodeOf(p)}\n{Navigator.Dump(bed.X, bed.Y, 10, 6)}");
             }
         }
+        if (rowWalk)
+        {
+            if (!RowEnter(p, out bool failed) && !failed) return;
+            rowWalk = false;
+            Nav.Log?.Invoke($"walked back by the front door: {(failed ? "failed" : "inside")}");
+            if (failed) { retreating = false; GoToRow(); }
+            retreatTicks = 0;
+            return;
+        }
         if (walkBack != null)
         {
             walkBack.Control(p);
@@ -337,6 +352,13 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     break;
                 }
                 if (!inHell && Shaft(p)) break;
+                if (RowHouse)
+                {
+                    if (LeaveRowHouse(p)) break;
+                    Nav.Control(p);
+                    if (Nav.Failure != null && Tick - lastGoFail > 120) { lastGoFail = Tick; if (++goFails > 6) Result = "fail: cannot get onto the row: " + Nav.Failure; else GoToRow(); }
+                    break;
+                }
                 if (inHell && dirt && LeaveHouse(p)) break;
                 if (inHell && dirt && UseStair && Stair(p)) break;
                 if (inHell && dirt && DigDown(p)) break;
@@ -374,6 +396,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private bool retreating;
     private int retreatTicks, retreats, sectionFrom = -1;
     private HellHouseTask walkBack;
+    private bool rowWalk;
 
     /// <summary>Cells of the row laid so far (read off the world: a reload's row counts what its checkpoint kept).</summary>
     public int Laid => Plan == null ? 0 : WofRow.LaidCells(Plan);
@@ -407,7 +430,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             retreats++;
             note = $"retreat to the hell house at {p.statLife}/{p.statLifeMax2} ({(walk ? "walk" : "recall")}{(section ? $", section of {Laid - sectionFrom}" : "")})";
             Nav.Log?.Invoke(note);
-            if (walk)
+            if (walk && RowHouse) rowWalk = true;
+            else if (walk)
             {
                 walkBack = new HellHouseTask("back") { Combat = Combat };
                 walkBack.Nav.Log = Nav.Log;
@@ -415,7 +439,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             }
         }
         retreatTicks++;
-        if (walkBack != null) return false;
+        if (walkBack != null || rowWalk) return false;
         if (!HellHouseTask.Inside(p))
         {
             int slot = HomeTask.RecallSlot(p);
@@ -624,6 +648,99 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     /// steps outside, the door hung again from there so the bed stays a spawn point (CheckSpawn), as hl_home does.
     /// True while it holds the controls.
     /// </summary>
+    /// <summary>
+    /// Out of the hell house on the row: the front door opened (as HouseTask leaves: a right click, and headless the
+    /// WorldGen.OpenDoor it calls), out onto the start's cell. Shut again from outside when the bed does not hold as the
+    /// spawn with it open. Nothing is mined. True while it holds the controls.
+    /// </summary>
+    private bool LeaveRowHouse(Player p)
+    {
+        if (left0 || HellHouseTask.Door is not (int dx, int top, int outDir)) return false;
+        if (++leaveTicks > 1800) { left0 = true; note = "leaving the row house took too long"; GoToRow(); return false; }
+        Tile d = Main.tile[dx, top];
+        bool outside = (p.Center.X / 16f - (dx + 0.5f)) * outDir >= 1.5f;
+        if (!outside && d.HasTile && d.TileType == TileID.ClosedDoor)
+        {
+            if (Math.Abs(p.Center.X / 16f - dx) > 3.5f)
+            {
+                if (Nav.Goal is not BoxGoal b || b.X0 != dx - outDir * 2) Nav.SetGoal(new BoxGoal(dx - outDir * 2, top + 2, dx - outDir * 2, top + 2));
+                Nav.Control(p);
+                return true;
+            }
+            Brake(p);
+            Navigator.Aim(new Point(dx, top + 1));
+            p.controlUseTile = leaveTicks % 2 == 1;
+            if (leaveTicks % 40 == 39) WorldGen.OpenDoor(dx, top, outDir);
+            return true;
+        }
+        if (!outside)
+        {
+            if (Nav.Goal is not BoxGoal g || g.X0 != dx + outDir * 2) Nav.SetGoal(new BoxGoal(dx + outDir * 2, top + 2, dx + outDir * 2, top + 2));
+            Nav.Control(p);
+            return true;
+        }
+        if (CampaignRunner.StoredSpawn(p) is Point bed && !Player.CheckSpawn(bed.X, bed.Y) && Main.tile[dx, top].TileType == TileID.OpenDoor)
+        {
+            WorldGen.CloseDoor(dx, top);
+            note = "row house door shut behind (the bed fails with it open)";
+        }
+        left0 = true;
+        Nav.Log?.Invoke($"out of the row house at {Navigator.NodeOf(p)}");
+        GoToRow();
+        return false;
+    }
+
+    /// <summary>
+    /// The row's behind side runs on through the hell house (its floor is the row there): both doors open while the pilot
+    /// lays or walks that way. True while it holds the controls.
+    /// </summary>
+    private bool OpenDoors(Player p)
+    {
+        if (pass == 0 || HellHouseTask.House is not Point h) return false;
+        foreach (int dx in new[] { h.X, h.X + 9 })
+        {
+            Tile d = Main.tile[dx, h.Y - 3];
+            if (!d.HasTile || d.TileType != TileID.ClosedDoor || Math.Abs(p.Center.X / 16f - dx) > 3.5f) continue;
+            Brake(p);
+            Navigator.Aim(new Point(dx, h.Y - 2));
+            p.controlUseTile = Tick % 2 == 1;
+            if (Tick % 40 == 39) WorldGen.OpenDoor(dx, h.Y - 3, Dir);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Back into the hell house on the row by its front door (a retreat walked back along the row): open it, in, shut it.
+    /// True once inside with the door shut (or given up: `failed`).
+    /// </summary>
+    private bool RowEnter(Player p, out bool failed)
+    {
+        failed = false;
+        if (HellHouseTask.Door is not (int dx, int top, int outDir) || HellHouseTask.House is not Point h) { failed = true; return false; }
+        Tile d = Main.tile[dx, top];
+        if (HellHouseTask.Inside(p) && (p.Center.X / 16f - dx) * outDir < -2f)
+        {
+            if (d.HasTile && d.TileType == TileID.OpenDoor) WorldGen.CloseDoor(dx, top);
+            return true;
+        }
+        if (retreatTicks > 2400) { failed = true; return false; }
+        bool near = Math.Abs(p.Center.X / 16f - dx) < 3.5f;
+        if (near && d.HasTile && d.TileType == TileID.ClosedDoor)
+        {
+            Brake(p);
+            Navigator.Aim(new Point(dx, top + 1));
+            p.controlUseTile = retreatTicks % 2 == 1;
+            if (retreatTicks % 40 == 39) WorldGen.OpenDoor(dx, top, -outDir);
+            return false;
+        }
+        // Open: in, past the doorway; shut and not yet there: to just outside it.
+        int tx = d.HasTile && d.TileType == TileID.OpenDoor ? dx - outDir * 4 : dx + outDir * 2;
+        if (Nav.Goal is not BoxGoal g || g.X0 != tx) Nav.SetGoal(new BoxGoal(tx, h.Y - 1, tx, h.Y - 1));
+        Nav.Control(p);
+        return false;
+    }
+
     private bool LeaveHouse(Player p)
     {
         if (left0 || HellHouseTask.Door is not (int dx, int top, int outDir)) return false;
@@ -1299,7 +1416,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             return;
         }
         int end = End;
-        while ((Dir > 0 ? nextX <= end : nextX >= end) && (IsRow(nextX, Plan.RowAt(nextX)) || left.Contains(new Point(nextX, Plan.RowAt(nextX)))) && HeadClear(nextX))
+        if (RowHouse && OpenDoors(p)) return;
+        while ((Dir > 0 ? nextX <= end : nextX >= end) && (IsRow(nextX, Plan.RowAt(nextX)) || left.Contains(new Point(nextX, Plan.RowAt(nextX)))) && (HeadClear(nextX) || HouseCol(nextX)))
         {
             nextX += Dir;
             placeTicks = 0;
@@ -1711,6 +1829,10 @@ internal sealed class StubStep(string name, string what) : Step
 /// </summary>
 internal sealed class WofSiteTask(int length) : Step
 {
+    /// <summary>Blocks the route's pickaxes do not cut (65%+ power: evil stone and ore, dungeon brick, obsidian, hellstone).</summary>
+    private static readonly HashSet<int> UncutTiles = [TileID.Ebonstone, TileID.Crimstone, TileID.Demonite, TileID.Crimtane, TileID.Pearlstone,
+        TileID.BlueDungeonBrick, TileID.GreenDungeonBrick, TileID.PinkDungeonBrick, TileID.Obsidian, TileID.Hellstone, TileID.Meteorite, TileID.LihzahrdBrick];
+
     public RowPlan Plan;
     private int column = -1, walkTicks;
     private string note;
@@ -1723,16 +1845,29 @@ internal sealed class WofSiteTask(int length) : Step
         WofRow.Last = Plan;
         int lay = 0;
         for (int x = Plan.X0; x <= Plan.X1; x++) if (!Navigator.SolidTile(x, Plan.Row)) lay++;
-        for (int k = 0; k <= 8 && column < 0; k++)
-            foreach (int c in new[] { r.Start - r.Dir * (3 + k), r.Start - r.Dir * (3 - k) })
-            {
-                bool lava = false;
-                for (int y = Main.UnderworldLayer - 20; y <= Plan.Row && !lava; y++)
-                    for (int x = c - 1; x <= c + 2 && !lava; x++)
-                        lava = Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava;
-                if (!lava) { column = c; break; }
-            }
-        if (column < 0) column = r.Start - r.Dir * 3;
+        // The hell house goes on the row's start (HellHouseTask.RowSite: behind side, columns Start-side*1..10): the shaft
+        // lands just outside its back door, so the pilot walks in from the shaft and out of the front door onto the row.
+        int side = HellHouseTask.LongSide(Plan);
+        // Lava-free from the underworld line to the row, and no block a pre-hardmode pickaxe cannot cut on the way
+        // down (wrn18_s47: column 1725 went down a crimson chasm, the hellevator stalled at 287 and the dig at 525).
+        // Up to 30 columns further behind; failing that, the column with the fewest such blocks.
+        int bestHard = int.MaxValue, bestC = r.Start - side * 11 - (side > 0 ? 1 : 0);
+        for (int k = 0; k <= 30 && column < 0; k++)
+        {
+            int c = r.Start - side * (11 + k) - (side > 0 ? 1 : 0);
+            bool lava = false;
+            for (int y = Main.UnderworldLayer - 20; y <= Plan.Row && !lava; y++)
+                for (int x = c - 1; x <= c + 2 && !lava; x++)
+                    lava = Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava;
+            if (lava) continue;
+            int hard = 0;
+            for (int y = Landmarks.GroundY(c) - 2; y < Main.UnderworldLayer - 20; y++)
+                for (int x = c; x <= c + 1; x++)
+                    if (Main.tile[x, y].HasTile && UncutTiles.Contains(Main.tile[x, y].TileType)) hard++;
+            if (hard == 0) column = c;
+            else if (hard < bestHard) (bestHard, bestC) = (hard, c);
+        }
+        if (column < 0) column = bestC;
         note = $"site row {Plan.Row} start {Plan.Start} span {Plan.X0}..{Plan.X1}, mouth fit {r.Fit}, {lay} cells to lay; hellevator at column {column}";
         Console.WriteLine("[BossPilot] wof site: " + note + "; " + WofRow.Siting);
         int g = Landmarks.GroundY(column);
@@ -1773,6 +1908,12 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
         if (feet > deepest) { deepest = feet; deepestAt = ticks; }
         if (far && ticks > 3600) { Result = $"fail: dug to row {feet} of {r.Row} in a minute"; return; }
         if (++ticks > 21600 || ticks - deepestAt > 1200) { Result = $"fail: dug to row {feet} of {r.Row} in {ticks / 60} s"; return; }
+        if (ticks % 120 == 1)
+        {
+            int ux = (int)(p.Center.X / 16f);
+            Tile ut = Main.tile[ux, feet];
+            Nav.Log?.Invoke($"dig at {ux},{feet}: grounded {Navigator.Grounded(p)} vy {p.velocity.Y:F2} under {(ut.HasTile ? ut.TileType : -1)} slope {(int)ut.Slope}{(ut.IsHalfBlock ? " half" : "")} held {p.HeldItem.Name} anim {p.itemAnimation}");
+        }
         if (!Navigator.Grounded(p)) return;
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
         // Lava the hellevator's opening let in (wrn15 seeds 15 and 34: it was not there when the column was chosen): a

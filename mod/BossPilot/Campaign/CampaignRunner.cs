@@ -94,6 +94,8 @@ public sealed class CampaignRunner
         public int[] House { get; set; }
         public Dictionary<string, int[]> Houses { get; set; }
         public RowPlan HellRow { get; set; }
+        /// <summary>HellHouseTask.RowSide: the hell house stands on the row's start, its front door this way.</summary>
+        public int HellRowSide { get; set; }
         /// <summary>Where the pilot stood (tile): a loaded character enters at the spawn point and walks back first.</summary>
         public int[] Position { get; set; }
         public List<JsonElement> Timeline { get; set; } = [];
@@ -221,6 +223,7 @@ public sealed class CampaignRunner
             HouseTask.Planned = resumed.Houses ?? [];
             if (resumed.House is { Length: 3 } old) HouseTask.Planned.TryAdd("house", old);
             hellRow = resumed.HellRow;
+            HellHouseTask.RowSide = resumed.HellRowSide;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
                 returnTo = new Point(resumed.Position[0], resumed.Position[1]);
@@ -735,7 +738,10 @@ public sealed class CampaignRunner
             SpawnsEnabled = s.Spawns ?? job.Spawns;
             NoteRoute(segIndex);
             // Not the walk back after a resume: its save would put the next resume at the spawn point.
-            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
+            // A retry of the dirt row (after a timeout or a failure) saves only as its rolling saves do: healthy, nothing
+            // hostile within 12 tiles (rprobe3: a retry's save kept 59 cells laid at whatever life and fight).
+            bool rowRetry = s.Type == "wof_row" && attempt > 0 && (p.statLife < p.statLifeMax2 * 0.6f || HostileNear(p, 12));
+            if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !rowRetry && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
             var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
             Bag.BossAmmo = false;
             Bag.Organize(p);
@@ -1015,8 +1021,8 @@ public sealed class CampaignRunner
             case "desert_bottle":
                 return new DesertBottleTask(s.X, s.Y);
             case "hell_house":
-                // target: build | home | back | arm (HellHouseTask).
-                return new HellHouseTask(s.Target ?? "build");
+                // target: build | home | back | arm (HellHouseTask); built on the Wall of Flesh row's start when there is one.
+                return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
             case "dungeon_bones":
                 return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);
             case "loot":
@@ -1418,6 +1424,7 @@ public sealed class CampaignRunner
                 Avoid = GatherTask.Avoid.Select(a => new[] { a.X, a.Y }).ToList(),
                 Houses = HouseTask.Planned,
                 HellRow = hellRow,
+                HellRowSide = HellHouseTask.RowSide,
                 LastFightAt = lastFightAt is Vector2 f ? new[] { f.X, f.Y } : null,
                 Position = new[] { (int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) - 1 },
                 Timeline = timeline,

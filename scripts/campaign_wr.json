@@ -580,6 +580,19 @@
    "_why": "the Wall of Flesh's dynamite (harness, l260 at the route's gear: 20-24 thrown); Skeletron's drop (value 50000 = 5 gold) pays for 25; waits for the Demolitionist ~300 s at most"
   },
   {
+   "name": "w_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1,
+    "WoodenDoor": 1
+   },
+   "_why": "w_door's station when the bag holds none (wg1_s55: 'no station WorkBenches', then w_hell had no door to hang)"
+  },
+  {
    "name": "w_door",
    "type": "craft",
    "item": "WoodenDoor",
