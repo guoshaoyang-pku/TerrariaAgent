@@ -1241,6 +1241,9 @@ public sealed class CampaignRunner
                 return new DollTask(() => hellRow);
             case "desert_bottle":
                 return new DesertBottleTask(s.X, s.Y);
+            case "loot_audit":
+                // A test, not a route step (LootAuditTask): x = columns either side of the bottle chest.
+                return new LootAuditTask(s.X ?? 250);
             case "hell_house":
                 // target: build | home | back | arm (HellHouseTask); built on the Wall of Flesh row's start when there is one.
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
