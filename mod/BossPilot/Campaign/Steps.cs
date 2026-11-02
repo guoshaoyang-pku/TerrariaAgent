@@ -1586,6 +1586,10 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         var s = new ScenarioConfig { Name = "campaign_" + boss, Boss = boss, Arena = arena, Time = Main.dayTime ? "day" : "night", MaxDurationSeconds = (int)maxSeconds, Until = until, Tactic = tactic ?? "" };
         parts = [e.NpcId, .. e.ExtraPartIds];
         Point at = site();
+        // What the fight starts with (a lost fight's first question: wh_s47_10 lost every time from its checkpoint).
+        Nav.Log?.Invoke($"fight start: life {p.statLife}/{p.statLifeMax2} def {p.statDefense} potions {Enumerable.Range(0, 58).Where(i => p.inventory[i].healLife > 0 && p.inventory[i].potion).Sum(i => p.inventory[i].stack)} "
+            + $"arrows {Enumerable.Range(0, 58).Where(i => p.inventory[i].ammo == AmmoID.Arrow).Sum(i => p.inventory[i].stack)} bow {p.inventory[Kit.BowSlot].Name} weapon {p.inventory[Kit.WeaponSlot].Name} "
+            + $"buffs [{string.Join(",", Enumerable.Range(0, Player.MaxBuffs).Where(i => p.buffType[i] > 0).Select(i => Lang.GetBuffName(p.buffType[i])))}] at {Navigator.NodeOf(p)} site {at} time {(Main.dayTime ? "day" : "night")} {Main.time:F0}");
         // A fight site away from where the summon left the pilot (Skeletron's "dungeon" ground, up to 160 tiles from
         // the Old Man's door): the plan's controller only steps and jumps, so the navigator walks there first
         // (wr9b_s11: summoned 95 tiles off, the pilot spent the fight at the foot of a 5-row step on the way).
