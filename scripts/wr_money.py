@@ -207,10 +207,62 @@ def score(path, near=30, jungle_chests=5, sell_rate=1.0, world=None):
     out["crystals_route"] = sum(1 for x, y in h.get("crystals", ()) if route and min(dist_to_segment(x, y, *leg) for leg in route) <= near)
     out["crystals_shaft"] = sum(1 for x, y in h.get("crystals", ()) if dist_to_segment(x, y, *shaft) <= near
                                 and not (route and min(dist_to_segment(x, y, *leg) for leg in route) <= near))
+    # Explosives found on the way: Dynamite (167) and Bombs (166) in chests within 'near' of the walks, the crawl's
+    # chests or the hellevator column (pots give Bombs, 1-4 on 1 pot in 7 at best: left out).
+    out["dynamite_route"] = out["dynamite_shaft"] = out["bombs"] = 0
+    for c in chests:
+        if locked(walls, my, c):
+            continue
+        on_route = (c["x"], c["y"]) in taken or route and min(dist_to_segment(c["x"], c["y"], *leg) for leg in route) <= near
+        on_shaft = dist_to_segment(c["x"], c["y"], *shaft) <= near
+        if not (on_route or on_shaft):
+            continue
+        for iid, n in c["items"]:
+            if iid == 167:
+                out["dynamite_route" if on_route else "dynamite_shaft"] += n
+            elif iid == 166:
+                out["bombs"] += n
     out["life_by_skeletron"] = min(400, 100 + 20 * (out["crystals_route"] + out["crystals_shaft"]))
     out["total"] = round((out["pyramid"] + out["near_path"] + out["jungle"]) * sell_rate) + out["piles"]
     out["actual_total"] = out["actual_pyramid"] + out["actual_near"] + out["actual_jungle"] + out["piles"]
     return out
+
+
+NON_SOLID = {3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 18, 20, 21, 24, 26, 27, 28, 31, 33, 42, 49, 50, 51, 52, 61, 62, 69, 71, 72,
+             73, 74, 77, 78, 79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101,
+             102, 103, 104, 105, 106, 110, 113, 114, 115, 125, 126, 128, 129, 132, 133, 134, 135, 136, 139, 141, 142,
+             143, 144, 149, 165, 171, 172, 173, 174, 178, 184, 185, 186, 187, 201, 205, 207, 209, 210, 212, 215, 216,
+             217, 218, 219, 220, 227, 228, 231, 233, 236, 237, 238, 240, 241, 242, 243, 244, 245, 246, 247, 254, 269,
+             270, 271, 275, 276, 277, 278, 279, 280, 281, 282, 283, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294,
+             295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 314, 316, 317, 318, 319,
+             320, 323, 324, 330, 331, 332, 333, 334, 335, 337, 338, 339, 349, 352, 354, 355, 356, 358, 359, 360, 361,
+             362, 363, 364, 372, 373, 374, 375, 376, 377, 378, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395}
+
+
+def blast_shaft(world, x, blast=7, near=30):
+    """A dynamite hellevator straight down at column x from the surface to the underworld: tiles within 'blast' of the
+    column are gone (Dynamite's radius), so every cave they cut into opens; flood the open tiles from the shaft inside
+    'near' columns either side. Returns (crystals within 'near' of the column, crystals on a cave the shaft opens,
+    Dynamite in chests on those caves)."""
+    h, walls, tiles, chests = world
+    my = h["maxY"]
+    y0, y1 = int(h["surface"]), my - 200
+    x0, x1 = x - near, x + near
+    seen = set()
+    stack = [(i, j) for i in range(x - blast, x + blast + 1) for j in range(y0, y1)]
+    seen.update(stack)
+    while stack:
+        i, j = stack.pop()
+        for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            if x0 <= a <= x1 and y0 <= b < y1 and (a, b) not in seen:
+                t = tiles[a * my + b] - 1
+                if t < 0 or t in NON_SOLID:
+                    seen.add((a, b))
+                    stack.append((a, b))
+    near_c = [(cx, cy) for cx, cy in h.get("crystals", ()) if abs(cx - x) <= near and y0 <= cy < y1]
+    opened = [c for c in near_c if any((i, j) in seen for i in range(c[0] - 1, c[0] + 3) for j in range(c[1] - 1, c[1] + 3))]
+    dyn = sum(n for c in chests if (c["x"], c["y"]) in seen and not locked(walls, my, c) for i, n in c["items"] if i == 167)
+    return len(near_c), len(opened), dyn
 
 
 def rank_row(path):
@@ -222,7 +274,17 @@ def rank_row(path):
     h = world[0]
     b = dp.scan_world(world)
     o = score(path, world=world)
-    o.update(seed=int(Path(path).parent.parent.name.split("_c")[1]), accepted=b["accepted"], bottle=bool(b["bottles"]))
+    import re
+    walls, chests = world[1], world[3]
+    dyn = [0, 0, 0, 0]
+    for c in chests:
+        if not locked(walls, h["maxY"], c):
+            dyn[layer(h, c["y"])] += sum(n for i, n in c["items"] if i == 167)
+    o.update(seed=int(re.search(r"(\d+)$", Path(path).parent.parent.name).group(1)), accepted=b["accepted"], bottle=bool(b["bottles"]),
+             size=h["maxX"], dynamite_world=dyn, blast_shaft=blast_shaft(world, h["spawnX"]),
+             # The column a runner who knows the map would blast: the most crystals opened within 100 tiles of spawn.
+             best_shaft=max((blast_shaft(world, h["spawnX"] + dx) + (dx,) for dx in range(-100, 101, 10)), key=lambda r: (r[1], -abs(r[3]))), crystals_world=len(h.get("crystals", ())),
+             pyramids=sum(1 for c in chests if c["tile"] in (21, 467) and dp.kind(walls, world[2], h["maxY"], c["x"], c["y"]) == "pyramid"))
     return o
 
 
