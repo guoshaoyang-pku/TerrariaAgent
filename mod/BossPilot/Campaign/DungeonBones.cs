@@ -176,10 +176,11 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
             sub = null;
             return;
         }
-        // Below 60% life (wrn13 seed 15: a Wooden Bow and 120 life against Angry Bones packs and Dark Caster bolts
+        // Below 75% life (wrn13 seed 15: a Wooden Bow and 120 life against Angry Bones packs and Dark Caster bolts
         // died 4 Bones in, and every respawn then died crossing the crimson): back to the entrance, out of the dungeon's
-        // spawns, and wait there until life is back.
-        if (retreat == 0 && atDoor && p.statLife < p.statLifeMax2 * 6 / 10)
+        // spawns, and wait there until life is back. At 60% a 100-life pilot left with 32-44 after the next pack and
+        // died on the walk out (sk2_s34: all three runs, 15-25 tiles under the entrance).
+        if (retreat == 0 && atDoor && p.statLife < p.statLifeMax2 * 3 / 4)
         {
             retreat = 1;
             retreats++;
@@ -195,11 +196,13 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
             {
                 if (sub.Result == null && retreatTicks < 1800)
                 {
+                    if (Combat != null) Combat.NoRest = true;
                     sub.Control(p);
                     return;
                 }
                 retreat = 2;
                 retreatTicks = 0;
+                if (Combat != null) Combat.NoRest = false;
             }
             Brake(p);
             if (p.statLife < p.statLifeMax2 * 9 / 10 && retreatTicks < 60 * 150) return;
@@ -259,7 +262,8 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
             if (seeking && sub.Result == null && Navigator.Grounded(p))
             {
                 Point c = Navigator.NodeOf(p);
-                if (c.Y > Main.worldSurface + Math.Max(8, row) + seekDepth && c.Y > Main.dungeonY + 10 && Main.wallDungeon[Main.tile[c.X, c.Y - 1].WallType])
+                if (c.Y > Main.worldSurface + Math.Max(8, row) + seekDepth && c.Y > Main.dungeonY + 10 && Main.wallDungeon[Main.tile[c.X, c.Y - 1].WallType]
+                    && !InSwing(c))
                 {
                     spot = room = c;
                     seeking = false;
@@ -317,6 +321,22 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
         huntBones0 = Bag.Count(p, ItemID.Bone);
         quietTicks = 0;
         Begin(new HuntTask(new Dictionary<int, int> { [ItemID.Bone] = count }, null, null) { Tether = true }, p);
+    }
+
+    /// <summary>
+    /// Inside a Spike Ball's swing (AI_020: it circles its chain's anchor ai[1], ai[2]) or within 5 tiles of it: no hunting
+    /// spot there (wrn16 k_bones seeds 15 and 55: three of five deaths were Spike Ball passes over the spot).
+    /// </summary>
+    private static bool InSwing(Point c)
+    {
+        Vector2 at = new Vector2(c.X, c.Y) * 16f;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || n.aiStyle != NPCAIStyleID.SpikeBall) continue;
+            Vector2 o = new(n.ai[1], n.ai[2]);
+            if (Vector2.Distance(at, o) < Vector2.Distance(n.Center, o) + 5f * 16f) return true;
+        }
+        return false;
     }
 
     private static int Ammo(Player p)

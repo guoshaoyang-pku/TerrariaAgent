@@ -480,6 +480,19 @@
    "max_seconds": 1500
   },
   {
+   "name": "k_grenades",
+   "type": "buy_dynamite",
+   "item": "Grenade",
+   "count": 100,
+   "sell": [
+    "auto"
+   ],
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the WR carried 95 Grenades from the Demolitionist into Skeletron and the dungeon (12:45); what the coins allow after the junk is sold (sk1_s34: 2 copper, 76 silver of junk). The combat layer throws them at packs and in corridors (Combat.Lob)"
+  },
+  {
    "name": "k_dawn",
    "type": "wait",
    "until": "day",

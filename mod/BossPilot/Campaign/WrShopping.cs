@@ -623,7 +623,7 @@ internal sealed class Arrivals
 /// house, sells `sell` items and buys `count` Dynamite (NPCShopDatabase.RegisterBombGuy: always stocked,
 /// Item.buyPrice 20 silver) through ShopTask. Logs the arrival times, the price paid and the money short.
 /// </summary>
-internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explosiveBudgetSeconds, bool autoSell = false) : Step
+internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explosiveBudgetSeconds, bool autoSell = false, int want = ItemID.Dynamite) : Step
 {
     private enum Phase { Explosive, Wait, Buy }
 
@@ -650,7 +650,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         start = Main.GameUpdateCount;
         coins0 = Purse.Copper(p);
         clock0 = $"{(Main.dayTime ? "day" : "night")} {Main.time:F0}";
-        held0 = Bag.Count(p, ItemID.Dynamite);
+        held0 = Bag.Count(p, want);
         explosives0 = p.inventory.Take(58).Where(it => !it.IsAir && ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]).Select(it => $"{Bag.Name(it.type)} x{it.stack}").ToArray();
         merchant0 = NPC.AnyNPCs(NPCID.Merchant);
         demo0 = NPC.AnyNPCs(NPCID.Demolitionist);
@@ -745,7 +745,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                     var sale = new HashSet<int>(sell);
                     if (autoSell) sale.UnionWith(Purse.Junk(p));
                     (sellableAtShop, _) = Purse.Sellable(p);
-                    shop = new ShopTask(NPCID.Demolitionist, new() { [ItemID.Dynamite] = count }, sale);
+                    shop = new ShopTask(NPCID.Demolitionist, new() { [want] = count }, sale);
                     shop.Nav.Threats = Nav.Threats;
                     shop.Nav.Log = Nav.Log;
                     shop.Combat = Combat;
@@ -771,13 +771,13 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                 // The price while talking to him (Player.GetItemExpectedPrice: his happiness adjusts it).
                 if (p.talkNPC >= 0 && Main.npc[p.talkNPC].type == NPCID.Demolitionist)
                 {
-                    p.GetItemExpectedPrice(new Item(ItemID.Dynamite), out _, out long buy);
+                    p.GetItemExpectedPrice(new Item(want), out _, out long buy);
                     unitPrice = buy;
                 }
                 shop.Control(p);
                 if (shop.Result == null) return;
-                boughtN = Bag.Count(p, ItemID.Dynamite) - held0;
-                int held = Bag.Count(p, ItemID.Dynamite);
+                boughtN = Bag.Count(p, want) - held0;
+                int held = Bag.Count(p, want);
                 Result = held >= count ? "success"
                     : unitPrice > 0 && Purse.Copper(p) < unitPrice ? $"fail: money: {held}/{count} Dynamite, short {Purse.Text((count - held) * unitPrice - Purse.Copper(p))}"
                     : "fail: " + shop.Result;
@@ -886,13 +886,13 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         get
         {
             Player p = Main.LocalPlayer;
-            int missing = Math.Max(0, count - Bag.Count(p, ItemID.Dynamite));
+            int missing = Math.Max(0, count - Bag.Count(p, want));
             long unit = unitPrice > 0 ? unitPrice : 2000;
             var (sellable, top) = Purse.Sellable(p);
             int rooms = HouseTask.Planned.Values.Where(h => h is { Length: 3 }).Sum(h => h[2]);
             return new
             {
-                count, held = Bag.Count(p, ItemID.Dynamite), bought = boughtN,
+                count, held = Bag.Count(p, want), bought = boughtN,
                 coins_start = Purse.Text(coins0), coins_at_shop = shop == null ? null : Purse.Text(coinsAtShop), coins_end = Purse.Text(Purse.Copper(p)),
                 price_each = unitPrice > 0 ? Purse.Text(unitPrice) : null, spent = shop == null ? null : Purse.Text(coinsAtShop - Purse.Copper(p)),
                 sold_for = shop == null ? null : Purse.Text(Purse.Copper(p) - coinsAtShop + (long)boughtN * unitPrice), sellable_at_shop = Purse.Text(sellableAtShop),

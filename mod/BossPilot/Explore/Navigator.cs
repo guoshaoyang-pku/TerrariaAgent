@@ -60,7 +60,7 @@ internal sealed class Navigator
     private Act act;
     private readonly List<Point> work = [];
     private Point lastMineFail = new(-1, -1);
-    private int mineFails;
+    private int mineFails, plugTicks;
     private int workTicks, workLimit, pillarPhase, pillarTries, phaseTicks;
     private bool issued;
     private Point workCell;
@@ -1202,6 +1202,39 @@ internal sealed class Navigator
         workLimit = 0;
     }
 
+    /// <summary>
+    /// Digging down, a block over the head when a walker comes from above: in the shaft it hits the pilot's head where
+    /// the sword cannot reach (jg2_s47: 13 g_gate deaths, each a Face Monster dropping into the shaft on top of the pilot
+    /// mining down). Runners plug the shaft the same way. Placed over at most 60 ticks, then mining goes on.
+    /// </summary>
+    private bool Plug(Player p, Point c)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), row = (int)(p.position.Y / 16f) - 2;
+        if (c.Y * 16 < p.position.Y + p.height || Threats == null || Kit.Blocks(p) == 0 || row < 1)
+        {
+            plugTicks = 0;
+            return false;
+        }
+        if (!SolidTile(x0 - 1, row) || !SolidTile(x1 + 1, row)) return false;
+        bool above = false;
+        foreach (Threat t in Threats.All)
+            if (t.Npc >= 0 && !t.Flyer && t.Track[0].Y < row * 16 && Math.Abs(t.Track[0].X - p.Center.X) < 8 * 16 && p.Center.Y - t.Track[0].Y < 24 * 16)
+                above = true;
+        if (!above) plugTicks = 0;
+        if (!above || plugTicks > 60) return false;
+        for (int x = x0; x <= x1; x++)
+        {
+            if (SolidTile(x, row)) continue;
+            plugTicks++;
+            Brake(p);
+            if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+            Aim(new Point(x, row));
+            p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+            return true;
+        }
+        return false;
+    }
+
     private void StartPillar(Player p, Planner.Step cur)
     {
         act = Act.Pillar;
@@ -1235,6 +1268,11 @@ internal sealed class Navigator
                     return;
                 }
                 Point c = work[0];
+                if (Plug(p, c))
+                {
+                    Mode = "plug";
+                    return;
+                }
                 if (workLimit == 0)
                 {
                     int ticks = new Miner(p, p.inventory[Kit.PickSlot]).Ticks(c.X, c.Y);
