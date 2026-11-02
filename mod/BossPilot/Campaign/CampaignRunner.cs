@@ -1536,7 +1536,9 @@ public sealed class CampaignRunner
         var diff = WorldPrint.Take(p).Diff(resumed.Print);
         Console.WriteLine($"[BossPilot] campaign: restore check {(diff.Count == 0 ? "exact" : "MISMATCH: " + string.Join("; ", diff))}");
         timeline.Add(new { restore = diff.Count == 0 ? "exact" : string.Join("; ", diff), from = resumed.ReloadFrom });
-        if (diff.Count > 0) CheatAudit.Flag("reload restore mismatch", diff.Count);
+        // A print from before WorldPrint version 2 cannot be compared column by column: a note, not a mismatch.
+        int real = diff.Count(l => !l.StartsWith("tiles: not compared"));
+        if (real > 0) CheatAudit.Flag("reload restore mismatch", real);
         string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
         if (diff.Count > 0 && resumed.ReloadFrom != null && File.Exists(tiles))
             Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", WorldPrint.DiffDump(tiles, 40, liquids: false)));

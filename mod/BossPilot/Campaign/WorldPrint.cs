@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Terraria;
+using Terraria.ID;
 
 namespace BossPilot.Campaign;
 
@@ -13,6 +14,8 @@ namespace BossPilot.Campaign;
 /// </summary>
 public sealed class WorldPrint
 {
+    /// <summary>2: liquid-settled cells hashed by wall only (Settles). Columns of an older print are not comparable.</summary>
+    public int Version { get; set; }
     public int[] Columns { get; set; }
     /// <summary>Liquid per type (water, lava, honey, shimmer), summed: a load settles moving liquid between neighbouring
     /// cells (rprobe2: 53 cells, every one a liquid amount, the totals kept), so liquid is compared in sum, not per cell.</summary>
@@ -28,6 +31,7 @@ public sealed class WorldPrint
 
     public static WorldPrint Take(Player p) => new()
     {
+        Version = 2,
         Columns = Enumerable.Range(0, Main.maxTilesX).Select(Column).ToArray(),
         Liquid = Liquids(),
         Chests = Hash(Main.chest.Where(c => c != null).SelectMany(c => new[] { c.x, c.y }.Concat(c.item.SelectMany(i => new[] { i?.type ?? 0, i?.stack ?? 0 })))),
@@ -62,13 +66,27 @@ public sealed class WorldPrint
             for (int y = 0; y < Main.maxTilesY; y++)
             {
                 Tile t = Main.tile[x, y];
-                h = h * 31 + (t.HasTile ? t.TileType + 1 : 0);
                 h = h * 31 + t.WallType;
+                if (Settles(t))
+                {
+                    h = h * 31 - 7;
+                    continue;
+                }
+                h = h * 31 + (t.HasTile ? t.TileType + 1 : 0);
                 h = h * 31 + ((int)t.Slope * 2 + (t.IsHalfBlock ? 1 : 0)) * 2 + (t.HasActuator ? 1 : 0);
             }
             return h;
         }
     }
+
+    /// <summary>
+    /// A cell the world load itself may change (WorldFile.LoadWorld settles liquid): liquid in it, a plant or vine in
+    /// liquid (dropped or reframed on load), or what lava meeting water or honey makes. The checkpoints of the k_bones
+    /// bench differed from their own prints only in such cells (s34: a lava film on the hell row turned to Obsidian on 37
+    /// cells; s47/s55: moss, jungle plants and herbs in lava gone, a vine in water reshaped). The saved .wld and the print
+    /// come from the same tick: the load moved them. These cells count by wall only; liquid is checked in sum (Liquid).
+    /// </summary>
+    private static bool Settles(Tile t) => t.LiquidAmount > 0 || t.HasTile && t.TileType is TileID.Obsidian or TileID.HoneyBlock or TileID.CrispyHoneyBlock;
 
     private static int Hash(IEnumerable<int> xs)
     {
@@ -107,6 +125,8 @@ public sealed class WorldPrint
                 short type = r.ReadInt16(); ushort wall = r.ReadUInt16(); byte liq = r.ReadByte(), bits = r.ReadByte();
                 Tile t = Main.tile[x, y];
                 byte nb = (byte)(t.LiquidType * 16 + (int)t.Slope * 2 + (t.IsHalfBlock ? 1 : 0));
+                bool settled = liq > 0 || type == TileID.Obsidian || type == TileID.HoneyBlock || type == TileID.CrispyHoneyBlock;
+                if (!liquids && settled && Settles(t)) continue;
                 if (type != (t.HasTile ? t.TileType : -1) || wall != t.WallType || (bits & 15) != (nb & 15) || liquids && (liq != t.LiquidAmount || bits != nb))
                 {
                     if (n++ < max) d.Add($"{x},{y}: tile {type}->{(t.HasTile ? t.TileType : -1)} wall {wall}->{t.WallType} liquid {liq}/{bits >> 4}->{t.LiquidAmount}/{t.LiquidType} shape {bits & 15}->{nb & 15}");
@@ -120,7 +140,8 @@ public sealed class WorldPrint
     public List<string> Diff(WorldPrint saved)
     {
         var d = new List<string>();
-        if (saved.Columns?.Length == Columns.Length)
+        if (saved.Version < 2) d.Add("tiles: not compared (print from before version 2)");
+        else if (saved.Columns?.Length == Columns.Length)
         {
             var cols = Enumerable.Range(0, Columns.Length).Where(x => Columns[x] != saved.Columns[x]).ToList();
             if (cols.Count > 0) d.Add($"tiles: {cols.Count} columns differ ({string.Join(",", cols.Take(12))}{(cols.Count > 12 ? ",…" : "")})");
