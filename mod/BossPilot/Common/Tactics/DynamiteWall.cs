@@ -199,7 +199,9 @@ public sealed class DynamiteWall : BossPlan
                 // The WR route's hell house stands on the row behind the start (HellHouseTask.RowSite): a start without
                 // ground for it there loses to any that has it (wg1_s55: open air on both sides of 2160).
                 bool house = Campaign.HellHouseTask.HouseGround(dir > 0 ? sx - 10 : sx + 1, r, sx) == null;
-                score -= lay + 3 * longGaps + 20 * lavaStart + Math.Abs(off) / 10 + (house ? 0 : 400);
+                // ... and a shaft behind it the pickaxe can dig (sa2_s34: crimstone at 223 in every column near 2508).
+                bool shaft = house && Enumerable.Range(0, 31).Any(k => Campaign.WofSiteTask.Uncut(sx - dir * (11 + k) - (dir > 0 ? 1 : 0)) == 0);
+                score -= lay + 3 * longGaps + 20 * lavaStart + Math.Abs(off) / 10 + (house ? 0 : 400) + (shaft ? 0 : 300);
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
                 if (house) houseStarts++;

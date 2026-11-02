@@ -26,6 +26,8 @@ public sealed class RowPlan
     public int PierRow { get; set; }
     /// <summary>Ground row at the shaft's top (read before it was dug). 0: not recorded.</summary>
     public int Top { get; set; }
+    /// <summary>The hellevator's planned column (left of its two; WofSiteTask). 0: not planned.</summary>
+    public int Shaft { get; set; }
 
     /// <summary>The platform row at column x.</summary>
     public int RowAt(int x) => Row;
@@ -1829,6 +1831,16 @@ internal sealed class StubStep(string name, string what) : Step
 /// </summary>
 internal sealed class WofSiteTask(int length) : Step
 {
+    /// <summary>Blocks in the 2-wide shaft at column c, ground to the underworld line, the route's pickaxes do not cut.</summary>
+    public static int Uncut(int c)
+    {
+        int hard = 0;
+        for (int y = Landmarks.GroundY(c) - 2; y < Main.UnderworldLayer - 20; y++)
+            for (int x = c; x <= c + 1; x++)
+                if (Main.tile[x, y].HasTile && UncutTiles.Contains(Main.tile[x, y].TileType)) hard++;
+        return hard;
+    }
+
     /// <summary>Blocks the route's pickaxes do not cut (65%+ power: evil stone and ore, dungeon brick, obsidian, hellstone).</summary>
     private static readonly HashSet<int> UncutTiles = [TileID.Ebonstone, TileID.Crimstone, TileID.Demonite, TileID.Crimtane, TileID.Pearlstone,
         TileID.BlueDungeonBrick, TileID.GreenDungeonBrick, TileID.PinkDungeonBrick, TileID.Obsidian, TileID.Hellstone, TileID.Meteorite, TileID.LihzahrdBrick];
@@ -1860,14 +1872,12 @@ internal sealed class WofSiteTask(int length) : Step
                 for (int x = c - 1; x <= c + 2 && !lava; x++)
                     lava = Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava;
             if (lava) continue;
-            int hard = 0;
-            for (int y = Landmarks.GroundY(c) - 2; y < Main.UnderworldLayer - 20; y++)
-                for (int x = c; x <= c + 1; x++)
-                    if (Main.tile[x, y].HasTile && UncutTiles.Contains(Main.tile[x, y].TileType)) hard++;
+            int hard = Uncut(c);
             if (hard == 0) column = c;
             else if (hard < bestHard) (bestHard, bestC) = (hard, c);
         }
         if (column < 0) column = bestC;
+        Plan.Shaft = column;
         note = $"site row {Plan.Row} start {Plan.Start} span {Plan.X0}..{Plan.X1}, mouth fit {r.Fit}, {lay} cells to lay; hellevator at column {column}";
         Console.WriteLine("[BossPilot] wof site: " + note + "; " + WofRow.Siting);
         int g = Landmarks.GroundY(column);
@@ -1886,14 +1896,29 @@ internal sealed class WofSiteTask(int length) : Step
     public override object Detail => new { note, column, walk_s = Math.Round(walkTicks / 60.0, 1) };
 }
 
-/// <summary>From the hellevator's foot straight down to the Wall of Flesh row's level (a 2-wide shaft, a row at a time).</summary>
-internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
+/// <summary>
+/// Straight down the shaft's planned column (RowPlan.Shaft, two columns wide, a row at a time) as a runner digs a
+/// hellevator: to the underworld (`toHell`, the route's x_hellevator) or on to the Wall of Flesh row's level (w_dig).
+/// Over a cave deeper than a safe fall the navigator takes the pilot down it within two columns of the shaft. Off the
+/// column by more than 2 is a failure (wg1_s34: the navigating hellevator came down 78 columns off). Lava beside or under
+/// the next cells is sealed with blocks (12 at most, then it stops above).
+/// </summary>
+internal sealed class DigToRowTask(Func<RowPlan> plan, bool toHell = false) : Step
 {
-    private int ticks;
+    /// <summary>A fall that hurts starts past 25 tiles (Player.fallStart); 18 leaves room for a jump's height.</summary>
+    private const int SafeFall = 18;
+    private int ticks, c = -1, target, driftTicks, standTicks, top, busyTicks, descendTicks;
+    private bool descending, realign;
+    private float maxDrift;
 
     public override void Start(Player p)
     {
-        if (plan() == null) Result = "fail: no Wall of Flesh site";
+        RowPlan r = plan();
+        if (r == null) { Result = "fail: no Wall of Flesh site"; return; }
+        c = r.Shaft > 0 ? r.Shaft : (int)Math.Round(p.Center.X / 16f) - 1;
+        target = toHell ? Math.Min(r.Row, Main.UnderworldLayer + 2) : r.Row;
+        top = Landmarks.GroundY(c);
+        Nav.Log?.Invoke($"shaft at columns {c},{c + 1} from {Navigator.NodeOf(p)} down to row {target}");
     }
 
     public override void Control(Player p)
@@ -1901,56 +1926,125 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
         Tick++;
         RowPlan r = plan();
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
-        if (feet >= r.Row) { Result = "success"; return; }
-        // Six minutes, or 20 s without a new row (wrn16 seeds 15 and 47 ran out of the old minute 65 and ~790 rows short).
-        // From high up (no hellevator under it: wrn17_s47 fell 4 times digging from row 261) the old minute.
-        if (ticks == 0) far = r.Row - feet > 150;
+        float drift = p.Center.X / 16f - (c + 1);
+        maxDrift = Math.Max(maxDrift, Math.Abs(drift));
+        if (feet >= target && Navigator.Grounded(p)) { Result = "success"; note ??= $"at row {feet}, {drift:+0.0;-0.0} columns off the shaft"; return; }
         if (feet > deepest) { deepest = feet; deepestAt = ticks; }
-        if (far && ticks > 3600) { Result = $"fail: dug to row {feet} of {r.Row} in a minute"; return; }
-        if (++ticks > 21600 || ticks - deepestAt > 1200) { Result = $"fail: dug to row {feet} of {r.Row} in {ticks / 60} s"; return; }
+        // The stall clock stops while the navigator works (a cave's way down, the walk back over the shaft).
+        if (descending || realign) busyTicks++;
+        if (++ticks > 54000 || ticks - deepestAt - busyTicks > 1200) { Result = $"fail: dug to row {feet} of {target} in {ticks / 60} s"; return; }
         if (ticks % 120 == 1)
         {
-            int ux = (int)(p.Center.X / 16f);
-            Tile ut = Main.tile[ux, feet];
-            Nav.Log?.Invoke($"dig at {ux},{feet}: grounded {Navigator.Grounded(p)} vy {p.velocity.Y:F2} under {(ut.HasTile ? ut.TileType : -1)} slope {(int)ut.Slope}{(ut.IsHalfBlock ? " half" : "")} held {p.HeldItem.Name} anim {p.itemAnimation}");
+            Tile ua = Main.tile[c, feet], ub = Main.tile[c + 1, feet];
+            Nav.Log?.Invoke($"dig at {c},{feet} (pilot {p.Center.X / 16f:F1}): grounded {Navigator.Grounded(p)} vy {p.velocity.Y:F2} under {(ua.HasTile ? ua.TileType : -1)}/{(ub.HasTile ? ub.TileType : -1)} held {p.HeldItem.Name} anim {p.itemAnimation}{(descending ? " descending" : "")}");
+        }
+        if (descending)
+        {
+            Nav.Control(p);
+            if (Nav.Arrived && Navigator.Grounded(p)) { descending = false; Nav.Log?.Invoke($"down the cave to row {feet}, {drift:+0.0;-0.0} off"); }
+            else if (Nav.Failure != null || ++descendTicks > 3600) Result = $"fail: no way down the cave under {c},{feet}: {Nav.Failure ?? "a minute"}";
+            return;
         }
         if (!Navigator.Grounded(p)) return;
-        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
-        // Lava the hellevator's opening let in (wrn15 seeds 15 and 34: it was not there when the column was chosen): a
-        // block into every lava cell beside or under the next cells seals it (a placed tile takes the liquid's cell),
-        // then the dig goes on. After 12 seals it stops above: the hell house goes where the pilot stands.
-        for (int x = x0 - 1; x <= x1 + 1; x++)
+        // Above the column's ground (on a hill or an island over it: sa1_s15 dug from row 94 among Harpies) or more than
+        // 2 columns off it (a fight's dodge out of a shallow shaft: sa1_s47): the navigator back onto the shaft's cells,
+        // 15 s at most, then the step fails, logged.
+        if (feet < top - 3 || Math.Abs(drift) > 2f)
+        {
+            int gy = feet < top - 3 ? top : feet;
+            if (!realign || Nav.Goal is not BoxGoal bg || bg.Y0 != gy - 1)
+            {
+                realign = true;
+                Nav.SetGoal(new BoxGoal(c, gy - 1, c + 1, gy - 1));
+                Nav.Log?.Invoke($"back onto the shaft at {c},{gy} from {p.Center.X / 16f:F1},{feet} ({drift:+0.0;-0.0} off)");
+            }
+            Nav.Control(p);
+            if (++driftTicks > (feet < top - 3 || ticks < 600 ? 10800 : 900) || Nav.Failure != null && driftTicks > 120) Result = $"fail: {drift:+0.0;-0.0} columns off the shaft at {c} (row {feet}): {Nav.Failure ?? "15 s"}";
+            return;
+        }
+        realign = false;
+        driftTicks = 0;
+        // Centred within a quarter column: the body (1.25 columns) then stands on the two shaft cells only (sa1_s55: 0.4 off,
+        // it stood on the next column's edge over the mined cells).
+        if (Math.Abs(drift) > 0.25f)
+        {
+            if (drift > 0) p.controlLeft = true; else p.controlRight = true;
+            return;
+        }
+        Brake(p);
+        // Lava the hellevator's opening let in (wrn15 seeds 15 and 34): a block into every lava cell beside or under the
+        // next cells seals it (a placed tile takes the liquid's cell), then the dig goes on; after 12 seals it stops above.
+        for (int x = c - 1; x <= c + 2; x++)
         for (int j = 0; j <= 2; j++)
         {
-            var c = new Point(x, feet + j);
-            Tile lt = Main.tile[c.X, c.Y];
+            var lc = new Point(x, feet + j);
+            Tile lt = Main.tile[lc.X, lc.Y];
             if (lt.HasTile || lt.LiquidAmount == 0 || lt.LiquidType != LiquidID.Lava) continue;
             int block = Bag.FindBlock(p);
-            if (block < 0 || seals >= 12 || !Navigator.InReach(p, c))
+            if (block < 0 || seals >= 12 || !Navigator.InReach(p, lc))
             {
                 Result = "success";
-                note = $"stopped above lava at row {c.Y} ({seals} sealed, row {r.Row})";
+                note = $"stopped above lava at row {lc.Y} ({seals} sealed, target {target})";
                 return;
             }
-            Brake(p);
-            UseAt(p, block, c);
+            UseAt(p, block, lc);
             if (sealTicks++ % 20 == 0) seals++;
             return;
         }
-        for (int x = x0; x <= x1; x++)
+        bool any = false;
+        // The row the body stands on: the feet row, or the next one when the feet row's cells are already open (sa3_s55:
+        // the feet rounded to 334 over mined cells, the body resting on 335 for a minute).
+        int bx0 = Math.Min(c, (int)(p.position.X / 16f)), bx1 = Math.Max(c + 1, (int)((p.position.X + p.width - 1) / 16f));
+        // A cobweb in the body's cells holds it up (sa2_s55: "grounded" at 334 over mined cells for a minute): cut.
+        for (int x = bx0; x <= bx1; x++)
+            for (int y = feet - 3; y <= feet; y++)
+                if (Main.tile[x, y].HasTile && Main.tileCut[Main.tile[x, y].TileType])
+                {
+                    UseAt(p, Kit.PickSlot, new Point(x, y));
+                    return;
+                }
+        if (!Enumerable.Range(bx0, bx1 - bx0 + 1).Any(xx => Main.tile[xx, feet].HasTile && !Main.tileCut[Main.tile[xx, feet].TileType])
+            && Enumerable.Range(bx0, bx1 - bx0 + 1).Any(xx => Main.tile[xx, feet + 1].HasTile)) feet++;
+        for (int x = bx0; x <= bx1; x++)
         {
             Tile t = Main.tile[x, feet];
             if (!t.HasTile) continue;
+            any = true;
             if (t.TileType == TileID.Hellstone) { Result = "success"; note = $"stopped above hellstone at row {feet}"; return; }
-            Brake(p);
+            // The last floor cell over a cave deeper than a safe fall: the navigator takes the pilot down instead.
+            bool last = Enumerable.Range(bx0, bx1 - bx0 + 1).Count(xx => Main.tile[xx, feet].HasTile) == 1;
+            if (last) Nav.Log?.Invoke($"last cell {x},{feet}, bottom {p.Bottom.Y / 16f:F2}, gap {Gap(feet)}");
+            if (last && Gap(feet) is int gap && gap > SafeFall)
+            {
+                int bottom = feet + gap + 1;
+                Nav.SetGoal(new BoxGoal(c - 1, bottom - 1, c + 2, bottom - 1));
+                descending = true;
+                Nav.Log?.Invoke($"cave under {c},{feet}: {gap} rows deep, down by the navigator to row {bottom}");
+                return;
+            }
             UseAt(p, Kit.PickSlot, new Point(x, feet));
             return;
         }
+        // Grounded on neither shaft cell (a platform or a slope's edge?): logged, and a drop through.
+        if (!any && ++standTicks % 60 == 0)
+        {
+            Nav.Log?.Invoke($"standing over open shaft cells at {c},{feet}: {Navigator.Dump(c, feet, 4, 3)}");
+            p.controlDown = true;
+        }
+    }
+
+    /// <summary>Open rows under row `feet` in the shaft's columns (to the first solid tile or liquid, 80 at most).</summary>
+    private int Gap(int feet)
+    {
+        int y = feet + 1;
+        while (y < feet + 80 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
+        return y - feet - 1;
     }
 
     private int seals, sealTicks, deepest, deepestAt;
-    private bool far;
     private string note;
 
-    public override object Detail => new { row = plan()?.Row, seconds = Math.Round(ticks / 60.0, 1), seals, note };
+    public override string Mode => (descending ? "cave:" : "dig:") + Nav.Mode;
+    public override bool UsesItem => !descending;
+    public override object Detail => new { row = plan()?.Row, target, shaft = c, max_drift = Math.Round(maxDrift, 1), seconds = Math.Round(ticks / 60.0, 1), seals, note };
 }

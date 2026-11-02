@@ -444,6 +444,12 @@ public sealed class CampaignRunner
                 }
                 segIndex = to;
             }
+            else if (cur.Spec.Optional && job.StopAfter?.Split('|').Contains(cur.Spec.Label) == true)
+            {
+                // A staged test stops at its last segment whatever came of it (sa1: a failed x_hellevator ran on for hours).
+                Finish($"failed: {cur.Spec.Label} ({result})");
+                return;
+            }
             else if (cur.Spec.Optional) segIndex++;
             else if (director != null)
             {
@@ -510,7 +516,7 @@ public sealed class CampaignRunner
         // A boss fight belongs to the plan (AutoPilot.SetControls): leave its controls alone.
         if (TrialRunner.Instance.Current == TrialRunner.Phase.Fighting) return;
         Navigator.ClearControls(p);
-        Combat.ShaftRules = cur.Exec is HellevatorTask;
+        Combat.ShaftRules = cur.Exec is HellevatorTask or DigToRowTask;
         if (rescue != null)
         {
             rescue.Control(p);
@@ -1012,7 +1018,7 @@ public sealed class CampaignRunner
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
                 return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260);
             case "dig_row":
-                return new DigToRowTask(() => hellRow ?? WofRow.Last);
+                return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
