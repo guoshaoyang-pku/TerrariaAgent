@@ -232,7 +232,11 @@ internal sealed class Combat
             imminent = evadeT >= 0;
         }
         bool engage = false;
-        if (target != null && !target.Turret)
+        // Guarded: a rooted biter is fought too, from outside its reach (standing still), never from inside it.
+        if (Guarded && target != null && target.Turret && target.Npc >= 0 && Main.npc[target.Npc].aiStyle == NPCAIStyleID.ManEater
+            && !Guard.InRootReach(p.Center, Main.npc[target.Npc]) && (Math.Abs(p.velocity.X) < 1.2f || task.UsesItem))
+            engage = true;
+        else if (target != null && !target.Turret)
         {
             bool stationary = Math.Abs(p.velocity.X) < 1.2f || nav.ItemBusy || task.UsesItem;
             engage = stationary && (target.Contact <= Threat.Horizon || Dist(p, target) < 12f * 16f)
@@ -280,7 +284,7 @@ internal sealed class Combat
     {
         if (target == null || p.controlUseItem || p.controlUseTile || task.Nav.ItemBusy || task.UsesItem) return;
         if (p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot && p.selectedItem != Kit.BowSlot && p.selectedItem != grenadeSlot) return;
-        if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f) return; // not coming at us yet
+        if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f && !(Guarded && target.Turret)) return; // not coming at us yet
         Attack(p);
     }
 
@@ -410,7 +414,8 @@ internal sealed class Combat
             NPC n = Main.npc[t.Npc];
             if (n.dontTakeDamage || ignoreUntil.TryGetValue(t.Npc, out int until) && tick < until) continue;
             float d = Vector2.Distance(n.Center, p.Center);
-            if (d > Engage && t.Contact > Threat.Horizon) continue;
+            // Guarded: a rooted biter from outside its ~30-tile reach, up to 40 tiles.
+            if (d > (Guarded && n.aiStyle == NPCAIStyleID.ManEater ? 40f * 16f : Engage) && t.Contact > Threat.Horizon) continue;
             // Sword when the box will be in swing reach within a few ticks (never on turrets), else the bow.
             HitBox soon = t.Track[Math.Min(6, Threat.Horizon)];
             // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.

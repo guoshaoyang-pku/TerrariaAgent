@@ -35,8 +35,15 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
             new(NPCID.AngryBones, 22, 0, 10, true), new(NPCID.CursedSkull, -20, -6, 15)]),
         ["hornets"] = ("jungle", [new(NPCID.Hornet, 20, -8), new(NPCID.Hornet, -22, -6), new(NPCID.Hornet, 24, -12, 10),
             new(NPCID.Hornet, -18, -12, 20)]),
-        ["maneaters"] = ("jungle", [new(NPCID.ManEater, 9, 0, 0, true), new(NPCID.ManEater, -10, 0, 0, true),
+        // Rooted out of reach (natural spawns come off-screen; a pilot meets one by walking up to it): waiting, the
+        // plant is fought from where it stands; walking, the way passes them (gr1-gr6: rooted 8-9 tiles from a waiting
+        // pilot, inside both reaches, 9-22/24 deaths whatever it did).
+        ["maneaters"] = ("jungle", [new(NPCID.ManEater, 24, 0, 0, true), new(NPCID.ManEater, -26, 0, 0, true),
             new(NPCID.Hornet, 22, -8, 5), new(NPCID.JungleSlime, -16, 0, 10, true)]),
+        ["maneaters_walk"] = ("jungle", [new(NPCID.ManEater, 16, 0, 0, true), new(NPCID.ManEater, -18, 0, 0, true),
+            new(NPCID.Hornet, 22, -8, 5), new(NPCID.Hornet, -22, -8, 10)]),
+        ["bones_walk"] = ("dungeon", [new(NPCID.AngryBones, 14, 0, 0, true), new(NPCID.AngryBonesBig, -16, 0, 0, true),
+            new(NPCID.AngryBonesBigMuscle, 22, 0, 10, true), new(NPCID.CursedSkull, -20, -6, 15)]),
     };
 
     private static readonly Dictionary<string, Point> sites = [];
@@ -44,7 +51,7 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
     private Spawn[] wave;
     private readonly HashSet<int> spawned = [], ours = [];
     private Point site;
-    private int life0, kills, spawns;
+    private int life0, kills, spawns, reach;
     private string note;
 
     public override void Start(Player p)
@@ -116,6 +123,10 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
                 Nav.Log?.Invoke($"bench spawn {Lang.GetNPCNameValue(s.Type)}#{i} at {at.X - site.X},{at.Y - site.Y}");
             }
         }
+        // Diagnostics: how far a rooted plant's head gets from its root (Guard.Reach's model).
+        foreach (int i in ours)
+            if (Main.npc[i].active && Main.npc[i].aiStyle == NPCAIStyleID.ManEater)
+                reach = Math.Max(reach, (int)Vector2.Distance(Main.npc[i].Center, Guard.Root(Main.npc[i])));
         foreach (int i in ours.ToList())
             if (!Main.npc[i].active || Main.npc[i].life <= 0)
             {
@@ -130,17 +141,17 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
 
     private void Wait(Player p)
     {
-        if (mode == "walk") Walk(p);
+        if (mode == "walk" || scenario.EndsWith("_walk")) Walk(p);
         else if (Guard != null) Guard.Idle(p, this);
         else Brake(p);
     }
 
-    /// <summary>Walk mode: back and forth 20 tiles either side of the site (travel under attack).</summary>
+    /// <summary>Walk mode (and "_walk" scenarios): back and forth 30 tiles either side of the site (travel under attack).</summary>
     private int walkDir = 1;
 
     private void Walk(Player p)
     {
-        int gx = site.X + walkDir * 20;
+        int gx = site.X + walkDir * 30;
         if (Nav.Goal is not BoxGoal b || b.X0 != gx) Nav.SetGoal(new BoxGoal(gx, site.Y - 4, gx, site.Y + 4));
         Nav.Control(p);
         if (Nav.Arrived || Nav.Failure != null) walkDir = -walkDir;
@@ -155,6 +166,16 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
     {
         Point want = new(site.X + s.Dx, site.Y + s.Dy);
         if (s.Type == NPCID.BoneSerpentHead) return want;
+        // A rooted plant: on any floor (2 rows of air) nearest the offset, at least as far out as the offset (a waiting
+        // pilot starts out of its ~22-tile reach when the offset says so) and at most 10 columns further.
+        if (s.Type == NPCID.ManEater)
+            for (int k = 0; k <= 10; k++)
+            {
+                int x = want.X + Math.Sign(s.Dx) * k;
+                for (int dy = 0; dy <= 15; dy++)
+                    foreach (int yy in new[] { site.Y + dy, site.Y - dy })
+                        if (Clear(x, yy, 2, 1) && Navigator.SolidTile(x, yy + 1)) return new Point(x, yy);
+            }
         if (!s.Floor)
         {
             Point best = want;
@@ -251,5 +272,5 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
         return true;
     }
 
-    public override object Detail => new { scenario, mode, site = new[] { site.X, site.Y }, kills, spawns, left = ours.Count, note };
+    public override object Detail => new { scenario, mode, site = new[] { site.X, site.Y }, kills, spawns, reach, left = ours.Count, note };
 }

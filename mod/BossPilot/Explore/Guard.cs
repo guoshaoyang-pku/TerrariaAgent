@@ -12,21 +12,26 @@ namespace BossPilot.Explore;
 /// the step's timers and plan hold, and digging or building resumes where it was) and hands the controls back when it is
 /// over. The guard adds:
 /// <list type="bullet">
-/// <item>Grenades at worms (<see cref="Combat.Guarded"/>): a Bone Serpent's segments share one life and a grenade bursts
-/// on the first it touches.</item>
+/// <item>Grenades at worms; rooted biters (Man Eaters) fought from outside their reach, up to 40 tiles
+/// (<see cref="Combat.Guarded"/>), with the reach modelled as the game moves the head (<see cref="Reach"/>, ~30 tiles for a
+/// Man Eater) for the navigator's pricing too (<see cref="NavGrid.RootReach"/>).</item>
 /// <item>Terrain (<see cref="Veto"/>): every tick, the step's or the fight's move is rolled 40 ticks ahead; one that ends
-/// in lava, in a fall the pilot's life cannot take, or (under 60 life) on spikes is dropped when letting go is safer.</item>
-/// <item>Idle stance (<see cref="Idle"/>, underworld only): a step that waits (the Guide's walk home, night) waits in a
-/// pillbox near where it stopped: two cells of floor walled both sides and roofed, a one-row window at chest height in each
-/// wall, blocks from the bag or dug from under the floor. A worm (it bores through) opens the wall toward it and the roof for
-/// grenades and jumps, and the box is shut again 5 s after it is gone. <see cref="Release"/> mines the box when the wait ends.</item>
+/// in lava, in a fall the pilot's life cannot take, off a ledge onto spikes, or (under 60 life) on spikes is dropped when
+/// letting go is safer.</item>
+/// <item>Kiting (<see cref="Kite"/>, not in the underworld): a walker closing from one side is backed away from at a run
+/// while the bow fires.</item>
+/// <item>Idle stance (<see cref="Idle"/> from a waiting step, <see cref="Release"/> when the wait ends): in the underworld
+/// and the dungeon a pillbox near where it stopped: two cells of floor walled both sides and roofed, a one-row window at
+/// chest height in each wall, blocks from the bag or dug from under the floor. What comes through walls (a worm; in the
+/// dungeon a Dark Caster's spheres or a Cursed Skull) opens the wall toward it and the roof (in the dungeon the pilot
+/// steps four columns out), and the box shuts again after. Elsewhere: out of every rooted biter's reach.</item>
 /// </list>
-/// GuardBench (scripts/guard_bench.py on pro5k, 24 trials a scenario, 145 s of waves every 20 s): deaths 44 standing ->
-/// 22 guarded; Hellbats 7 -> 0, Bone Serpent 14 -> 1 (18/24 in a second base run), hell mix 9 -> 3, Demons 0 -> 0
-/// (73 -> 0 damage a trial); dungeon and jungle stand as before (Man Eaters 11 vs 9-17 across identical runs: noise). Tried and dropped: a nook (back wall and roof, open front: it hid the Demons and bats
-/// from the bow, 8/12 deaths), the box in the dungeon (Cursed Skulls and Water Spheres pass walls: 9-12/12), escaping a
-/// Man Eater's reach (the way out passes the other: 8-12/12), opening the box for Fire Imps (the bats come in), casters
-/// first in the target order (the bats chew on a pilot shooting at a far Demon).
+/// GuardBench (scripts/guard_bench.py on pro5k, waves every 20 s for 145 s; scripts/guard_pool.py; 96 standing vs 48
+/// guarded trials a scenario): deaths hell 33% -> 11% (Hellbats 26% -> 0, Bone Serpent 66% -> 17%, mix 39% -> 29%),
+/// dungeon 11% -> 4% (Angry Bones waiting 8% -> 0, walking 25% -> 12%, casters 0 -> 0), jungle 39% -> 6% (Man Eaters
+/// waiting 43% -> 4%, walking past 75% -> 12%). Tried and dropped: a nook with an open front (hid flyers from the bow), a
+/// roofless barricade (Angry Bones jump taller walls), staying in a half-opened box with casters around (Bones walked in),
+/// opening the box for Fire Imps (the bats come in), casters first in the target order.
 /// </summary>
 internal sealed class Guard
 {
@@ -37,6 +42,7 @@ internal sealed class Guard
     {
         Combat = combat;
         combat.Guarded = true;
+        NavGrid.RootReach = Reach;
     }
 
     private enum Phase { Find, Go, Build, Hold, Open }
@@ -67,12 +73,13 @@ internal sealed class Guard
         // Only in the underworld: its killers (Hellbats, Lava Slimes, Demons' bodies) keep to tiles, while the dungeon's
         // Cursed Skulls and Water Spheres pass walls (gb5: casters 9/12 deaths in the box, 0/12 standing), and a jungle
         // Man Eater's reach leaves no box spot (gb4/gb5: 8-12/12 against 5/12 standing). Elsewhere it stands as before.
-        if (!p.ZoneUnderworldHeight && phase is Phase.Find)
+        if (!p.ZoneUnderworldHeight && !InDungeon(p) && phase is Phase.Find)
         {
             Combat.Hold = false;
-            Brake(p);
+            OutOfReach(p, step);
             return;
         }
+        if (phase is Phase.Find) dungeon = !p.ZoneUnderworldHeight;
         phaseTicks++;
         Navigator nav = step.Nav;
         Point me = Navigator.NodeOf(p);
@@ -166,8 +173,22 @@ internal sealed class Guard
                         Swing(p, cell);
                         return;
                     }
+                // In the dungeon out of the half-box too, four columns through the open side: Angry Bones walked into it
+                // while Water Spheres and Skulls hit the pilot standing there (gr9/gr10 casters: 52/72 deaths, 328 Bones hits;
+                // standing in the open 0/96). It comes back 10 s after the last of them.
+                if (dungeon)
+                {
+                    int ox = spot.X + side * 4;
+                    if (Math.Abs(me.X - ox) > 1 && phaseTicks < 600)
+                    {
+                        if (nav.Goal is not BoxGoal ob || ob.X0 != ox - 1) nav.SetGoal(new BoxGoal(ox - 1, spot.Y - 2, ox + 1, spot.Y + 2));
+                        nav.Control(p);
+                        if (Caster(p) != null) casterGone = 0;
+                        return;
+                    }
+                }
                 if (Caster(p) != null) { casterGone = 0; Brake(p); return; }
-                if (++casterGone < 300) { Brake(p); return; }
+                if (++casterGone < (dungeon ? 600 : 300)) { Brake(p); return; }
                 Log?.Invoke("guard: casters gone; closing the box");
                 Set(Phase.Go);
                 return;
@@ -177,7 +198,7 @@ internal sealed class Guard
                 if (!open && Caster(p) is NPC c)
                 {
                     side = c.Center.X < p.Center.X ? -1 : 1;
-                    Log?.Invoke($"guard: {Lang.GetNPCNameValue(c.type)} bores through the walls; opening the {(side < 0 ? "left" : "right")} one");
+                    Log?.Invoke($"guard: {Lang.GetNPCNameValue(c.type)} comes through the walls; opening the {(side < 0 ? "left" : "right")} one");
                     casterGone = 0;
                     Set(Phase.Open);
                     return;
@@ -197,17 +218,33 @@ internal sealed class Guard
     /// open: a Fire Imp's Burning Sphere that comes through is popped by the sword, while an open side lets the Hellbats in
     /// (gb6 hell_mix: 73 bat hits after opening for imps, 4 sphere hits).
     /// </summary>
-    private static NPC Caster(Player p)
+    private NPC Caster(Player p)
     {
         NPC best = null;
         float bd = 40f * 16f;
         foreach (NPC n in Main.npc)
         {
-            if (!n.active || n.friendly || n.aiStyle != NPCAIStyleID.Worm || n.damage <= 0) continue;
+            // In the dungeon's barricade also what flies through walls: a Dark Caster's Water Spheres, Cursed Skulls.
+            bool through = n.aiStyle == NPCAIStyleID.Worm || dungeon && (n.aiStyle == 9 || n.type is NPCID.DarkCaster or NPCID.CursedSkull);
+            if (!n.active || n.friendly || !through || n.damage <= 0 && n.aiStyle != 9) continue;
             float d = Vector2.Distance(n.Center, p.Center);
             if (d < bd) { bd = d; best = n; }
         }
         return best;
+    }
+
+    /// <summary>
+    /// In the dungeon (gr7/gr8: 310-344 Angry Bones hits a 48-trial wait, standing and dodging): the same box, opened (wall
+    /// and roof) for what comes through walls there too, Dark Casters' spheres and Cursed Skulls. A roofless barricade
+    /// five rows high lost: AI_003 walkers jump higher the taller the wall, and dropped in beside the pilot (gq7).
+    /// </summary>
+    private bool dungeon;
+
+    /// <summary>The dungeon zone, or a dungeon wall behind the pilot (ZoneDungeon needs the brick count and depth).</summary>
+    private static bool InDungeon(Player p)
+    {
+        Point c = p.Center.ToTileCoordinates();
+        return p.ZoneDungeon || WorldGen.InWorld(c.X, c.Y) && Main.wallDungeon[Main.tile[c.X, c.Y].WallType];
     }
 
     private int L => spot.X - 1;
@@ -269,8 +306,9 @@ internal sealed class Guard
             if (placed.Count > 0) Log?.Invoke($"guard: left {placed.Count} blocks standing (20 s)");
             placed.Clear();
             Set(Phase.Find);
-            anchor = spot = new Point(-1, -1);
+            anchor = spot = escape = new Point(-1, -1);
             bad.Clear();
+            badEscape.Clear();
             releaseTicks = 0;
             return false;
         }
@@ -287,6 +325,93 @@ internal sealed class Guard
     }
 
     private int releaseTicks;
+
+    // ---------------------------------------------------------------- rooted biters
+
+    /// <summary>
+    /// A rooted lunger's reach in world px around its root tile. NPC.AI aiStyle 13 steers the head's top-left toward the
+    /// player's direction clamped to a radius (Man Eater 250, Snatcher 150, Angry Trapper 500, others 175; x1.3 for 150
+    /// ticks of every 450) with bang-bang acceleration (0.035 a tick, 0.05 the Trapper) up to a speed cap (3, 4, 2), so it
+    /// overshoots by up to cap^2/(2 acc) (Man Eater ~130 px): measured 457-491 px root to head (gq5), against the
+    /// 22 tiles the navigator priced. Plus the head's and the pilot's half widths.
+    /// </summary>
+    public static float Reach(NPC n)
+    {
+        (float r, float acc, float cap) = n.type switch
+        {
+            NPCID.ManEater => (250f, 0.035f, 3f),
+            NPCID.AngryTrapper => (500f, 0.05f, 4f),
+            NPCID.Snatcher => (150f, 0.035f, 2f),
+            _ => (175f, 0.035f, 2f),
+        };
+        return r * 1.3f + cap * cap / (2f * acc) + n.width * 0.5f + 12f;
+    }
+
+    public static Vector2 Root(NPC n) => new(n.ai[0] * 16f + 8f, n.ai[1] * 16f + 8f);
+
+    /// <summary>`at` lies within the reach of `only`, or of any live rooted lunger.</summary>
+    public static bool InRootReach(Vector2 at, NPC only = null)
+    {
+        if (only != null) return Vector2.Distance(Root(only), at) < Reach(only);
+        foreach (NPC n in Main.npc)
+            if (n.active && !n.friendly && n.aiStyle == NPCAIStyleID.ManEater && Vector2.Distance(Root(n), at) < Reach(n)) return true;
+        return false;
+    }
+
+    private Point escape = new(-1, -1);
+    private int escapeTicks;
+    private readonly HashSet<Point> badEscape = [];
+
+    /// <summary>
+    /// Waiting outside the underworld: inside a rooted lunger's reach (gr1/gr4: a wait 9-10 tiles from two Man Eaters,
+    /// 9-17/24 deaths standing in their reach and dodging), walk to the nearest standing node out of every reach (the
+    /// navigator prices the reaches as walls, so the way out keeps clear of the others) and wait there; the fight shoots
+    /// the plant from outside (Combat.Guarded engages turrets out of their reach). Out of every reach it stands as before.
+    /// </summary>
+    private void OutOfReach(Player p, TaskExec step)
+    {
+        if (!InRootReach(p.Center))
+        {
+            escape = new Point(-1, -1);
+            Brake(p);
+            return;
+        }
+        if (escape.X < 0 || ++escapeTicks > 1200 || step.Nav.Failure != null)
+        {
+            if (escape.X >= 0)
+            {
+                badEscape.Add(escape);
+                Log?.Invoke($"guard: no way out of reach to {escape} ({step.Nav.Failure ?? "20 s"})");
+            }
+            escape = PickEscape(p);
+            escapeTicks = 0;
+            if (escape.X < 0) { Brake(p); return; }
+            Log?.Invoke($"guard: in a rooted biter's reach at {Navigator.NodeOf(p)}; out to {escape}");
+            step.Nav.SetGoal(new BoxGoal(escape.X - 1, escape.Y, escape.X + 1, escape.Y));
+        }
+        step.Nav.Control(p);
+    }
+
+    private Point PickEscape(Player p)
+    {
+        Point me = Navigator.NodeOf(p);
+        float best = float.MaxValue;
+        Point pick = new(-1, -1);
+        for (int dx = -50; dx <= 50; dx++)
+        for (int dy = -15; dy <= 15; dy++)
+        {
+            int x = me.X + dx, y = me.Y + dy;
+            if (!WorldGen.InWorld(x, y, 25) || badEscape.Contains(new Point(x, y)) || !Stand(x, y) || LavaNear(x, y)) continue;
+            if (InRootReach(new Vector2(x * 16 + 16, y * 16 - 5))) continue;
+            float score = Math.Abs(dx) + Math.Abs(dy) * 2f;
+            if (score < best)
+            {
+                best = score;
+                pick = new Point(x, y);
+            }
+        }
+        return pick;
+    }
 
     /// <summary>The spot nearest the anchor (12 columns, 4 rows) that <see cref="Good"/> accepts, fewest blocks first.</summary>
     private bool Pick()
@@ -397,6 +522,60 @@ internal sealed class Guard
         return false;
     }
 
+    // ---------------------------------------------------------------- kiting walkers
+
+    private int kiteTicks, kiteCool;
+
+    /// <summary>
+    /// Before the fight's and the step's own controls: a ground walker (AI_003: Angry Bones, zombies, skeletons) closing
+    /// within 3-9 tiles on the pilot's row from one side, with four standing nodes free behind the pilot and nothing
+    /// walking in from that side: back off from it at a run while the bow keeps firing (the caller then runs only
+    /// Combat.Overlay). Walkers top out under the pilot's run speed, so the gap holds; at most 4 s at a time, then 2 s of
+    /// whatever else. gr13/gr14 bones_walk: 309 Angry Bones hits in 48 walks, mostly a hit every 40 ticks in melee.
+    /// </summary>
+    public bool Kite(Player p)
+    {
+        if (kiteCool > 0) { kiteCool--; return false; }
+        if (p.ZoneUnderworldHeight) return false; // no walkers there; the box handles the rest
+        if (!Navigator.Grounded(p) || p.wet || Combat.Hold) { kiteTicks = 0; return false; }
+        NPC near = null;
+        float nd = 9f * 16f;
+        int left = 0, right = 0;
+        foreach (Threat t in Combat.Threats.All)
+        {
+            if (t.Npc < 0 || !t.Ground) continue;
+            NPC n = Main.npc[t.Npc];
+            if (n.aiStyle != NPCAIStyleID.Fighter || Math.Abs(n.Bottom.Y - p.Bottom.Y) > 40f) continue;
+            float dx = n.Center.X - p.Center.X;
+            if (Math.Abs(dx) < 12f * 16f) { if (dx < 0) left++; else right++; }
+            float d = Math.Abs(dx);
+            if (d > 3f * 16f && d < nd && Math.Sign(n.velocity.X) == -Math.Sign(dx))
+            {
+                nd = d;
+                near = n;
+            }
+        }
+        if (near == null || left > 0 && right > 0) { kiteTicks = 0; return false; }
+        int away = near.Center.X < p.Center.X ? 1 : -1;
+        Point me = Navigator.NodeOf(p);
+        for (int k = 1; k <= 4; k++)
+            if (!Stand(me.X + away * k, me.Y) && !Stand(me.X + away * k, me.Y - 1) && !Stand(me.X + away * k, me.Y + 1))
+            {
+                kiteTicks = 0;
+                return false;
+            }
+        if (++kiteTicks > 240)
+        {
+            kiteTicks = 0;
+            kiteCool = 120;
+            return false;
+        }
+        if (kiteTicks == 1) Log?.Invoke($"guard: kiting {(away > 0 ? "right" : "left")} from {Lang.GetNPCNameValue(near.type)} at {nd / 16f:F1} tiles");
+        p.controlLeft = away < 0;
+        p.controlRight = away > 0;
+        return true;
+    }
+
     // ---------------------------------------------------------------- terrain guard
 
     private int vetoes;
@@ -427,17 +606,21 @@ internal sealed class Guard
         Brake(p);
     }
 
-    /// <summary>0 safe, 1 hurt tiles, 2 a fall that leaves under 10 life, 3 lava, within 40 ticks of holding `c`.</summary>
+    /// <summary>0 safe, 1 hurt tiles, 2 a fall that leaves under 10 life or lands on hurt tiles, 3 lava, within 40 ticks of holding `c`.</summary>
     private static int Danger(Player p, MoveStats m, Input c)
     {
         SimState s = SimState.From(p);
+        float top = s.Pos.Y;
         int worst = 0;
         for (int t = 0; t < 40; t++)
         {
             Kinematics.Step(ref s, m, c);
             if (s.Lava) return 3;
             if (s.Damage >= p.statLife - 10) worst = Math.Max(worst, 2);
-            if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) worst = Math.Max(worst, 1);
+            top = Math.Min(top, s.Pos.Y);
+            // Off a ledge onto spikes or thorns (two rows or more down): vetoed whatever the life, unlike walking a spiked
+            // floor the navigator priced (dungeon spike pits, jungle thorn drops).
+            if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) worst = Math.Max(worst, s.Pos.Y - top >= 32f ? 2 : 1);
         }
         return worst;
     }

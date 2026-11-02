@@ -617,6 +617,14 @@ public sealed class CampaignRunner
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             return;
         }
+        // Guarded: a walker closing from one side is kited (backing off at a run while the bow fires on the free channel).
+        if (cur.Guard != null && cur.Guard.Kite(p))
+        {
+            cur.Combat.Overlay(p, cur.Exec);
+            cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
+            cur.Guard.Veto(p);
+            return;
+        }
         if (cur.Fighting)
         {
             cur.Combat.Fight(p);
