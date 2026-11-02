@@ -168,6 +168,15 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 // out of the open door onto the start cell, and the fight began there at 102/160 life, dead in 6-13 s).
                 if (HellHouseTask.Door is not (int dx, int top, int outDir)) { Result = "fail: no front door"; return; }
                 int lb = Bag.Find(p, it => it.type == ItemID.LavaBucket);
+                // Out of the house before a bucket (wu_s47_9: through the open door, unhurt): wait off the row again
+                // until he is home, the lava kept in the bucket.
+                if (lb >= 0 && !poured && !InHouse(g))
+                {
+                    Nav.Log?.Invoke($"guide_lava: the Guide left the house ({g.Center / 16f}): waiting again");
+                    waitLimit = 0;
+                    Set(Phase.Wait);
+                    return;
+                }
                 if (lb >= 0 && !poured)
                 {
                     // Into the room cell nearest him that a bucket reaches from one cell outside the door, 4 in at most
@@ -189,6 +198,16 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                         return;
                     }
                     Brake(p);
+                    // The front door shut first, the lava poured through it (a bucket needs no way through): an open door
+                    // swung in does not shut on the Guide or the lava's cell (WorldGen.CloseDoor: Collision.EmptyTile over
+                    // its cells), and he walked out of it (wu_s47_1/9).
+                    if (Main.tile[dx, top].HasTile && Main.tile[dx, top].TileType == TileID.OpenDoor && phaseTicks < 1800)
+                    {
+                        Navigator.Aim(new Point(dx, top + 1));
+                        p.controlUseTile = phaseTicks % 2 == 1;
+                        if (phaseTicks % 20 == 19) WorldGen.CloseDoor(dx, top);
+                        return;
+                    }
                     UseAt(p, lb, cell);
                     if (phaseTicks % 60 == 1) Nav.Log?.Invoke($"lava into the room at {cell} (Guide {g.Center / 16f}, life {g.life}) from {p.Center / 16f}");
                     return;
@@ -211,7 +230,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 }
                 // The door shut on it (the headless right click: WorldGen.CloseDoor), then off along the row and healed.
                 Tile d = Main.tile[dx, top];
-                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < 120)
+                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < 1200)
                 {
                     Brake(p);
                     Navigator.Aim(new Point(dx, top + 1));
