@@ -22,6 +22,84 @@ public abstract class PilotPlan : BossPlan
 
     protected virtual void Begin(Player p, FightContext ctx) { }
 
+    /// <summary>The plan runs the stuck escape below (Skeletron: kg grid, every loss pinned in a pit).</summary>
+    protected virtual bool Escapes => false;
+
+    private int stuckTicks, escapeTicks = -1, escapeTries, escapeDir, cooldown, lastLife, lastHurt = -1000, cadence;
+    private Vector2 escapeFrom;
+
+    /// <summary>
+    /// Stuck: under 0.4 px/tick across for 15 ticks on the ground while the plan presses left or right, or two hits 36-44
+    /// ticks apart (a hit at every end of the immunity: something sits on the pilot). Then, overriding the planner's keys:
+    /// a full jump and, in the air, the bottle's jump (Bottles.Climb's release-and-press), toward the goal or away from the
+    /// boss; still within 3 tiles across of the start after it, a block placed as a step in front at the feet and the jump again;
+    /// after that the other way. 60 ticks between escapes. (kg: the planner held "right, no jump" in a pit at x 813 while
+    /// the spinning head hit it every 40 ticks until it died, at 160 to 320 life alike.)
+    /// </summary>
+    private void Escape(Player p, NPC boss, in Goal g)
+    {
+        int t = ++escapeClock;
+        if (p.statLife < lastLife)
+        {
+            int gap = t - lastHurt;
+            cadence = gap is >= 36 and <= 44 ? cadence + 1 : 0;
+            lastHurt = t;
+        }
+        lastLife = p.statLife;
+        bool grounded = p.velocity.Y == 0f;
+        if (escapeTicks < 0)
+        {
+            if (cooldown > 0) { cooldown--; return; }
+            // Pressing a way but not moving (the plan's own keys this tick): standing still to shoot is not stuck (se2: a
+            // test on the goal's distance alone fired on every planned stop, 1/20 and 0/20).
+            bool pressing = p.controlLeft != p.controlRight;
+            stuckTicks = grounded && pressing && Math.Abs(p.velocity.X) < 0.4f ? stuckTicks + 1 : 0;
+            if (stuckTicks < 15 && cadence < 1) return;
+            escapeTicks = 0;
+            escapeTries = 0;
+            escapeFrom = p.Center;
+            escapeDir = p.controlLeft != p.controlRight ? (p.controlRight ? 1 : -1) : boss != null && boss.Center.X > p.Center.X ? -1 : 1;
+            Trace.Line($"escape: stuck at {p.Center / 16f} (speed {p.velocity.X:F2}, {stuckTicks} ticks, cadence {cadence}), dir {escapeDir}");
+            stuckTicks = 0;
+            cadence = 0;
+        }
+        escapeTicks++;
+        p.controlLeft = escapeDir < 0;
+        p.controlRight = escapeDir > 0;
+        if (escapeTries == 1 && escapeTicks <= 12)
+        {
+            // A step: a block in front of the feet (the column ahead, the feet's row), then jump.
+            int fx = (int)((p.Center.X + escapeDir * 20f) / 16f), fy = (int)((p.Bottom.Y - 8f) / 16f);
+            p.controlJump = false;
+            if (!Explore.Navigator.SolidTile(fx, fy) && Explore.Kit.Blocks(p) > 0)
+            {
+                if (p.itemAnimation == 0) p.selectedItem = Explore.Kit.BlockSlot;
+                Explore.Navigator.Aim(new Point(fx, fy));
+                p.controlUseItem = p.selectedItem == Explore.Kit.BlockSlot;
+            }
+            return;
+        }
+        int j = escapeTries == 1 ? escapeTicks - 12 : escapeTicks;
+        p.controlJump = j <= 18 || Common.Movement.Bottles.Climb(grounded, p.jump, j == 20, Common.Movement.Bottles.Used(p), Common.Movement.Bottles.Of(p).Length) && j > 21;
+        if (j < 45 && !(grounded && j > 25)) return;
+        // Landed (or 45 ticks): out if the pilot got clear of where it was stuck.
+        // Out means across: a hop straight up landed back in the same pit (se1 s55 x 628).
+        bool outOf = Math.Abs(p.Center.X - escapeFrom.X) > 48f;
+        if (outOf || escapeTries >= 2)
+        {
+            Trace.Line($"escape: {(outOf ? "out" : "gave up")} after {escapeTries + 1} tries at {p.Center / 16f}");
+            escapeTicks = -1;
+            cooldown = 60;
+            return;
+        }
+        escapeTries++;
+        if (escapeTries == 2) escapeDir = -escapeDir;
+        escapeTicks = 0;
+        escapeFrom = p.Center;
+    }
+
+    private int escapeClock;
+
     /// <summary>False for a fight that never stands still (the Wall of Flesh): an errand back to a fixed spot runs into the boss.</summary>
     protected virtual bool TakesErrands => true;
 
@@ -47,6 +125,7 @@ public abstract class PilotPlan : BossPlan
         }
         Planner.Drive(p, g, ctx.Tick);
         Gun.Fire(p, aim, shoot);
+        if (Escapes) Escape(p, boss, g);
         // Player.Update reads controlQuickHeal after ResetControls and before PlayerLoader.SetControls, so a key set
         // here is cleared before it is read: it never drank a potion (no fight trace before this shows a heal).
         // Drink directly, as the other pilots do.

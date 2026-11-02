@@ -211,3 +211,107 @@ internal sealed class DoorArenaTask(int length) : Step
     public override bool UsesItem => true;
     public override object Detail => new { note, mined, placed, skipped, left = Left(), seconds = Math.Round(Tick / 60.0, 1), site = Site is Point s ? new[] { s.X, s.Y } : null };
 }
+
+/// <summary>
+/// Before the summon (route type "fill_pits", charged to the clock): the dips on the ground between the Old Man and
+/// Skeletron's fight site (ArenaSites.DungeonRun, 20 columns past it too) filled with blocks up to the lower of their
+/// rims: a column 3+ rows under the lower of the highest ground within 8 columns either side. Chasms over 12 rows get
+/// one block at the rim's row (a bridge); 80 blocks at most. The walk under Skeletron stalled in such dips and the plan,
+/// starting there, never got out (kg/se1: losses pinned in a pit at s47 x~813, s55 x~780 and x~628).
+/// Not on the route: with the stuck escape, sp2 won 1/20 (s55) and 7/20 (s47); 11-31 of 41-57 cells placed in 80-90 s.
+/// </summary>
+internal sealed class PitFillTask : Step
+{
+    private readonly List<Point> cells = [];
+    private readonly HashSet<Point> bad = [];
+    private Point? current;
+    private int cellTicks, placed;
+    private string note;
+
+    public override void Start(Player p)
+    {
+        NPC man = null;
+        foreach (NPC npc in Main.npc)
+            if (npc.active && npc.type == NPCID.OldMan) man = npc;
+        if (man == null) { Result = "success"; return; }
+        int ox = (int)(man.Center.X / 16f), oy = (int)((man.Bottom.Y - 2f) / 16f);
+        Point site = Common.ArenaSites.DungeonRun();
+        int d = Math.Sign(site.X - ox), end = site.X + d * 20, n = Math.Abs(end - ox) + 1;
+        var h = new int[n];
+        int prev = oy;
+        for (int i = 0; i < n; i++)
+        {
+            int x = ox + d * i, g = -1;
+            for (int k = 0; k <= 40 && g < 0; k++)
+                foreach (int y in new[] { prev + k, prev - k })
+                    if (g < 0 && WorldGen.InWorld(x, y, 20) && !Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && Navigator.SolidTile(x, y + 1)
+                        && Main.tile[x, y].LiquidAmount == 0) g = y;
+            h[i] = g < 0 ? prev + 41 : g;
+            prev = g < 0 ? prev : g;
+        }
+        int deep = 0;
+        for (int i = 1; i < n - 1 && cells.Count < 80; i++)
+        {
+            int l = int.MaxValue, r = int.MaxValue;
+            for (int k = 1; k <= 8; k++)
+            {
+                if (i - k >= 0) l = Math.Min(l, h[i - k]);
+                if (i + k < n) r = Math.Min(r, h[i + k]);
+            }
+            int rim = Math.Max(l, r);
+            if (rim == int.MaxValue || h[i] - rim < 3) continue;
+            int x = ox + d * i;
+            if (h[i] - rim > 12)
+            {
+                deep++;
+                cells.Add(new Point(x, rim + 1));
+                continue;
+            }
+            for (int y = h[i]; y > rim && cells.Count < 80; y--)
+                cells.Add(new Point(x, y));
+        }
+        // Bottom up per column (a block needs one under or beside it), columns from the door out.
+        cells.Sort((a, b) => a.X != b.X ? Math.Abs(a.X - ox).CompareTo(Math.Abs(b.X - ox)) : b.Y.CompareTo(a.Y));
+        note = $"door {ox} -> site {site.X}: {cells.Count} cells in dips ({deep} bridged over chasms)";
+        Nav.Log?.Invoke("fill pits: " + note);
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        Point? next = null;
+        foreach (Point c in cells)
+            if (!bad.Contains(c) && !Navigator.SolidTile(c.X, c.Y)) { next = c; break; }
+        if (next == null || Tick > 60 * 90)
+        {
+            Nav.Log?.Invoke($"fill pits: {placed} placed, {bad.Count} skipped in {Tick / 60f:F0} s");
+            Result = "success";
+            return;
+        }
+        Point cell = next.Value;
+        if (current != cell)
+        {
+            if (current is Point done && Navigator.SolidTile(done.X, done.Y)) placed++;
+            current = cell;
+            cellTicks = 0;
+        }
+        if (++cellTicks > 480) { bad.Add(cell); return; }
+        bool over = new Rectangle(cell.X * 16, cell.Y * 16, 16, 16).Intersects(new Rectangle((int)p.position.X, (int)p.position.Y, p.width, p.height));
+        if (!Navigator.InReach(p, cell) || over)
+        {
+            if (Nav.Goal is not BoxGoal b || b.X0 != cell.X - 3) Nav.SetGoal(new BoxGoal(cell.X - 3, cell.Y - 8, cell.X + 3, cell.Y - 1));
+            Nav.Control(p);
+            if (Nav.Failure != null) { bad.Add(cell); Nav.SetGoal(null); }
+            return;
+        }
+        Brake(p);
+        if (Kit.Blocks(p) <= 0) Bag.RefillBlocks(p);
+        if (Kit.Blocks(p) <= 0) { bad.Add(cell); return; }
+        if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+        Navigator.Aim(cell);
+        p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { note, placed, skipped = bad.Count, seconds = Math.Round(Tick / 60.0, 1) };
+}
