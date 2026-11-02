@@ -543,6 +543,12 @@ public sealed class DynamiteWall : BossPlan
     /// row's back end): no arena, no pull-in. The site is the laid row; the wall comes from where NPC.SpawnWOF
     /// put it (75+ tiles from the pilot, away from the world center). The gun is what the fight began holding.
     /// </summary>
+    /// <summary>
+    /// The laid row a run's wall is fought on, front of the hell house only (set by the campaign's w_guide): the plan
+    /// keeps to it (wo_s47_2: closing to throwing range it walked back into the house the lava was poured into).
+    /// </summary>
+    public static (int x0, int x1)? AdoptSpan;
+
     public override void Adopted(Player p, FightContext ctx)
     {
         ticks = throws = 0;
@@ -553,7 +559,7 @@ public sealed class DynamiteWall : BossPlan
         pending.Clear();
         SetKeepCap();
         Inner.AheadTiles = length;
-        WallOfFlesh.RunSpan = null;
+        WallOfFlesh.RunSpan = AdoptSpan;
         Inner.Adopted(p, ctx);
         NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
         JoustLog.Line($"dynamite_wall adopted in a run: row {row}, pilot {p.Center / 16f}, wall {(wof == null ? "-" : $"{wof.Center / 16f} ({Math.Abs(wof.Center.X - p.Center.X) / 16f:F0} tiles off, mouth row predicted {Mouth((int)(wof.position.X / 16f), row)})")}, dynamite {Sticks(p)}");
@@ -613,6 +619,15 @@ public sealed class DynamiteWall : BossPlan
     {
         ticks++;
         bool r = Inner.Control(p, boss, ctx);
+        // A run's fight keeps to its span (AdoptSpan): no step past an end, whatever the plan's range keeping wants.
+        if (moved && AdoptSpan is (int sx0, int sx1))
+        {
+            float cx = p.Center.X / 16f;
+            if (cx < sx0 + 0.5f && p.controlLeft) { p.controlLeft = false; p.controlRight = true; }
+            if (cx > sx1 + 0.5f && p.controlRight) { p.controlRight = false; p.controlLeft = true; }
+            if (cx < sx0 && !p.controlRight) p.controlRight = true;
+            if (cx > sx1 + 1 && !p.controlLeft) p.controlLeft = true;
+        }
         NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
         if (wof == null || !wof.active || wof.type != NPCID.WallofFlesh) return r;
         if (!moved) PullIn(p, wof);

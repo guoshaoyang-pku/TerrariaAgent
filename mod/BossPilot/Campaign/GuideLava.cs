@@ -80,7 +80,14 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         phaseTicks++;
         if (Main.wofNPCIndex >= 0)
         {
-            note = $"the wall is up ({Main.npc[Main.wofNPCIndex].Center / 16f}), pilot {p.Center / 16f}";
+            // The fight keeps to the row in front of the house (the room behind the door holds the lava).
+            if (HellHouseTask.Door is (int fdx, _, int fout) && plan() is RowPlan fr)
+            {
+                int near = fdx + fout * 2, far = fr.Start + fout * 300;
+                far = Math.Clamp(far, fr.X0, fr.X1);
+                Common.Tactics.DynamiteWall.AdoptSpan = (Math.Min(near, far), Math.Max(near, far));
+            }
+            note = $"the wall is up ({Main.npc[Main.wofNPCIndex].Center / 16f}), pilot {p.Center / 16f}, fight span {Common.Tactics.DynamiteWall.AdoptSpan}";
             Nav.Log?.Invoke(note);
             Result = "success";
             return;
