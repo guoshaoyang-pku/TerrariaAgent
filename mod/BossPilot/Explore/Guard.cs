@@ -26,12 +26,13 @@ namespace BossPilot.Explore;
 /// dungeon a Dark Caster's spheres or a Cursed Skull) opens the wall toward it and the roof (in the dungeon the pilot
 /// steps four columns out), and the box shuts again after. Elsewhere: out of every rooted biter's reach.</item>
 /// </list>
-/// GuardBench (scripts/guard_bench.py on pro5k, waves every 20 s for 145 s; scripts/guard_pool.py; 96 standing vs 48
-/// guarded trials a scenario): deaths hell 33% -> 11% (Hellbats 26% -> 0, Bone Serpent 66% -> 17%, mix 39% -> 29%),
-/// dungeon 11% -> 4% (Angry Bones waiting 8% -> 0, walking 25% -> 12%, casters 0 -> 0), jungle 39% -> 6% (Man Eaters
-/// waiting 43% -> 4%, walking past 75% -> 12%). Tried and dropped: a nook with an open front (hid flyers from the bow), a
-/// roofless barricade (Angry Bones jump taller walls), staying in a half-opened box with casters around (Bones walked in),
-/// opening the box for Fire Imps (the bats come in), casters first in the target order.
+/// GuardBench (scripts/guard_bench.py on pro5k, 145 s of waves every 20 s, the wait ended and walked off at 110 s;
+/// scripts/guard_pool.py; 48 trials a scenario an arm), box off: deaths hell 26% -> 12% (Bone Serpent 50% -> 0, Hellbats
+/// 33% -> 17%, mix 21% -> 33%, noise-level), jungle 40% -> 6% (Man Eaters waiting 48% -> 0, walking past 73% -> 17%),
+/// dungeon 6% -> 6%. With the box (guard_box) hell waits are near-safe while they last (Hellbats 0, serpent 15%) but the
+/// exit into what gathered loses (hell mix 73%). Tried and dropped: a nook with an open front, venting the box at full life
+/// (hell 58%), a refuge beside the pilot (57%), a roofless barricade (Angry Bones jump taller walls), opening the box for
+/// Fire Imps, casters first in the target order, a spike veto at any life (froze k_bones).
 /// </summary>
 internal sealed class Guard
 {
