@@ -38,7 +38,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     private Phase phase;
     private TaskExec sub;
     private readonly List<(int item, int count)> needs = [];
-    private int x0 = -1, f, phaseTicks, wallItem, walks, descents, toRow;
+    private int x0 = -1, f, phaseTicks, wallItem, walks, descents, toRow, blockTicks, doorTicks;
+    private bool ventByDoor;
     private Point spawn = new(-1, -1);
     private Vector2 recallFrom;
     private string note;
@@ -227,6 +228,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 Recall(p);
                 return;
             case Phase.Walk:
+                if (!InHouse(p) && !BackDoorOpen(p)) return;
                 if (InHouse(p) || Enter(p, "walking back")) Set(Phase.Plug);
                 return;
             case Phase.Plug:
@@ -683,6 +685,36 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     private bool MineVent(Player p)
     {
         Tile d = Main.tile[DoorX, f - 2];
+        // A block over the bed first, both doors left hung: the room stays a town NPC room, so the Guide assigned to it
+        // keeps his home while the pilot is away (QuickFindHome, at each daytime spawn check, made him homeless when the
+        // doorway was open: wn_s47), and teleports in at night with no player near. The door only if no block takes.
+        if (d.HasTile && !ventByDoor)
+        {
+            if (BedSpawn() is not Point s0) ventByDoor = true;
+            else if (!Player.CheckSpawn(s0.X, s0.Y)) return true;
+            else if (Bag.FindBlock(p) < 0 || blockTicks > 900)
+            {
+                ventByDoor = true;
+                phaseTicks = 0;
+                log.Add(new { block_vent = Bag.FindBlock(p) < 0 ? "no block" : "did not take", door_out = true });
+            }
+            else
+            {
+                Point c = new(s0.X + new[] { 0, -1, 1 }[blockTicks++ / 300 % 3], s0.Y - 3);
+                if (!Navigator.InReach(p, c))
+                {
+                    if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = InsideX, Y = f - 1, Start = "continue" }), p);
+                    RunSub(p);
+                    return false;
+                }
+                int bl = Bag.FindBlock(p);
+                Brake(p);
+                if (p.itemAnimation > 0 && p.selectedItem != bl) return false;
+                UseAt(p, bl, c);
+                if (blockTicks % 120 == 1) log.Add(new { block_over_bed = new[] { c.X, c.Y }, doors_kept = true });
+                return false;
+            }
+        }
         if (!d.HasTile)
         {
             if (BedSpawn() is Point s && Player.CheckSpawn(s.X, s.Y))
@@ -760,6 +792,42 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         if (p.itemAnimation > 0) return;
         Bag.Hold(p, slot);
         p.controlUseItem = p.selectedItem == slot && p.releaseUseItem;
+    }
+
+    /// <summary>
+    /// The back door left hung by `home` (the block over the bed vented the house): the pilot stands two cells outside it
+    /// and opens it inward (the headless right click; WorldGen.OpenDoor as the fallback). True once the doorway is passable.
+    /// </summary>
+    private bool BackDoorOpen(Player p)
+    {
+        Tile d = Main.tile[DoorX, f - 2];
+        if (!d.HasTile || d.TileType != TileID.ClosedDoor) return true;
+        int outDir = DoorX == x0 ? -1 : 1, sx = DoorX + outDir * 2;
+        if ((p.Center.X / 16f - DoorX - 0.5f) * outDir < 1f || !Navigator.InReach(p, new Point(DoorX, f - 2)))
+        {
+            if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = sx, Y = f - 1, Start = "continue" }), p);
+            if (!RunSub(p)) return false;
+            if (sub.Result != "success" && ++walks > 10) Result = "fail: to the back door: " + sub.Result;
+            sub = null;
+            return false;
+        }
+        sub = null;
+        Brake(p);
+        // A door does not swing into a solid cell (WorldGen.OpenDoor: the column beside the hinge, both ways; wr_s47_2/3:
+        // never opened, two runs died outside it): after 80 ticks the pickaxe takes it out, the old doorway way in
+        // (Plug hangs it again; w_guide_home moves the Guide back in if the open doorway cost him the room).
+        if (++doorTicks > 80)
+        {
+            if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) return false;
+            UseAt(p, Kit.PickSlot, new Point(DoorX, f - 2));
+            if (doorTicks % 120 == 81) log.Add(new { back_door_out = new[] { DoorX, f - 3 } });
+            return false;
+        }
+        Navigator.Aim(new Point(DoorX, f - 2));
+        p.controlUseTile = doorTicks % 2 == 1;
+        if (doorTicks % 40 == 39 && !WorldGen.OpenDoor(DoorX, f - 3, -outDir)) WorldGen.OpenDoor(DoorX, f - 3, outDir);
+        if (doorTicks == 1) log.Add(new { open_back_door = new[] { DoorX, f - 3 } });
+        return false;
     }
 
     /// <summary>Hangs the door again from inside, standing clear of it; done when the bed passes CheckSpawn.</summary>

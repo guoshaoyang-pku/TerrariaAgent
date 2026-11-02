@@ -886,7 +886,9 @@ public sealed class CampaignRunner
             }
             run.Exec.Nav.Threats = run.Combat.Threats;
             if (run.Exec is Step step) step.Combat = run.Combat;
-            if (job.Flags.GetValueOrDefault("guard"))
+            // Not over a boss fight: the boss plan's own dodges drop and jump where the veto stops them (wg_s55: Skeletron
+            // won 3 of 10 guarded, wg_s47 8/10 against 10/10 unguarded in wu_s47).
+            if (job.Flags.GetValueOrDefault("guard") && s.Type != "fight")
             {
                 run.Guard = new Guard(run.Combat) { Boxes = job.Flags.GetValueOrDefault("guard_box") };
                 if (run.Exec is Step gs) gs.Guard = run.Guard;
@@ -1611,9 +1613,11 @@ public sealed class CampaignRunner
         if (resumed?.Print == null) return;
         var diff = WorldPrint.Take(p).Diff(resumed.Print);
         // Tiles by the checkpoint's dump, cell by cell: what the game's own load changes is not counted (Classify).
-        string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
+        // A run's own reload: the checkpoint it saved; a --resume: the dump staged beside resume_state.json (rsmoke_1 on
+        // a Linux node: one column settled on load, counted as foreign with no dump to classify it).
+        string tiles = Path.Combine(resumed.ReloadFrom ?? Path.Combine(outDir, ".."), "tiles.gz");
         int native = 0;
-        if (resumed.ReloadFrom != null && File.Exists(tiles) && diff.RemoveAll(d => d.StartsWith("tiles:")) > 0)
+        if (File.Exists(tiles) && diff.RemoveAll(d => d.StartsWith("tiles:")) > 0)
         {
             var (foreign, nat, lines) = WorldPrint.Classify(tiles);
             native = nat;

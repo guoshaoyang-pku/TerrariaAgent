@@ -619,6 +619,17 @@ public sealed class DynamiteWall : BossPlan
     {
         ticks++;
         bool r = Inner.Control(p, boss, ctx);
+        // Clear of the own sticks: in a stick's last 150 ticks, out of its box (125 px + the body + a margin) the way
+        // away from it (wq_s47_2: the range keeping held the pilot on the row's start while the wall was far, the sticks
+        // landed at its feet, and the third blast went off 5 tiles from it: dead at 23 s).
+        foreach (var e in pending)
+            if (e.tick - ticks < 150 && e.tick > ticks && Math.Abs(p.Center.X - e.x) < 160f)
+            {
+                bool right = p.Center.X >= e.x;
+                p.controlRight = right;
+                p.controlLeft = !right;
+                break;
+            }
         // A run's fight keeps to its span (AdoptSpan): no step past an end, whatever the plan's range keeping wants.
         if (moved && AdoptSpan is (int sx0, int sx1))
         {

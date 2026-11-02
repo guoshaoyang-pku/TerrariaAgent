@@ -23,8 +23,11 @@ internal sealed class GuideHomeTask : Step
     {
         if (HellHouseTask.House is not Point h) { Result = "fail: no hell house"; return; }
         if (Guide is not NPC g) { Result = "fail: no Guide"; return; }
-        bool ok = Assign(g, h);
-        note = $"Guide #{g.whoAmI} at {g.Center / 16f}: home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason}; "
+        bool was = !g.homeless && Math.Abs(g.homeTileX - (h.X + 4)) <= 6 && Math.Abs(g.homeTileY - h.Y) <= 6;
+        // Home kept and in the room (he teleported in while the pilot was away): nothing to do; MoveTownNPC refuses a room
+        // he already holds (wr_s47_1: "home refused", then the run went on with him at home).
+        bool ok = was && GuideLavaTask.InHouse(g) || Assign(g, h);
+        note = $"Guide #{g.whoAmI} at {g.Center / 16f} ({(GuideLavaTask.InHouse(g) ? "in the house" : "not in the house")}, home {(was ? "kept" : "lost")}): home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason}; "
             + $"chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})";
         Nav.Log?.Invoke(note);
         Result = ok ? "success" : "fail: the hell house is no room for the Guide";
@@ -55,12 +58,12 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 {
     private enum Phase { Wait, Fill, Pour, Done }
     private Phase phase;
-    private int phaseTicks, waits, waitLimit, shutTries;
+    private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick;
     private bool poured, idling;
     private Point lava = new(-1, -1);
     private string note;
 
-    private static bool InHouse(NPC g) => HellHouseTask.House is Point h && g.Center.X / 16f > h.X + 0.5f && g.Center.X / 16f < h.X + 9.5f
+    internal static bool InHouse(NPC g) => HellHouseTask.House is Point h && g.Center.X / 16f > h.X + 0.5f && g.Center.X / 16f < h.X + 9.5f
         && g.Bottom.Y / 16f > h.Y - 4.5f && g.Bottom.Y / 16f < h.Y + 0.5f;
 
     public override void Start(Player p)
@@ -93,7 +96,9 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
             return;
         }
         NPC g = GuideHomeTask.Guide;
-        if (g == null) { Result = "fail: no Guide"; return; }
+        // Dead: he comes back by day in his last room (WorldGen.SpawnTownNPC tries TownManager's room first; under the
+        // surface it does not move him for a player near), so the pilot keeps off along the row, out of the room's range.
+        if (g == null && phase != Phase.Wait) { Result = "fail: no Guide"; return; }
         if (phase != Phase.Wait && phaseTicks > 7200) { Result = $"fail: {phase} took 2 minutes"; return; }
         Point h = HellHouseTask.House.Value;
         RowPlan r = plan();
@@ -101,17 +106,18 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         switch (phase)
         {
             case Phase.Wait:
-                if (InHouse(g))
+                if (g != null && InHouse(g))
                 {
                     if (Guard != null && Guard.Release(p, this)) return;
                     Set(Phase.Fill);
                     return;
                 }
+                if (g == null && phaseTicks % 1800 == 1) Nav.Log?.Invoke("guide_lava: no Guide (dead): waiting off the row for his respawn");
                 // By day he does not go home (AI_007: night, rain, an eclipse or a slime rain only): off along the row
                 // until dusk, then 90 s more (wg_s47_2: assigned at noon, the step gave up and the doll hunt died). A
                 // route that assigns him at the hell house's build has him home long before.
                 if (waitLimit == 0) waitLimit = (Main.dayTime ? (int)(54000 - Main.time) : 0) + 5400;
-                if (waitLimit > 54000 + 5400) { Result = $"fail: the Guide is not in the hell house (at {g.Center / 16f})"; return; }
+                if (waitLimit > 54000 + 5400) { Result = $"fail: the Guide is not in the hell house (at {g?.Center / 16f})"; return; }
                 // Off along the row, out of his and the home's screen, until he is home.
                 int away = r.Start + side * 80;
                 // Arrived, a guarded run waits in the guard's box there (Guard.Idle) instead of in the open.
@@ -126,7 +132,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                         Brake(p);
                     }
                 }
-                if (phaseTicks > waitLimit) Result = $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
+                if (phaseTicks > waitLimit) Result = g == null ? "fail: the Guide did not respawn" : $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
                 return;
             case Phase.Fill:
                 if (Bag.Count(p, ItemID.LavaBucket) > 0) { Set(Phase.Pour); return; }
@@ -164,9 +170,18 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 int lb = Bag.Find(p, it => it.type == ItemID.LavaBucket);
                 if (lb >= 0 && !poured)
                 {
+                    // Into the room cell nearest him that a bucket reaches from one cell outside the door, 4 in at most
+                    // (ws_s47_1: poured into the cell by the door, it never reached him in his chair 3 cells further in).
                     var cell = new Point(dx - outDir, top + 2);
-                    int standX = dx + outDir * 2;
-                    if (Math.Abs(p.Center.X / 16f - (standX + 0.5f)) > 0.8f || !Navigator.InReach(p, cell))
+                    if (InHouse(g))
+                    {
+                        int gx = (int)(g.Center.X / 16f);
+                        cell = new Point(outDir > 0 ? Math.Clamp(gx, dx - 4, dx - 1) : Math.Clamp(gx, dx + 1, dx + 4), top + 2);
+                    }
+                    int standX = dx + outDir;
+                    bool there = Math.Abs(p.Center.X / 16f - (standX + 0.5f)) <= 0.8f;
+                    while (there && !Navigator.InReach(p, cell) && cell.X != dx - outDir) cell.X += outDir;
+                    if (!there || !Navigator.InReach(p, cell))
                     {
                         if (Nav.Goal is not BoxGoal pb || pb.X0 != standX) Nav.SetGoal(new BoxGoal(standX, r.RowAt(standX) - 1, standX, r.RowAt(standX) - 1));
                         Nav.Control(p);
@@ -174,18 +189,39 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                         return;
                     }
                     Brake(p);
+                    // The front door shut first, the lava poured through it (a bucket needs no way through): an open door
+                    // swung in does not shut on the Guide or the lava's cell (WorldGen.CloseDoor: Collision.EmptyTile over
+                    // its cells), and he walked out of it (wu_s47_1/9).
+                    if (Main.tile[dx, top].HasTile && Main.tile[dx, top].TileType == TileID.OpenDoor && phaseTicks < 1800)
+                    {
+                        Navigator.Aim(new Point(dx, top + 1));
+                        p.controlUseTile = phaseTicks % 2 == 1;
+                        if (phaseTicks % 20 == 19) WorldGen.CloseDoor(dx, top);
+                        return;
+                    }
                     UseAt(p, lb, cell);
                     if (phaseTicks % 60 == 1) Nav.Log?.Invoke($"lava into the room at {cell} (Guide {g.Center / 16f}, life {g.life}) from {p.Center / 16f}");
                     return;
                 }
                 if (lb < 0 && !poured)
                 {
-                    if (Bag.Count(p, ItemID.EmptyBucket) > 0 && Main.tile[dx - outDir, top + 2].LiquidAmount == 0) { Set(Phase.Fill); return; }
                     poured = true;
+                    pours++;
+                    pourTick = Tick;
+                }
+                // One bucket spreads thin over the floor (wr_s47_1: he walked out of the shut front door at 181 of 250):
+                // while he lives in the house out of the lava 4 s on, another bucket, 3 in all.
+                if (poured && pours < 3 && Tick - pourTick > 240 && InHouse(g) && !g.lavaWet && Bag.Count(p, ItemID.EmptyBucket) > 0)
+                {
+                    Nav.Log?.Invoke($"guide_lava: bucket {pours + 1} (Guide {g.Center / 16f} life {g.life})");
+                    poured = false;
+                    lava = new(-1, -1);
+                    Set(Phase.Fill);
+                    return;
                 }
                 // The door shut on it (the headless right click: WorldGen.CloseDoor), then off along the row and healed.
                 Tile d = Main.tile[dx, top];
-                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < 120)
+                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < 1200)
                 {
                     Brake(p);
                     Navigator.Aim(new Point(dx, top + 1));
@@ -242,6 +278,8 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 Tile t = Main.tile[x, y], up = Main.tile[x, y - 1];
                 if (t.HasTile && Main.tileSolid[t.TileType] || t.LiquidAmount < 200 || t.LiquidType != LiquidID.Lava) continue;
                 if (up.LiquidAmount > 0) continue;
+                // Not the poured lava in the room (ws_s47_1: the second bucket scooped up the first, by the door).
+                if (x >= h.X - 1 && x <= h.X + 10 && y >= h.Y - 5 && y <= h.Y + 1) continue;
                 float d = Math.Abs(x - (h.X + 5)) + Math.Abs(y - h.Y) * 1.5f;
                 if (d < bd) { bd = d; best = new Point(x, y); }
             }
