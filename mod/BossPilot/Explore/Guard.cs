@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+
+namespace BossPilot.Explore;
+
+/// <summary>
+/// Guard layer over every route step (job flag "guard"; the runner owns one per segment next to its <see cref="Combat"/>).
+/// The combat layer already interrupts any step for an imminent hit or an engaged attacker (it skips the step's tick, so
+/// the step's timers and plan hold, and digging or building resumes where it was) and hands the controls back when it is
+/// over. The guard adds:
+/// <list type="bullet">
+/// <item>Grenades at worms (<see cref="Combat.Guarded"/>): a Bone Serpent's segments share one life and a grenade bursts
+/// on the first it touches.</item>
+/// <item>Terrain (<see cref="Veto"/>): every tick, the step's or the fight's move is rolled 40 ticks ahead; one that ends
+/// in lava, in a fall the pilot's life cannot take, or (under 60 life) on spikes is dropped when letting go is safer.</item>
+/// <item>Idle stance (<see cref="Idle"/>, underworld only): a step that waits (the Guide's walk home, night) waits in a
+/// pillbox near where it stopped: two cells of floor walled both sides and roofed, a one-row window at chest height in each
+/// wall, blocks from the bag or dug from under the floor. A worm (it bores through) opens the wall toward it for grenades
+/// and dodges, and the box is shut again 5 s after it is gone. <see cref="Release"/> mines the box when the wait ends.</item>
+/// </list>
+/// GuardBench (scripts/guard_bench.py, 12 trials a scenario, 145 s of waves every 20 s): deaths 21 standing -> 9 guarded;
+/// Hellbats 4 -> 0, Bone Serpent 7 -> 1, hell mix 4 -> 2, Demons 0 -> 0 (95 -> 0 damage a trial); dungeon and jungle
+/// unchanged (they stand as before). Tried and dropped: a nook (back wall and roof, open front: it hid the Demons and bats
+/// from the bow, 8/12 deaths), the box in the dungeon (Cursed Skulls and Water Spheres pass walls: 9-12/12), escaping a
+/// Man Eater's reach (the way out passes the other: 8-12/12), opening the box for Fire Imps (the bats come in), casters
+/// first in the target order (the bats chew on a pilot shooting at a far Demon).
+/// </summary>
+internal sealed class Guard
+{
+    public readonly Combat Combat;
+    public Action<string> Log;
+
+    public Guard(Combat combat)
+    {
+        Combat = combat;
+        combat.Guarded = true;
+    }
+
+    private enum Phase { Find, Go, Build, Hold, Open }
+    private Phase phase;
+    private Point anchor = new(-1, -1), spot = new(-1, -1);
+    private int phaseTicks, picks, checkTicks;
+    private readonly HashSet<Point> bad = [];
+    private readonly List<Point> placed = [];
+
+    /// <summary>Reach of an anchored biter (AI_013 Man Eater: its vine stretches ~ 9 tiles from the anchor) plus a margin.</summary>
+    private const float TurretReach = 15f * 16f;
+
+    /// <summary>
+    /// The guard's own move outranks the fight this tick (the runner then skips Combat.Fight and calls <see cref="Idle"/>
+    /// through the step): building the box, which the fight's weapon swaps and dodges would never let finish.
+    /// </summary>
+    public bool Urgent => phase == Phase.Build && Combat.Threats.Contact > 40;
+
+    /// <summary>
+    /// A waiting step's tick, in place of standing still where it stopped (the step's navigator walks to the spot). The
+    /// pilot waits in a pillbox: two cells of floor walled on both sides and roofed (2x3 inside), with a one-row window
+    /// at chest height in each wall. Nothing wider or taller than a tile gets in (Hellbats, Lava Slimes, walkers; a
+    /// Man Eater's spot is never picked), while the bow still shoots out of the windows; what flies through blocks
+    /// (Demon sickles, Bone Serpents) is all that reaches it.
+    /// </summary>
+    public void Idle(Player p, TaskExec step)
+    {
+        // Only in the underworld: its killers (Hellbats, Lava Slimes, Demons' bodies) keep to tiles, while the dungeon's
+        // Cursed Skulls and Water Spheres pass walls (gb5: casters 9/12 deaths in the box, 0/12 standing), and a jungle
+        // Man Eater's reach leaves no box spot (gb4/gb5: 8-12/12 against 5/12 standing). Elsewhere it stands as before.
+        if (!p.ZoneUnderworldHeight && phase is Phase.Find)
+        {
+            Combat.Hold = false;
+            Brake(p);
+            return;
+        }
+        phaseTicks++;
+        Navigator nav = step.Nav;
+        Point me = Navigator.NodeOf(p);
+        if (anchor.X < 0) anchor = me;
+        // A Man Eater within reach of the spot: another one.
+        if (phase != Phase.Find && ++checkTicks % 30 == 0 && !Good(spot.X, spot.Y, true))
+        {
+            Log?.Invoke($"guard: a turret reaches {spot}; moving");
+            bad.Add(spot);
+            Set(Phase.Find);
+        }
+        switch (phase)
+        {
+            case Phase.Find:
+                if (!Pick())
+                {
+                    Combat.Hold = false;
+                    Brake(p);
+                    return;
+                }
+                Set(Phase.Go);
+                return;
+            case Phase.Go:
+                Combat.Hold = false;
+                if (me == spot && Navigator.Grounded(p)) { Set(Phase.Build); return; }
+                if (nav.Goal is not BoxGoal b || b.X0 != spot.X || b.Y0 != spot.Y) nav.SetGoal(new BoxGoal(spot.X, spot.Y, spot.X, spot.Y));
+                nav.Control(p);
+                if (nav.Failure != null || phaseTicks > 900)
+                {
+                    Log?.Invoke($"guard: cannot reach the spot {spot} ({nav.Failure ?? "15 s"})");
+                    bad.Add(spot);
+                    Set(Phase.Find);
+                }
+                return;
+            case Phase.Build:
+            {
+                if (me != spot && phaseTicks > 30) { Set(Phase.Go); return; }
+                if (open)
+                {
+                    Log?.Invoke($"guard: standing at {spot} (no box spot out of reach)");
+                    Set(Phase.Hold);
+                    return;
+                }
+                Point? next = NextCell(out bool mine);
+                // Short of blocks: any in the bag into the block slot, else dig them from under the floor (the bag's are
+                // often spent on the row by now).
+                if (next != null && !mine && Kit.Blocks(p) <= 0 && p.itemAnimation == 0)
+                    for (int i = 10; i < 50; i++)
+                        if (Kit.IsBuildBlock(p.inventory[i]))
+                        {
+                            Utils.Swap(ref p.inventory[i], ref p.inventory[Kit.BlockSlot]);
+                            break;
+                        }
+                if (next != null && !mine && Kit.Blocks(p) <= 0 && Source(p) is Point src && phaseTicks <= 900)
+                {
+                    Swing(p, src);
+                    return;
+                }
+                if (next == null || phaseTicks > 900 || !mine && Kit.Blocks(p) <= 0)
+                {
+                    Log?.Invoke($"guard: in the box at {spot}{(next == null ? "" : " (unfinished)")}");
+                    Set(Phase.Hold);
+                    return;
+                }
+                // The body (20 px) centered between the walls first: a node's center wanders 8 px, and a wall block
+                // will not go into a cell the body overlaps (gq2: the right wall's foot refused for 15 s).
+                float off = p.Center.X - (spot.X + 1) * 16f;
+                if (!mine && Math.Abs(off) > 3f)
+                {
+                    p.controlLeft = p.controlLeft || off > 3f && p.velocity.X > -0.5f;
+                    p.controlRight = p.controlRight || off < -3f && p.velocity.X < 0.5f;
+                    if (p.controlLeft && p.controlRight) p.controlLeft = p.controlRight = false;
+                    return;
+                }
+                Brake(p);
+                if (mine) Swing(p, next.Value);
+                else Place(p, next.Value);
+                return;
+            }
+            case Phase.Open:
+            {
+                // A caster's spells come through the walls: one wall down (toward it) and the fight dodges in the open.
+                Combat.Hold = false;
+                int wx = side < 0 ? L : R;
+                foreach (int r in new[] { 0, 1, 2 })
+                    if (Navigator.SolidTile(wx, spot.Y - r) && phaseTicks < 300)
+                    {
+                        Brake(p);
+                        Swing(p, new Point(wx, spot.Y - r));
+                        return;
+                    }
+                if (Caster(p) != null) { casterGone = 0; Brake(p); return; }
+                if (++casterGone < 300) { Brake(p); return; }
+                Log?.Invoke("guard: casters gone; closing the box");
+                Set(Phase.Go);
+                return;
+            }
+            case Phase.Hold:
+                Combat.Hold = !open && me == spot && NextCell(out _) == null;
+                if (!open && Caster(p) is NPC c)
+                {
+                    side = c.Center.X < p.Center.X ? -1 : 1;
+                    Log?.Invoke($"guard: {Lang.GetNPCNameValue(c.type)} bores through the walls; opening the {(side < 0 ? "left" : "right")} one");
+                    casterGone = 0;
+                    Set(Phase.Open);
+                    return;
+                }
+                if (Math.Abs(me.X - spot.X) > 1 || Math.Abs(me.Y - spot.Y) > 1) { Set(Phase.Go); return; }
+                Brake(p);
+                if (!open && NextCell(out _) != null && phaseTicks % 120 == 0) Set(Phase.Build);
+                return;
+        }
+    }
+
+    private int side, casterGone;
+
+    /// <summary>
+    /// The nearest worm within 40 tiles (a Bone Serpent): it bores through the walls, and only grenades out of an open side
+    /// and dodges kill or escape it (gb6: 12/12 deaths in a shut box, 0/12 with a side open). Spells are not a reason to
+    /// open: a Fire Imp's Burning Sphere that comes through is popped by the sword, while an open side lets the Hellbats in
+    /// (gb6 hell_mix: 73 bat hits after opening for imps, 4 sphere hits).
+    /// </summary>
+    private static NPC Caster(Player p)
+    {
+        NPC best = null;
+        float bd = 40f * 16f;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || n.friendly || n.aiStyle != NPCAIStyleID.Worm || n.damage <= 0) continue;
+            float d = Vector2.Distance(n.Center, p.Center);
+            if (d < bd) { bd = d; best = n; }
+        }
+        return best;
+    }
+
+    private int L => spot.X - 1;
+    private int R => spot.X + 2;
+
+    /// <summary>
+    /// The next cell to fill (each wall bottom up, then the roof from the left wall over) or, once all stand, a window to
+    /// open (`mine`). Each wall's chest cell goes in only as the scaffold the roof cell over it hangs from (no background
+    /// walls in the underworld to place against), and is mined again for the window.
+    /// </summary>
+    private Point? NextCell(out bool mine)
+    {
+        mine = false;
+        int y = spot.Y;
+        Point[] fill = [new(L, y), new(L, y - 1), new(L, y - 2), new(R, y), new(R, y - 1), new(R, y - 2),
+            new(L, y - 3), new(spot.X, y - 3), new(spot.X + 1, y - 3), new(R, y - 3)];
+        bool roofed = Navigator.SolidTile(L, y - 3) && Navigator.SolidTile(R, y - 3) && Navigator.SolidTile(spot.X, y - 3) && Navigator.SolidTile(spot.X + 1, y - 3);
+        foreach (Point c in fill)
+        {
+            if (roofed && c.Y == y - 1) continue;
+            if (!Navigator.SolidTile(c.X, c.Y)) return c;
+        }
+        mine = true;
+        foreach (int x in new[] { L, R })
+            if (Navigator.SolidTile(x, y - 1)) return new Point(x, y - 1);
+        return null;
+    }
+
+    private void Place(Player p, Point cell)
+    {
+        if (Main.tile[cell.X, cell.Y].HasTile && !Navigator.SolidTile(cell.X, cell.Y))
+        {
+            Swing(p, cell); // a torch, pot or plant in the way
+            return;
+        }
+        if (!placed.Contains(cell)) placed.Add(cell);
+        if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+        Navigator.Aim(cell);
+        p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+    }
+
+    private static void Swing(Player p, Point cell)
+    {
+        if (p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+        Navigator.Aim(cell);
+        p.controlUseItem = p.selectedItem == Kit.PickSlot;
+    }
+
+    /// <summary>
+    /// The wait is over: true while the blocks the guard placed still stand (mined from inside, walking back in reach if
+    /// a fight moved the pilot off: a box left on the hell row would wall in the Wall of Flesh fight), then false.
+    /// </summary>
+    public bool Release(Player p, TaskExec step)
+    {
+        Combat.Hold = false;
+        placed.RemoveAll(c => !Navigator.SolidTile(c.X, c.Y));
+        if (placed.Count == 0 || ++releaseTicks > 1200)
+        {
+            if (placed.Count > 0) Log?.Invoke($"guard: left {placed.Count} blocks standing (20 s)");
+            placed.Clear();
+            Set(Phase.Find);
+            anchor = spot = new Point(-1, -1);
+            bad.Clear();
+            releaseTicks = 0;
+            return false;
+        }
+        Point c = placed[^1];
+        if (!Navigator.InReach(p, c, Navigator.PickBoost(p)))
+        {
+            if (step.Nav.Goal is not BoxGoal b || b.X0 != spot.X || b.Y0 != spot.Y) step.Nav.SetGoal(new BoxGoal(spot.X, spot.Y, spot.X, spot.Y));
+            step.Nav.Control(p);
+            return true;
+        }
+        Brake(p);
+        Swing(p, c);
+        return true;
+    }
+
+    private int releaseTicks;
+
+    /// <summary>The spot nearest the anchor (12 columns, 4 rows) that <see cref="Good"/> accepts, fewest blocks first.</summary>
+    private bool Pick()
+    {
+        float best = float.MaxValue;
+        Point pick = default;
+        for (int dx = -12; dx <= 12; dx++)
+        for (int dy = -4; dy <= 4; dy++)
+        {
+            int x = anchor.X + dx, y = anchor.Y + dy;
+            if (bad.Contains(new Point(x, y)) || !Good(x, y, false)) continue;
+            float score = Math.Abs(dx) + Math.Abs(dy) * 3f;
+            if (score < best)
+            {
+                best = score;
+                pick = new Point(x, y);
+            }
+        }
+        open = false;
+        if (best == float.MaxValue)
+        {
+            // No box spot: any standing node out of every turret's reach (a Man Eater's mud bank), up to 16 columns off (further, the way passes the turrets: gb4).
+            for (int dx = -16; dx <= 16; dx++)
+            for (int dy = -6; dy <= 6; dy++)
+            {
+                int x = anchor.X + dx, y = anchor.Y + dy;
+                if (bad.Contains(new Point(x, y)) || !Stand(x, y) || LavaNear(x, y) || !Good(x, y, true)) continue;
+                float score = Math.Abs(dx) + Math.Abs(dy) * 3f;
+                if (score < best)
+                {
+                    best = score;
+                    pick = new Point(x, y);
+                }
+            }
+            if (best == float.MaxValue)
+            {
+                if (picks++ % 20 == 0) Log?.Invoke($"guard: no spot near {anchor}; standing");
+                return false;
+            }
+            open = true;
+        }
+        spot = pick;
+        Log?.Invoke($"guard: {(open ? "open spot" : "box")} at {spot} (from {anchor})");
+        return true;
+    }
+
+    /// <summary>The spot has no box (no room for one out of a turret's reach): the pilot stands and dodges there.</summary>
+    private bool open;
+
+    /// <summary>A block to dig for the box: ash, dirt, stone, mud or silt in the two rows under the floor, under the box.</summary>
+    private Point? Source(Player p)
+    {
+        for (int r = 2; r <= 3; r++)
+        for (int dx = 0; dx <= 3; dx++)
+        foreach (int x in new[] { spot.X + dx, spot.X - dx + 1 })
+        {
+            int y = spot.Y + r;
+            Tile t = Main.tile[x, y];
+            if (!t.HasTile || t.TileType is not (TileID.Ash or TileID.Dirt or TileID.Stone or TileID.Mud or TileID.Silt) || LavaNear(x, y - 3)) continue;
+            if (Navigator.InReach(p, new Point(x, y), Navigator.PickBoost(p))) return new Point(x, y);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A standing node (two cells of floor, three rows of air) whose wall columns stand on solid floor, with every cell
+    /// of the box free of liquid, no lava within 6 columns and 4 rows under, and no anchored biter within reach.
+    /// `held`: the spot already chosen (only the hazards that move are checked again).
+    /// </summary>
+    private bool Good(int x, int y, bool held)
+    {
+        if (!WorldGen.InWorld(x, y, 25)) return false;
+        foreach (Threat t in Combat.Threats.All)
+            if (t.Turret && t.Npc >= 0 && Vector2.Distance(Main.npc[t.Npc].Center, new Vector2(x * 16 + 16, y * 16)) < TurretReach) return false;
+        if (held) return true;
+        if (!Stand(x, y) || LavaNear(x, y)) return false;
+        foreach (int c in new[] { x - 1, x + 2 })
+        {
+            if (!Navigator.SolidTile(c, y + 1)) return false;
+            for (int r = 0; r <= 3; r++)
+                if (Main.tile[c, y - r].LiquidAmount > 0 || Main.tile[c, y - r].HasTile && !Navigator.SolidTile(c, y - r) && !Main.tileCut[Main.tile[c, y - r].TileType]) return false;
+        }
+        return true;
+    }
+
+    private void Set(Phase ph)
+    {
+        phase = ph;
+        phaseTicks = 0;
+    }
+
+    private static bool Stand(int x, int y)
+    {
+        for (int c = 0; c <= 1; c++)
+        {
+            if (!Navigator.SolidTile(x + c, y + 1) && !(Main.tile[x + c, y + 1].HasTile && TileID.Sets.Platforms[Main.tile[x + c, y + 1].TileType])) return false;
+            for (int r = 0; r <= 2; r++)
+                if (Navigator.SolidTile(x + c, y - r) || Main.tile[x + c, y - r].LiquidAmount > 0) return false;
+        }
+        return Collision.HurtTiles(new Vector2(x * 16, (y - 2) * 16), 32, 48, null).type < 0;
+    }
+
+    private static bool LavaNear(int x, int y)
+    {
+        for (int i = x - 6; i <= x + 7; i++)
+        for (int j = y - 2; j <= y + 4; j++)
+            if (WorldGen.InWorld(i, j) && Main.tile[i, j].LiquidAmount > 0 && Main.tile[i, j].LiquidType == LiquidID.Lava) return true;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- terrain guard
+
+    private int vetoes;
+
+    public int Vetoes => vetoes;
+
+    /// <summary>
+    /// After the step's (or the fight's) controls are set, before the game reads them: rolls the next 40 ticks with the
+    /// controls held, and with them let go (no left, right or jump), through the kinematic model on the live map. When
+    /// holding them ends in lava, on hurt tiles, or in a fall that would leave under 10 life, and letting go is safer,
+    /// the move is vetoed (left, right and jump cleared, braking). Motion already under way is rolled the same way: a
+    /// jump on its way into lava is no worse for being let go.
+    /// </summary>
+    public void Veto(Player p)
+    {
+        if (p.dead || p.mount.Active || p.lavaImmune || p.HasBuff(BuffID.ObsidianSkin) && p.statLife > 40) return;
+        if (!(p.controlLeft || p.controlRight || p.controlJump)) return;
+        var m = MoveStats.From(p);
+        Input held = new() { Left = p.controlLeft, Right = p.controlRight, Jump = p.controlJump };
+        int danger = Danger(p, m, held);
+        // Spikes only when low: the navigator prices them and crosses them on purpose (rp1 k_bones: 10000 spike vetoes
+        // froze the pilot in the dungeon's halls and Crimson thorns, 14 deaths in 15 attempts against none).
+        if (danger == 0 || danger == 1 && p.statLife >= 60) return;
+        if (Danger(p, m, default) >= danger) return;
+        if (vetoes++ % 30 == 0)
+            Log?.Invoke($"guard: veto {(held.Left ? "left" : held.Right ? "right" : "")}{(held.Jump ? " jump" : "")} at {Navigator.NodeOf(p)} ({(danger == 3 ? "lava" : danger == 2 ? "fall" : "spikes")})");
+        p.controlLeft = p.controlRight = p.controlJump = false;
+        Brake(p);
+    }
+
+    /// <summary>0 safe, 1 hurt tiles, 2 a fall that leaves under 10 life, 3 lava, within 40 ticks of holding `c`.</summary>
+    private static int Danger(Player p, MoveStats m, Input c)
+    {
+        SimState s = SimState.From(p);
+        int worst = 0;
+        for (int t = 0; t < 40; t++)
+        {
+            Kinematics.Step(ref s, m, c);
+            if (s.Lava) return 3;
+            if (s.Damage >= p.statLife - 10) worst = Math.Max(worst, 2);
+            if (Collision.HurtTiles(s.Pos, m.Width, m.Height, null).type >= 0) worst = Math.Max(worst, 1);
+        }
+        return worst;
+    }
+
+    private static void Brake(Player p)
+    {
+        if (p.velocity.X > 0.3f) p.controlLeft = true;
+        else if (p.velocity.X < -0.3f) p.controlRight = true;
+    }
+}

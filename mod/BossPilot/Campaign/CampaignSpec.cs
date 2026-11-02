@@ -125,6 +125,8 @@ public sealed class CampaignSegment
     /// <summary>craft: item name -> count the craft must leave in the bag (kept for a later step).</summary>
     [JsonPropertyName("reserve")] public Dictionary<string, int> Reserve { get; init; } = [];
     [JsonPropertyName("until")] public string Until { get; init; }
+    /// <summary>guard_bench: "wait" (a waiting step) or "walk" (back and forth along the site).</summary>
+    [JsonPropertyName("mode")] public string Mode { get; init; }
     /// <summary>hunt: wait until this time of day before hunting (night: demon eyes), then hunt until `until`.</summary>
     [JsonPropertyName("at")] public string At { get; init; }
     [JsonPropertyName("boss")] public string Boss { get; init; }

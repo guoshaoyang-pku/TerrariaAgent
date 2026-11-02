@@ -20,6 +20,9 @@ internal abstract class Step : TaskExec
     /// <summary>The runner's combat layer for this segment (set before Start).</summary>
     public Combat Combat;
 
+    /// <summary>The runner's guard layer (null unless the job's "guard" flag is on): waiting steps stand through <see cref="Guard.Idle"/>.</summary>
+    public Guard Guard;
+
     /// <summary>Crafted items (type, stack) the runner adds to the campaign's crafting log.</summary>
     public readonly List<(int type, int stack, string station)> Crafted = [];
 
@@ -756,6 +759,7 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
         active |= at == null || TimeReached(at);
         if (active && until != null && TimeReached(until))
         {
+            if (Guard != null && Guard.Release(p, this)) return;
             Result = want.Count == 0 ? "success" : "fail: time up";
             return;
         }
@@ -824,7 +828,9 @@ internal sealed class HuntTask(Dictionary<int, int> want, string until, string a
             Nav.Control(p);
             return;
         }
-        Brake(p);
+        // A pure wait (no drops wanted) stands through the guard (in the underworld, its box).
+        if (want.Count == 0 && Guard != null) Guard.Idle(p, this);
+        else Brake(p);
     }
 
     public override object Detail => new { want = want.ToDictionary(kv => Bag.Name(kv.Key), kv => kv.Value), until, at, chases, moves };
