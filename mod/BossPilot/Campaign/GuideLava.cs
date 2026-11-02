@@ -55,7 +55,8 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 {
     private enum Phase { Wait, Fill, Pour, Done }
     private Phase phase;
-    private int phaseTicks, waits, waitLimit;
+    private int phaseTicks, waits, waitLimit, shutTries;
+    private bool poured;
     private Point lava = new(-1, -1);
     private string note;
 
@@ -135,22 +136,47 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 return;
             case Phase.Pour:
             {
+                // From outside the front door into the room's first cell: the lava runs over the floor to the Guide, the
+                // door shuts on it, and the pilot steps off along the row (wm_s47_2 / wn_s47_3: poured from inside, it ran
+                // out of the open door onto the start cell, and the fight began there at 102/160 life, dead in 6-13 s).
+                if (HellHouseTask.Door is not (int dx, int top, int outDir)) { Result = "fail: no front door"; return; }
                 int lb = Bag.Find(p, it => it.type == ItemID.LavaBucket);
-                if (lb < 0) { Set(Phase.Fill); return; }
-                // On the Guide's body cell (his head row): the lava falls on him in the room.
-                var cell = new Point((int)(g.Center.X / 16f), (int)(g.position.Y / 16f) + 1);
-                if (!Navigator.InReach(p, cell) || Math.Abs(p.Center.X / 16f - cell.X) < 2f)
+                if (lb >= 0 && !poured)
                 {
-                    // Two to four tiles off him on the front door's side, inside the house.
-                    int sx = Math.Clamp(cell.X + side * 3, h.X + 1, h.X + 8);
-                    if (Nav.Goal is not BoxGoal pb || pb.X0 != sx) Nav.SetGoal(new BoxGoal(sx, h.Y - 1, sx, h.Y - 1));
-                    Nav.Control(p);
-                    if (Nav.Failure != null && ++waits > 6) Result = $"fail: cannot get to the Guide: {Nav.Failure}";
+                    var cell = new Point(dx - outDir, top + 2);
+                    int standX = dx + outDir * 2;
+                    if (Math.Abs(p.Center.X / 16f - (standX + 0.5f)) > 0.8f || !Navigator.InReach(p, cell))
+                    {
+                        if (Nav.Goal is not BoxGoal pb || pb.X0 != standX) Nav.SetGoal(new BoxGoal(standX, r.RowAt(standX) - 1, standX, r.RowAt(standX) - 1));
+                        Nav.Control(p);
+                        if (Nav.Failure != null && ++waits > 6) Result = $"fail: cannot get to the front door: {Nav.Failure}";
+                        return;
+                    }
+                    Brake(p);
+                    UseAt(p, lb, cell);
+                    if (phaseTicks % 60 == 1) Nav.Log?.Invoke($"lava into the room at {cell} (Guide {g.Center / 16f}, life {g.life}) from {p.Center / 16f}");
                     return;
                 }
-                Brake(p);
-                UseAt(p, lb, cell);
-                if (phaseTicks % 60 == 1) Nav.Log?.Invoke($"lava on the Guide at {cell} (Guide {g.Center / 16f}, life {g.life}) from {p.Center / 16f}");
+                if (lb < 0 && !poured)
+                {
+                    if (Bag.Count(p, ItemID.EmptyBucket) > 0 && Main.tile[dx - outDir, top + 2].LiquidAmount == 0) { Set(Phase.Fill); return; }
+                    poured = true;
+                }
+                // The door shut on it (the headless right click: WorldGen.CloseDoor), then off along the row and healed.
+                Tile d = Main.tile[dx, top];
+                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < 120)
+                {
+                    Brake(p);
+                    Navigator.Aim(new Point(dx, top + 1));
+                    p.controlUseTile = shutTries % 2 == 1;
+                    if (shutTries % 20 == 19) WorldGen.CloseDoor(dx, top);
+                    return;
+                }
+                int off = dx + outDir * 8;
+                if (Nav.Goal is not BoxGoal ab || ab.X0 != off) Nav.SetGoal(new BoxGoal(off, r.RowAt(off) - 1, off, r.RowAt(off) - 1));
+                if (!Nav.Arrived) Nav.Control(p); else Brake(p);
+                if (p.statLife < p.statLifeMax2 * 0.75f && !p.HasBuff(BuffID.PotionSickness) && p.potionDelay == 0 && p.QuickHeal_GetItemToUse() != null) p.QuickHeal();
+                if (phaseTicks % 120 == 1) Nav.Log?.Invoke($"poured; door {(Main.tile[dx, top].TileType == TileID.ClosedDoor ? "shut" : "open")}, Guide {g.Center / 16f} life {g.life}, pilot {p.statLife}/{p.statLifeMax2}");
                 return;
             }
         }

@@ -663,6 +663,14 @@
    "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
   },
   {
+   "name": "w_guide_home",
+   "type": "guide_home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "the Guide's home again: hl_home's vent (the back door out) makes the room invalid and the game drops his home (wn_s47_1/2: not home at w_guide, two runs died waiting); assigned now, he teleports in on a night while the row is laid away from the house"
+  },
+  {
    "name": "w_row",
    "type": "wof_row",
    "length": 260,
