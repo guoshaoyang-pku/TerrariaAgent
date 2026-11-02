@@ -656,7 +656,9 @@ public sealed class CampaignRunner
         }
         // The hellevator digging down through the cavern layer (where the crystals are) with no dynamite chain live:
         // 40 tiles, 25 s each (the route reached hell at 100-180 life).
-        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals");
+        // Only while max life is under 160: seeds that already carry the WR's life pay nothing (sg1_s34 reached
+        // Skeletron at 100 and lost every fight; seeds 47/55 at 180-200 won).
+        bool shaft = cur.Exec is HellevatorTask { Navigating: true } && job.Flags.GetValueOrDefault("shaft_crystals") && p.statLifeMax < 160;
         if (cur.Ticks % 60 != 30 || p.ConsumedLifeCrystals >= 15 || !shaft && cur.Spec.Type is not ("desert_bottle" or "jungle_accessories" or "chests"
             or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
         int r = shaft ? 40 : 25;
@@ -680,6 +682,12 @@ public sealed class CampaignRunner
         }
         return false;
     }
+
+    private readonly HashSet<string> hopeless = [];
+
+    /// <summary>What a boss fight's outcome rests on: max life, defense, the bow and the weapon, 60+ grenades.</summary>
+    private static string KitSignature(Player p) =>
+        $"life {p.statLifeMax2} def {p.statDefense} bow {p.inventory[Kit.BowSlot].type} weapon {p.inventory[Kit.WeaponSlot].type} grenades {(p.CountItem(ItemID.Grenade, 60) >= 60 ? 1 : 0)}";
 
     private GatherTask detour;
     private int detourTicks, detourLimit = 1800;
@@ -779,6 +787,14 @@ public sealed class CampaignRunner
                     s = new CampaignSegment { Name = "return_hell_" + job.Segments[segIndex + 1].Label, Type = "hell_house", Target = "back", MaxSeconds = 900, Attempts = 1, Optional = true };
                     job.Segments.Insert(segIndex, s);
                 }
+            }
+            // A boss that won with more than half its life left against this very kit (life, defense, weapon, grenades)
+            // wins again: the route's retry loop only walks out and dies on the way (sg1/sg2_s34: 100 life against
+            // Skeletron at 87% each time, about 30 times, 57 more deaths on the walk to the dungeon).
+            if (s.Type == "fight" && hopeless.Contains(s.Boss + "|" + KitSignature(p)))
+            {
+                Finish($"failed: {s.Label}: lost to {s.Boss} with more than half its life left, kit unchanged ({KitSignature(p)})");
+                return;
             }
             // on_fail loops (a craft failing back to its gathering step) must not spin forever.
             if (visits.GetValueOrDefault(s.Label) > s.MaxVisits)
@@ -1226,6 +1242,8 @@ public sealed class CampaignRunner
             if (result == "success") arenaSite = sky.Site;
         }
         if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
+        if (r.Exec is FightTask lost && result != "success" && lost.BossHp > 0.5f)
+            hopeless.Add(r.Spec.Boss + "|" + KitSignature(p));
         if (r.Exec is HellBridgeTask hb) hellRow = hb.Plan;
         if (r.Exec is WofSiteTask ws && ws.Plan != null) hellRow = ws.Plan;
         Dictionary<int, int> inv = Bag.Counts(p);
