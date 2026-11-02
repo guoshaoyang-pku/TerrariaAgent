@@ -53,19 +53,29 @@ def items(path=None):
     return _items
 
 
+KEEP_TYPES = {"RecallPotion", "MagicMirror", "IceMirror", "CellPhone", "IronBar", "LeadBar", "IronOre", "LeadOre",
+              "IronskinPotion", "RegenerationPotion", "SwiftnessPotion", "ArcheryPotion", "EndurancePotion", "LifeforcePotion",
+              "HeartreachPotion", "WrathPotion", "RagePotion", "ThornsPotion", "ObsidianSkinPotion"}
+ROUTE_TYPES = {"Wood", "StoneBlock", "Gel", "Cobweb", "Mushroom", "SandBlock", "WorkBench", "WoodenChair", "WoodenDoor", "Torch",
+               "WoodPlatform", "LesserHealingPotion", "WoodenArrow", "FlamingArrow", "JestersArrow", "FallenStar", "Bottle"}
+SOLID_OR_ROPE = {213, 4}  # rope, torches (blocks are judged by create_tile below)
+
+
 def sells(o, seen):
-    """Purse.Junk for one item (route kit and route items aside: chests do not hold them)."""
-    if o["value"] < 50 or o["key"] in BOMBS or o["pick"] > 0 or o["axe"] > 0 or o["hammer"] > 0 or "Hook" in o["key"]:
+    """Purse.Junk (wide): everything without a route use sells. Kept: coins, tools, explosives, hooks, healing and the
+    BuffTask potions, Recall/mirrors, arrows, blocks/platforms/torches/rope, route items, Iron/Lead bars and ores (the
+    bow's metal is decided in the bag: other bars count as sold here), and one of each mobility accessory (worn)."""
+    k = o["key"]
+    if o["value"] < 50 or k in BOMBS or k in KEEP_TYPES or k in ROUTE_TYPES or o["pick"] > 0 or o["axe"] > 0 or o["hammer"] > 0 or "Hook" in k:
         return False
-    if o["heal_life"] > 0 or o["buff"] > 0 and o["consumable"] or o["ammo"] == ARROW:
+    if o["heal_life"] > 0 or o["ammo"] == ARROW:
         return False
-    if o["accessory"]:
-        if o["key"] in KEEP_ACCESSORIES and o["key"] not in seen:
-            seen.add(o["key"])
-            return False
-        return True
-    return (o["head"] >= 0 or o["body"] >= 0 or o["legs"] >= 0) or o["damage"] > 0 and o["ammo"] == 0 \
-        or o["ammo"] == BULLET or o["use_ammo"] == BULLET or "FishingPole" in o["key"] or o["key"] in SOLD_NAMED
+    if o["create_tile"] >= 0 and (k.endswith("Block") or k.endswith("Platform") or o["create_tile"] in SOLID_OR_ROPE):
+        return False
+    if o["accessory"] and k in KEEP_ACCESSORIES and k not in seen:
+        seen.add(k)
+        return False
+    return True
 
 
 def chest_value(chest, seen=None):
@@ -129,15 +139,9 @@ def jungle_span(h, tiles):
 # ChestValue.Expected in mod/BossPilot/Campaign/WrShopping.cs (wr_money.py --table over 124 worlds): copper by
 # (tile, style, layer); any other chest takes its layer's mean. What a runner knows before opening a chest.
 EXPECTED = {
-    (21, 0, 0): 5254, (21, 0, 1): 5260, (21, 1, 0): 11652, (21, 1, 1): 11225, (21, 1, 2): 15128,
-    (21, 4, 2): 42500, (21, 4, 3): 45806, (21, 8, 1): 10821, (21, 8, 2): 14100,
-    (21, 10, 1): 19680, (21, 10, 2): 23395, (21, 11, 1): 11257, (21, 11, 2): 15570,
-    (21, 12, 0): 6932, (21, 12, 1): 5243, (21, 13, 0): 6614, (21, 15, 1): 1320, (21, 15, 2): 8132,
-    (21, 16, 2): 7500, (21, 17, 0): 19685, (21, 17, 1): 21716, (21, 17, 2): 23929,
-    (21, 32, 2): 16542, (21, 50, 2): 15258, (21, 51, 2): 17755,
-    (467, 4, 1): 11766, (467, 4, 2): 15752, (467, 10, 1): 6311, (467, 10, 2): 9765,
+    (21, 0, 0): 5495, (21, 0, 1): 5352, (21, 1, 0): 12346, (21, 1, 1): 13737, (21, 1, 2): 20617, (21, 4, 2): 63467, (21, 4, 3): 66773, (21, 8, 1): 13744, (21, 8, 2): 19882, (21, 10, 1): 21471, (21, 10, 2): 29063, (21, 11, 1): 17985, (21, 11, 2): 23625, (21, 12, 0): 13181, (21, 12, 1): 13277, (21, 13, 0): 16985, (21, 15, 1): 10743, (21, 15, 2): 16940, (21, 16, 2): 41566, (21, 17, 0): 20486, (21, 17, 1): 23470, (21, 17, 2): 27133, (21, 32, 2): 27105, (21, 50, 1): 14778, (21, 50, 2): 21970, (21, 51, 1): 6931, (21, 51, 2): 23372, (467, 4, 1): 14345, (467, 4, 2): 21642, (467, 10, 1): 13523, (467, 10, 2): 21751,
 }
-BY_LAYER = [7300, 13430, 15728, 45796]
+BY_LAYER = [9095, 16119, 23508, 66751]
 # A pyramid chest (48 over ~160 worlds: Sandstorm in a Bottle 23, Flying Carpet 17, Pharaoh's set 6): coins and
 # shop value, the bottle kept; mean 0.64 g, the best 1.7 g.
 PYRAMID_EV = 6416

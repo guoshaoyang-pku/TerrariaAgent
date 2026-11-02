@@ -1241,6 +1241,9 @@ public sealed class CampaignRunner
                 return new DollTask(() => hellRow);
             case "desert_bottle":
                 return new DesertBottleTask(s.X, s.Y);
+            case "desert_loot":
+                // count = the time budget in seconds, x = columns either side of the start (DesertLootTask).
+                return new DesertLootTask(s.Count > 1 ? s.Count : 90, s.X ?? 250);
             case "loot_audit":
                 // A test, not a route step (LootAuditTask): x = columns either side of the bottle chest.
                 return new LootAuditTask(s.X ?? 250);

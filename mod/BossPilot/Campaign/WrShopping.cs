@@ -40,44 +40,76 @@ internal static class Purse
     /// <summary>The whole bag at shop prices, coins included (the audit's running total).</summary>
     public static long BagValue(Player p) => p.inventory.Take(58).Sum(Value);
 
-    /// <summary>Accessories worth keeping in the bag even unworn (the WR route wears or swaps these later).</summary>
-    private static readonly HashSet<int> KeepAccessories =
+    /// <summary>The metals of the ore bow and helmet (k_bow, k_helmet), best first, with their bar and ore.</summary>
+    private static readonly (int bar, int ore, int bow, int helmet)[] Metals =
     [
-        ItemID.SandstorminaBottle, ItemID.CloudinaBottle, ItemID.HermesBoots, ItemID.FlurryBoots, ItemID.SailfishBoots,
-        ItemID.SandBoots, ItemID.AnkletoftheWind, ItemID.LuckyHorseshoe, ItemID.ShinyRedBalloon,
+        (ItemID.PlatinumBar, ItemID.PlatinumOre, ItemID.PlatinumBow, ItemID.PlatinumHelmet), (ItemID.GoldBar, ItemID.GoldOre, ItemID.GoldBow, ItemID.GoldHelmet),
+        (ItemID.TungstenBar, ItemID.TungstenOre, ItemID.TungstenBow, ItemID.TungstenHelmet), (ItemID.SilverBar, ItemID.SilverOre, ItemID.SilverBow, ItemID.SilverHelmet),
+        (ItemID.LeadBar, ItemID.LeadOre, ItemID.LeadBow, ItemID.LeadHelmet), (ItemID.IronBar, ItemID.IronOre, ItemID.IronBow, ItemID.IronHelmet),
     ];
 
+    private static readonly HashSet<int> MetalItems = [.. Metals.SelectMany(m => new[] { m.bar, m.ore }),
+        ItemID.CopperBar, ItemID.TinBar, ItemID.CopperOre, ItemID.TinOre];
+
     /// <summary>
-    /// Item types a runner sells before the dynamite: accessories in the bag (one of each kept-list item stays),
-    /// armor pieces in the bag, weapons other than the kit's sword and bow (guns, maces, staves, throwing weapons;
-    /// explosives stay), bullets, bars/ores/gems the route does not craft with, fishing poles, goodie bags and
-    /// similar loot. Coins, tools, potions, arrows, blocks, torches, rope, hooks and route items stay.
+    /// Bars and ores with a route use: Iron/Lead bars and ores (the hell house's anvil and bucket, hl_ore; the ore bow's
+    /// fallback, k_bow_ore), and the best metal the bag holds enough bars of for the bow and the helmet still to craft
+    /// (bars and its ore). Every other bar and ore sells (the whole stack).
+    /// </summary>
+    private static HashSet<int> MetalsKept(Player p)
+    {
+        var keep = new HashSet<int> { ItemID.IronBar, ItemID.LeadBar, ItemID.IronOre, ItemID.LeadOre };
+        foreach (var m in Metals)
+        {
+            int need = 0;
+            foreach (int item in new[] { m.bow, m.helmet })
+                if (Bag.Owned(p, item) == 0)
+                    need += CraftPlan.RecipesFor(item).Select(r => r.requiredItem.Where(i => i.type == m.bar).Sum(i => i.stack)).DefaultIfEmpty(0).Min();
+            if (Bag.Owned(p, m.bar) >= need && need > 0)
+            {
+                keep.Add(m.bar);
+                keep.Add(m.ore);
+                break;
+            }
+        }
+        return keep;
+    }
+
+    /// <summary>
+    /// Item types a runner sells before the dynamite: everything in the bag without a route use (value 50 c and up;
+    /// the whole stack). Kept, with the use:
+    ///   coins; the kit's sword, bow, pickaxe and axe and any pickaxe/axe/hammer (digging, chopping);
+    ///   the route's named items and their ingredients (Bag.RouteItems: crafts, hunts, the house's furniture, Cobweb, Gel,
+    ///   Mushrooms, Sand, Wood, Stone) except bars and ores, which go by MetalsKept;
+    ///   explosives (the Demolitionist's spawn, the hellevator, Skeletron and the Wall of Flesh);
+    ///   grappling hooks (the navigator's hook); healing potions (Combat.Drink) and the buff potions BuffTask drinks before
+    ///   Skeletron; Recall Potions and mirrors (HomeTask.RecallSlot); arrows (the bow);
+    ///   blocks, platforms, torches and rope (bridges, pillars, light; Bag.RefillBlocks).
+    /// Sold: accessories still in the bag after the equip steps (Bag.Equip wears the useful ones: a spare Sand Boots or
+    /// Cloud in a Bottle is not worn, so it goes), armor in the bag, other weapons, tools such as the Mystic Coil Snake and
+    /// Magic Conch, the Encumbering Stone, other potions, bullets, statues and other furniture, spare bars and ores,
+    /// gems, fishing gear, goodie bags and other loot.
     /// </summary>
     public static HashSet<int> Junk(Player p)
     {
-        var keep = new HashSet<int> { p.inventory[Kit.WeaponSlot].type, p.inventory[Kit.BowSlot].type, p.inventory[Kit.PickSlot].type, p.inventory[Bag.AxeSlot].type };
+        var keep = new HashSet<int> { p.inventory[Kit.WeaponSlot].type, p.inventory[Kit.BowSlot].type, p.inventory[Kit.PickSlot].type, p.inventory[Bag.AxeSlot].type,
+            ItemID.RecallPotion, ItemID.MagicMirror, ItemID.IceMirror, ItemID.CellPhone };
+        keep.UnionWith(BuffTask.Potions);
+        HashSet<int> metals = MetalsKept(p);
         var junk = new HashSet<int>();
-        var seen = new HashSet<int>(p.armor.Where(a => !a.IsAir).Select(a => a.type));
         for (int i = 0; i < 50; i++)
         {
             Item it = p.inventory[i];
-            if (it.IsAir || it.IsACoin || it.value < 50 || it.favorited || keep.Contains(it.type) || Bag.RouteItems.Contains(it.type)) continue;
-            if (ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type] || it.pick > 0 || it.axe > 0 || it.hammer > 0) continue;
-            if (it.shoot > 0 && Main.projHook[it.shoot] || it.potion || it.healLife > 0 || it.buffType > 0 && it.consumable || it.ammo == AmmoID.Arrow) continue;
-            bool sell = it.accessory && !(KeepAccessories.Contains(it.type) && seen.Add(it.type))
-                || (it.headSlot >= 0 || it.bodySlot >= 0 || it.legSlot >= 0) && !it.accessory
-                || it.damage > 0 && it.ammo == AmmoID.None
-                || it.ammo == AmmoID.Bullet || it.useAmmo == AmmoID.Bullet
-                || it.fishingPole > 0
-                // Iron/Lead and up stay: the hell house's anvil and the ore bow (hl_ore, k_bow_ore) are made from them.
-                || it.type is ItemID.CopperBar or ItemID.TinBar or ItemID.CopperOre or ItemID.TinOre
-                    // Jungle and desert drops a runner sells (Item.value / 5: Bee Wax 5 s, Vine 2 s, Stinger 40 c).
-                    or ItemID.Stinger or ItemID.Vine or ItemID.BeeWax or ItemID.JungleRose or ItemID.Bezoar or ItemID.AntlionMandible
-                    or ItemID.Feather or ItemID.Lens or ItemID.AmberMosquito or ItemID.FossilOre
-                    or ItemID.Amethyst or ItemID.Topaz or ItemID.Sapphire or ItemID.Emerald or ItemID.Ruby or ItemID.Diamond or ItemID.Amber
-                    or ItemID.GoodieBag or ItemID.HoneyDispenser or ItemID.SandcastleBucket or ItemID.SharkBait or ItemID.HerbBag
-                    or ItemID.FlareGun or ItemID.AncientChisel or ItemID.Radar;
-            if (sell) junk.Add(it.type);
+            if (it.IsAir || it.IsACoin || it.value < 50 || it.favorited || keep.Contains(it.type)) continue;
+            if (MetalItems.Contains(it.type))
+            {
+                if (!metals.Contains(it.type)) junk.Add(it.type);
+                continue;
+            }
+            if (Bag.RouteItems.Contains(it.type) || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type] || it.pick > 0 || it.axe > 0 || it.hammer > 0) continue;
+            if (it.shoot > 0 && Main.projHook[it.shoot] || it.healLife > 0 || it.ammo == AmmoID.Arrow) continue;
+            if (it.createTile >= 0 && (Main.tileSolid[it.createTile] || TileID.Sets.Platforms[it.createTile] || it.createTile is TileID.Torches or TileID.Rope)) continue;
+            junk.Add(it.type);
         }
         return junk;
     }
@@ -1083,8 +1115,8 @@ internal sealed class HouseDoor
 
 /// <summary>
 /// What a chest is worth to the WR route before it is opened: coins plus the shop price of the items the route sells
-/// (Purse.Junk), averaged by chest tile, style and depth layer over 124 generated Classic small worlds (seeds
-/// 3-11, 61-180 and others, the test seeds 15/34/47/55 left out; scripts/wr_money.py --table; at least 5 chests a key). A runner knows the chest type and depth, not
+/// (Purse.Junk), averaged by chest tile, style and depth layer over ~270 generated Classic small worlds (the test seeds
+/// 15/34/47/55/94/221/308 left out; scripts/wr_money.py --table; at least 5 chests a key), sold by the wide Purse.Junk. A runner knows the chest type and depth, not
 /// the contents, so the detour rule prices a chest by this table, never by Chest.item.
 /// </summary>
 internal static class ChestValue
@@ -1092,17 +1124,17 @@ internal static class ChestValue
     /// <summary>Copper by (tile type, style, layer 0 surface / 1 underground / 2 cavern / 3 underworld).</summary>
     private static readonly Dictionary<(int, int, int), int> Expected = new()
     {
-        [(21, 0, 0)] = 5254, [(21, 0, 1)] = 5260, [(21, 1, 0)] = 11652, [(21, 1, 1)] = 11225, [(21, 1, 2)] = 15128,
-        [(21, 4, 2)] = 42500, [(21, 4, 3)] = 45806, [(21, 8, 1)] = 10821, [(21, 8, 2)] = 14100,
-        [(21, 10, 1)] = 19680, [(21, 10, 2)] = 23395, [(21, 11, 1)] = 11257, [(21, 11, 2)] = 15570,
-        [(21, 12, 0)] = 6932, [(21, 12, 1)] = 5243, [(21, 13, 0)] = 6614, [(21, 15, 1)] = 1320, [(21, 15, 2)] = 8132,
-        [(21, 16, 2)] = 7500, [(21, 17, 0)] = 19685, [(21, 17, 1)] = 21716, [(21, 17, 2)] = 23929,
-        [(21, 32, 2)] = 16542, [(21, 50, 2)] = 15258, [(21, 51, 2)] = 17755,
-        [(467, 4, 1)] = 11766, [(467, 4, 2)] = 15752, [(467, 10, 1)] = 6311, [(467, 10, 2)] = 9765,
+        [(21, 0, 0)] = 5495, [(21, 0, 1)] = 5352, [(21, 1, 0)] = 12346, [(21, 1, 1)] = 13737, [(21, 1, 2)] = 20617,
+        [(21, 4, 2)] = 63467, [(21, 4, 3)] = 66773, [(21, 8, 1)] = 13744, [(21, 8, 2)] = 19882, [(21, 10, 1)] = 21471,
+        [(21, 10, 2)] = 29063, [(21, 11, 1)] = 17985, [(21, 11, 2)] = 23625, [(21, 12, 0)] = 13181, [(21, 12, 1)] = 13277,
+        [(21, 13, 0)] = 16985, [(21, 15, 1)] = 10743, [(21, 15, 2)] = 16940, [(21, 16, 2)] = 41566, [(21, 17, 0)] = 20486,
+        [(21, 17, 1)] = 23470, [(21, 17, 2)] = 27133, [(21, 32, 2)] = 27105, [(21, 50, 1)] = 14778, [(21, 50, 2)] = 21970,
+        [(21, 51, 1)] = 6931, [(21, 51, 2)] = 23372, [(467, 4, 1)] = 14345, [(467, 4, 2)] = 21642, [(467, 10, 1)] = 13523,
+        [(467, 10, 2)] = 21751,
     };
 
     /// <summary>Any other chest: the layer's mean.</summary>
-    private static readonly int[] ByLayer = [7300, 13430, 15728, 45796];
+    private static readonly int[] ByLayer = [9095, 16119, 23508, 66751];
 
     public static int Layer(int y) => y < Main.worldSurface ? 0 : y < Main.rockLayer ? 1 : y < Main.UnderworldLayer ? 2 : 3;
 
