@@ -302,6 +302,14 @@ public sealed class Skeletron : PilotPlan
     private int bowSlot;
 
     /// <summary>
+    /// The stuck escape (PilotPlan.Escape). Off: from the 20 pre-summon checkpoints x2 it won fewer (se3: s55 2/20, s47
+    /// 5/20; with the pits filled first, sp2: 1/20, 7/20; the bow fight alone 7-10/20 and 4-8/20).
+    /// </summary>
+    public static bool StuckEscape;
+
+    protected override bool Escapes => StuckEscape;
+
+    /// <summary>
     /// The bow fight throws Grenades too, when 10+ are held (the WR route buys them): whenever an arc meets the head and
     /// its blast clears the pilot (GrenadeAim), at half life or more; the bow otherwise. Off: on the route's pre-summon
     /// checkpoints it won fewer (sg1: s55 2/20, s47 5/20 against 10/20 and 8/20 with the bow alone; wins threw 55-90).

@@ -1261,6 +1261,8 @@ public sealed class CampaignRunner
                 return new CrystalCensusTask(s.X ?? 0);
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
+            case "fill_pits":
+                return new PitFillTask();
             case "door_arena":
                 return new DoorArenaTask(s.Length > 0 && s.Length < 200 ? s.Length : 40);
             case "guard_bench":
