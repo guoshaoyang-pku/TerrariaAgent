@@ -195,3 +195,49 @@ Life crystals are collected during the descent and caves, then **eaten in a batc
 Where the crystals come from: the first at about 480 s (hellevator shaft), the other 10 between 480 and 730 s, i.e. while digging down through caves and the hell trip (600–700 s shows obsidian, minecart tracks and hell sky), plus the jungle (benshapiro's chest-opening). I could not read the pickup moments at 10 s sampling. After Skeletron the max stays flat. So 100 → 120 → 320 is a late spike, not a ramp; before the batch the runner is exposed at 100–120 life for 8–12 minutes and the frames show it: Sn0wMak3r dips to 12/100 at 410 s and 40–54/100 at 270–320 s in the jungle, benshapiro dips to 63–69.
 
 Open: how many crystals each seed gives (Sn0wMak3r's 11 crystals total versus benshapiro's 4 shows a large spread), and whether the batch could be eaten earlier (it is not: both runs wait until after the hellevator).
+
+## 10. Follow-up: world size and options, where benshapiro's dynamite came from, crystal moments
+
+Worked from the 10-second frame samples (kept in the scratchpad until deleted), the leaderboard variables and the seed strings; no new downloads. Crops: `frames/ben_hotbar_timeline_240-470s.png`, `frames/ben_coin_panel_390-450s.png`, `frames/snow_lifecrystal_stack_470-640s.png`.
+
+### 10.1 World size and world options
+
+- The leaderboard has **no world-size variable**. The Moon Lord Normal variables are Difficulty, Seeds (Random or Seeded), Version, Patch/Game mode and Special Seeds. All 48 sampled runs have Special Seeds = **None** (no For the Worthy, Get Fixed Boi, Don't Dig Up or Skyblock).
+- Seed strings (from descriptions): 19 of the 21 that give one start `1.1.2.` (all five 1.4.4.9 Random runs with a seed shown: benshapiro `1.1.2.331962758`, tjruk `1.1.2.2039337884`, afroman `1.1.2.1500122792`, Sh00g7 `1.1.2.218692056`, PsiOnyx `1.1.2.151448546`; also every 2020–2022 Random run). The `1.1.2` prefix reads as size 1 (Small), difficulty 1 (Classic), evil 2 (Crimson) per the existing KB note **[inf]**; two others differ (`1.3.2.` Patrik2569, a Seeded run, and the `1.0.2.` seeds of a glitched Seeded run).
+- So the sampled Random runs are all Small + Classic + **Crimson**. Nineteen of 19 on one prefix is not what a free choice of evil biome gives (2^-19 if Corruption/Crimson were random): the runners generate worlds until the evil is Crimson, or the category fixes it **[inf]**. The Crimson requirement matches the WR route: the crimstone/vertebrae for the Skeletron summon item and the crimson-armor hint ("crimson armor reduces costs", alacarra caption).
+- Version effect on generation: I did not diff world generation across 1.4.0 → 1.4.4 → 1.4.5. The Skeletron trip, Wall of Flesh and shop prices are the same across the versions in the sample (see section 9.2), and the 2026 kernel matches. Mark worldgen-by-version as **unverified**.
+- The minimap does not give a size reading at this resolution.
+
+### 10.2 benshapiro's ~146 sticks: bought, not found
+
+Hotbar slot readings every 10 s (video time):
+
+| Video s | Slot 1 | Slot 5 | Slot 7 | Coins (2nd coin slot) |
+|---|---|---|---|---|
+| 260–400 | 41–256 (throwing knives, picked up from 250 s) | 13–14 bombs | 9 (grey, bombs) | 64 (390 s), 69 (400 s) |
+| 410 | 9 | 13 | **red dynamite icon appears** (stack unreadable) | 27 |
+| 420 | 9 | 13 | dynamite | 71 |
+| 430 | **160** | 13 | **146** | slot empty; first slot shows 2 |
+| 440–460 | 160 | 13 | 146 → 145 | |
+
+- Before the shop opens at 410 s, **no dynamite** is in the hotbar and none is visible in the open inventory at 400 s. The 146 dynamite and 160 grenades (slot 1 went 9 → 160, +151) both appear between 410 and 430 s, while the Demolitionist shop is open (Demolitionist "arrived" message at 6:24 on the run timer). So they were **bought**, not found in chests, pots or crates. Chests at ~250, ~350 (Rich Mahogany) and ~390 s (Ivy) gave stacks of throwing knives, rope-like items and 199/334 of other stackables, not dynamite.
+- Cost at list price: 146 × 20 s = 29.2 gold for dynamite and 151 × 75 c = 1.1 gold for grenades, about 30 gold. At the 0.89 price factor from section 9.2 that is ~27 gold.
+- Coins: the coin panel shows two-digit counts in the second coin slot at 390–420 s (64, 69, 27, 71) that go to empty at 430 s, i.e. he spends most of the money at the shop. **Which denomination those slots are is not readable at this resolution** (icon colors do not match the usual order). If it is gold, he held ~65–70 gold at 6:30 and ~71 after selling loot at 420 s, which is far above a 10–16 gold "by the jungle exit" estimate and would match alacarra's "40 gold entering jungle" and "30 gold pyramid" captions; if it is silver, the 146 sticks do not add up. The explosives alone use ~27–30 gold, so the former reading is the one that fits.
+- So the money must come from the early route (pyramid/desert in the first 2 minutes, surface and jungle chests, selling diamonds and potions: a Diamond (2) tooltip showed 67 s 40 c at 411 s), and gets converted into dynamite and grenades in one visit. A 277-world scan that gives 10–16 gold at the jungle exit is not consistent with this run unless the scan misses pyramid chest coins or the loot he sells.
+
+### 10.3 Sn0wMak3r's dynamite and grenades
+
+His dynamite stack (hotbar slot 8) reads 85 at 470 s, ~65 at 490 s, 46 at 510 s, 34 at 520 s, 30 at 530 s, 28 at 540 s and ~4 at 560 s, then the slot is **empty from 610 s to 670 s**; at 680 s it reads **72** (and 68 at 740 s). So he buys dynamite twice: a first stack of about 90 before the hellevator (also consumed digging down), and a second stack of ~72 after coming home from the first hell visit (video ~670 s, the surface house at night). Grenades are hotbar slot 1 (stack ~110 at 470 s, 100 at 770 s, 97 at 778–794 s): about 100 sticks are carried to Skeletron and only ~3 are thrown. These counts are readable on the frames; the purchase moments themselves are in the unsampled gaps.
+
+### 10.4 Life-crystal moments
+
+Life crystals are carried as a stack in the main inventory and eaten in batches:
+
+- **benshapiro**: a stack of **5** in inventory row 2 at 400–440 s (picked up before 6:40, i.e. in the first 6.5 min on the surface, jungle and caves); max life stays 100 until ~670 s, then 180 at ~690 s (4 eaten at the surface house after coming back from the hellevator, 1 left over).
+- **Sn0wMak3r**: stack of ~5 at 470 s (row 4 of the inventory), **one eaten at ~480 s (120 max)**, then the stack grows 5 → 6 (530–540 s) → 9 (560 s) → **10 at 570 s** and stays 10 until 700 s. He is in the underground shaft and then at the top of the Underworld (red glow at 560–580 s) while it grows, so ~5 crystals are collected in the descent between 540 and 570 s, the rest before the shaft, i.e. in the first 8 minutes (surface, jungle, caves). Max life then goes 120 → 180 (730 s) → **320 (740 s)**, all ten consumed at once with the inventory open, right before the dungeon trip.
+- So crystals come from caves along the route, early (5 before 6:40/7:50) and while digging down (5 more in ~30 s of video near the bottom of the descent), not from a dedicated detour; nothing is eaten until the hellevator is done, except one at 480 s. The run is therefore at 100–120 life for ~12 minutes. Where on the map each crystal was taken is not recoverable at 10 s sampling.
+
+### 10.5 What this means for the contradiction
+
+- 320 life = 11 crystals is real (Sn0wMak3r), but benshapiro finishes Skeletron on 180 (5 crystals) at 51:46, so the route does not need 11; Skeletron is killed in ~30 s at both 180 and 320 max life.
+- The dynamite money is large (~27–30 gold) and spent at one shop visit at 6:30–7:00; ~26–29 gold exceeds what the scan found by the jungle exit, so either the runners' worlds are selected for rich pyramids/chests (consistent with rerolling to Crimson and picking good worlds), or the scan under-counts coin sources.
