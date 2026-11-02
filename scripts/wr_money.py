@@ -126,22 +126,54 @@ def jungle_span(h, tiles):
     return (min(cols), max(cols)) if cols else None
 
 
-def score(path, near=30, jungle_chests=5, sell_rate=1.0):
-    """Money (copper) along the planned route by the jungle exit, by source. The walks are straight lines at the
-    surface line: spawn -> the best bottle chest -> spawn, spawn -> the jungle's near edge; 'near' tiles either side."""
-    h, walls, tiles, chests = dp.read_world(path)
+# ChestValue.Expected in mod/BossPilot/Campaign/WrShopping.cs (wr_money.py --table over 124 worlds): copper by
+# (tile, style, layer); any other chest takes its layer's mean. What a runner knows before opening a chest.
+EXPECTED = {
+    (21, 0, 0): 5254, (21, 0, 1): 5260, (21, 1, 0): 11652, (21, 1, 1): 11225, (21, 1, 2): 15128,
+    (21, 4, 2): 42500, (21, 4, 3): 45806, (21, 8, 1): 10821, (21, 8, 2): 14100,
+    (21, 10, 1): 19680, (21, 10, 2): 23395, (21, 11, 1): 11257, (21, 11, 2): 15570,
+    (21, 12, 0): 6932, (21, 12, 1): 5243, (21, 13, 0): 6614, (21, 15, 1): 1320, (21, 15, 2): 8132,
+    (21, 16, 2): 7500, (21, 17, 0): 19685, (21, 17, 1): 21716, (21, 17, 2): 23929,
+    (21, 32, 2): 16542, (21, 50, 2): 15258, (21, 51, 2): 17755,
+    (467, 4, 1): 11766, (467, 4, 2): 15752, (467, 10, 1): 6311, (467, 10, 2): 9765,
+}
+BY_LAYER = [7300, 13430, 15728, 45796]
+# A pyramid chest (48 over ~160 worlds: Sandstorm in a Bottle 23, Flying Carpet 17, Pharaoh's set 6): coins and
+# shop value, the bottle kept; mean 0.64 g, the best 1.7 g.
+PYRAMID_EV = 6416
+
+
+def expected_value(h, c):
+    l = layer(h, c["y"])
+    return EXPECTED.get((c["tile"], c["style"], l), BY_LAYER[l])
+
+
+def score(path, near=30, jungle_chests=5, sell_rate=1.0, world=None):
+    """Money (copper) and Life Crystals along the planned route, by source. Money is the expected value of each chest
+    (EXPECTED, by type and depth: what a runner can know; 'actual_*' is the contents, for reference) plus Gold Coin
+    Piles (seen on the ground). The walks are straight lines: spawn -> the best bottle chest, spawn -> the jungle's
+    near edge, 'near' tiles either side; the jungle crawl's 5 chests nearest that edge; the hellevator column straight
+    down from spawn to the underworld (crystals within 'near' tiles of it count apart: 'crystals_shaft')."""
+    h, walls, tiles, chests = world or dp.read_world(path)
     my, sx, sy = h["maxY"], h["spawnX"], h["spawnY"]
     surf = h["surface"]
     bottles = [c for c in chests if any(i == BOTTLE for i, _ in c["items"])]
     bottles.sort(key=lambda c: abs(c["x"] - sx) + max(0, c["y"] - sy))
-    out = {"pyramid": 0, "near_path": 0, "piles": 0, "jungle": 0, "n_near": 0, "n_piles": 0}
+    out = {"pyramid": 0, "near_path": 0, "piles": 0, "jungle": 0, "actual_pyramid": 0, "actual_near": 0, "actual_jungle": 0,
+           "n_pyramid": 0, "n_near": 0, "n_piles": 0}
     taken = set()
+
+    def add(key, c):
+        out[key] += PYRAMID_EV if key == "pyramid" else expected_value(h, c)
+        out["actual_" + ("near" if key == "near_path" else key)] += chest_value(c)
+        taken.add((c["x"], c["y"]))
+
     if bottles:
         b = bottles[0]
         for c in chests:  # the pyramid: chests on Sandstone Brick near the bottle chest
             if abs(c["x"] - b["x"]) < 110 and -80 < c["y"] - b["y"] < 120 and dp.kind(walls, tiles, my, c["x"], c["y"]) == "pyramid":
-                out["pyramid"] += chest_value(c)
-                taken.add((c["x"], c["y"]))
+                add("pyramid", c)
+                out["n_pyramid"] += 1
     js = jungle_span(h, tiles)
     jx = None if js is None else (js[0] if abs(js[0] - sx) < abs(js[1] - sx) else js[1])
     legs = []
@@ -153,23 +185,67 @@ def score(path, near=30, jungle_chests=5, sell_rate=1.0):
         if (c["x"], c["y"]) in taken or locked(walls, my, c) or not legs:
             continue
         if min(dist_to_segment(c["x"], c["y"], *leg) for leg in legs) <= near:
-            out["near_path"] += chest_value(c)
+            add("near_path", c)
             out["n_near"] += 1
-            taken.add((c["x"], c["y"]))
     for x in range(h["maxX"]):
         base = x * my
         for y in range(int(surf) - 100, min(my, int(h["rock"]) + 150)):
             if tiles[base + y] - 1 == GOLD_PILE and legs and min(dist_to_segment(x, y, *leg) for leg in legs) <= near:
                 out["piles"] += 10000
                 out["n_piles"] += 1
+    jungle_at = []
     if js is not None:
         # The crawl takes the nearest chests by Resources.TravelEstimate from the jungle's near edge.
         jc = [c for c in chests if (c["x"], c["y"]) not in taken and js[0] - 40 <= c["x"] <= js[1] + 40
               and c["y"] < h["rock"] + 150 and not locked(walls, my, c)]
         te = lambda c: abs(c["x"] - jx) * 5 + max(0, c["y"] - surf) * 12
-        out["jungle"] = sum(chest_value(c) for c in sorted(jc, key=te)[:jungle_chests])
+        for c in sorted(jc, key=te)[:jungle_chests]:
+            add("jungle", c)
+            jungle_at.append((jx, surf + 20, c["x"], c["y"]))
+    shaft = (sx, surf, sx, my - 200)
+    route = legs + jungle_at
+    out["crystals_route"] = sum(1 for x, y in h.get("crystals", ()) if route and min(dist_to_segment(x, y, *leg) for leg in route) <= near)
+    out["crystals_shaft"] = sum(1 for x, y in h.get("crystals", ()) if dist_to_segment(x, y, *shaft) <= near
+                                and not (route and min(dist_to_segment(x, y, *leg) for leg in route) <= near))
+    out["life_by_skeletron"] = min(400, 100 + 20 * (out["crystals_route"] + out["crystals_shaft"]))
     out["total"] = round((out["pyramid"] + out["near_path"] + out["jungle"]) * sell_rate) + out["piles"]
+    out["actual_total"] = out["actual_pyramid"] + out["actual_near"] + out["actual_jungle"] + out["piles"]
     return out
+
+
+def rank_row(path):
+    try:
+        world = dp.read_world(path)
+    except Exception as e:  # noqa: BLE001 (a world still being written)
+        return None
+    items()
+    h = world[0]
+    b = dp.scan_world(world)
+    o = score(path, world=world)
+    o.update(seed=int(Path(path).parent.parent.name.split("_c")[1]), accepted=b["accepted"], bottle=bool(b["bottles"]))
+    return o
+
+
+def report(rows, gold=25, crystals=8):
+    def dist(key, scale=1e4):
+        v = sorted(r[key] / scale for r in rows)
+        q = lambda f: v[min(len(v) - 1, int(f * len(v)))]
+        return f"min {v[0]:.1f}  p25 {q(.25):.1f}  median {q(.5):.1f}  p75 {q(.75):.1f}  p90 {q(.9):.1f}  max {v[-1]:.1f}"
+    acc = [r for r in rows if r["accepted"]]
+    print(f"{len(rows)} worlds, {sum(r['bottle'] for r in rows)} with a bottle chest, {len(acc)} accepted (bottle in reach)")
+    print("expected gold, all worlds:", dist("total"))
+    print("actual gold, all worlds:  ", dist("actual_total"))
+    cr = lambda r: r["crystals_route"] + r["crystals_shaft"]
+    for r in rows:
+        r["crystals"] = cr(r)
+    print("crystals route+shaft:     ", dist("crystals", 1))
+    ok = [r for r in acc if r["total"] >= gold * 1e4 and cr(r) >= crystals]
+    print(f"accepted with >= {gold} g expected and >= {crystals} crystals: {len(ok)}")
+    best = sorted(acc, key=lambda r: (r["total"], cr(r)), reverse=True)[:10]
+    print("top 10 accepted by expected gold:")
+    for r in best:
+        print(f"  seed {r['seed']:>4}: {r['total'] / 1e4:5.1f} g expected ({r['actual_total'] / 1e4:5.1f} actual; pyramid {r['pyramid'] / 1e4:.1f}"
+              f" near {r['near_path'] / 1e4:.1f} piles {r['piles'] / 1e4:.0f} jungle {r['jungle'] / 1e4:.1f}); crystals {r['crystals_route']} route + {r['crystals_shaft']} shaft")
 
 
 def main():
@@ -177,6 +253,8 @@ def main():
     ap.add_argument("--items", help="items.jsonl (default .runs/_kb/items.jsonl)")
     ap.add_argument("--table", nargs="+", help="world files: print the expected value table")
     ap.add_argument("--score", nargs="+", help="world files: print the route money score")
+    ap.add_argument("--rank", nargs="+", help="world files: score every one (4 processes), print the distribution and the best")
+    ap.add_argument("--out", help="with --rank: write every row as JSON here")
     a = ap.parse_args()
     items(a.items)
     if a.table:
@@ -193,6 +271,13 @@ def main():
     if a.score:
         for p in a.score:
             print(p, score(p))
+    if a.rank:
+        from multiprocessing import Pool
+        with Pool(4) as pool:
+            rows = [r for r in pool.map(rank_row, a.rank) if r]
+        if a.out:
+            Path(a.out).write_text(json.dumps(rows, indent=0) + "\n")
+        report(rows)
 
 
 if __name__ == "__main__":

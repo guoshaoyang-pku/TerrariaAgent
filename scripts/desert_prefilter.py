@@ -50,6 +50,7 @@ MAX_DX, CAVERN_MARGIN = 600, 150
 MONEY_GOAL = 50 * 2000 + 100 * 75
 PYRAMID_WALLS = {34}  # WallID.SandstoneBrick
 DESERT_WALLS = {187, 216, 217, 218, 219, 220, 221, 222, 275, 304, 305, 306, 307, 308, 309, 310}  # sandstone / hardened sand walls
+HEART = 12  # TileID.Heart (Life Crystal)
 CHEST_TILES = (21, 467)  # TileID.Containers, Containers2: style = frameX / 36
 ITEM_NAMES = {857: "SandstorminaBottle", 848: "PharaohsMask", 866: "PharaohsRobe", 934: "FlyingCarpet",
               4056: "AncientChisel", 4276: "SandBoots", 4262: "MagicConch", 4263: "DemonConch", 4341: "ThunderZapper",
@@ -113,6 +114,7 @@ def read_world(path):
     tiles = array("H", bytes(2 * mx * my))  # tile type + 1 (0 = no tile)
     d, p = r.d, positions[1]
     frames = {}  # chest tiles (x, y) -> (type, frameX)
+    hearts = h["crystals"] = []  # Life Crystals: each 2x2's top-left tile
     for x in range(mx):
         y = 0
         base = x * my
@@ -134,6 +136,8 @@ def read_world(path):
                 if importance[t]:
                     if t in CHEST_TILES:
                         frames[(x, y)] = (t, d[p] | (d[p + 1] << 8))
+                    elif t == HEART and d[p] % 36 == 0 and d[p + 2] % 36 == 0:
+                        hearts.append((x, y))
                     p += 4
                 if b2 & 8:
                     p += 1
@@ -190,7 +194,11 @@ def kind(walls, tiles, my, x, y):
 
 
 def scan(path):
-    h, walls, tiles, chests = read_world(path)
+    return scan_world(read_world(path), path)
+
+
+def scan_world(world, path=None):
+    h, walls, tiles, chests = world
     my = h["maxY"]
     found = []
     for c in chests:
@@ -206,7 +214,7 @@ def scan(path):
         })
     found.sort(key=lambda f: (not f["reachable"], abs(f["dx"]) + max(0, f["dy"])))
     money = None
-    if any(f["reachable"] for f in found):
+    if path and any(f["reachable"] for f in found):
         import wr_money  # noqa: E402 (imports this module)
         if wr_money.KB_ITEMS.exists():
             money = wr_money.score(path)

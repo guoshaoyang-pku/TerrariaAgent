@@ -659,6 +659,8 @@ public sealed class CampaignRunner
         int r = shaft ? 40 : 25;
         detourLimit = shaft ? 900 : 1800;
         Point n = Navigator.NodeOf(p);
+        if (!shaft && job.Flags.GetValueOrDefault("chest_detours"))
+            return ValuedCrystal(p, n);
         for (int x = n.X - r; x <= n.X + r; x++)
         for (int y = n.Y - r; y <= n.Y + r; y++)
         {
@@ -749,10 +751,69 @@ public sealed class CampaignRunner
     private double chestDetourEst;
     private readonly HashSet<int> chestsTried = [];
 
+    /// <summary>
+    /// flags.chest_detours: Life Crystals go by the detour rule chests use, valued in seconds saved later (until the
+    /// Skeletron and Wall of Flesh fights measure it: 30 s each below 300 max life, falling to 0 at 400). Only a crystal
+    /// a runner would see counts: within 30 tiles and showing (an open tile beside it, in a cave or on the ground).
+    /// Taken when the there-and-back detour (ChestValue.DetourSeconds + 2 s to mine) costs no more than it is worth;
+    /// every crystal seen is logged once (timeline crystal_seen) with its cost and whether it was taken.
+    /// </summary>
+    private bool ValuedCrystal(Player p, Point n)
+    {
+        int life = p.statLifeMax;
+        float worth = life < 300 ? 30f : life >= 400 ? 0f : 30f * (400 - life) / 100f;
+        Point best = new(-1, -1);
+        float bestCost = float.MaxValue;
+        for (int x = n.X - 30; x <= n.X + 30; x++)
+        for (int y = n.Y - 30; y <= n.Y + 30; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 3) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.Heart) continue;
+            Point c = new(x - Main.tile[x, y].TileFrameX / 18 % 2, y - Main.tile[x, y].TileFrameY / 18 % 2);
+            if (c.X != x || c.Y != y || crystalsTried.Contains(c) || Vector2.Distance(n.ToVector2(), c.ToVector2()) > 30 || !Shows(c)) continue;
+            float cost = ChestValue.DetourSeconds(n, c) + 2f;
+            bool take = cost <= worth;
+            if (crystalsSeen.Add(c))
+            timeline.Add(new { crystal_seen = cur.Spec.Label, at = new[] { c.X, c.Y }, dist = Math.Round(Vector2.Distance(n.ToVector2(), c.ToVector2())),
+                cost_s = Math.Round(cost, 1), worth_s = worth, life, taken = take, game_seconds = Math.Round(ticks / 60.0, 1) });
+            if (take || crystalsSeen.Count > loggedSeen) Console.WriteLine($"[BossPilot] campaign: crystal at {c.X},{c.Y} in {cur.Spec.Label}: ~{cost:F0} s for {worth:F0} s{(take ? ", detour" : "")}");
+            loggedSeen = crystalsSeen.Count;
+            if (take && cost < bestCost)
+            {
+                best = c;
+                bestCost = cost;
+            }
+        }
+        if (best.X < 0) return false;
+        crystalsTried.Add(best);
+        timeline.Add(new { crystal_detour = cur.Spec.Label, at = new[] { best.X, best.Y }, cost_s = Math.Round(bestCost, 1), life, game_seconds = Math.Round(ticks / 60.0, 1) });
+        detour = new GatherTask([TileID.Heart], 1);
+        detour.Nav.Threats = cur.Combat.Threats;
+        detour.Nav.Log = cur.Exec.Nav.Log;
+        detour.Start(p);
+        detourTicks = 0;
+        detourChecked = false;
+        detourLimit = (int)Math.Clamp(bestCost * 2 * 60, 600, 1800);
+        return true;
+    }
+
+    /// <summary>A 2x2 crystal with an open tile on its rim: on screen in a cave or on the ground, not sealed in rock.</summary>
+    private static bool Shows(Point c)
+    {
+        for (int i = c.X - 1; i <= c.X + 2; i++)
+        for (int j = c.Y - 1; j <= c.Y + 2; j++)
+        {
+            if (i >= c.X && i <= c.X + 1 && j >= c.Y && j <= c.Y + 1) continue;
+            Tile t = Main.tile[i, j];
+            if (!t.HasTile || !Main.tileSolid[t.TileType]) return true;
+        }
+        return false;
+    }
+
     private GatherTask detour;
     private int detourTicks, detourLimit = 1800;
     private bool detourChecked;
-    private readonly HashSet<Point> crystalsTried = [];
+    private readonly HashSet<Point> crystalsTried = [], crystalsSeen = [];
+    private int loggedSeen;
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
 
