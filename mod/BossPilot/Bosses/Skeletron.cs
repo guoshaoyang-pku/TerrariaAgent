@@ -92,7 +92,7 @@ public sealed class Skeletron : PilotPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Main.hardMode = s.Loadout == "campaign"; // pre-hardmode boss; JobRunner never resets world progression
-        Blasting = StickTest = false;
+        Blasting = StickTest = Mine = false;
         // "gear:<bow>:<ammo>:<life>[:<accessory>...]": a run's actual bag, no armor (the WR route's post-hellevator check).
         if (s.Loadout?.StartsWith("gear:") == true)
         {
@@ -100,6 +100,18 @@ public sealed class Skeletron : PilotPlan
             int Id(string n) => ItemID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown item {n}");
             var gear = WrBare with { Weapon = Id(g[1]), Ammo = Id(g[2]), Life = int.Parse(g[3]), Accessories = g.Skip(4).Select(Id).ToArray() };
             Kit.Apply(p, gear, s.MaxDurationSeconds);
+            return;
+        }
+        // "wr_mine<life>_<n>_w<tiles>": HARNESS ONLY, the minefield baseline (Mine): life, sticks, kite half-width.
+        Mine = s.Loadout?.StartsWith("wr_mine") == true;
+        if (Mine)
+        {
+            string[] m = s.Loadout.Split('_');
+            Blasting = true;
+            Kit.Apply(p, WrGrenade with { Life = int.Parse(m[1][4..]) }, s.MaxDurationSeconds);
+            p.inventory[9].SetDefaults(ItemID.Dynamite);
+            p.inventory[9].stack = int.Parse(m[2]);
+            MineHalf = m.Length > 3 ? int.Parse(m[3][1..]) : 20;
             return;
         }
         // "wr_sticktest_<n>": HARNESS ONLY, the throw test (StickTest): the boss kept out of the way, the pilot at full life.
@@ -299,6 +311,11 @@ public sealed class Skeletron : PilotPlan
         if (StickTest)
         {
             StickTestTick(p, boss, ctx, ref goal, out aim, out shoot);
+            return goal;
+        }
+        if (Mine && !Main.expertMode)
+        {
+            MineTick(p, boss, ctx, ref goal, out aim, out shoot);
             return goal;
         }
         if (!Main.expertMode && Blasting)
@@ -544,6 +561,62 @@ public sealed class Skeletron : PilotPlan
     {
         int g = Slot(p, ItemID.Grenade);
         if (g >= 0 && p.itemAnimation == 0) p.selectedItem = g;
+    }
+
+    /// <summary>
+    /// HARNESS ONLY: the minefield baseline (loadout wr_mine&lt;life&gt;_&lt;n&gt;_w&lt;half&gt;). The WR's 14 sticks in 16 s are a
+    /// stick every use, not per-stick precision: throw whenever the use is free at the ground under the head (the
+    /// landing StickSim.Engine predicts nearest it, 9+ tiles from the pilot), and kite back and forth over a field
+    /// MineHalf tiles either side of the site so the head (hovering over the pilot, or chasing it in the spin) crosses
+    /// the lit sticks; a stick within 50 ticks of its blast sends the pilot clear of its box first.
+    /// </summary>
+    public static bool Mine;
+    public static int MineHalf = 20;
+    private int kiteDir = 1;
+
+    private void MineTick(Player p, NPC head, FightContext ctx, ref Goal goal, out Vector2 aim, out bool shoot)
+    {
+        aim = head.Center;
+        shoot = false;
+        AddOwnSticks(p);
+        Planner.AddSkeletron(head, 6f);
+        float cx = ctx.Site.X * 16f + 8f, half = MineHalf * 16f;
+        if (p.Center.X > cx + half - 32f) kiteDir = -1;
+        if (p.Center.X < cx - half + 32f) kiteDir = 1;
+        goal.X = cx + kiteDir * half;
+        goal.Tol = 16f;
+        goal.WX = 1f;
+        goal.PreferY = float.NaN;
+        goal.WY = 0f;
+        // Clear of any stick about to go off: its box (125) and the body, plus a margin.
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI || pr.timeLeft > 50) continue;
+            if (Math.Abs(pr.Center.X - p.Center.X) < 125f + 10f + 40f && Math.Abs(pr.Center.Y - p.Center.Y) < 125f + 21f + 40f)
+            {
+                float away = p.Center.X >= pr.Center.X ? 1f : -1f;
+                goal.X = pr.Center.X + away * (125f + 10f + 80f);
+                break;
+            }
+        }
+        int dyn = Slot(p, ItemID.Dynamite);
+        if (dyn < 0 || p.itemAnimation != 0 || p.itemTime != 0 || !p.releaseUseItem || ctx.Tick < 60) return;
+        Vector2 from = p.Center + p.velocity;
+        float bestErr = float.MaxValue, bestA = float.NaN;
+        var blasts = Lit(p).Select(l => (l.left, l.at)).ToList();
+        for (int k = 0; k < 24; k++)
+        {
+            float a = k * MathHelper.TwoPi / 24f;
+            var r = StickSim.Engine(p, from, new Vector2(MathF.Cos(a), MathF.Sin(a)) * StickSim.Speed, StickSim.Fuse - 1, 0, -1, blasts);
+            if (r.Wet || Math.Abs(r.At.X - p.Center.X) < 9 * 16f) continue;
+            float err = Math.Abs(r.At.X - head.Center.X);
+            if (err < bestErr) { bestErr = err; bestA = a; }
+        }
+        if (float.IsNaN(bestA)) return;
+        p.selectedItem = dyn;
+        aim = StickSim.AimPoint(from, bestA);
+        shoot = true;
+        sticks++;
     }
 
     /// <summary>HARNESS ONLY: the stick throw test (loadout wr_sticktest_n).</summary>
