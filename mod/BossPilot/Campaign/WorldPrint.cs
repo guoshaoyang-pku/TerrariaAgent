@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Terraria;
+
+namespace BossPilot.Campaign;
+
+/// <summary>
+/// What a checkpoint holds, as hashes: every tile column (block, wall, liquid, shape), the chests' contents, the
+/// pilot's items and stats, the clock and the boss flags. Stored with the checkpoint and checked right after a reload
+/// loads it: a reload is a full restore of the world and the player, and anything that does not match (a tile placed
+/// or dug after the save, an item kept) counts in the cheat audit.
+/// </summary>
+public sealed class WorldPrint
+{
+    public int[] Columns { get; set; }
+    /// <summary>Liquid per type (water, lava, honey, shimmer), summed: a load settles moving liquid between neighbouring
+    /// cells (rprobe2: 53 cells, every one a liquid amount, the totals kept), so liquid is compared in sum, not per cell.</summary>
+    public long[] Liquid { get; set; }
+    public int Chests { get; set; }
+    public int Player { get; set; }
+    public double Time { get; set; }
+    public bool Day { get; set; }
+    public int Flags { get; set; }
+
+    public static WorldPrint Take(Player p) => new()
+    {
+        Columns = Enumerable.Range(0, Main.maxTilesX).Select(Column).ToArray(),
+        Liquid = Liquids(),
+        Chests = Hash(Main.chest.Where(c => c != null).SelectMany(c => new[] { c.x, c.y }.Concat(c.item.SelectMany(i => new[] { i?.type ?? 0, i?.stack ?? 0 })))),
+        Player = PlayerHash(p),
+        Time = Main.time,
+        Day = Main.dayTime,
+        Flags = Hash(new[] { NPC.downedBoss1, NPC.downedBoss2, NPC.downedBoss3, NPC.downedSlimeKing, NPC.downedQueenBee, NPC.downedDeerclops, Main.hardMode }.Select(b => b ? 1 : 0)),
+    };
+
+    public static int PlayerHash(Player p) => Hash(p.inventory.Concat(p.armor).Concat(p.miscEquips).Concat(p.bank.item).Concat(p.bank2.item)
+        .SelectMany(i => new[] { i?.type ?? 0, i?.stack ?? 0, i?.prefix ?? 0 }).Concat(new[] { p.statLifeMax, p.statManaMax }));
+
+    private static long[] Liquids()
+    {
+        var l = new long[4];
+        for (int x = 0; x < Main.maxTilesX; x++)
+            for (int y = 0; y < Main.maxTilesY; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.LiquidAmount > 0 && t.LiquidType < 4) l[t.LiquidType] += t.LiquidAmount;
+            }
+        return l;
+    }
+
+    private static int Column(int x)
+    {
+        unchecked
+        {
+            int h = 17;
+            for (int y = 0; y < Main.maxTilesY; y++)
+            {
+                Tile t = Main.tile[x, y];
+                h = h * 31 + (t.HasTile ? t.TileType + 1 : 0);
+                h = h * 31 + t.WallType;
+                h = h * 31 + ((int)t.Slope * 2 + (t.IsHalfBlock ? 1 : 0)) * 2 + (t.HasActuator ? 1 : 0);
+            }
+            return h;
+        }
+    }
+
+    private static int Hash(IEnumerable<int> xs)
+    {
+        unchecked
+        {
+            int h = 17;
+            foreach (int v in xs) h = h * 31 + v;
+            return h;
+        }
+    }
+
+    /// <summary>Every tile's fields, for the reload probe's tile-by-tile diff.</summary>
+    public static void Dump(string path)
+    {
+        using var w = new System.IO.BinaryWriter(new System.IO.Compression.GZipStream(System.IO.File.Create(path), System.IO.Compression.CompressionLevel.Fastest));
+        for (int x = 0; x < Main.maxTilesX; x++)
+            for (int y = 0; y < Main.maxTilesY; y++)
+            {
+                Tile t = Main.tile[x, y];
+                w.Write((short)(t.HasTile ? t.TileType : -1));
+                w.Write(t.WallType);
+                w.Write(t.LiquidAmount);
+                w.Write((byte)(t.LiquidType * 16 + (int)t.Slope * 2 + (t.IsHalfBlock ? 1 : 0)));
+            }
+    }
+
+    /// <summary>The tiles that differ from a Dump: (x, y, then, now), the first `max`.</summary>
+    public static List<string> DiffDump(string path, int max = 40, bool liquids = true)
+    {
+        var d = new List<string>();
+        using var r = new System.IO.BinaryReader(new System.IO.Compression.GZipStream(System.IO.File.OpenRead(path), System.IO.Compression.CompressionMode.Decompress));
+        int n = 0;
+        for (int x = 0; x < Main.maxTilesX; x++)
+            for (int y = 0; y < Main.maxTilesY; y++)
+            {
+                short type = r.ReadInt16(); ushort wall = r.ReadUInt16(); byte liq = r.ReadByte(), bits = r.ReadByte();
+                Tile t = Main.tile[x, y];
+                byte nb = (byte)(t.LiquidType * 16 + (int)t.Slope * 2 + (t.IsHalfBlock ? 1 : 0));
+                if (type != (t.HasTile ? t.TileType : -1) || wall != t.WallType || (bits & 15) != (nb & 15) || liquids && (liq != t.LiquidAmount || bits != nb))
+                {
+                    if (n++ < max) d.Add($"{x},{y}: tile {type}->{(t.HasTile ? t.TileType : -1)} wall {wall}->{t.WallType} liquid {liq}/{bits >> 4}->{t.LiquidAmount}/{t.LiquidType} shape {bits & 15}->{nb & 15}");
+                }
+            }
+        d.Insert(0, $"{n} tiles differ");
+        return d;
+    }
+
+    /// <summary>What differs from `saved`, one line each (empty when the restore is exact).</summary>
+    public List<string> Diff(WorldPrint saved)
+    {
+        var d = new List<string>();
+        if (saved.Columns?.Length == Columns.Length)
+        {
+            var cols = Enumerable.Range(0, Columns.Length).Where(x => Columns[x] != saved.Columns[x]).ToList();
+            if (cols.Count > 0) d.Add($"tiles: {cols.Count} columns differ ({string.Join(",", cols.Take(12))}{(cols.Count > 12 ? ",…" : "")})");
+        }
+        else d.Add("tiles: world size differs");
+        for (int i = 0; i < 4 && saved.Liquid != null; i++)
+            if (Math.Abs(Liquid[i] - saved.Liquid[i]) > Math.Max(255 * 4, saved.Liquid[i] / 200))
+                d.Add($"liquid {i}: {Liquid[i]} vs {saved.Liquid[i]}");
+        if (Chests != saved.Chests) d.Add("chests differ");
+        if (Player != saved.Player) d.Add("player items or stats differ");
+        if (Math.Abs(Time - saved.Time) > 1 || Day != saved.Day) d.Add($"clock {Time:F0}/{Day} vs {saved.Time:F0}/{saved.Day}");
+        if (Flags != saved.Flags) d.Add("boss flags differ");
+        return d;
+    }
+}

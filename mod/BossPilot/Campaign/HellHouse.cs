@@ -567,7 +567,9 @@ internal sealed class HellHouseTask(string mode) : Step
                 // The doorway opens onto the hellevator's tunnel: every cell of it within 2 of rock, a pocket under
                 // maxRoomTiles, so WorldGen.CheckRoom still passes (wrn6_s47). CheckSpawn also wants the 3x3 over the
                 // bed clear of solid tiles: a block there breaks it (Plug mines it out again).
-                Point c = new(s.X, s.Y - 3); // the row over the bed (y-2 is the bed itself: wrn14_s47 "cannot block the bed")
+                // The row over the bed (y-2 is the bed itself: wrn14_s47 "cannot block the bed"); any of its three cells breaks
+                // CheckSpawn, tried in turn every 5 s (wrn16_s34: the middle one never took, 2400 ticks at 2055,956).
+                Point c = new(s.X + new[] { 0, -1, 1 }[phaseTicks / 300 % 3], s.Y - 3);
                 int block = Bag.FindBlock(p);
                 if (block < 0 || phaseTicks > 2400)
                 {

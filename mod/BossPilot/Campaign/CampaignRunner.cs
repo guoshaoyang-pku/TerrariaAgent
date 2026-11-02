@@ -103,6 +103,8 @@ public sealed class CampaignRunner
         public List<ReloadEntry> Reloads { get; set; } = [];
         /// <summary>The checkpoint a reload restarted from (run_campaign.py sets it): the newest one until the next save.</summary>
         public string ReloadFrom { get; set; }
+        /// <summary>The world and pilot as saved (WorldPrint): checked when the checkpoint is loaded.</summary>
+        public WorldPrint Print { get; set; }
     }
 
     /// <summary>A death undone by reloading a checkpoint (or, Fallback, one that was respawned instead).</summary>
@@ -233,6 +235,13 @@ public sealed class CampaignRunner
             foreach (var kv in resumed.Crafted) crafted[kv.Key] = kv.Value;
             startingItems = resumed.StartingItems;
             Console.WriteLine($"[BossPilot] campaign: resumed at segment {segIndex} ({job.Segments.ElementAtOrDefault(segIndex)?.Label}), life {p.statLifeMax}");
+            CheckRestore(p);
+            if (job.Flags.GetValueOrDefault("reload_probe") && resumed.ReloadFrom == null)
+            {
+                wallStart = DateTime.UtcNow;
+                ReloadProbe(p);
+                return;
+            }
         }
         else
         {
@@ -1416,7 +1425,9 @@ public sealed class CampaignRunner
                 Crafted = crafted,
                 StartingItems = startingItems,
                 Reloads = reloads,
+                Print = WorldPrint.Take(Main.LocalPlayer),
             };
+            WorldPrint.Dump(Path.Combine(dir, "tiles.gz"));
             File.WriteAllText(Path.Combine(dir, "resume_state.json"), JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
             lastCheckpoint = dir;
             lastCheckpointTicks = ticks;
@@ -1428,6 +1439,71 @@ public sealed class CampaignRunner
         {
             Console.Error.WriteLine($"[BossPilot] campaign: checkpoint failed: {e}");
         }
+    }
+
+    /// <summary>
+    /// A loaded checkpoint must be the world and the pilot exactly as saved (the reload is a full restore of the .wld and
+    /// the .plr): anything else counts in the cheat audit.
+    /// </summary>
+    private void CheckRestore(Player p)
+    {
+        if (resumed?.Print == null) return;
+        var diff = WorldPrint.Take(p).Diff(resumed.Print);
+        Console.WriteLine($"[BossPilot] campaign: restore check {(diff.Count == 0 ? "exact" : "MISMATCH: " + string.Join("; ", diff))}");
+        timeline.Add(new { restore = diff.Count == 0 ? "exact" : string.Join("; ", diff), from = resumed.ReloadFrom });
+        if (diff.Count > 0) CheatAudit.Flag("reload restore mismatch", diff.Count);
+        string tiles = Path.Combine(resumed.ReloadFrom ?? "", "tiles.gz");
+        if (diff.Count > 0 && resumed.ReloadFrom != null && File.Exists(tiles))
+            Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", WorldPrint.DiffDump(tiles, 40, liquids: false)));
+        string probe = Path.Combine(outDir, "reload_probe.json");
+        if (resumed.ReloadFrom != null && File.Exists(probe))
+        {
+            var cells = JsonSerializer.Deserialize<List<int[]>>(File.ReadAllText(probe));
+            string Cell(int[] c) => $"{c[0]},{c[1]}: tile {(Main.tile[c[0], c[1]].HasTile ? Main.tile[c[0], c[1]].TileType : -1)} liquid {Main.tile[c[0], c[1]].LiquidAmount}";
+            int items = Main.item.Count(i => i.active);
+            if (File.Exists(Path.Combine(outDir, "probe_tiles.bin")))
+                Console.WriteLine("[BossPilot] campaign: reload probe tile diff:\n" + string.Join("\n", WorldPrint.DiffDump(Path.Combine(outDir, "probe_tiles.bin"))));
+            Console.WriteLine($"[BossPilot] campaign: reload probe after: {string.Join("; ", cells.Select(Cell))}; items on the ground {items}; dirt held {p.CountItem(ItemID.DirtBlock, 9999)}");
+        }
+    }
+
+    /// <summary>
+    /// The reload test (flag reload_probe): a checkpoint, then blocks placed, blocks dug, water poured, an item dropped and
+    /// one added to the bag, then a reload of that checkpoint; the reloaded run's CheckRestore must find it exact.
+    /// </summary>
+    private void ReloadProbe(Player p)
+    {
+        SaveCheckpoint(segIndex, "start");
+        WorldPrint.Dump(Path.Combine(outDir, "probe_tiles.bin"));
+        int px = (int)(p.Center.X / 16), py = (int)(p.Center.Y / 16);
+        var cells = new List<int[]>();
+        for (int x = px - 30; x < px + 30 && cells.Count < 9; x++)
+            for (int y = py - 15; y < py + 15 && cells.Count < 9; y++)
+            {
+                Tile t = Main.tile[x, y];
+                int kind = cells.Count / 3;
+                if (kind == 0 && !t.HasTile && t.LiquidAmount == 0 && WorldGen.PlaceTile(x, y, TileID.Dirt, true, true)) cells.Add([x, y]);
+                else if (kind == 1 && t.HasTile && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType] && t.TileType != TileID.Dirt)
+                {
+                    WorldGen.KillTile(x, y, noItem: true);
+                    if (!Main.tile[x, y].HasTile) cells.Add([x, y]);
+                }
+                else if (kind == 2 && !t.HasTile && t.LiquidAmount == 0)
+                {
+                    t.LiquidType = LiquidID.Water;
+                    t.LiquidAmount = 255;
+                    cells.Add([x, y]);
+                }
+            }
+        Item.NewItem(new Terraria.DataStructures.EntitySource_Misc("probe"), p.Center, Vector2.Zero, ItemID.Wood, 50);
+        p.QuickSpawnItem(new Terraria.DataStructures.EntitySource_Misc("probe"), ItemID.DirtBlock, 77);
+        File.WriteAllText(Path.Combine(outDir, "reload_probe.json"), JsonSerializer.Serialize(cells));
+        string Cell(int[] c) => $"{c[0]},{c[1]}: tile {(Main.tile[c[0], c[1]].HasTile ? Main.tile[c[0], c[1]].TileType : -1)} liquid {Main.tile[c[0], c[1]].LiquidAmount}";
+        Console.WriteLine($"[BossPilot] campaign: reload probe before: {string.Join("; ", cells.Select(Cell))}; items on the ground {Main.item.Count(i => i.active)}; dirt held {p.CountItem(ItemID.DirtBlock, 9999)}");
+        var diff = WorldPrint.Take(p).Diff(JsonSerializer.Deserialize<ResumeState>(File.ReadAllText(Path.Combine(lastCheckpoint, "resume_state.json"))).Print);
+        Console.WriteLine($"[BossPilot] campaign: reload probe changes vs the checkpoint: {string.Join("; ", diff)}");
+        File.WriteAllText(Path.Combine(outDir, "reload_request.json"), JsonSerializer.Serialize(new { checkpoint = lastCheckpoint, ticks = ticks + ReloadCost, reloads }));
+        Finish("reload");
     }
 
     private sealed class FailedStep(string why) : TaskExec

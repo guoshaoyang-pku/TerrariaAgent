@@ -172,6 +172,13 @@ public static class CheatAudit
         if (Armed && id < counts.Length) Interlocked.Increment(ref counts[id]);
     }
 
+    /// <summary>A counter outside the IL instrumentation (a reload that did not restore its checkpoint): counted always.</summary>
+    public static void Flag(string label, int n)
+    {
+        int id = Register(label);
+        Interlocked.Add(ref counts[id], n);
+    }
+
     /// <summary>Total of all counters (must stay 0 for a valid campaign).</summary>
     public static int Total => counts.Sum();
 

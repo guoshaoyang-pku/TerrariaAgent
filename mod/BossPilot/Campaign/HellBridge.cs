@@ -322,7 +322,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 {
                     // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
                     // the old start's next cell, 100 tiles off over open air).
-                    if (dirt && inHell && pass == 0) nextX = Origin + Dir;
+                    if (dirt && inHell && pass == 0) nextX = FirstGap();
                     phase = Phase.Extend;
                     phaseTicks = 0;
                     break;
@@ -1242,9 +1242,31 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         else Brake(p);
     }
 
+    /// <summary>
+    /// The dirt row's first cell to lay: the one after the last solid row cell at or behind the start. A block placed in
+    /// open air does not take (nothing beside it to hold it): wrn16_s55's hellevator dug the start's floor out (2161..2164)
+    /// and every attempt failed at Start + 1 with the floor ending 4 cells behind.
+    /// </summary>
+    private int FirstGap()
+    {
+        for (int a = Origin, k = 0; k < 16 && a >= Plan.X0 && a <= Plan.X1; a -= Dir, k++)
+            if (IsRow(a, Plan.RowAt(a)))
+            {
+                int x = a + Dir;
+                while (x != Origin + Dir && IsRow(x, Plan.RowAt(x))) x += Dir;
+                if (x != Origin + Dir) Nav.Log?.Invoke($"row laid from {x}: the last solid cell at or behind the start {Origin} is {x - Dir}");
+                return x;
+            }
+        return Origin + Dir;
+    }
+
     private void GoToRow()
     {
-        int a = Plan.Start, b = Plan.Start;
+        int a = Plan.Start;
+        // From the last solid cell at or behind the start (a shaft dug through the start leaves it open: FirstGap).
+        for (int k = 0; k < 16 && dirt && inHell && !IsRow(a, Plan.RowAt(a)) && a - Dir >= Plan.X0 && a - Dir <= Plan.X1; k++) a -= Dir;
+        if (!IsRow(a, Plan.RowAt(a))) a = Plan.Start;
+        int b = a;
         while (a - 1 >= Plan.X0 && IsRow(a - 1, Plan.RowAt(a - 1))) a--;
         while (b + 1 <= Plan.X1 && IsRow(b + 1, Plan.RowAt(b + 1))) b++;
         int top = Plan.PierRow > 0 ? Math.Min(Plan.PierRow, Plan.Row) : Plan.Row;
@@ -1745,7 +1767,9 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
         RowPlan r = plan();
         int feet = (int)Math.Round((p.position.Y + p.height) / 16f);
         if (feet >= r.Row) { Result = "success"; return; }
-        if (++ticks > 3600) { Result = $"fail: dug to row {feet} of {r.Row} in a minute"; return; }
+        // Six minutes, or 20 s without a new row (wrn16 seeds 15 and 47 ran out of the old minute 65 and ~790 rows short).
+        if (feet > deepest) { deepest = feet; deepestAt = ticks; }
+        if (++ticks > 21600 || ticks - deepestAt > 1200) { Result = $"fail: dug to row {feet} of {r.Row} in {ticks / 60} s"; return; }
         if (!Navigator.Grounded(p)) return;
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
         // Lava the hellevator's opening let in (wrn15 seeds 15 and 34: it was not there when the column was chosen): a
@@ -1780,7 +1804,7 @@ internal sealed class DigToRowTask(Func<RowPlan> plan) : Step
         }
     }
 
-    private int seals, sealTicks;
+    private int seals, sealTicks, deepest, deepestAt;
     private string note;
 
     public override object Detail => new { row = plan()?.Row, seconds = Math.Round(ticks / 60.0, 1), seals, note };
