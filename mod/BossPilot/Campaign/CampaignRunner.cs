@@ -798,6 +798,13 @@ public sealed class CampaignRunner
                 segIndex++;
                 continue;
             }
+            // where "no_wof": the Guide Voodoo Doll fallback, not needed once the wall is up (w_guide killed the Guide).
+            if (s.Where == "no_wof" && Main.wofNPCIndex >= 0)
+            {
+                timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (the wall is up)" });
+                segIndex++;
+                continue;
+            }
             if (s.Where == "surface" && p.position.Y / 16f > Main.worldSurface)
             {
                 timeline.Add(new { index = segIndex, segment = s.Label, type = s.Type, result = "skipped (not on the surface)" });
@@ -1100,6 +1107,12 @@ public sealed class CampaignRunner
             case "wof_site":
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
                 return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here");
+            case "guide_home":
+                // The Guide assigned to the hell house (the housing menu's WorldGen.MoveTownNPC).
+                return new GuideHomeTask();
+            case "guide_lava":
+                // The Guide killed with lava in the hell house: the WR's way to spawn the wall (NPC.checkDead, type 22).
+                return new GuideLavaTask(() => hellRow ?? WofRow.Last);
             case "dig_row":
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
