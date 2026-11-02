@@ -1593,7 +1593,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         // A fight site away from where the summon left the pilot (Skeletron's "dungeon" ground, up to 160 tiles from
         // the Old Man's door): the plan's controller only steps and jumps, so the navigator walks there first
         // (wr9b_s11: summoned 95 tiles off, the pilot spent the fight at the foot of a 5-row step on the way).
-        if (arena == "dungeon" && Math.Abs(at.X - Navigator.NodeOf(p).X) > 16)
+        if (arena is "dungeon" or "door" && Math.Abs(at.X - Navigator.NodeOf(p).X) > 16)
         {
             pending = s;
             pendingSite = at;

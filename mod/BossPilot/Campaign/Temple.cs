@@ -567,7 +567,7 @@ internal sealed class TempleWalkTask(bool outward = false) : Step
 /// </summary>
 internal sealed class OldManTask : Step
 {
-    private int oldMan = -1, tries;
+    private int oldMan = -1, tries, restTicks;
 
     public override void Start(Player p)
     {
@@ -604,6 +604,13 @@ internal sealed class OldManTask : Step
         if (Vector2.Distance(p.Center, m.Center) < 4f * 16f && Navigator.Grounded(p))
         {
             Brake(p);
+            // Life back first, standing (regeneration), while the night has 4 minutes left and for 90 s at most: with the
+            // fight on the door's runway there is no walk left to spend it on, the plan starts with what this leaves.
+            if (p.statLife < p.statLifeMax2 * 0.9f && restTicks++ < 5400 && Main.time < 32400.0 - 4 * 3600.0)
+            {
+                if (restTicks % 600 == 1) Nav.Log?.Invoke($"old man: resting at {p.statLife}/{p.statLifeMax2} before the summon");
+                return;
+            }
             if (Tick % 30 == 0)
             {
                 NPC.SpawnSkeletron(p.whoAmI);
@@ -616,5 +623,5 @@ internal sealed class OldManTask : Step
         if (Nav.Failure != null || Tick > 7200) Result = "fail: cannot reach the Old Man: " + (Nav.Failure ?? "timeout");
     }
 
-    public override object Detail => new { oldMan, tries };
+    public override object Detail => new { oldMan, tries, rested = Math.Round(restTicks / 60.0, 1) };
 }

@@ -1141,7 +1141,8 @@ public sealed class CampaignRunner
                 // "dungeon": Skeletron where the harness fights it (ArenaSites.DungeonRun, the flattest ground near the
                 // entrance toward the world's center), not at the Old Man's door (wr5_s11: a Dungeon Guardian's 1000-damage hit).
                 return new FightTask(s.Boss, () => s.Arena == "bridge" && hellRow != null ? new Point((hellRow.X0 + hellRow.X1) / 2, hellRow.Row)
-                    : s.Arena == "dungeon" ? Common.ArenaSites.DungeonRun()
+                    : s.Arena == "door" && DoorArenaTask.Site is Point door ? door
+                    : s.Arena is "dungeon" or "door" ? Common.ArenaSites.DungeonRun()
                     : arenaSite.X >= 0 && s.Arena != "here" ? new Point(arenaSite.X, arenaSite.Y + s.SiteDy)
                     : new Point((int)(Main.LocalPlayer.Center.X / 16), (int)(Main.LocalPlayer.Bottom.Y / 16) + s.SiteDy), s.MaxSeconds, s.Arena, s.Until, s.Tactic);
             case "hellbridge":
@@ -1256,6 +1257,8 @@ public sealed class CampaignRunner
                 return new ClearTask(Enumerable.Range(1, 4).Select(k => new Point(bridge.TowerX, bridge.Row - k)).ToList());
             case "probe":
                 return new ProbeTask(s.Items.Keys.ToList(), outDir);
+            case "door_arena":
+                return new DoorArenaTask(s.Length > 0 && s.Length < 200 ? s.Length : 40);
             case "guard_bench":
                 return new GuardBenchTask(s.Target ?? "hellbats", s.Mode ?? "wait", s.Count);
             case "dev_spawn_test":
