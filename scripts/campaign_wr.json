@@ -596,14 +596,21 @@
    "item": "WoodenDoor",
    "count": 1,
    "optional": true,
-   "attempts": 1,
-   "_why": "hell_house back hangs a door again (wrn11_s47: 'no door in the bag' after the walk home)"
+   "attempts": 2,
+   "_why": "hell_house back hangs a door again (wrn11_s47: 'no door in the bag' after the walk home)",
+   "items": {
+    "WorkBench": 1
+   }
   },
   {
    "name": "w_hell",
    "type": "hell_house",
    "target": "back",
-   "max_seconds": 900
+   "max_seconds": 900,
+   "items": {
+    "WoodenDoor": 1
+   },
+   "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
   },
   {
    "name": "w_row",

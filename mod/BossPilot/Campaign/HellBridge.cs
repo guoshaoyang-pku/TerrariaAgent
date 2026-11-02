@@ -335,6 +335,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             case Phase.Go:
             {
                 // On the row, or arrived and standing at its height (at an end the doll's gap took away).
+                // The row house's floor is on the row: its front door opened first (wb4: on the row inside, the door shut,
+                // "no path" to the first stand point outside).
+                if (RowHouse && !left0 && LeaveRowHouse(p)) break;
                 if (OnRow(p) || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
                 {
                     // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
@@ -672,20 +675,15 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             Brake(p);
             Navigator.Aim(new Point(dx, top + 1));
             p.controlUseTile = leaveTicks % 2 == 1;
-            if (leaveTicks % 40 == 39) WorldGen.OpenDoor(dx, top, outDir);
+            // Into the house: swung out it stands in the start's column over the row's first cells (wb3_s47/s55: "no
+            // path" one cell out, 2 cells laid).
+            if (leaveTicks % 40 == 39 && !WorldGen.OpenDoor(dx, top, -outDir)) WorldGen.OpenDoor(dx, top, outDir);
             return true;
         }
-        if (!outside)
-        {
-            if (Nav.Goal is not BoxGoal g || g.X0 != dx + outDir * 2) Nav.SetGoal(new BoxGoal(dx + outDir * 2, top + 2, dx + outDir * 2, top + 2));
-            Nav.Control(p);
-            return true;
-        }
-        if (CampaignRunner.StoredSpawn(p) is Point bed && !Player.CheckSpawn(bed.X, bed.Y) && Main.tile[dx, top].TileType == TileID.OpenDoor)
-        {
-            WorldGen.CloseDoor(dx, top);
-            note = "row house door shut behind (the bed fails with it open)";
-        }
+        // Open: the row is laid from the doorway on (Extend's stand points); no step out over cells not laid yet (wb3_s15:
+        // two cells out stood in the start's lava gap and the body took the cell to place).
+        if (CampaignRunner.StoredSpawn(p) is Point bed && !Player.CheckSpawn(bed.X, bed.Y))
+            note = "the bed fails as the spawn with the row house's door open";
         left0 = true;
         Nav.Log?.Invoke($"out of the row house at {Navigator.NodeOf(p)}");
         GoToRow();
@@ -706,7 +704,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             Brake(p);
             Navigator.Aim(new Point(dx, h.Y - 2));
             p.controlUseTile = Tick % 2 == 1;
-            if (Tick % 40 == 39) WorldGen.OpenDoor(dx, h.Y - 3, Dir);
+            // Swung into the house (its far side is the way on): the row's cells outside stay clear.
+            if (Tick % 40 == 39 && !WorldGen.OpenDoor(dx, h.Y - 3, dx == h.X ? 1 : -1)) WorldGen.OpenDoor(dx, h.Y - 3, dx == h.X ? -1 : 1);
             return true;
         }
         return false;
