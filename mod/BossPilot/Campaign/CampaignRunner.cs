@@ -1099,7 +1099,7 @@ public sealed class CampaignRunner
                 return new StubStep(s.Label, s.Target);
             case "wof_site":
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
-                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260);
+                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here");
             case "dig_row":
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":

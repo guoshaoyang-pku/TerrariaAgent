@@ -1829,7 +1829,7 @@ internal sealed class StubStep(string name, string what) : Step
 /// spawn, the row on the underworld's floor; then a walk on the surface to the hellevator's column, three columns behind
 /// the row's start (shifted up to 8 columns off lava on the way down), so its foot lands at the row's level.
 /// </summary>
-internal sealed class WofSiteTask(int length) : Step
+internal sealed class WofSiteTask(int length, bool here = false) : Step
 {
     /// <summary>Blocks in the 2-wide shaft at column c, ground to the underworld line, the route's pickaxes do not cut.</summary>
     public static int Uncut(int c)
@@ -1851,7 +1851,10 @@ internal sealed class WofSiteTask(int length) : Step
 
     public override void Start(Player p)
     {
-        var r = Common.Tactics.DynamiteWall.SearchFloor(Main.spawnTileX, length);
+        // `here`: chosen in the underworld from where the navigating hellevator landed (within 150 columns either side),
+        // with no shaft to plan: the hell house and the row then go there (the straight column reached hell on 0/24 runs).
+        var r = here ? Common.Tactics.DynamiteWall.SearchFloor((int)(p.Center.X / 16f), length, 40, 150, shaftCheck: false)
+            : Common.Tactics.DynamiteWall.SearchFloor(Main.spawnTileX, length);
         Plan = WofRow.PlanFrom(r, length, 40);
         if (Plan == null) { Result = "fail: no Wall of Flesh site: " + WofRow.Siting; return; }
         WofRow.Last = Plan;
@@ -1877,7 +1880,14 @@ internal sealed class WofSiteTask(int length) : Step
             else if (hard < bestHard) (bestHard, bestC) = (hard, c);
         }
         if (column < 0) column = bestC;
-        Plan.Shaft = column;
+        Plan.Shaft = here ? 0 : column;
+        if (here)
+        {
+            note = $"site row {Plan.Row} start {Plan.Start} span {Plan.X0}..{Plan.X1}, mouth fit {r.Fit}, {lay} cells to lay; from the landing at {Navigator.NodeOf(p)}";
+            Console.WriteLine("[BossPilot] wof site: " + note + "; " + WofRow.Siting);
+            Result = "success";
+            return;
+        }
         note = $"site row {Plan.Row} start {Plan.Start} span {Plan.X0}..{Plan.X1}, mouth fit {r.Fit}, {lay} cells to lay; hellevator at column {column}";
         Console.WriteLine("[BossPilot] wof site: " + note + "; " + WofRow.Siting);
         int g = Landmarks.GroundY(column);
