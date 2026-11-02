@@ -1257,6 +1257,10 @@ public sealed class CampaignRunner
                 return new ClearTask(Enumerable.Range(1, 4).Select(k => new Point(bridge.TowerX, bridge.Row - k)).ToList());
             case "probe":
                 return new ProbeTask(s.Items.Keys.ToList(), outDir);
+            case "crystal_census":
+                return new CrystalCensusTask(s.X ?? 0);
+            case "harness_kit":
+                return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "door_arena":
                 return new DoorArenaTask(s.Length > 0 && s.Length < 200 ? s.Length : 40);
             case "guard_bench":
