@@ -1083,8 +1083,8 @@ internal sealed class HouseDoor
 
 /// <summary>
 /// What a chest is worth to the WR route before it is opened: coins plus the shop price of the items the route sells
-/// (Purse.Junk), averaged by chest tile, style and depth layer over 116 generated Classic small worlds (seeds
-/// 3-11, 61-180 less the test seeds; scripts/wr_money.py --table). A runner knows the chest type and depth, not
+/// (Purse.Junk), averaged by chest tile, style and depth layer over 124 generated Classic small worlds (seeds
+/// 3-11, 61-180 and others, the test seeds 15/34/47/55 left out; scripts/wr_money.py --table; at least 5 chests a key). A runner knows the chest type and depth, not
 /// the contents, so the detour rule prices a chest by this table, never by Chest.item.
 /// </summary>
 internal static class ChestValue
@@ -1092,16 +1092,17 @@ internal static class ChestValue
     /// <summary>Copper by (tile type, style, layer 0 surface / 1 underground / 2 cavern / 3 underworld).</summary>
     private static readonly Dictionary<(int, int, int), int> Expected = new()
     {
-        [(21, 0, 0)] = 5447, [(21, 0, 1)] = 5252, [(21, 1, 1)] = 11228, [(21, 1, 2)] = 14900, [(21, 4, 3)] = 45254,
-        [(21, 8, 1)] = 12074, [(21, 8, 2)] = 15337, [(21, 10, 1)] = 20902, [(21, 10, 2)] = 22988,
-        [(21, 11, 1)] = 12372, [(21, 11, 2)] = 15863, [(21, 12, 0)] = 7091, [(21, 13, 0)] = 6310,
-        [(21, 15, 2)] = 9337, [(21, 16, 2)] = 7038, [(21, 17, 0)] = 19259, [(21, 17, 1)] = 21533, [(21, 17, 2)] = 24767,
-        [(21, 32, 2)] = 16855, [(21, 50, 2)] = 18598, [(21, 51, 2)] = 14341,
-        [(467, 4, 1)] = 12282, [(467, 4, 2)] = 14691, [(467, 10, 1)] = 6959, [(467, 10, 2)] = 10041,
+        [(21, 0, 0)] = 5254, [(21, 0, 1)] = 5260, [(21, 1, 0)] = 11652, [(21, 1, 1)] = 11225, [(21, 1, 2)] = 15128,
+        [(21, 4, 2)] = 42500, [(21, 4, 3)] = 45806, [(21, 8, 1)] = 10821, [(21, 8, 2)] = 14100,
+        [(21, 10, 1)] = 19680, [(21, 10, 2)] = 23395, [(21, 11, 1)] = 11257, [(21, 11, 2)] = 15570,
+        [(21, 12, 0)] = 6932, [(21, 12, 1)] = 5243, [(21, 13, 0)] = 6614, [(21, 15, 1)] = 1320, [(21, 15, 2)] = 8132,
+        [(21, 16, 2)] = 7500, [(21, 17, 0)] = 19685, [(21, 17, 1)] = 21716, [(21, 17, 2)] = 23929,
+        [(21, 32, 2)] = 16542, [(21, 50, 2)] = 15258, [(21, 51, 2)] = 17755,
+        [(467, 4, 1)] = 11766, [(467, 4, 2)] = 15752, [(467, 10, 1)] = 6311, [(467, 10, 2)] = 9765,
     };
 
     /// <summary>Any other chest: the layer's mean.</summary>
-    private static readonly int[] ByLayer = [7382, 13536, 15860, 45254];
+    private static readonly int[] ByLayer = [7300, 13430, 15728, 45796];
 
     public static int Layer(int y) => y < Main.worldSurface ? 0 : y < Main.rockLayer ? 1 : y < Main.UnderworldLayer ? 2 : 3;
 
