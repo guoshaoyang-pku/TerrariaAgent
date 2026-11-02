@@ -39,6 +39,8 @@ public sealed class DynamiteWall : BossPlan
     private readonly int sticks;
     /// <summary>f1: the site the WR route digs its hellevator onto (SearchFloor: the row on the underworld's floor).</summary>
     private bool floor;
+    /// <summary>s1: the stepped runway (Profile) built in place of the flat row.</summary>
+    private bool stepped;
 
     public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
@@ -50,13 +52,13 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40, n = 999, fl = 0;
+        int l = 160, b = 40, n = 999, fl = 0, st = 0;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0 };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0 };
     }
 
     public override string Boss => Inner.Boss;
@@ -213,6 +215,18 @@ public sealed class DynamiteWall : BossPlan
                 if (house) houseStarts++;
             }
         }
+        // The stepped runway (Profile) on the best 20: cells to lay under it, in place of the flat row's.
+        var top20 = cands.OrderByDescending(c => c.score).Take(20).ToList();
+        var stepped = new System.Collections.Generic.Dictionary<(int, int), int>();
+        foreach (var c in top20)
+        {
+            int cx0 = Math.Min(c.sx - dir * behind, c.sx + dir * length), cx1 = Math.Max(c.sx - dir * behind, c.sx + dir * length);
+            Profile(cx0, cx1, c.sx, dir, c.r, out int sl, out _);
+            stepped[(c.sx, c.r)] = sl;
+            int sc = c.score + c.lay - sl;
+            if (sc > best || stepped.Count == 1) { best = sc; bestRow = c.r; bestX = c.sx; bestFit = c.fit; }
+        }
+        cands = cands.Select(c => stepped.TryGetValue((c.sx, c.r), out int sl) ? (c.score + c.lay - sl, c.sx, c.r, c.fit, c.lay) : (int.MinValue / 2, c.sx, c.r, c.fit, c.lay)).ToList();
         // The best three (distinct starts): mouth fit, cells to lay and what each lies over (the floor fraction: cells
         // with ground in the row or just under it; over lava / over air: the first thing under an open cell).
         var lines = new System.Collections.Generic.List<string>();
@@ -231,7 +245,7 @@ public sealed class DynamiteWall : BossPlan
                 if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) overLava++;
                 else overAir++;
             }
-            lines.Add($"row {c.r} from {c.sx} : fit {c.fit}, {c.lay} cells to lay ({overLava} over lava, {overAir} over a deeper floor), floor fraction {floorCells * 100 / (x1 - x0 + 1)}%, score {c.score}");
+            lines.Add($"row {c.r} from {c.sx} : fit {c.fit}, {c.lay} cells to lay flat, {(stepped.TryGetValue((c.sx, c.r), out int sv) ? sv : -1)} stepped ({overLava} over lava, {overAir} over a deeper floor), floor fraction {floorCells * 100 / (x1 - x0 + 1)}%, score {c.score}");
         }
         Console.WriteLine($"[BossPilot] wof floor search (top fit {topFit}, 70% floor {topFit * 7 / 10}, {houseStarts} candidates with house ground): " + string.Join(" | ", lines));
         return Site(bestX, bestRow, bestFit, dir, length, behind);
@@ -280,6 +294,84 @@ public sealed class DynamiteWall : BossPlan
     }
 
     /// <summary>Columns whose predicted mouth center lies 4-9 rows over the row (fit), minus digging for the 8-row headroom.</summary>
+    /// <summary>Rows the stepped runway may leave the start's row by, either way.</summary>
+    public const int StepBand = 3;
+
+    /// <summary>
+    /// The stepped runway over x0..x1 from `start` (on row r, offset 0): for each column the row of its cell, as an
+    /// offset from r, chosen to follow the ground near the row's height so that only the gaps are laid. The kernel's
+    /// rules (Collision.StepUp): a walking player climbs a step of up to 16.1 px (one tile) at full speed, with three
+    /// rows clear over the higher cell; a step down is a short fall, kept to 2 rows. A cell in lava cannot be laid
+    /// (Player.PlaceThing_Tiles_CheckLavaBlocking) and lava in the body's rows burns, so neither is allowed. Each column
+    /// keeps the wall's mouth 4-9 rows over the feet where any height can (AI_027's fixed point, Mouth, sampled every 4
+    /// columns with the flat row counted solid). Cost: a cell laid 1, a solid block mined from the 3 rows over it 0.25
+    /// (Hellstone not: it leaves lava), a change of height 0.05 (flat wins ties). No holes: a stick on a hole falls
+    /// through it (StickSim follows the world's tiles), and sticks land along all of the run behind the pilot; a
+    /// one-row dip with ground under it is a step down and up. `lay`: cells to lay; `flatLay`: the flat row's.
+    /// </summary>
+    public static int[] Profile(int x0, int x1, int start, int dir, int r, out int lay, out int flatLay)
+    {
+        int n = x1 - x0 + 1, states = 2 * StepBand + 1;
+        var heights = new int[n];
+        var mouth = new int[n];
+        for (int i = 0; i < n; i += 4) { int m = Mouth(x0 + i, r); for (int k = i; k < Math.Min(n, i + 4); k++) mouth[k] = m; }
+        bool Solid(int x, int y) => Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType] && !Main.tileSolidTop[Main.tile[x, y].TileType]
+            && Main.tile[x, y].TileType != TileID.HellstoneBrick;
+        bool Lava(int x, int y) => Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava;
+        float Cost(int i, int off)
+        {
+            int x = x0 + i, y = r + off;
+            if (Lava(x, y)) return 1e6f;
+            float c = Solid(x, y) ? 0f : 1f;
+            for (int k = 1; k <= 3; k++)
+            {
+                Tile t = Main.tile[x, y - k];
+                if (Lava(x, y - k) || t.HasTile && t.TileType == TileID.Hellstone) return 1e6f;
+                if (Solid(x, y - k)) c += 0.25f;
+            }
+            if (mouth[i] > y - 4 || mouth[i] < y - 9) c += 0.6f;
+            return c;
+        }
+        int si = start - x0;
+        lay = flatLay = 0;
+        for (int i = 0; i < n; i++) if (!Solid(x0 + i, r)) flatLay++;
+        // Outward from the start each way: off[k+1] - off[k] in -1..+2 (up one, down two).
+        foreach (int d in new[] { dir, -dir })
+        {
+            var cols = new System.Collections.Generic.List<int>();
+            for (int i = si + d; i >= 0 && i < n; i += d) cols.Add(i);
+            if (cols.Count == 0) continue;
+            var cost = new float[cols.Count, states];
+            var from = new int[cols.Count, states];
+            for (int k = 0; k < cols.Count; k++)
+                for (int q = 0; q < states; q++)
+                {
+                    int off = q - StepBand;
+                    float best = float.MaxValue; int arg = -1;
+                    for (int pq = 0; pq < states; pq++)
+                    {
+                        int prev = pq - StepBand;
+                        if (k == 0 && prev != 0) continue;
+                        if (off - prev < -1 || off - prev > 2) continue;
+                        float pc = k == 0 ? 0f : cost[k - 1, pq];
+                        float v = pc + (off != prev ? 0.05f : 0f);
+                        if (v < best) { best = v; arg = pq; }
+                    }
+                    cost[k, q] = arg < 0 ? float.MaxValue : best + Cost(cols[k], off);
+                    from[k, q] = arg;
+                }
+            int last = cols.Count - 1, bq = StepBand;
+            for (int q = 0; q < states; q++) if (cost[last, q] < cost[last, bq]) bq = q;
+            for (int k = last; k >= 0; k--)
+            {
+                heights[cols[k]] = bq - StepBand;
+                bq = Math.Max(0, from[k, bq]);
+            }
+        }
+        for (int i = 0; i < n; i++) if (!Solid(x0 + i, r + heights[i])) lay++;
+        return heights;
+    }
+
     private static int Score(int x0, int x1, int r, out int fit, out int dig)
     {
         fit = dig = 0;
@@ -367,6 +459,37 @@ public sealed class DynamiteWall : BossPlan
         }
         row = r;
         JoustLog.Line($"dynamite_wall dirt row {r} over {x0}..{x1}: {dirt} dirt blocks laid, {x1 - x0 + 1 - dirt} cells were ground");
+        if (stepped) BuildStepped(site.X, r, x0, x1);
+    }
+
+    /// <summary>
+    /// The stepped runway in place of the flat row (s1): each column's cell at its Profile row, the flat row's laid dirt
+    /// taken out where the cell is higher or lower (under a lower cell its column is opened to the cell), three rows
+    /// cleared over every cell; natural ground on the profile stays as it is.
+    /// </summary>
+    private void BuildStepped(int start, int r, int x0, int x1)
+    {
+        int dir = FleeDir(new Point(start, 0));
+        int[] h = Profile(x0, x1, start, dir, r, out int lay, out int flatLay);
+        int laid = 0, cleared = 0;
+        for (int x = x0; x <= x1; x++)
+        {
+            int y = r + h[x - x0];
+            if (y != r)
+            {
+                Tile t = Main.tile[x, r];
+                // The flat row's cell goes where the step is lower (its column open down to the cell) or higher (open over it).
+                if (t.HasTile && t.TileType == TileID.Dirt && (y > r || y < r)) { WorldGen.KillTile(x, r, noItem: true); cleared++; }
+            }
+            for (int k = 1; k <= 3; k++)
+                if (Main.tile[x, y - k].HasTile && Main.tileSolid[Main.tile[x, y - k].TileType]) { WorldGen.KillTile(x, y - k, noItem: true); cleared++; }
+            if (!(Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType]))
+            {
+                WorldGen.PlaceTile(x, y, TileID.Dirt, mute: true, forced: true);
+                laid++;
+            }
+        }
+        JoustLog.Line($"dynamite_wall stepped runway over {x0}..{x1}: profile {lay} cells to lay (flat {flatLay}), rows {r + h.Min()}..{r + h.Max()}, {h.Count(v => v != 0)} columns off row {r}; built {laid} cells, {cleared} cleared");
     }
 
     /// <summary>

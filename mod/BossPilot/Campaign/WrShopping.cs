@@ -278,7 +278,11 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
 /// </summary>
 internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests, Dictionary<int, int> target, int maxDepth = 40, bool anyBiome = false, bool gate = false, long valueTarget = 0) : Step
 {
-    private static readonly int[] JungleTiles = [TileID.JungleGrass, TileID.Mud, TileID.Hive, TileID.RichMahogany, TileID.LivingMahogany, TileID.LivingMahoganyLeaves];
+    // The evil jungle grasses too: the crimson spreads over the jungle's edge as the run goes on, and a border chest
+    // dropped under the one-in-five share between attempts (jg6_s34_1: chest 128 the target at 288 s, filtered out after
+    // a reload at 366 s, "fail: no jungle chest" twice).
+    private static readonly int[] JungleTiles = [TileID.JungleGrass, TileID.CrimsonJungleGrass, TileID.CorruptJungleGrass, TileID.Mud, TileID.Hive,
+        TileID.RichMahogany, TileID.LivingMahogany, TileID.LivingMahoganyLeaves];
     private ChestCrawl crawl;
     /// <summary>The chest the crawl is walking to (a chest detour leaves it alone).</summary>
     public int TargetChest => crawl?.Chest ?? -1;

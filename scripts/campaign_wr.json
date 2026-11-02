@@ -1,5 +1,5 @@
 {
- "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it). flags.dynamite_leg: the money leg (g_gate, g_topup) and x_dynamite; off, the hellevator runs on no sticks. flags.shaft_crystals: Life Crystal detours (40 tiles, 25 s) while the hellevator's navigator digs down.",
+ "_doc": "The Classic WR opening exactly (Sn0wMak3r 48:12, docs/kb/routes.md on work/speedrun-kb), nothing off-route (no Eye, no pumpkins, no extra chest rounds): desert Sandstorm in a Bottle -> NPC house -> jungle chest crawl -> Demolitionist dynamite -> dynamite hellevator -> hell house -> Skeletron at the dungeon door at night (arena 'dungeon', ~1000 arrows for the bow fight) -> 30 Bones -> Wall of Flesh on the in-run dirt row (wof_row, doll, dynamite_wall:l160:b40). Steps of type 'stub' log and pass until their tool lands (_tool: the session building it). flags.dynamite_leg: the money leg (g_gate, g_topup) and x_dynamite; off, the hellevator runs on no sticks. flags.shaft_crystals: Life Crystal detours (40 tiles, 25 s) while the hellevator's navigator digs down, only while max life is under 160.",
  "spawns": true,
  "max_game_hours": 60,
  "max_deaths": 200,
@@ -303,7 +303,7 @@
     "iron",
     "lead"
    ],
-   "count": 27,
+   "count": 36,
    "items": {
     "IronOre": 1,
     "LeadOre": 1,
@@ -313,7 +313,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 2,
-   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short; before the site walk now (wg2: a top-up climb out of the underworld came back down by the navigator, off the shaft)"
+   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short; before the site walk now (wg2: a top-up climb out of the underworld came back down by the navigator, off the shaft); +9 ore (3 bars) for the Empty Bucket that kills the Guide with lava"
   },
   {
    "name": "hl_webs",
@@ -354,6 +354,14 @@
     "Cobweb": 35
    },
    "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on)"
+  },
+  {
+   "name": "hl_guide",
+   "type": "guide_home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "the Guide assigned to the hell house's room (the housing menu): he teleports home on a night with the pilot away (NPC.AI_007), for the lava kill that spawns the wall"
   },
   {
    "name": "hl_home",
@@ -613,6 +621,19 @@
    "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
   },
   {
+   "name": "w_bucket",
+   "type": "craft",
+   "item": "EmptyBucket",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "EmptyBucket": 1,
+    "LavaBucket": 1
+   },
+   "_why": "3 iron/lead bars at an anvil: the lava for the Guide"
+  },
+  {
    "name": "w_row",
    "type": "wof_row",
    "length": 260,
@@ -622,19 +643,34 @@
    "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s)"
   },
   {
+   "name": "w_guide",
+   "type": "guide_lava",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 420,
+   "items": {
+    "EmptyBucket": 1
+   },
+   "_why": "the WR's wall: the Guide, at home in the hell house on the row's behind side, killed with a bucket of lava (NPC.checkDead type 22 in lava -> SpawnWOF; the wall comes from 75+ tiles behind, toward the center, along the row)"
+  },
+  {
    "name": "w_voodoo",
    "type": "hunt",
    "items": {
     "GuideVoodooDoll": 1
    },
    "max_seconds": 2400,
-   "attempts": 1
+   "attempts": 1,
+   "where": "no_wof",
+   "_why": " (fallback: skipped when w_guide raised the wall)"
   },
   {
    "name": "w_doll",
    "type": "doll",
    "max_seconds": 600,
-   "attempts": 2
+   "attempts": 2,
+   "where": "no_wof",
+   "_why": " (fallback: skipped when w_guide raised the wall)"
   },
   {
    "name": "w_fight",
@@ -683,6 +719,6 @@
  "flags": {
   "dynamite_leg": false,
   "wof_sticks": true,
-  "shaft_crystals": false
+  "shaft_crystals": true
  }
 }
