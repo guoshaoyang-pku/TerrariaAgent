@@ -124,6 +124,57 @@ public static class StickSim
         return new Result { At = pos + new Vector2(Size / 2f), Wet = wet };
     }
 
+    /// <summary>
+    /// The game's own stick: a scratch Dynamite (projectile 29) put in a free Main.projectile slot and stepped with
+    /// Projectile.Update for `ticks` (AI_016, HandleMovement's tile and slope collision, wetness: the real per-tick
+    /// order), its track read back. Contained: the slot's own object is put back, Main.rand is swapped for a scratch
+    /// generator (the stick's dust rolls would shift the game's), the stick hurts nothing (not friendly or hostile,
+    /// no damage: no hits, no tile cutting), and it stops 4 ticks short of its fuse, before AI_016's blast resize and
+    /// Kill's tile explosion. Dust, sound and light are no-ops on the dedicated server. Earlier sticks' craters as Run.
+    /// </summary>
+    public static Result Engine(Player owner, Vector2 center, Vector2 v, int ticks, int age0 = 0, int timeLeft = -1,
+        System.Collections.Generic.IReadOnlyList<(int tick, Vector2 at)> blasts = null, Vector2[] track = null)
+    {
+        int slot = -1;
+        for (int i = Main.maxProjectiles - 1; i >= 0; i--)
+            if (!Main.projectile[i].active) { slot = i; break; }
+        if (slot < 0) return Run(center, v, ticks, flying: age0 > 5, slopes: true, blasts: blasts, track: track);
+        Projectile keep = Main.projectile[slot];
+        Terraria.Utilities.UnifiedRandom rand = Main.rand;
+        var undo = new System.Collections.Generic.List<Point>();
+        var pr = new Projectile();
+        try
+        {
+            Main.projectile[slot] = pr;
+            Main.rand = new Terraria.Utilities.UnifiedRandom(slot);
+            pr.SetDefaults(ProjectileID.Dynamite);
+            pr.whoAmI = slot;
+            pr.owner = owner.whoAmI;
+            pr.Center = center;
+            pr.velocity = v;
+            pr.active = true;
+            pr.friendly = pr.hostile = false;
+            pr.damage = 0;
+            pr.timeLeft = timeLeft > 0 ? timeLeft : Fuse + 3 - age0;
+            pr.ai[0] = age0;
+            for (int t = 1; t <= ticks && pr.active && pr.timeLeft > 4; t++)
+            {
+                if (blasts != null)
+                    foreach (var (bt, bat) in blasts)
+                        if (bt == t) Crater(bat, undo);
+                pr.Update(slot);
+                if (track != null && t < track.Length) track[t] = pr.Center;
+            }
+            return new Result { At = pr.Center, Wet = pr.wet };
+        }
+        finally
+        {
+            Main.projectile[slot] = keep;
+            Main.rand = rand;
+            Restore(undo);
+        }
+    }
+
     /// <summary>Cursor point that throws from `from` at `angle` (the item aims along from -> cursor).</summary>
     public static Vector2 AimPoint(Vector2 from, float angle) => from + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 160f;
 

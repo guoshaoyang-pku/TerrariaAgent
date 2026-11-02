@@ -92,7 +92,7 @@ public sealed class Skeletron : PilotPlan
     public override void GrantLoadout(Player p, ScenarioConfig s)
     {
         Main.hardMode = s.Loadout == "campaign"; // pre-hardmode boss; JobRunner never resets world progression
-        Blasting = false;
+        Blasting = StickTest = false;
         // "gear:<bow>:<ammo>:<life>[:<accessory>...]": a run's actual bag, no armor (the WR route's post-hellevator check).
         if (s.Loadout?.StartsWith("gear:") == true)
         {
@@ -100,6 +100,16 @@ public sealed class Skeletron : PilotPlan
             int Id(string n) => ItemID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown item {n}");
             var gear = WrBare with { Weapon = Id(g[1]), Ammo = Id(g[2]), Life = int.Parse(g[3]), Accessories = g.Skip(4).Select(Id).ToArray() };
             Kit.Apply(p, gear, s.MaxDurationSeconds);
+            return;
+        }
+        // "wr_sticktest_<n>": HARNESS ONLY, the throw test (StickTest): the boss kept out of the way, the pilot at full life.
+        StickTest = s.Loadout?.StartsWith("wr_sticktest") == true;
+        if (StickTest)
+        {
+            Blasting = true;
+            Kit.Apply(p, WrGrenade with { Life = 320 }, s.MaxDurationSeconds);
+            p.inventory[9].SetDefaults(ItemID.Dynamite);
+            p.inventory[9].stack = int.Parse(s.Loadout.Split('_')[2]);
             return;
         }
         // "wr_blast_<n>" / "wr_blast100_<n>": the grenade kit (180 life and boots / 100 life, none) plus n Dynamite.
@@ -284,6 +294,11 @@ public sealed class Skeletron : PilotPlan
         AddGenericHazards(p, n => head && (n.whoAmI == boss.whoAmI || n.type == NPCID.SkeletronHand && (int)n.ai[1] == boss.whoAmI));
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
+        if (StickTest)
+        {
+            StickTestTick(p, boss, ctx, ref goal, out aim, out shoot);
+            return goal;
+        }
         if (!Main.expertMode && Blasting)
         {
             AddOwnSticks(p);
@@ -423,6 +438,19 @@ public sealed class Skeletron : PilotPlan
         aim = head.Center;
         int tick = ctx.Tick;
         int dyn = Slot(p, ItemID.Dynamite);
+        // A chosen throw keeps its stick and aim until the stick is out: a use that went a few ticks late took
+        // whatever aim the tick had (ef2: planned 15 degrees down, thrown 45 degrees up).
+        if (pendingUntil > tick && dyn >= 0)
+        {
+            if (Main.projectile.Any(q => q.active && q.type == ProjectileID.Dynamite && q.owner == p.whoAmI && !seenSticks.Contains(q.identity)))
+                pendingUntil = 0;
+            else
+            {
+                p.selectedItem = dyn;
+                aim = StickSim.AimPoint(p.Center, pendingAngle);
+                return true;
+            }
+        }
         bool committed = holdUntil > tick;
         if (committed && tick - scriptStart < planned.Length && Vector2.Distance(p.position, planned[tick - scriptStart]) > 32f)
         {
@@ -446,7 +474,9 @@ public sealed class Skeletron : PilotPlan
         // grenade's 45-tick use went off 48 ticks late, by the pilot running on into its blast (bc2: 149 -> 0).
         // On the ground (StickSim throws from a standing body) and 2 s into the fight (sh1: a throw on tick 0, the pilot
         // still dropping in, blew it up 5 s in).
-        bool ready = p.itemAnimation == 0 && p.itemTime == 0 && p.releaseUseItem && p.velocity.Y == 0f && tick > 120;
+        // Standing still: walking down the entrance slope the body drops each tick and the throw left ~0.9 tiles off
+        // its planned point; the stick then lay 3 tiles off and caught the pilot (ef3: 245 -> 75).
+        bool ready = p.itemAnimation == 0 && p.itemTime == 0 && p.releaseUseItem && p.velocity.Y == 0f && Math.Abs(p.velocity.X) < 0.1f && tick > 120 && tick % 3 == 0;
         if (dyn >= 0 && ready && Search(p, head, tick, committed, goal.MinX, goal.MaxX, out float angle, out int wait, out int dir, out Vector2[] track))
         {
             if (!committed)
@@ -458,12 +488,15 @@ public sealed class Skeletron : PilotPlan
             }
             p.selectedItem = dyn;
             aim = StickSim.AimPoint(p.Center + p.velocity, angle);
+            pendingAngle = angle;
+            pendingUntil = tick + 10;
             holdUntil = Math.Max(holdUntil, tick + StickSim.Fuse + 2);
             sticks++;
             var tr = new Vector2[StickSim.Fuse + 1];
             var lit0 = Lit(p).Select(l => (l.left, l.at)).ToList();
-            predicted.Enqueue(StickSim.Run(p.Center + p.velocity, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, StickSim.Fuse, slopes: true, blasts: lit0, track: tr).At);
+            predicted.Enqueue(StickSim.Engine(p, p.Center + p.velocity, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, StickSim.Fuse - 1, 0, -1, lit0, tr).At);
             tracks.Enqueue((tr, p.velocity.X, Main.GameUpdateCount));
+            throwFrom.Enqueue((p.Center + p.velocity, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * StickSim.Speed, p.Center, p.velocity));
             JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0} lands {predicted.Last() / 16f}, script wait {scriptWait - (tick - scriptStart)} dir {scriptDir}, head {(head.Center - p.Center) / 16f} spin {head.ai[1]:F0}/{head.ai[2]:F0}");
             return true;
         }
@@ -511,15 +544,174 @@ public sealed class Skeletron : PilotPlan
         if (g >= 0 && p.itemAnimation == 0) p.selectedItem = g;
     }
 
+    /// <summary>HARNESS ONLY: the stick throw test (loadout wr_sticktest_n).</summary>
+    public static bool StickTest;
+
+    private static readonly int[] TestAngles = [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255];
+    private int testThrows;
+    private readonly System.Collections.Generic.List<int> gone = [];
+    private (Vector2 at, bool[,] snap)? pendingCrater, craterCheck;
+    private readonly System.Collections.Generic.Dictionary<int, (Vector2[] sim, Vector2[] eng, int left0, double ms, bool disturbed)> first = [];
+    private readonly System.Collections.Generic.Dictionary<int, (Vector2[] sim, Vector2[] eng, int left0, bool running, double ms)> tests = [];
+
+    /// <summary>
+    /// HARNESS ONLY. Every 90 ticks a throw at the next test angle, standing (blocks of 22) or running (the next 22),
+    /// then away from the lit sticks. Each stick, from its first seen state (position, velocity, age, fuse), is
+    /// predicted by StickSim (Run) and by the game's own update (Engine); both are logged against it at ages 10, 60,
+    /// 120 and on its last tick before the blast. The boss is parked 40 tiles up (90 despawned it) and the pilot kept
+    /// at full life, so neither enters the test. Identities are reused once a stick is gone: its entry goes with it.
+    /// </summary>
+    private void StickTestTick(Player p, NPC boss, FightContext ctx, ref Goal goal, out Vector2 aim, out bool shoot)
+    {
+        aim = p.Center;
+        shoot = false;
+        p.statLife = p.statLifeMax2;
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type is NPCID.SkeletronHead or NPCID.SkeletronHand)
+            {
+                n.position = p.position + new Vector2(0f, -40 * 16f);
+                n.velocity = Vector2.Zero;
+            }
+        if (pendingCrater is var (pat, psnap) && psnap != null && !Main.projectile.Any(q => q.active && q.type == ProjectileID.Dynamite && q.Center == pat))
+        {
+            craterCheck = (pat, psnap);
+            pendingCrater = null;
+        }
+        // A crater just made: the tiles gone against the model's (StickSim.Crater) around the stick that blew.
+        if (craterCheck is var (cat, before) && before != null)
+        {
+            var model = new System.Collections.Generic.List<Point>();
+            StickSim.Crater(cat, model);
+            StickSim.Restore(model);
+            var modelSet = new System.Collections.Generic.HashSet<Point>(model);
+            int gone = 0, both = 0, x0 = (int)(cat.X / 16f) - 20, y0 = (int)(cat.Y / 16f) - 20;
+            float sx = 0f, sy = 0f;
+            for (int i = 0; i < 40; i++)
+                for (int j = 0; j < 40; j++)
+                    if (before[i, j] && !Main.tile[x0 + i, y0 + j].HasTile)
+                    {
+                        gone++;
+                        sx += x0 + i - cat.X / 16f;
+                        sy += y0 + j - cat.Y / 16f;
+                        if (modelSet.Contains(new Point(x0 + i, y0 + j))) both++;
+                    }
+            if (gone > 0) JoustLog.Line($"cratercheck at {cat / 16f}: {gone} tiles gone, centroid {sx / gone:F1},{sy / gone:F1} from the stick; model {model.Count} tiles, {both} in common");
+            craterCheck = null;
+        }
+        bool fresh = false;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft > 4 && !tests.ContainsKey(pr.identity)) fresh = true;
+        if (fresh)
+        {
+            // A new stick: every lit one re-predicted with it (its blast may crater under them).
+            var all = Main.projectile.Where(q => q.active && q.type == ProjectileID.Dynamite && q.owner == p.whoAmI && q.timeLeft > 4).OrderBy(q => q.timeLeft).ToList();
+            var blasts = new System.Collections.Generic.List<(int, Vector2)>();
+            foreach (Projectile q in all)
+            {
+                var eng = new Vector2[400];
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                Vector2 at = StickSim.Engine(p, q.Center, q.velocity, q.timeLeft - 4, (int)q.ai[0], q.timeLeft, blasts, eng).At;
+                double ms = sw.Elapsed.TotalMilliseconds;
+                var sim = new Vector2[400];
+                StickSim.Run(q.Center, q.velocity, q.timeLeft - 4, flying: q.ai[0] > 5, slopes: true, blasts: blasts, track: sim);
+                bool known = tests.TryGetValue(q.identity, out var old);
+                if (!known) first[q.identity] = (sim, eng, q.timeLeft, ms, false);
+                // Re-based on this tick: index 0 is now.
+                tests[q.identity] = (sim, eng, q.timeLeft, known ? old.running : Math.Abs(p.velocity.X) > 0.5f, ms);
+                blasts.Add((q.timeLeft - 4, at));
+            }
+        }
+        foreach (Projectile pr in Main.projectile)
+        {
+            if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI || pr.timeLeft <= 3) continue;
+            if (pr.timeLeft == 4)
+            {
+                // Full horizon from first sight; disturbed when another stick blew within 14 tiles meanwhile.
+                if (first.TryGetValue(pr.identity, out var f0))
+                {
+                    int a = f0.left0 - pr.timeLeft;
+                    if (a > 0 && a < f0.eng.Length)
+                        JoustLog.Line($"stickfull id {pr.identity} horizon {a} {(f0.disturbed ? "disturbed" : "clean")} sim {(pr.Center - f0.sim[a]).Length() / 16f:F2} engine {(pr.Center - f0.eng[a]).Length() / 16f:F2} engine_ms {f0.ms:F2}");
+                    first.Remove(pr.identity);
+                }
+                foreach (int id in first.Keys.ToList())
+                {
+                    Projectile o = Main.projectile.FirstOrDefault(q => q.active && q.identity == id && q.type == ProjectileID.Dynamite);
+                    if (o != null && Vector2.Distance(o.Center, pr.Center) < 14 * 16f) first[id] = first[id] with { disturbed = true };
+                }
+                var snap = new bool[40, 40];
+                int x0 = (int)(pr.Center.X / 16f) - 20, y0 = (int)(pr.Center.Y / 16f) - 20;
+                for (int i = 0; i < 40; i++)
+                    for (int j = 0; j < 40; j++)
+                        snap[i, j] = WorldGen.InWorld(x0 + i, y0 + j) && Main.tile[x0 + i, y0 + j].HasTile;
+                pendingCrater = (pr.Center, snap);
+            }
+            if (!tests.ContainsKey(pr.identity))
+            {
+                var lit = Lit(p).Select(l => (l.left, l.at)).ToList();
+                var sim = new Vector2[400];
+                var eng = new Vector2[400];
+                StickSim.Run(pr.Center, pr.velocity, pr.timeLeft - 4, flying: pr.ai[0] > 5, slopes: true, blasts: lit, track: sim);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                StickSim.Engine(p, pr.Center, pr.velocity, pr.timeLeft - 4, (int)pr.ai[0], pr.timeLeft, lit, eng);
+                tests[pr.identity] = (sim, eng, pr.timeLeft, Math.Abs(p.velocity.X) > 0.5f, sw.Elapsed.TotalMilliseconds);
+            }
+            var (s, e, left0, running, ms) = tests[pr.identity];
+            int age = left0 - pr.timeLeft;
+            if (age > 0 && age < e.Length && !diverged.Contains(pr.identity) && (pr.Center - e[age]).Length() > 4f)
+            {
+                diverged.Add(pr.identity);
+                var ev = age > 1 ? e[age] - e[age - 1] : Vector2.Zero;
+                int blowing = Main.projectile.Count(q => q.active && q.type == ProjectileID.Dynamite && q.timeLeft <= 3);
+                JoustLog.Line($"stickleave id {pr.identity} age {age} actual {pr.Center / 16f} v {pr.velocity} engine {e[age] / 16f} v {ev}; pilot {(p.Center - pr.Center) / 16f}; sticks blowing {blowing}; other sticks {Main.projectile.Count(q => q.active && q.type == ProjectileID.Dynamite) - 1}");
+            }
+            if (age is 10 or 60 or 120 || pr.timeLeft == 4)
+            {
+                Point tl = (pr.Bottom / 16f).ToPoint();
+                string ground = Main.tile[tl.X, tl.Y].HasTile ? (Main.tileSolidTop[Main.tile[tl.X, tl.Y].TileType] ? "platform" : Main.tile[tl.X, tl.Y].Slope != SlopeType.Solid || Main.tile[tl.X, tl.Y].IsHalfBlock ? "slope" : "flat") : "air";
+                if (pr.timeLeft == 4) gone.Add(pr.identity);
+                JoustLog.Line($"sticktest id {pr.identity} age {(pr.timeLeft == 4 ? "blast" : age.ToString())} {(running ? "running" : "standing")} ground {ground} sim {(pr.Center - s[age]).Length() / 16f:F2} engine {(pr.Center - e[age]).Length() / 16f:F2} engine_ms {ms:F2}");
+            }
+        }
+        foreach (int id in gone) tests.Remove(id);
+        gone.Clear();
+        // The throw schedule.
+        int k = ctx.Tick / 90, phase = ctx.Tick % 90;
+        bool run = k / TestAngles.Length % 2 == 1;
+        float cx = ctx.Site.X * 16f + 8f;
+        goal.X = run ? (k % 2 == 0 ? goal.MinX + 64f : goal.MaxX - 64f) : p.Center.X;
+        goal.Tol = run ? 16f : 4f;
+        goal.WX = 1f;
+        goal.KeepJump = false;
+        // Away from lit sticks between throws.
+        Projectile near = Main.projectile.Where(q => q.active && q.type == ProjectileID.Dynamite && q.owner == p.whoAmI && q.timeLeft < 120)
+            .OrderBy(q => Vector2.Distance(q.Center, p.Center)).FirstOrDefault();
+        if (near != null && Vector2.Distance(near.Center, p.Center) < 14 * 16f)
+            goal.X = near.Center.X + (p.Center.X >= near.Center.X ? 1 : -1) * 16 * 16f;
+        int dyn = Slot(p, ItemID.Dynamite);
+        // Any state of the pilot: each stick is predicted from its own first seen state.
+        if (phase >= 30 && phase < 60 && dyn >= 0 && p.itemAnimation == 0 && p.itemTime == 0 && testThrows <= k)
+        {
+            p.selectedItem = dyn;
+            float a = MathHelper.ToRadians(TestAngles[k % TestAngles.Length]);
+            aim = StickSim.AimPoint(p.Center, a);
+            shoot = true;
+            testThrows = k + 1;
+        }
+    }
+
     /// <summary>The dynamite + grenade layer: on for the wr_blast harness loadouts only; the route keeps its bow fight.</summary>
     public static bool Blasting;
 
     /// <summary>The script's planned body position, by tick since it started: a pilot off it by 2 tiles has left the plan.</summary>
     private Vector2[] planned = [];
+    private float pendingAngle;
+    private int pendingUntil;
     private readonly System.Collections.Generic.HashSet<int> seenSticks = [];
     private readonly System.Collections.Generic.Queue<Vector2> predicted = new();
     private readonly System.Collections.Generic.Queue<(Vector2[] tr, float vx, uint at)> tracks = new();
     private readonly System.Collections.Generic.HashSet<int> diverged = [];
+    private readonly System.Collections.Generic.Queue<(Vector2 from, Vector2 v, Vector2 pc, Vector2 pv)> throwFrom = new();
     private readonly System.Collections.Generic.Dictionary<int, (Vector2[] tr, float vx, int left0)> trackOf = [];
     private readonly System.Collections.Generic.Dictionary<int, Vector2> restAt = [];
     private int holdUntil, sticks, blasts, hits, scriptStart, scriptWait, scriptDir;
@@ -577,12 +769,10 @@ public sealed class Skeletron : PilotPlan
         for (int k = 0; k < 72; k++)
         {
             float a = k * MathHelper.TwoPi / 72f;
-            var r = StickSim.Run(from, new Vector2(MathF.Cos(a), MathF.Sin(a)) * StickSim.Speed, StickSim.Fuse, slopes: true, blasts: blasts, track: tr);
-            // Only sticks that settle: the flight matches the game to ~0.3 tiles, a roll does not (sv2: rolling sticks
-            // 12-15 tiles off by the blast, faster than StickSim's friction). Still from tick 120, and under half a
-            // tile of roll between 60 and 120.
-            bool settles = Vector2.Distance(tr[120], r.At) < 2f && Vector2.Distance(tr[60], tr[120]) < 8f;
-            landing[k] = (r.At, !r.Wet && settles);
+            // The game's own stick (StickSim.Engine): 100% of undisturbed sticks within 0.5 tiles at the blast on the
+            // entrance slope over the full fuse, ~0.25 ms a stick (st5); StickSim's own physics 15%.
+            var r = StickSim.Engine(p, from, new Vector2(MathF.Cos(a), MathF.Sin(a)) * StickSim.Speed, StickSim.Fuse - 1, 0, -1, blasts, tr);
+            landing[k] = (r.At, !r.Wet);
         }
         float best = 8f;
         var scripts = new System.Collections.Generic.List<(int w, int d)>();
@@ -599,7 +789,7 @@ public sealed class Skeletron : PilotPlan
             {
                 if (!landing[k].ok) continue;
                 var box = new Rectangle((int)landing[k].at.X - 125, (int)landing[k].at.Y - 125, 250, 250);
-                if (Inflate(box, 6).Intersects(body)) continue;
+                if (Inflate(box, 24).Intersects(body)) continue;
                 // A blast craters the ground within ~7 tiles and a stick lying there drops in (om3: sticks 3-9 tiles off
                 // their prediction on the slope's dirt): 8 tiles from every lit one, as DynamiteWall keeps.
                 bool crater = false;
@@ -632,7 +822,7 @@ public sealed class Skeletron : PilotPlan
         foreach (Projectile pr in Main.projectile.Where(q => q.active && q.type == ProjectileID.Dynamite && q.owner == p.whoAmI && q.timeLeft > 3).OrderBy(q => q.timeLeft))
         {
             // In fuse order: each lies where the earlier ones' craters leave it.
-            Vector2 at = StickSim.Run(pr.Center, pr.velocity, pr.timeLeft - 3, flying: true, slopes: true, blasts: blasts).At;
+            Vector2 at = StickSim.Engine(p, pr.Center, pr.velocity, pr.timeLeft - 4, (int)pr.ai[0], pr.timeLeft, blasts).At;
             lit.Add((at, pr.timeLeft - 3));
             blasts.Add((pr.timeLeft - 3, at));
         }
@@ -684,7 +874,7 @@ public sealed class Skeletron : PilotPlan
                 if (left != t) continue;
                 var me0 = new Rectangle((int)st.Pos.X, (int)st.Pos.Y, PlayerSim.W, PlayerSim.H);
                 var bx = new Rectangle((int)sat.X - 125, (int)sat.Y - 125, 250, 250);
-                if (Inflate(bx, 6).Intersects(me0)) return false;
+                if (Inflate(bx, 24).Intersects(me0)) return false;
                 room = Math.Min(room, Math.Max(Math.Abs(pc.X - sat.X) - 135f, Math.Abs(pc.Y - sat.Y) - 146f));
             }
             bool spin = hp.Spin;
@@ -720,6 +910,11 @@ public sealed class Skeletron : PilotPlan
                 if (tracks.Count > 0)
                 {
                     restAt[pr.identity] = predicted.Dequeue();
+                    if (throwFrom.Count > 0)
+                    {
+                        var (o, ov, pc0, pv0) = throwFrom.Dequeue();
+                        JoustLog.Line($"throwcheck: planned from {o / 16f} v {ov}; stick seen at {pr.Center / 16f} v {pr.velocity} ai0 {pr.ai[0]} left {pr.timeLeft}; before its update {(pr.Center - pr.velocity) / 16f}; pilot then {pc0 / 16f} v {pv0}, now {p.Center / 16f} dir {p.direction}");
+                    }
                     var (tr, vx, _) = tracks.Dequeue();
                     trackOf[pr.identity] = (tr, vx, pr.timeLeft);
                 }

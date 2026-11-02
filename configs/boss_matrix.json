@@ -178,6 +178,20 @@
           "arena": "shelf"
         },
         {
+          "name": "sk_sticktest_shelf",
+          "_why": "harness only: StickSim/engine stick predictions against real sticks (boss parked, pilot kept at full life)",
+          "loadout": "wr_sticktest_200",
+          "biome": "dungeon",
+          "arena": "shelf"
+        },
+        {
+          "name": "sk_sticktest_slope",
+          "_why": "harness only: as sk_sticktest_shelf on the entrance slope (craters)",
+          "loadout": "wr_sticktest_200",
+          "biome": "dungeon",
+          "arena": "slope"
+        },
+        {
           "name": "sk_wr_blast_slope",
           "_why": "harness: the WR's ground, the grass slope at the dungeon entrance, sticks thrown uphill",
           "loadout": "wr_blast_40",
