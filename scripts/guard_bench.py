@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / ".runs"
-SCENARIOS = ["hellbats", "demon", "serpent", "hell_mix", "bones", "casters", "hornets", "maneaters"]
+SCENARIOS = ["hellbats", "demon", "serpent", "hell_mix", "bones", "casters", "hornets", "maneaters", "maneaters_walk", "bones_walk"]
 
 
 def route(arm, scenario, trials, seconds, mode, period):

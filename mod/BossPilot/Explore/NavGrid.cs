@@ -110,6 +110,9 @@ internal sealed class NavGrid
     /// out over 12 tiles for flyers (they follow) and 7 for walkers and slimes. Planning steers around
     /// them, and terrain work (standing still to dig or build) next to them costs double on top.
     /// </summary>
+    /// <summary>A guarded run's reach model for rooted lungers (Guard.Reach: the head's overshoot included), else null.</summary>
+    public static Func<NPC, float> RootReach;
+
     private void AddDanger(ThreatSet threats)
     {
         foreach (Threat t in threats.All)
@@ -133,7 +136,7 @@ internal sealed class NavGrid
             if (flat)
             {
                 (cx, cy) = ((int)n.ai[0], (int)n.ai[1]);
-                r = (n.type switch { NPCID.ManEater => 250, NPCID.AngryTrapper => 350, NPCID.Snatcher => 150, _ => 175 }) * 13 / 160 + 2;
+                r = RootReach != null ? (int)(RootReach(n) / 16f) + 1 : (n.type switch { NPCID.ManEater => 250, NPCID.AngryTrapper => 350, NPCID.Snatcher => 150, _ => 175 }) * 13 / 160 + 2;
             }
             for (int y = Math.Max(cy - r, Y0); y <= Math.Min(cy + r, Y0 + H - 1); y++)
             for (int x = Math.Max(cx - r, X0); x <= Math.Min(cx + r, X0 + W - 1); x++)
