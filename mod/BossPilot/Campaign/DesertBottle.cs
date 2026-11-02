@@ -56,7 +56,9 @@ internal sealed class DesertBottleTask(int? x, int? y) : Step
         Chest ch = Main.chest[chest];
         at = new Point(ch.x, ch.y);
         Nav.Log?.Invoke($"bottle chest {chest} at {ch.x},{ch.y} (dx {ch.x - Main.spawnTileX}, dy {ch.y - Main.spawnTileY})");
-        Nav.SetGoal(new ReachGoal([at, new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)], Navigator.PickBoost(p)));
+        // Surface first (ChestCrawl's way): seed 221's walk tunnelled into the sand dune heaped against the pyramid's
+        // side 44 columns short of the chest and was buried there (no path on every attempt); over the dune instead.
+        Nav.SetGoal(new SurfaceFirst(new ReachGoal([at, new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)], Navigator.PickBoost(p)), ch.x - 4, ch.x + 5));
     }
 
     public override void Control(Player p)

@@ -290,6 +290,8 @@ internal sealed class Planner
     public bool Done { get; private set; }
     public List<Step> Path { get; private set; }
     public bool ReachedGoal { get; private set; }
+    /// <summary>The path's planned cost in ticks (perfect execution of the plan).</summary>
+    public float PathCost { get; private set; }
     public int Expanded { get; private set; }
     public double Ms { get; private set; }
     public string Note { get; private set; }
@@ -409,6 +411,7 @@ internal sealed class Planner
         ReachedGoal = goal;
         Note = note;
         if (idx < 0) return;
+        PathCost = g[idx];
         var path = new List<Step>();
         for (int i = idx; i >= 0; i = parent[i])
             path.Add(new Step { X = Grid.X0 + i % Grid.W, Y = Grid.Y0 + i / Grid.W, Move = parent[i] < 0 ? Move.Start : move[i], Tpl = tpl[i] });

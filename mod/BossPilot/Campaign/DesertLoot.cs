@@ -56,6 +56,8 @@ internal sealed class DesertLootTask(double budgetSeconds, int radius = 250) : S
     {
         targetChest = -1;
         pot = new(-1, -1);
+        Nav.PlanCost = -1f;
+        probed = false;
         double left = budgetSeconds - Seconds;
         Point at = Navigator.NodeOf(p);
         float best = 0;
@@ -101,8 +103,23 @@ internal sealed class DesertLootTask(double budgetSeconds, int radius = 250) : S
 
     private void Done(string kind, Point at, string result, long coins, long value)
     {
-        log.Add(new { kind, at = new[] { at.X, at.Y }, result, ev = stopEv, est_s = Math.Round(stopEst, 1), took_s = Math.Round(stopTicks / 60.0, 1), coins, value, t = Math.Round(Seconds, 1) });
+        // Where the stop's time went: the navigator's mode per controlled tick; ticks the runner gave to fights
+        // (this Control not called) as "fight"; tiles mined by type against the kernel's pick rate.
+        var modes = modeTicks.ToDictionary(kv => kv.Key, kv => Math.Round(kv.Value / 60.0, 1));
+        modes["fight"] = Math.Round((Main.GameUpdateCount - stopStart - stopTicks) / 60.0, 1);
+        var mined = Navigator.MineStats.Where(kv => kv.Value.n > mine0.GetValueOrDefault(kv.Key).n).ToDictionary(kv => TileID.Search.GetName(kv.Key),
+            kv => new { n = kv.Value.n - mine0.GetValueOrDefault(kv.Key).n, s = Math.Round((kv.Value.ticks - mine0.GetValueOrDefault(kv.Key).ticks) / 60.0, 1),
+                kernel_s = Math.Round((kv.Value.expect - mine0.GetValueOrDefault(kv.Key).expect) / 60.0, 1) });
+        log.Add(new { kind, at = new[] { at.X, at.Y }, result, ev = stopEv, est_s = Math.Round(stopEst, 1), plan_s = Math.Round(firstPlan / 60.0, 1),
+            took_s = Math.Round((Main.GameUpdateCount - stopStart) / 60.0, 1), coins, value, t = Math.Round(Seconds, 1), modes, mined });
+        modeTicks.Clear();
+        firstPlan = -1;
     }
+
+    private readonly Dictionary<string, int> modeTicks = [];
+    private Dictionary<int, (int n, long ticks, long expect)> mine0 = [];
+    private uint stopStart;
+    private float firstPlan = -1;
 
     private long stopCoins, stopValue;
 
@@ -113,12 +130,35 @@ internal sealed class DesertLootTask(double budgetSeconds, int radius = 250) : S
         {
             stopCoins = Purse.Copper(p);
             stopValue = Purse.BagValue(p);
+            stopStart = Main.GameUpdateCount;
+            mine0 = new(Navigator.MineStats);
         }
         stopTicks++;
+        string mode = Nav.Arrived ? "open" : Nav.Mode ?? "none";
+        modeTicks[mode] = modeTicks.GetValueOrDefault(mode) + 1;
+        if (firstPlan < 0 && Nav.PlanCost >= 0) firstPlan = Nav.PlanCost;
         if (targetChest >= 0)
         {
             Chest c = Main.chest[targetChest];
             Point at = new(c.x, c.y);
+            // The travel estimate knows nothing of the pyramid's bricks or the sandstone (m0 runs: chests estimated at
+            // 45-75 s planned at 130-500 s and ran out): once the navigator's first plan reaches the chest, its cost
+            // decides. A chest planned over 60 s, or past the budget left, is let go at once; one kept gets 1.5x its
+            // plan + 10 s.
+            if (!probed && Nav.PlanCost >= 0)
+            {
+                probed = true;
+                float planS = Nav.PlanCost / 60f + 2f;
+                stopBudget = Math.Max(stopBudget, (int)((planS * 1.5f + 10f) * 60));
+                if (planS > budgetSeconds - Seconds || planS > 60f)
+                {
+                    rejected++;
+                    log.Add(new { kind = "chest", at = new[] { at.X, at.Y }, result = "rejected", ev = stopEv, est_s = Math.Round(stopEst, 1), plan_s = Math.Round(planS, 1), t = Math.Round(Seconds, 1) });
+                    modeTicks.Clear();
+                    Next(p);
+                    return;
+                }
+            }
             if (crawl.Step(p, stopBudget, Seconds))
             {
                 bool opened = !c.item.Any(it => it != null && !it.IsAir);
@@ -155,7 +195,8 @@ internal sealed class DesertLootTask(double budgetSeconds, int radius = 250) : S
         UseAt(p, Kit.PickSlot, pot);
     }
 
-    private int potGoneAt;
+    private int potGoneAt, rejected;
+    private bool probed;
 
     private void Finish(Player p)
     {
@@ -170,7 +211,7 @@ internal sealed class DesertLootTask(double budgetSeconds, int radius = 250) : S
             Player p = Main.LocalPlayer;
             return new
             {
-                budget_s = budgetSeconds, seconds = Math.Round(Seconds, 1), radius, chests, pots = potsBroken, pots_in_box = pots.Count,
+                budget_s = budgetSeconds, seconds = Math.Round(Seconds, 1), radius, chests, rejected, pots = potsBroken, pots_in_box = pots.Count,
                 coins_gained = Purse.Copper(p) - coins0, money_gained = Purse.Copper(p) + Purse.Sellable(p).total - value0,
                 coins = Purse.Text(Purse.Copper(p)), sellable = Purse.Sellable(p).total, stops = log,
             };
