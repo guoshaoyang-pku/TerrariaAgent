@@ -342,7 +342,7 @@ public sealed class CampaignRunner
     {
         Bag.RouteItems.Clear();
         // An ore step's ores too (vg1/vg2: the adamantite for the forge went in the trash on the walk home).
-        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys).Concat(s.SkipIf.Keys).Concat(s.SkipAny.Keys)
+        Bag.NoteRouteItems(job.Segments.Skip(from).SelectMany(s => (s.Item?.Split('|') ?? []).Concat(s.Items.Keys.SelectMany(k => k.Split('|'))).Concat(s.SkipIf.Keys).Concat(s.SkipAny.Keys)
             .Concat((s.Ores ?? []).Where(o => Resources.OreTiles.ContainsKey(o) && Resources.TileDrop.ContainsKey(Resources.OreTiles[o]))
                 .Select(o => ItemID.Search.GetName(Resources.TileDrop[Resources.OreTiles[o]])))));
     }
@@ -1126,6 +1126,9 @@ public sealed class CampaignRunner
             case "wof_site":
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
                 return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here");
+            case "require":
+                // The kit a fight needs (items: "A|B" alternatives -> 1), fixed first when missing (KitTask).
+                return new KitTask(s.Items);
             case "guide_home":
                 // The Guide assigned to the hell house (the housing menu's WorldGen.MoveTownNPC).
                 return new GuideHomeTask();

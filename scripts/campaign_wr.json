@@ -303,7 +303,7 @@
     "iron",
     "lead"
    ],
-   "count": 36,
+   "count": 109,
    "items": {
     "IronOre": 1,
     "LeadOre": 1,
@@ -313,7 +313,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 2,
-   "_why": "the bed's stations: an anvil (5 bars), the Sawmill (2 bars + a Chain = 1 bar), ~27 iron/lead ore in all; only what the hellevator's pickups left short; before the site walk now (wg2: a top-up climb out of the underworld came back down by the navigator, off the shaft); +9 ore (3 bars) for the Empty Bucket that kills the Guide with lava"
+   "_why": "the route's one iron/lead bar budget, all crafted at the hell house's anvil and furnace: anvil 5, Sawmill 2 + Chain 1, ore bow 7, Empty Bucket 3, helmet 15 = 33 bars = 99 ore, +10% = 109; hellevator pickups count toward it; before the site walk (wg2: a top-up climb out of the underworld came back down off the shaft)"
   },
   {
    "name": "hl_webs",
@@ -353,7 +353,7 @@
    "items": {
     "Cobweb": 35
    },
-   "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on)"
+   "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on); its craft phase also makes the ore bow, the Empty Bucket and the helmet at the same stations (HellHouseTask.Extras)"
   },
   {
    "name": "hl_guide",
@@ -411,6 +411,19 @@
    "optional": true,
    "attempts": 1,
    "_why": "armor only from bars already held, helmet first"
+  },
+  {
+   "name": "k_kit",
+   "type": "require",
+   "items": {
+    "PlatinumBow|GoldBow|TungstenBow|SilverBow|LeadBow|IronBow": 1,
+    "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet": 1,
+    "EmptyBucket|LavaBucket": 1
+   },
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 900,
+   "_why": "the kit Skeletron and the Guide need, fixed before the fight when missing: ore for the bars, then the crafts (wj_s47: the Wooden Bow, 160 life and 1 defense lost 3/3)"
   },
   {
    "name": "k_jester",

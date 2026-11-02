@@ -112,13 +112,19 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 if (bucket < 0) { Result = "fail: no Empty Bucket"; return; }
                 if (lava.X < 0)
                 {
-                    lava = NearestLava(h, 60);
+                    lava = RowLava(r, side);
+                    if (lava.X < 0) lava = NearestLava(h, 60);
                     if (lava.X < 0) { Result = "fail: no lava within 60 tiles of the hell house"; return; }
                     Nav.Log?.Invoke($"bucket at the lava {lava}");
                 }
                 if (!Navigator.InReach(p, lava))
                 {
-                    if (Nav.Goal is not BoxGoal fb || fb.X0 != lava.X - 3) Nav.SetGoal(new BoxGoal(lava.X - 3, lava.Y - 6, lava.X + 3, lava.Y - 1));
+                    // From the row over it (a bucket reaches liquid through the row's block; wl_s47_1: lava under the
+                    // house's floor had no way to it).
+                    int sy = r.RowAt(lava.X) - 1;
+                    bool fromRow = lava.Y > sy && lava.Y - sy <= 5 && lava.X > Math.Min(r.X0, r.X1) && lava.X < Math.Max(r.X0, r.X1);
+                    if (Nav.Goal is not BoxGoal fb || fb.X0 != lava.X - (fromRow ? 1 : 3))
+                        Nav.SetGoal(fromRow ? new BoxGoal(lava.X - 1, sy, lava.X + 1, sy) : new BoxGoal(lava.X - 3, lava.Y - 6, lava.X + 3, lava.Y - 1));
                     Nav.Control(p);
                     if (Nav.Failure != null && ++waits > 6) Result = $"fail: cannot reach the lava at {lava}: {Nav.Failure}";
                     return;
@@ -158,6 +164,26 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         Nav.Log?.Invoke($"guide_lava: {ph}");
     }
 
+    /// <summary>
+    /// Lava under the laid row on its long side within 40 cells of the start, at most 5 rows under the feet there (in a
+    /// bucket's reach from the row): the nearest. (-1,-1) if none.
+    /// </summary>
+    private static Point RowLava(RowPlan r, int side)
+    {
+        for (int k = 2; k <= 40; k++)
+        {
+            int x = r.Start + side * k, row = r.RowAt(x);
+            if (!Navigator.SolidTile(x, row)) continue;
+            for (int y = row + 1; y <= row + 4; y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.HasTile && Main.tileSolid[t.TileType]) break;
+                if (t.LiquidAmount >= 200 && t.LiquidType == LiquidID.Lava) return new Point(x, y);
+            }
+        }
+        return new Point(-1, -1);
+    }
+
     /// <summary>The nearest lava cell (full enough to fill a bucket) within `range` tiles of the house, a dry cell over it.</summary>
     private static Point NearestLava(Point h, int range)
     {
@@ -177,4 +203,69 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 
     public override bool UsesItem => phase is Phase.Fill or Phase.Pour;
     public override object Detail => new { phase = phase.ToString(), lava = new[] { lava.X, lava.Y }, note };
+}
+
+/// <summary>
+/// The kit check before a fight (type "require"): each key of `items` is a set of alternatives ("LeadBow|IronBow")
+/// one of which must be held. Missing ones are fixed first: iron/lead ore for the bars they take (3 ore a bar), then
+/// the craft; what is still missing after that is logged (wj_s47: Skeletron fought with the Wooden Bow, 160 life and
+/// 1 defense because the bow step found no anvil and too little ore).
+/// </summary>
+internal sealed class KitTask(System.Collections.Generic.Dictionary<string, int> items) : Step
+{
+    private int[][] groups;
+    private System.Collections.Generic.List<int[]> missing;
+    private TaskExec sub;
+    private int craftAt = -1;
+    private string note;
+
+    /// <summary>Iron/lead bars an item of the kit takes (ore bows 7, helmets 15, the bucket 3).</summary>
+    private static int Bars(int item) => item switch
+    {
+        ItemID.EmptyBucket => 3,
+        _ when Lang.GetItemNameValue(item).EndsWith("Helmet") => 15,
+        _ => 7,
+    };
+
+    public override void Start(Player p)
+    {
+        groups = [.. items.Keys.Select(k => k.Split('|').Select(Bag.Id).ToArray())];
+        missing = [.. groups.Where(g => !g.Any(i => Bag.Count(p, i) > 0))];
+        if (missing.Count == 0) { Result = "success"; note = "kit held"; return; }
+        int bars = missing.Sum(g => Bars(g[^1])) - Bag.Count(p, ItemID.IronBar) - Bag.Count(p, ItemID.LeadBar);
+        int ore = Bag.Count(p, ItemID.IronOre) + Bag.Count(p, ItemID.LeadOre);
+        note = $"missing {string.Join(", ", missing.Select(g => Bag.Name(g[^1])))}: {Math.Max(0, bars)} bars short, {ore} ore held";
+        Nav.Log?.Invoke("kit: " + note);
+        if (bars * 3 > ore)
+            sub = TaskExec.Create(new ExploreTask { Name = "kit_ore", Type = "ore", Ores = ["lead", "iron"], Count = bars * 3 + 3, MaxSeconds = 900, Start = "continue" });
+        else craftAt = 0;
+        sub?.Start(p);
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (sub != null && sub.Result == null)
+        {
+            sub.Control(p);
+            return;
+        }
+        if (craftAt < 0) craftAt = 0;
+        else if (sub is Step st) Crafted.AddRange(st.Crafted);
+        while (craftAt < missing.Count)
+        {
+            int[] g = missing[craftAt++];
+            if (g.Any(i => Bag.Count(p, i) > 0)) continue;
+            sub = new CraftTask(g, 1, carry: true) { Combat = Combat };
+            sub.Start(p);
+            return;
+        }
+        var still = groups.Where(g => !g.Any(i => Bag.Count(p, i) > 0)).Select(g => Bag.Name(g[^1])).ToList();
+        note += still.Count == 0 ? "; fixed" : $"; still missing {string.Join(", ", still)}";
+        Nav.Log?.Invoke("kit: " + note);
+        Result = still.Count == 0 ? "success" : "fail: kit missing " + string.Join(", ", still);
+    }
+
+    public override bool UsesItem => sub?.UsesItem ?? false;
+    public override object Detail => new { note };
 }

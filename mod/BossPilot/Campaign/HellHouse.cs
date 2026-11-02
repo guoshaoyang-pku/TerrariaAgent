@@ -520,6 +520,12 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         {
             if (!RunSub(p)) return;
             log.Add(new { craft = sub.Detail, result = sub.Result });
+            // The route's kit from the same stations (Extras): a failure there is logged, the house goes on.
+            if (extra > 0)
+            {
+                sub = null;
+                return;
+            }
             if (sub.Result != "success")
             {
                 if (++craftFails < 4)
@@ -544,6 +550,15 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         var next = needs.FirstOrDefault(n => Bag.Count(p, n.item) < n.count);
         if (next.item == 0)
         {
+            // Then the kit the route crafts from iron or lead, here where the anvil and furnace are down (wj_s47: the
+            // bow step at home found no anvil and 20 Lead Ore, and Skeletron was fought with the Wooden Bow).
+            while (mode is "build" or "row" && extra < Extras.Length)
+            {
+                int[] alts = Extras[extra++];
+                if (alts.Any(a => Bag.Count(p, a) > 0)) continue;
+                Begin(new CraftTask(alts, 1, carry: true), p);
+                return;
+            }
             Unprotect(p);
             Set(Phase.Build);
             return;
@@ -558,6 +573,19 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         }
         Begin(new CraftTask([next.item], next.count, carry: true), p);
     }
+
+    /// <summary>
+    /// The route's iron/lead kit, best ore first: the ore bow (7 bars), the Empty Bucket for the Guide's lava (3), the
+    /// helmet (15 lead/iron). With the anvil (5) and the Sawmill (2 + a Chain, 1) that is the bar budget the ore steps
+    /// gather for (campaign_wr.json hl_ore).
+    /// </summary>
+    private static readonly int[][] Extras =
+    [
+        [ItemID.PlatinumBow, ItemID.GoldBow, ItemID.TungstenBow, ItemID.SilverBow, ItemID.LeadBow, ItemID.IronBow],
+        [ItemID.EmptyBucket],
+        [ItemID.PlatinumHelmet, ItemID.GoldHelmet, ItemID.TungstenHelmet, ItemID.SilverHelmet, ItemID.LeadHelmet, ItemID.IronHelmet],
+    ];
+    private int extra;
 
     private static readonly HashSet<int> Materials = [ItemID.DirtWall, ItemID.StoneWall, ItemID.WoodWall, ItemID.DirtBlock, ItemID.StoneBlock,
         ItemID.Wood, ItemID.Cobweb, ItemID.Silk, ItemID.Gel, ItemID.WorkBench, ItemID.WoodenChair, ItemID.WoodenDoor, ItemID.Torch, ItemID.Bed,
