@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Guard bench (harness only): fixed waves of the route's killers (GuardBenchTask), guard flag on or off.
 
-  python3 scripts/guard_bench.py run  TAG ARM CHECKPOINT [--scenarios a,b] [--trials 10] [--seconds 120] [--mode wait] [--period 20]
+  python3 scripts/guard_bench.py run  TAG ARM CHECKPOINT [--scenarios a,b] [--trials 10] [--seconds 120] [--mode wait] [--period 20] [--shards 1]
+  (shards: that many processes per scenario, `trials` each)
   python3 scripts/guard_bench.py report TAG...
 
 ARM is "guard" (job flag guard on) or "base". Each scenario runs as its own campaign process from the checkpoint
@@ -25,12 +26,12 @@ def route(arm, scenario, trials, seconds, mode, period):
             "goal": "wall_of_flesh", "reload": False, "flags": {"guard": arm == "guard"}, "segments": segs}
 
 
-def run(tag, arm, cp, scenarios, trials, seconds, mode, period):
+def run(tag, arm, cp, scenarios, trials, seconds, mode, period, shards=1):
     d = RUNS / "_guard"
     d.mkdir(parents=True, exist_ok=True)
     procs = []
-    for sc in scenarios:
-        name = f"{tag}_{arm}_{sc}"
+    for sc, k in [(sc, k) for sc in scenarios for k in range(shards)]:
+        name = f"{tag}_{arm}_{sc}" + (f"_{k}" if shards > 1 else "")
         rf = d / f"{name}.json"
         rf.write_text(json.dumps(route(arm, sc, trials, seconds, mode, period), indent=1))
         out = open(RUNS / f"{name}.out", "w")
@@ -73,7 +74,7 @@ if __name__ == "__main__":
     if a[0] == "report":
         report(a[1:])
     else:
-        opts = dict(scenarios=",".join(SCENARIOS), trials="12", seconds="120", mode="wait", period="20")
+        opts = dict(scenarios=",".join(SCENARIOS), trials="12", seconds="120", mode="wait", period="20", shards="1")
         pos = []
         i = 1
         while i < len(a):
@@ -83,4 +84,4 @@ if __name__ == "__main__":
             else:
                 pos.append(a[i])
                 i += 1
-        run(pos[0], pos[1], pos[2], opts["scenarios"].split(","), int(opts["trials"]), float(opts["seconds"]), opts["mode"], int(opts["period"]))
+        run(pos[0], pos[1], pos[2], opts["scenarios"].split(","), int(opts["trials"]), float(opts["seconds"]), opts["mode"], int(opts["period"]), int(opts["shards"]))
