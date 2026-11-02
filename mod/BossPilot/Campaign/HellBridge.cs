@@ -1426,7 +1426,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
         if (Dir > 0 ? nextX > end : nextX < end)
         {
-            if (pass == 0)
+            // The row house stands on the behind side: its long side is the row (wb5_s47: 279 cells laid, then every
+            // attempt died going out the back door for the behind cells); the doll goes off the house's side as laid.
+            if (pass == 0 && !RowHouse)
             {
                 pass = 1;
                 nextX = Origin + Dir;

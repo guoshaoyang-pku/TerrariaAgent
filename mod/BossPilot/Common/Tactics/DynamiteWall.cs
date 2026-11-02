@@ -192,6 +192,12 @@ public sealed class DynamiteWall : BossPlan
                     gap = under ? 0 : gap + 1;
                     if (gap > 8) longGaps++;
                 }
+                // Lava in the row's cells or the body's rows over them: a block does not go into lava (wb5_s15: 2312,1048
+                // in a lava pool, every attempt stopped there), and the pilot burns standing in it.
+                int lavaRow = 0;
+                for (int x = x0; x <= x1; x++)
+                    for (int y = r - 3; y <= r; y++)
+                        if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) { lavaRow++; break; }
                 int lavaStart = 0;
                 for (int x = sx - 4; x <= sx + 4; x++)
                     for (int y = r - 3; y <= r; y++)
@@ -201,7 +207,7 @@ public sealed class DynamiteWall : BossPlan
                 bool house = Campaign.HellHouseTask.HouseGround(dir > 0 ? sx - 10 : sx + 1, r, sx) == null;
                 // ... and a shaft behind it the pickaxe can dig (sa2_s34: crimstone at 223 in every column near 2508).
                 bool shaft = house && !shaftCheck || house && Enumerable.Range(0, 31).Any(k => Campaign.WofSiteTask.Uncut(sx - dir * (11 + k) - (dir > 0 ? 1 : 0)) == 0);
-                score -= lay + 3 * longGaps + 20 * lavaStart + Math.Abs(off) / 10 + (house ? 0 : 400) + (shaft ? 0 : 300);
+                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + Math.Abs(off) / 10 + (house ? 0 : 400) + (shaft ? 0 : 300);
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
                 if (house) houseStarts++;
