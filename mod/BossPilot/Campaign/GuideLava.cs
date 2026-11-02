@@ -23,7 +23,7 @@ internal sealed class GuideHomeTask : Step
     {
         if (HellHouseTask.House is not Point h) { Result = "fail: no hell house"; return; }
         if (Guide is not NPC g) { Result = "fail: no Guide"; return; }
-        bool ok = WorldGen.MoveTownNPC(h.X + 4, h.Y - 2, g.whoAmI);
+        bool ok = Assign(g, h);
         note = $"Guide #{g.whoAmI} at {g.Center / 16f}: home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason}; "
             + $"chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})";
         Nav.Log?.Invoke(note);
@@ -31,6 +31,14 @@ internal sealed class GuideHomeTask : Step
     }
 
     public override void Control(Player p) { }
+
+    /// <summary>As the housing menu does: MoveTownNPC only checks the room; moveRoom then sets his home there.</summary>
+    public static bool Assign(NPC g, Point h)
+    {
+        if (!WorldGen.MoveTownNPC(h.X + 4, h.Y - 2, g.whoAmI)) return false;
+        WorldGen.moveRoom(h.X + 4, h.Y - 2, g.whoAmI);
+        return !g.homeless && Math.Abs(g.homeTileX - (h.X + 4)) <= 6 && Math.Abs(g.homeTileY - h.Y) <= 6;
+    }
 
     public override object Detail => new { note };
 }
@@ -61,7 +69,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         // Assigned here if hl_guide did not (a run from an older checkpoint, or the room failed then).
         Point h = HellHouseTask.House.Value;
         if (GuideHomeTask.Guide is NPC g && (g.homeless || Math.Abs(g.homeTileX - (h.X + 4)) > 6 || Math.Abs(g.homeTileY - h.Y) > 6))
-            Nav.Log?.Invoke($"Guide home {(WorldGen.MoveTownNPC(h.X + 4, h.Y - 2, g.whoAmI) ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} ({WorldGen.roomCheckFailureReason}; chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})");
+            Nav.Log?.Invoke($"Guide home {(GuideHomeTask.Assign(g, h) ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} ({WorldGen.roomCheckFailureReason}; chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})");
         phase = Phase.Wait;
     }
 
