@@ -756,6 +756,7 @@
  "flags": {
   "dynamite_leg": false,
   "wof_sticks": true,
-  "shaft_crystals": true
+  "guard": true,
+    "shaft_crystals": true
  }
 }
