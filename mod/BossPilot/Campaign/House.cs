@@ -489,7 +489,7 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
     }
 
     /// <summary>RoomNeeds' result flags (private statics of WorldGen).</summary>
-    private static bool Flag(string name) =>
+    internal static bool Flag(string name) =>
         typeof(WorldGen).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null) is true;
 
     public override bool UsesItem => true;

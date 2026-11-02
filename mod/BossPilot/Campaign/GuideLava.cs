@@ -24,7 +24,8 @@ internal sealed class GuideHomeTask : Step
         if (HellHouseTask.House is not Point h) { Result = "fail: no hell house"; return; }
         if (Guide is not NPC g) { Result = "fail: no Guide"; return; }
         bool ok = WorldGen.MoveTownNPC(h.X + 4, h.Y - 2, g.whoAmI);
-        note = $"Guide #{g.whoAmI} at {g.Center / 16f}: home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason})";
+        note = $"Guide #{g.whoAmI} at {g.Center / 16f}: home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason}; "
+            + $"chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})";
         Nav.Log?.Invoke(note);
         Result = ok ? "success" : "fail: the hell house is no room for the Guide";
     }
@@ -46,7 +47,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 {
     private enum Phase { Wait, Fill, Pour, Done }
     private Phase phase;
-    private int phaseTicks, waits;
+    private int phaseTicks, waits, waitLimit;
     private Point lava = new(-1, -1);
     private string note;
 
@@ -60,7 +61,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         // Assigned here if hl_guide did not (a run from an older checkpoint, or the room failed then).
         Point h = HellHouseTask.House.Value;
         if (GuideHomeTask.Guide is NPC g && (g.homeless || Math.Abs(g.homeTileX - (h.X + 4)) > 6 || Math.Abs(g.homeTileY - h.Y) > 6))
-            Nav.Log?.Invoke($"Guide home {(WorldGen.MoveTownNPC(h.X + 4, h.Y - 2, g.whoAmI) ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} ({WorldGen.roomCheckFailureReason})");
+            Nav.Log?.Invoke($"Guide home {(WorldGen.MoveTownNPC(h.X + 4, h.Y - 2, g.whoAmI) ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} ({WorldGen.roomCheckFailureReason}; chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})");
         phase = Phase.Wait;
     }
 
@@ -77,7 +78,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         }
         NPC g = GuideHomeTask.Guide;
         if (g == null) { Result = "fail: no Guide"; return; }
-        if (phaseTicks > 7200) { Result = $"fail: {phase} took 2 minutes"; return; }
+        if (phase != Phase.Wait && phaseTicks > 7200) { Result = $"fail: {phase} took 2 minutes"; return; }
         Point h = HellHouseTask.House.Value;
         RowPlan r = plan();
         int side = HellHouseTask.RowSide != 0 ? HellHouseTask.RowSide : HellHouseTask.LongSide(r);
@@ -85,12 +86,17 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         {
             case Phase.Wait:
                 if (InHouse(g)) { Set(Phase.Fill); return; }
-                if (Main.dayTime && !Main.raining) { Result = $"fail: the Guide is not in the hell house (at {g.Center / 16f}) and it is day"; return; }
+                // By day he does not go home (AI_007: night, rain, an eclipse or a slime rain only): off along the row
+                // until dusk, then 90 s more (wg_s47_2: assigned at noon, the step gave up and the doll hunt died). A
+                // route that assigns him at the hell house's build has him home long before.
+                if (waitLimit == 0) waitLimit = (Main.dayTime ? (int)(54000 - Main.time) : 0) + 5400;
+                if (waitLimit > 54000 + 5400) { Result = $"fail: the Guide is not in the hell house (at {g.Center / 16f})"; return; }
                 // Off along the row, out of his and the home's screen, until he is home.
                 int away = r.Start + side * 80;
                 if (Nav.Goal is not BoxGoal b || b.X0 != away) Nav.SetGoal(new BoxGoal(away, r.RowAt(away) - 1, away, r.RowAt(away) - 1));
                 Nav.Control(p);
-                if (phaseTicks > 5400 || Nav.Failure != null && ++waits > 3) Result = $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
+                if (Nav.Arrived || Nav.Failure != null) Brake(p);
+                if (phaseTicks > waitLimit) Result = $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
                 return;
             case Phase.Fill:
                 if (Bag.Count(p, ItemID.LavaBucket) > 0) { Set(Phase.Pour); return; }

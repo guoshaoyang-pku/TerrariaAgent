@@ -41,6 +41,13 @@ public sealed class DynamiteWall : BossPlan
     private bool floor;
     /// <summary>s1: the stepped runway (Profile) built in place of the flat row.</summary>
     private bool stepped;
+    /// <summary>
+    /// c&lt;k&gt;: a ceiling, two rows of dirt k rows over the row along the span (0: none). The wall's height is
+    /// its scan's (AI_027: 15 solid or liquid cells across its 7 columns, each way from its center, +4), and its eyes
+    /// sit halfway between the mouth and that top and bottom (AI_028): a low ceiling pulls the eyes in toward the mouth
+    /// so one blast on the row reaches all three parts, each a separate hit on the one life pool (realLife).
+    /// </summary>
+    private int ceiling;
 
     public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
@@ -52,13 +59,13 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40, n = 999, fl = 0, st = 0;
+        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0 };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce };
     }
 
     public override string Boss => Inner.Boss;
@@ -460,6 +467,20 @@ public sealed class DynamiteWall : BossPlan
         row = r;
         JoustLog.Line($"dynamite_wall dirt row {r} over {x0}..{x1}: {dirt} dirt blocks laid, {x1 - x0 + 1 - dirt} cells were ground");
         if (stepped) BuildStepped(site.X, r, x0, x1);
+        if (ceiling > 0)
+        {
+            int placed = 0;
+            for (int x = x0 - 8; x <= x1 + 8; x++)
+                for (int y = r - ceiling - 1; y <= r - ceiling; y++)
+                {
+                    Tile t = Main.tile[x, y];
+                    if (t.HasTile && Main.tileSolid[t.TileType]) continue;
+                    t.LiquidAmount = 0;
+                    WorldGen.PlaceTile(x, y, TileID.Dirt, mute: true, forced: true);
+                    placed++;
+                }
+            JoustLog.Line($"dynamite_wall ceiling rows {r - ceiling - 1}..{r - ceiling} over {x0 - 8}..{x1 + 8}: {placed} blocks; predicted mouth row {Mouth(site.X, r)}");
+        }
     }
 
     /// <summary>

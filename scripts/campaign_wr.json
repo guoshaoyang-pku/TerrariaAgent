@@ -611,14 +611,17 @@
    }
   },
   {
-   "name": "w_hell",
-   "type": "hell_house",
-   "target": "back",
-   "max_seconds": 900,
-   "items": {
-    "WoodenDoor": 1
+   "name": "w_bench2",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1,
+    "EmptyBucket": 1
    },
-   "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
+   "_why": "the bucket's station (w_door's bench stays where it went down: wi_s47 'no station WorkBenches to place')"
   },
   {
    "name": "w_bucket",
@@ -631,7 +634,20 @@
     "EmptyBucket": 1,
     "LavaBucket": 1
    },
-   "_why": "3 iron/lead bars at an anvil: the lava for the Guide"
+   "_why": "3 iron/lead bars at an anvil, crafted on the surface (in the hell house it took a furnace into the back doorway and the bed out: wg_s47_2): the lava for the Guide",
+   "items": {
+    "WorkBench": 1
+   }
+  },
+  {
+   "name": "w_hell",
+   "type": "hell_house",
+   "target": "back",
+   "max_seconds": 900,
+   "items": {
+    "WoodenDoor": 1
+   },
+   "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
   },
   {
    "name": "w_row",
@@ -647,7 +663,7 @@
    "type": "guide_lava",
    "optional": true,
    "attempts": 1,
-   "max_seconds": 420,
+   "max_seconds": 1100,
    "items": {
     "EmptyBucket": 1
    },
