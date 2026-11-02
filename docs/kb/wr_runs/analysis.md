@@ -55,7 +55,7 @@ What the sources say:
 - PsiOnyx (66:30 run): "17 gold out of jungle" **[src]**, i.e. the variance between seeds is 17–40 gold.
 - A chat comment in the stream says Crimson (brain) loot sold funds "half the run" **[src, speaker unclear]**; the stream speaker also says he makes Crimson armor to lower costs. Treat as unverified.
 - afroman: bought grenades at ~6:35 ("should have bought more grenades") and ran short of dynamite at 22:28 ("forgot to buy more dite") **[src]**. This tells us grenades and dynamite are bought **before** the hellevator at ~6:30 and that a second purchase is needed after the Wall of Flesh (when souls are farmed).
-- Rules from the PsiOnyx comment: do not house any NPC other than the Guide in the wall-less spawn house until you have a gun and bullets, or the Dryad moves in **[src]**. NPC arrival affects who can be housed; the Merchant needs 50 silver in the world, the Demolitionist needs a bomb-like item in the inventory or a Goblin/Bomb... (check the kernel; not in sources).
+- Rules from the PsiOnyx comment: do not house any NPC other than the Guide in the wall-less spawn house until you have a gun and bullets, or the Dryad moves in **[src]**. NPC arrival affects who can be housed; NPC arrival conditions were not discussed in any source (check the kernel).
 
 What we cannot say from the sources: how many dynamite sticks are used at Skeletron, how many grenades, or the Merchant and Demolitionist purchase lists. Gold sources besides pyramid and jungle loot are not named. No run said it sold anything to reach a target.
 
@@ -66,7 +66,7 @@ Implication **[inf]**: the sources point to **pyramid chests plus jungle loot** 
 - **WR runners fight Skeletron at ~13:00 [src].** There is no commentary on the method in the WR videos.
 - **Dynamite.** benshapiro commenters: "abusing the bosses AI to kill them with dynamite" and "gotta love le dynamite" **[src]**. The alacarra stream: "I hooked in the room ... hooked in the roof and then just started throwing Dynamite", five dynamite thrown on top of the roof before summoning Skeletron (17:53, **[src]**). That means: grapple to the dungeon roof, stay out of the boss's reach, and throw dynamite at the skull when it comes to the player. Skeletron's AI follows the player, so hanging in a fixed spot lets it re-enter the blast.
 - Count, life, armor and weapons: unknown; need frames. Our 100 life with a bow failing on some seeds is consistent with the WR approach being **not** a weapon fight but a dynamite fight from the roof **[inf]**.
-- Bones: afroman has a 3.6 min "Skeletron / Farming Bones" chapter (13:01–16:39); Max_Overpower (1.3) separated "Getting 30 bones" (21:52–24:54) **[src]**. In 1.4 the bones are a drop from dungeon skeletons, so bones farming is the dungeon time that shows in the chapter list (hence two splits). Bones are used for the Bone ... (confirm what they craft; likely the Bone Arrow or grenade ammo set is not it: check).
+- Bones: afroman has a 3.6 min "Skeletron / Farming Bones" chapter (13:01–16:39); Max_Overpower (1.3) separated "Getting 30 bones" (21:52–24:54) **[src]**. Bones drop from dungeon skeletons **[inf]**; the bones farming shows up as dungeon time in the chapter lists. What the runners craft from them is not stated in the sources.
 
 ## 6. Contradictions / checks against our current route
 
