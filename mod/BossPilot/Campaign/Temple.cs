@@ -611,9 +611,16 @@ internal sealed class OldManTask : Step
             }
             return;
         }
-        // Within two columns: the summon needs the pilot within 4 tiles of his center, and a goal reaching 4 columns out
-        // arrived at the far edge and stood there until the step timed out (kx_t1).
-        if (Nav.Goal is not BoxGoal) Nav.SetGoal(new BoxGoal(at.X - 2, at.Y - 1, at.X + 2, at.Y - 1));
+        if (Nav.Goal is not BoxGoal) Nav.SetGoal(new BoxGoal(at.X - 4, at.Y - 1, at.X + 2, at.Y - 1));
+        // Arrived at the goal's far edge, just out of the summon's 4-tile range (kx_t1 stood there until the step timed
+        // out): a step toward him. (A goal within 2 columns instead moved the summon spot, and with it the fight's start:
+        // s47 8-9/20 before it, 3-6/20 after.)
+        if (Nav.Arrived)
+        {
+            p.controlRight = m.Center.X > p.Center.X;
+            p.controlLeft = !p.controlRight;
+            return;
+        }
         Nav.Control(p);
         if (Nav.Failure != null || Tick > 7200) Result = "fail: cannot reach the Old Man: " + (Nav.Failure ?? "timeout");
     }

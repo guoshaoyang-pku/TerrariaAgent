@@ -187,7 +187,19 @@ public sealed class Skeletron : PilotPlan
         halfWidth = (Main.expertMode && ctx.Scenario.Biome == "dungeon" ? WideHalf - 3 : ctx.Scenario.Arena == "open_sky" ? 76f : 57f) * 16f;
         runSide = 0f;
         bowSlot = p.selectedItem;
+        campaign = ctx.Scenario.Name.StartsWith("campaign");
     }
+
+    private bool campaign;
+
+    /// <summary>
+    /// The route's fights (natural ground): Planner.CountHits over a 60-tick horizon, so a jump out of a pin beats pressing
+    /// into the wall. 0 off (the route), 1 on every tick, 2 only when pinned (the pilot immune, or the last plan's best
+    /// option already hit on its first tick). 20 pre-summon checkpoints x2 a seed (10 independent fights a seed: each
+    /// checkpoint replays near-deterministically, and a change flips which ones win): off 10/20 + 8/20 (sb2); 1 with
+    /// Steps.FightTask.PlanWalks 17/20 + 4/20 (sm3), 1 alone 11/20 + 4/20 (sm1); 2 with PlanWalks 5/20 + 10/20 (sm4).
+    /// </summary>
+    public static int CountHitsMode;
 
     private int bowSlot;
 
@@ -208,6 +220,9 @@ public sealed class Skeletron : PilotPlan
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
+        bool pinned = campaign && (CountHitsMode == 1 || CountHitsMode == 2 && (p.immune || Planner.LastHitAt == 1));
+        Planner.CountHits = pinned;
+        Planner.Horizon = pinned ? 60 : 40;
         float cx = ctx.Site.X * 16f + 8f;
         var goal = new Goal { X = cx, Tol = 12 * 16, WX = 0.3f, MinX = cx - halfWidth, MaxX = cx + halfWidth, PreferY = float.NaN, KeepJump = true };
         aim = boss?.Center ?? p.Center + new Vector2(0, -200);

@@ -540,6 +540,14 @@ public sealed class Planner
 {
     public int Horizon = 40;
     public float HitCost = 1000f;
+
+    /// <summary>
+    /// Count every hit over the horizon, each after the 40 ticks of immunity the one before gives, and none before the
+    /// pilot's current immunity runs out; instead of stopping a rollout at its first contact. Off: a contact on tick 1
+    /// (the spinning Skeletron head on a pinned pilot, immune) made every candidate cost the same, and the tie went to the
+    /// goal's side: "right, no jump" into the wall until death (kg/se3: every loss so).
+    /// </summary>
+    public bool CountHits;
     public readonly List<Hazard> Hazards = [];
     /// <summary>False over a platform runway with nothing under it: no candidate drops through.</summary>
     public bool AllowDown = true;
@@ -707,7 +715,8 @@ public sealed class Planner
             for (int i = 0; i < nh && np < 16; i++)
                 if (Hazards[i].Mode is 1 or 3 or 4 or 5) { ppos[np] = Hazards[i].Pos; pvel[np] = Hazards[i].Vel; qst[np] = Hazards[i].Qb; sst[np] = Hazards[i].Sk; np++; }
 
-            int hitAt = 0;
+            int hitAt = 0, hits = 0, vulnerable = CountHits && p.immune ? p.immuneTime : 0;
+            float hitCost = 0f;
             float near = 0f;
             float path = 0f;
             for (int k = 1; k <= hz; k++)
@@ -799,12 +808,27 @@ public sealed class Planner
                         near += q * q * wk * h.Weight;
                     }
                 }
-                if (hitAt != 0) break;
+                if (CountHits)
+                {
+                    if (hitAt == k && k > vulnerable)
+                    {
+                        hits++;
+                        hitCost += HitCost * (2f - (float)k / hz);
+                        vulnerable = k + 40;
+                    }
+                    if (hitAt == k) hitAt = 0; // keep rolling: later contacts count after the immunity
+                }
+                else if (hitAt != 0) break;
                 if (k == hz / 2 || k == hz) path += GoalCost(s, goal);
             }
 
             float cost = path + near * 3f;
-            if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal);
+            if (CountHits)
+            {
+                cost += hitCost;
+                hitAt = hits;
+            }
+            else if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal);
             else if (goal.KeepJump && s.Vel.Y != 0f && s.Used >= PlayerSim.Bottles.Length) cost += 12f;
             if (ci == cands.Count) cost -= 1.5f; // hysteresis: keep the plan in progress
             if (cost < best)

@@ -1593,6 +1593,15 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         // A fight site away from where the summon left the pilot (Skeletron's "dungeon" ground, up to 160 tiles from
         // the Old Man's door): the plan's controller only steps and jumps, so the navigator walks there first
         // (wr9b_s11: summoned 95 tiles off, the pilot spent the fight at the foot of a 5-row step on the way).
+        if (arena is "dungeon" or "door" && Math.Abs(at.X - Navigator.NodeOf(p).X) > 16 && PlanWalks && TrialRunner.Instance.Adopt(s, at) is string m && m.StartsWith("adopted"))
+        {
+            // The plan's own dodging on the way (BossPlan.Detour = the site), no walk under the generic combat layer.
+            adopted = true;
+            if (TrialRunner.Instance.Plan is BossPlan bp) bp.Detour = new Vector2(at.X * 16f + 8f, at.Y * 16f - 24f);
+            detourSite = at;
+            Nav.Log?.Invoke($"fight: the plan walks to the site {at}");
+            return;
+        }
         if (arena is "dungeon" or "door" && Math.Abs(at.X - Navigator.NodeOf(p).X) > 16)
         {
             pending = s;
@@ -1602,6 +1611,11 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
         }
         Adopt(s, at);
     }
+
+    /// <summary>A far dungeon site is walked to under the plan (its Detour) instead of the navigator first.</summary>
+    public static bool PlanWalks;
+
+    private Point? detourSite;
 
     private ScenarioConfig pending;
     private Point pendingSite;
@@ -1636,6 +1650,11 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
             return;
         }
         if (!adopted || Result != null) return;
+        if (detourSite is Point ds && TrialRunner.Instance.Plan is BossPlan dp && (Math.Abs(Main.LocalPlayer.Center.X / 16f - ds.X) < 6f || ++walkTicks > 2400))
+        {
+            dp.Detour = null;
+            detourSite = null;
+        }
         foreach (NPC n in Main.npc)
             if (n.active && parts.Contains(n.type))
             {
