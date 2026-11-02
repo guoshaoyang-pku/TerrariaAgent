@@ -88,3 +88,61 @@ Implication **[inf]**: the sources point to **pyramid chests plus jungle loot** 
 8. The Demolitionist: how is it housed (the sources give none)?
 
 **Suggested frame budget (needs approval before downloading):** two runs, Sn0wMak3r 46:32 and benshapiro 51:46, 480p, first 18 minutes only (about 60–120 MB each), sampled every 5–10 s around 2:00–8:00 (shopping) and 12:00–17:00 (Skeletron, WoF). No download has been done.
+
+## 8. Frame analysis (two runs, first 18 min; video files deleted afterwards)
+
+Runs: Sn0wMak3r 46:32 (v1.4.5.8, 854x480) and benshapiro 51:46 (1.4.4.9). Frames were sampled every 10 s (every 4 s around Skeletron) and read by Haiku agents; the Skeletron hotbar, life and boss-bar numbers for Sn0wMak3r were re-read by me from zoomed crops, which is why they are the high-confidence ones. Haiku-only readings are marked **[low]**. In-game timer = video time minus ~15–20 s for Sn0wMak3r. Cited crops are in `frames/`.
+
+### Skeletron (the main finding)
+
+| | Sn0wMak3r 46:32 | benshapiro 51:46 |
+|---|---|---|
+| Max life | **320** (16 hearts, `frames/snow_life_320.png`; 279/320 at 12:40) | **180** (Haiku, low) |
+| Weapon | dynamite only (selected item 雷管) | dynamite only |
+| Dynamite stack | 68 (video 778 s) → ~64 (786 s) → 54 (794 s) | 49 (782 s) → 25 (818 s) |
+| Duration | summoned 774 s, dead ~800 s: ~25 s | awoke ~790 s, dead ~820 s: ~30 s |
+| Life in fight | 279 → 253 → 224 → ~176 (about 100 damage taken) | 180 → 112 → 180 |
+| Position | on the grass slope outside the dungeon entrance wall, on the surface, at night | at the dungeon entrance, surface **[low]** |
+| Hook | none | none |
+| Timer split | 13:03 (Skeletron segment) | 13:14 |
+
+Hotbar of Sn0wMak3r at the fight (`frames/snow_skeletron_hotbar_770-794s.png`): slot 1 stack ~97–100, slot 2 large-prefix copper pickaxe, 3 stack 162, 4 stack 47 (unidentified), 5 stack 1450 (probably blocks), 6 hammer, 7 stack 20–27 (grey; bombs or grenades, unconfirmed), 8 dynamite, 9 bucket, 0 recall potion. There are seven buff icons. He does NOT carry a grappling hook and does not hang from a roof, and the fight is out in the open at the dungeon mouth, not a roof hook as in the earlier alacarra stream caption.
+
+Conclusions **[inf]**:
+1. The WR does not out-sustain Skeletron with a weapon; it out-damages it with about 14–25 dynamite sticks in 25–30 s, standing close enough to be hit (100 damage taken at 320 max).
+2. The life pool matters: 320 for the WR run, 180 for the 4th-place run. Both are far above our 100–125. The Skeletron failures at 100 life with a bow are therefore not on the WR's path: with 100 life Skeletron's hand hits (about 35 on Normal plus contact) can kill in a few hits, and the WR runner took ~100 damage.
+3. Skeletron has 4400 HP; dynamite does ~150 base (the boss bar dropped 4224 → 2794 in 8 s and to ~1100 in 16 s). Number of sticks needed is roughly 4400 / (hit damage, defense 0 on the skull) ≈ 15–25.
+
+### Where the money for dynamite goes
+
+- benshapiro opened the Merchant and Demolitionist shops at timer 6:24–6:34 (Demolitionist "Bazin has arrived" at ~6:24 on the screen, `frames/ben_demolitionist_shop_411-421s.jpg`). While the shop was open, items were sold to the shop (a Diamond (2) tooltip at 67 s 40 c, a Shine Potion at 2 s 24 c): the runner sells jungle and cave loot to fund dynamite **[inf]** since the purchase screen itself was not readable.
+- His dynamite stack was ~146 at video 440 s and ~138 at 470 s **[low]**, 49 at Skeletron (782 s): about 90 sticks were spent between 470 s and 782 s, i.e. during the hellevator and descent. Dynamite is the digging tool for the hellevator, not just for Skeletron.
+- Sn0wMak3r placed a Piggy Bank in his second house at ~430 s and opened it twice around 890–910 s (dungeon), i.e. coins stored for shops.
+- Merchant arrival at ~318 s, Demolitionist ~398 s (benshapiro) **[low]**; Sn0wMak3r's NPC houses are on stilts above spawn, all on a wooden platform.
+
+### Hellevator and hell trip
+
+Sn0wMak3r: a vertical shaft one tile wide from ~480 s (dirt/stone counts, wood platforms), minecart track items (24) being collected around 600–700 s, obsidian in the crafting list at ~600 s **[low]**. benshapiro: vertical shaft 480–530 s. Both are in hell by about 9:00–10:00, then back to the surface by recall (recall potions: stack of ~9–10 visible in the hotbar of Sn0wMak3r, and in the inventory of benshapiro at ~450 s).
+
+### Wall of Flesh
+
+- Sn0wMak3r: the Wall of Flesh bar shows 8000/8000 at video 945 s (timer 15:25) and 4333 at 960 s; dead by ~970 s (timer 15:47). The fight takes place in a hell house, a vertical structure with platforms and shafts; there are no long lava bridges in view.
+- benshapiro: WoF awoke ~960 s (timer ~15:20), dead ~985 s (timer 15:59). Dynamite stack 50 → 33 (17 sticks). The Dirt Block count fell from 1057 to 1014 (~43 blocks) in the 6 s before the summon: **a dirt bridge** built right before the fight **[low]**. Sn0wMak3r's hotbar slot 5 holds 1450 of a block item all the way through (likely dirt) **[low]**.
+
+### Save-and-quit
+
+Sn0wMak3r reached the title screen and character select at video ~1020 s (timer 16:45), right after the Molten Pickaxe split (16:42), then reloaded in the surface house (shop open at 16:55). So 小退 is used once, **after the Wall of Flesh, as a free trip home from hell**, instead of a recall potion. No 大退 (game restart) was seen in either run. This agrees with the project's note that 小退 is a legal route op.
+
+### Hook
+
+Neither run carries a grappling hook at Skeletron or the Wall of Flesh. A "Topaz Hook" pickup in benshapiro at ~520 s was flagged by Haiku and is **unconfirmed**. Do not plan a hook purchase on this evidence.
+
+### Corrections to earlier sections
+
+- Section 3 item 1: Sn0wMak3r does not build a runway before Skeletron; Skeletron is fought at the surface dungeon entrance.
+- Section 5 (Skeletron method): the roof-hook dynamite throw came from a stream caption of a different, unverified run; the WR run does not do it.
+- The speedrun timer split order for the 46:32 run: 13:03 Skeletron, 15:47 Wall of Flesh, 16:42 Molten Pickaxe.
+
+### Still unknown (not answerable from these frames)
+
+Exact Merchant and Demolitionist purchase lists and coin balances (the shop panels were too small at 480p); what the stack of 47 in slot 4 and the stack of 97–100 in slot 1 are; whether slot 7 is grenades; what the WoF runway looks like (not visible in the sampled frames); armor and accessories. Answering these needs full-resolution frames of 6:00–7:00 and 15:00–15:30 (a second download at 1080p, about 60–80 MB for those windows).
