@@ -888,7 +888,7 @@ public sealed class CampaignRunner
             if (run.Exec is Step step) step.Combat = run.Combat;
             if (job.Flags.GetValueOrDefault("guard"))
             {
-                run.Guard = new Guard(run.Combat);
+                run.Guard = new Guard(run.Combat) { Boxes = job.Flags.GetValueOrDefault("guard_box") };
                 if (run.Exec is Step gs) gs.Guard = run.Guard;
             }
             if (job.Trace)

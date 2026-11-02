@@ -5,7 +5,7 @@
   (shards: that many processes per scenario, `trials` each)
   python3 scripts/guard_bench.py report TAG...
 
-ARM is "guard" (job flag guard on) or "base". Each scenario runs as its own campaign process from the checkpoint
+ARM is "guard" (job flag guard on), "box" (guard + guard_box) or "base". Each scenario runs as its own campaign process from the checkpoint
 (a hell checkpoint: the hell site is where the pilot stands; dungeon and jungle sites are searched in the same world).
 """
 import json
@@ -23,7 +23,7 @@ def route(arm, scenario, trials, seconds, mode, period):
     segs = [{"name": f"g_{scenario}_{i}", "type": "guard_bench", "target": scenario, "mode": mode, "max_seconds": seconds, "count": period,
              "optional": True, "attempts": 1, "spawns": False} for i in range(trials)]
     return {"_doc": "guard bench (scripts/guard_bench.py)", "spawns": False, "max_game_hours": 60, "max_deaths": 1000,
-            "goal": "wall_of_flesh", "reload": False, "flags": {"guard": arm == "guard"}, "segments": segs}
+            "goal": "wall_of_flesh", "reload": False, "flags": {"guard": arm in ("guard", "box"), "guard_box": arm == "box"}, "segments": segs}
 
 
 def run(tag, arm, cp, scenarios, trials, seconds, mode, period, shards=1):

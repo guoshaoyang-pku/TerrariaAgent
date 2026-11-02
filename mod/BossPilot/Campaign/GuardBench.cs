@@ -139,8 +139,20 @@ internal sealed class GuardBenchTask(string scenario, string mode, int period) :
 
     private const int Quiet = 1500;
 
+    /// <summary>After 110 s of waves the wait ends: the guard takes its refuge down and the pilot walks off, as a step that
+    /// moves on would (rp4: the campaign's deaths came at the exit, which a bench that only waited never saw).</summary>
+    private const int ExitAfter = 110 * 60;
+    private bool released;
+
     private void Wait(Player p)
     {
+        if (Tick > Quiet + ExitAfter)
+        {
+            if (!released && Guard != null && Guard.Release(p, this)) return;
+            released = true;
+            Walk(p);
+            return;
+        }
         if (mode == "walk" || scenario.EndsWith("_walk")) Walk(p);
         else if (Guard != null) Guard.Idle(p, this);
         else Brake(p);
