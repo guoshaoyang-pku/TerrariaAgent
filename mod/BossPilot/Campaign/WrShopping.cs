@@ -92,6 +92,8 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
     public readonly List<object> Log = [];
     public readonly List<string> Accessories = [];
     public int Opened, Skipped;
+    /// <summary>Chests the filter takes that are empty already: looted before a reload's checkpoint.</summary>
+    public int Looted;
     public int Chest = -1;
     /// <summary>Shop value (Purse.Value) of everything looted so far.</summary>
     public long Value;
@@ -105,14 +107,33 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         Point at = Navigator.NodeOf(p);
         Chest = -1;
         float best = float.MaxValue;
+        int all = 0, tried = 0, shut = 0, empty = 0, unpicked = 0;
         for (int i = 0; i < Main.maxChests; i++)
         {
             Chest c = Main.chest[i];
-            if (c == null || done.Contains(i)) continue;
+            if (c == null) continue;
+            all++;
+            if (done.Contains(i))
+            {
+                tried++;
+                continue;
+            }
             Tile t = Main.tile[c.x, c.y];
-            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Terraria.Chest.IsLocked(c.x, c.y)) continue;
-            if (!c.item.Any(it => it != null && !it.IsAir)) continue;
-            if (pick(i, c) is not float w) continue;
+            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Terraria.Chest.IsLocked(c.x, c.y))
+            {
+                shut++;
+                continue;
+            }
+            if (pick(i, c) is not float w)
+            {
+                unpicked++;
+                continue;
+            }
+            if (!c.item.Any(it => it != null && !it.IsAir))
+            {
+                empty++;
+                continue;
+            }
             float d = Resources.TravelEstimate(at, new Point(c.x, c.y)) * w;
             if (d < best)
             {
@@ -120,7 +141,12 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
                 Chest = i;
             }
         }
-        if (Chest < 0) return false;
+        Looted = empty;
+        if (Chest < 0)
+        {
+            nav.Log?.Invoke($"no chest: {all} chests, {tried} tried, {shut} locked or not a chest, {empty} empty, {unpicked} filtered out");
+            return false;
+        }
         Chest ch = Main.chest[Chest];
         nav.Log?.Invoke($"chest {Chest} at {ch.x},{ch.y}: target (weighted estimate {best:F0})");
         nav.SetGoal(new SurfaceFirst(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]), ch.x - 4, ch.x + 5));
@@ -335,7 +361,10 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             outside = true;
             if (!crawl.Next(p))
             {
-                Finish(p, "fail: no jungle chest");
+                // Every chest it takes looted already: a reload from a rolling checkpoint saved after them (jg5_s34_3:
+                // the one jungle chest in reach opened, then "fail" on both attempts). The gate's own test decides.
+                if (crawl.Looted > 0) Finish(p, gate && !GateMet(p) ? "fail: jungle chests looted, gate not met" : "success", "the jungle chests were looted before the checkpoint");
+                else Finish(p, "fail: no jungle chest");
                 return;
             }
         }
@@ -378,7 +407,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
         // Under 15 s left reaches no other chest: done.
         else if (budgetSeconds - t < 15) Finish(p, "success", "time budget");
         else if (crawl.Opened >= maxChests) Finish(p, "success", $"{maxChests} chests");
-        else if (!crawl.Next(p)) Finish(p, crawl.Opened > 0 ? "success" : "fail: no reachable jungle chest", "no more jungle chests");
+        else if (!crawl.Next(p)) Finish(p, crawl.Opened > 0 || crawl.Looted > 0 ? "success" : "fail: no reachable jungle chest", "no more jungle chests");
     }
 
     private Point pot = new(-1, -1);
@@ -623,7 +652,7 @@ internal sealed class Arrivals
 /// house, sells `sell` items and buys `count` Dynamite (NPCShopDatabase.RegisterBombGuy: always stocked,
 /// Item.buyPrice 20 silver) through ShopTask. Logs the arrival times, the price paid and the money short.
 /// </summary>
-internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explosiveBudgetSeconds, bool autoSell = false) : Step
+internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explosiveBudgetSeconds, bool autoSell = false, int want = ItemID.Dynamite) : Step
 {
     private enum Phase { Explosive, Wait, Buy }
 
@@ -650,7 +679,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         start = Main.GameUpdateCount;
         coins0 = Purse.Copper(p);
         clock0 = $"{(Main.dayTime ? "day" : "night")} {Main.time:F0}";
-        held0 = Bag.Count(p, ItemID.Dynamite);
+        held0 = Bag.Count(p, want);
         explosives0 = p.inventory.Take(58).Where(it => !it.IsAir && ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]).Select(it => $"{Bag.Name(it.type)} x{it.stack}").ToArray();
         merchant0 = NPC.AnyNPCs(NPCID.Merchant);
         demo0 = NPC.AnyNPCs(NPCID.Demolitionist);
@@ -745,7 +774,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                     var sale = new HashSet<int>(sell);
                     if (autoSell) sale.UnionWith(Purse.Junk(p));
                     (sellableAtShop, _) = Purse.Sellable(p);
-                    shop = new ShopTask(NPCID.Demolitionist, new() { [ItemID.Dynamite] = count }, sale);
+                    shop = new ShopTask(NPCID.Demolitionist, new() { [want] = count }, sale);
                     shop.Nav.Threats = Nav.Threats;
                     shop.Nav.Log = Nav.Log;
                     shop.Combat = Combat;
@@ -771,13 +800,13 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                 // The price while talking to him (Player.GetItemExpectedPrice: his happiness adjusts it).
                 if (p.talkNPC >= 0 && Main.npc[p.talkNPC].type == NPCID.Demolitionist)
                 {
-                    p.GetItemExpectedPrice(new Item(ItemID.Dynamite), out _, out long buy);
+                    p.GetItemExpectedPrice(new Item(want), out _, out long buy);
                     unitPrice = buy;
                 }
                 shop.Control(p);
                 if (shop.Result == null) return;
-                boughtN = Bag.Count(p, ItemID.Dynamite) - held0;
-                int held = Bag.Count(p, ItemID.Dynamite);
+                boughtN = Bag.Count(p, want) - held0;
+                int held = Bag.Count(p, want);
                 Result = held >= count ? "success"
                     : unitPrice > 0 && Purse.Copper(p) < unitPrice ? $"fail: money: {held}/{count} Dynamite, short {Purse.Text((count - held) * unitPrice - Purse.Copper(p))}"
                     : "fail: " + shop.Result;
@@ -886,13 +915,13 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         get
         {
             Player p = Main.LocalPlayer;
-            int missing = Math.Max(0, count - Bag.Count(p, ItemID.Dynamite));
+            int missing = Math.Max(0, count - Bag.Count(p, want));
             long unit = unitPrice > 0 ? unitPrice : 2000;
             var (sellable, top) = Purse.Sellable(p);
             int rooms = HouseTask.Planned.Values.Where(h => h is { Length: 3 }).Sum(h => h[2]);
             return new
             {
-                count, held = Bag.Count(p, ItemID.Dynamite), bought = boughtN,
+                count, held = Bag.Count(p, want), bought = boughtN,
                 coins_start = Purse.Text(coins0), coins_at_shop = shop == null ? null : Purse.Text(coinsAtShop), coins_end = Purse.Text(Purse.Copper(p)),
                 price_each = unitPrice > 0 ? Purse.Text(unitPrice) : null, spent = shop == null ? null : Purse.Text(coinsAtShop - Purse.Copper(p)),
                 sold_for = shop == null ? null : Purse.Text(Purse.Copper(p) - coinsAtShop + (long)boughtN * unitPrice), sellable_at_shop = Purse.Text(sellableAtShop),

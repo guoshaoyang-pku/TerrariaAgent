@@ -31,7 +31,7 @@ namespace BossPilot.Explore;
 internal sealed class Combat
 {
     public readonly ThreatSet Threats = new();
-    public int Shots, Swings, Heals, PreemptTicks, Kills, Evades, MeleeDealt;
+    public int Shots, Swings, Heals, PreemptTicks, Kills, Evades, MeleeDealt, Grenades;
     /// <summary>Damage dealt per enemy name.</summary>
     public readonly SortedDictionary<string, int> Dealt = [];
     public Action<string> Log;
@@ -54,7 +54,8 @@ internal sealed class Combat
     /// <summary>A target was chosen this tick (in reach of the sword or a clear line for the bow).</summary>
     public bool HasTarget => target != null;
     private Vector2 aim;
-    private bool melee;
+    private bool melee, grenade;
+    private int grenadeSlot = -1;
     private int tick, preemptRun, cooldownUntil, lastTarget = -1;
     private bool wasPreempting;
     private int runLife, runDealt;
@@ -126,9 +127,16 @@ internal sealed class Combat
     /// unhit). wrn5/f1: a 125-life pilot dug and walked on at 38 life for over a minute in the underground
     /// jungle, and the next Man Eater bite killed it. At most 90 s in a row, then the task gets 30 s.
     /// </summary>
+    /// <summary>
+    /// Set by a step walking out of danger to rest elsewhere (dungeon_bones' retreat): no stops on the way. Not in the
+    /// dungeon either: its spawns come every few seconds (wrn16_s15 k_bones: "rest at 10/100" halfway out, the next
+    /// Spike Ball pass killed it).
+    /// </summary>
+    public bool NoRest;
+
     private bool Rest(Player p, TaskExec task)
     {
-        bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown
+        bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown && !NoRest && !p.ZoneDungeon
             && (p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0 || p.QuickHeal_GetItemToUse() == null)
             && Threats.Contact > 180 && target == null && evadeT < 0
             && Navigator.Grounded(p) && !p.wet && !task.Nav.Committed && !p.HasBuff(BuffID.Poisoned) && !p.onFire
@@ -265,7 +273,7 @@ internal sealed class Combat
     public void Overlay(Player p, TaskExec task)
     {
         if (target == null || p.controlUseItem || p.controlUseTile || task.Nav.ItemBusy || task.UsesItem) return;
-        if (p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot && p.selectedItem != Kit.BowSlot) return;
+        if (p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot && p.selectedItem != Kit.BowSlot && p.selectedItem != grenadeSlot) return;
         if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f) return; // not coming at us yet
         Attack(p);
     }
@@ -380,13 +388,16 @@ internal sealed class Combat
         bool bow = thrown || ranged.useAmmo > 0 && p.ChooseAmmo(ranged) != null;
         bool sword = !p.inventory[Kit.WeaponSlot].IsAir;
         bool spare = thrown || ArrowReserve <= 0 || ArrowsHeld(p, ItemID.WoodenArrow) > 0 || ArrowsHeld(p) > ArrowReserve;
-        if (!bow && !sword) return null;
+        grenadeSlot = -1;
+        for (int i = 0; i < 50 && grenadeSlot < 0; i++)
+            if (p.inventory[i].type == ItemID.Grenade && p.inventory[i].stack > 0) grenadeSlot = i;
+        if (!bow && !sword && grenadeSlot < 0) return null;
         Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
         HitBox body = HitBox.Of(p.position, p.width, p.height);
         Threat best = null;
         float bestScore = float.MaxValue;
         Vector2 bestAim = default;
-        bool bestMelee = false;
+        bool bestMelee = false, bestGrenade = false;
         foreach (Threat t in Threats.All)
         {
             if (t.Npc < 0) continue;
@@ -404,7 +415,9 @@ internal sealed class Combat
             // a Zombie (6 defense) traded 14 a hit for 11 swings and lost every night at 100 life (wrn5, b0: 7 deaths
             // at the hellevator's top); point-blank arrows or knives do half again as much and push it off.
             Vector2 at = default;
-            if (useSword && shot && RangedRate(p, n) > MeleeRate(p, n))
+            bool lob = grenadeSlot >= 0 && !t.Turret && Lob(p, from, t, n, out at);
+            if (lob) useSword = false;
+            else if (useSword && shot && RangedRate(p, n) > MeleeRate(p, n))
             {
                 // Point blank, a clear line to its head will do (from a dug pit the line to the center grazes the rim).
                 at = Lead(p, from, t);
@@ -412,7 +425,8 @@ internal sealed class Combat
                 if (Collision.CanHitLine(from, 1, 1, head, 1, 1) && !Collision.CanHitLine(from, 1, 1, at, 1, 1)) at = head;
                 useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1);
             }
-            if (useSword) at = n.Center;
+            if (lob) { }
+            else if (useSword) at = n.Center;
             else if (shot)
             {
                 at = Lead(p, from, t);
@@ -428,6 +442,7 @@ internal sealed class Combat
                 best = t;
                 bestAim = at;
                 bestMelee = useSword;
+                bestGrenade = lob;
             }
         }
         if (best == null) return null;
@@ -446,20 +461,23 @@ internal sealed class Combat
             return null;
         }
         if (best.Npc != lastTarget)
-            Log?.Invoke($"target {Describe(best)} {(bestMelee ? "sword" : "bow")} ({p.inventory[Kit.WeaponSlot].Name} {MeleeRate(p, bn):F0}/s, {p.inventory[Kit.BowSlot].Name} {(bow ? RangedRate(p, bn) : 0f):F0}/s)");
+            Log?.Invoke($"target {Describe(best)} {(bestGrenade ? "grenade" : bestMelee ? "sword" : "bow")} ({p.inventory[Kit.WeaponSlot].Name} {MeleeRate(p, bn):F0}/s, {p.inventory[Kit.BowSlot].Name} {(bow ? RangedRate(p, bn) : 0f):F0}/s)");
         lastTarget = best.Npc;
         aim = bestAim;
         melee = bestMelee;
+        grenade = bestGrenade;
         return best;
     }
 
     /// <summary>
     /// A thrown weapon that is its own ammo (Throwing Knife, Shuriken, Javelin...): held in the bow's slot and used
     /// like the bow (the game spends one per throw). Not Bones: thrown too, but the dungeon_bones step collects them
-    /// for the route's recipes (wrn15 seeds 15/34: the bag's count went down while killing).
+    /// for the route's recipes (wrn15 seeds 15/34: the bag's count went down while killing). Not explosives (AI_016,
+    /// Grenades): their blast hurts the thrower, so they are lobbed only by <see cref="Lob"/> (sk1_s15: the bought
+    /// Grenades in the bow's slot, thrown at slimes point-blank, two deaths to its own blasts on the walk).
     /// </summary>
     public static bool Thrown(Item it) =>
-        !it.IsAir && it.type != ItemID.Bone && it.consumable && it.useAmmo == 0 && it.shoot > ProjectileID.None && it.damage > 0 && it.createTile < 0
+        !it.IsAir && it.type != ItemID.Bone && !ProjectileID.Sets.Explosive[it.shoot] && it.shoot != ProjectileID.Grenade && it.consumable && it.useAmmo == 0 && it.shoot > ProjectileID.None && it.damage > 0 && it.createTile < 0
         && it.CountsAsClass(DamageClass.Ranged);
 
     /// <summary>Damage per second on this NPC (its defense taken off as the game does, at least 1 a hit).</summary>
@@ -481,7 +499,7 @@ internal sealed class Combat
     private void Attack(Player p)
     {
         if (target == null) return;
-        int slot = melee ? Kit.WeaponSlot : Kit.BowSlot;
+        int slot = grenade ? grenadeSlot : melee ? Kit.WeaponSlot : Kit.BowSlot;
         if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
         p.selectedItem = slot;
         Navigator.AimWorld(aim);
@@ -490,9 +508,61 @@ internal sealed class Combat
         p.controlUseItem = press;
         if (press)
         {
-            if (melee) Swings++;
+            if (grenade) Grenades++;
+            else if (melee) Swings++;
             else Shots++;
         }
+    }
+
+    /// <summary>
+    /// A grenade for this target (the WR's dungeon weapon: 60 a blast against ~10 an arrow from a Wooden Bow): when two or
+    /// more hostiles will be in the 128 px blast, or the target (30+ life) walks a corridor (a ceiling within 6 tiles over
+    /// both). The arc (Grenades.Solve on its predicted track) must stay clear of blocks to it, and the blast clear of the
+    /// pilot by a tile: it hurts its thrower (Projectile.BombsHurtPlayers). Never at flyers or under 80 life.
+    /// </summary>
+    private bool Lob(Player p, Vector2 from, Threat t, NPC n, out Vector2 at)
+    {
+        at = default;
+        float d = Dist(p, t);
+        // A miss rolls for the rest of the 3 s fuse and its blast hits the thrower for 50-66 (sk1_s34: 9 of 29 reloads
+        // were its own grenades, mostly at Crimeras and Demon Eyes it missed, thrown under 70 life): flyers dodge the
+        // arc, and only a pilot that survives one is let throw.
+        if (p.wet || t.Flyer || p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f || d > 22f * 16f) return false;
+        float speed = p.inventory[grenadeSlot].shootSpeed;
+        Vector2 goal = t.Track[0].Center, dir = default;
+        int ticks = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            if (!Bosses.EvilDeer.Grenades.Solve(from, goal, speed, 18f, out dir, out ticks) || ticks > 60) return false;
+            goal = t.Track[Math.Min(ticks, Threat.Horizon)].Center;
+        }
+        Vector2 v = dir * speed, pos = from;
+        for (int k = 1; k < ticks - 2; k++)
+        {
+            if (k > 10) v.Y += 0.2f;
+            pos += v;
+            if (Collision.SolidCollision(pos - new Vector2(7f), 14, 14)) return false;
+        }
+        Vector2 hit = Bosses.EvilDeer.Grenades.At(from, dir * speed, ticks);
+        if (Math.Abs(hit.X - p.Center.X) < 64f + p.width * 0.5f + 16f && Math.Abs(hit.Y - p.Center.Y) < 64f + p.height * 0.5f + 16f) return false;
+        int inBlast = 0;
+        foreach (Threat o in Threats.All)
+        {
+            if (o.Npc < 0 || Main.npc[o.Npc].dontTakeDamage) continue;
+            HitBox b = o.Track[Math.Min(ticks, Threat.Horizon)];
+            if (Math.Abs(b.X - hit.X) < 64f + b.HW && Math.Abs(b.Y - hit.Y) < 64f + b.HH) inBlast++;
+        }
+        if (inBlast < 2 && !(Life(n) >= 30 && Low(p.Center) && Low(n.Center))) return false;
+        at = from + dir * 160f;
+        return true;
+    }
+
+    private static bool Low(Vector2 c)
+    {
+        int x = (int)(c.X / 16f), y = (int)(c.Y / 16f);
+        for (int k = 2; k <= 6; k++)
+            if (Navigator.SolidTile(x, y - k)) return true;
+        return false;
     }
 
     /// <summary>Projectile speed (px/tick) and arrow gravity for the bow with the ammo it would fire.</summary>
@@ -686,5 +756,5 @@ internal sealed class Combat
         return n;
     }
 
-    public object Detail => new { shots = Shots, swings = Swings, heals = Heals, kills = Kills, evades = Evades, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
+    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
 }

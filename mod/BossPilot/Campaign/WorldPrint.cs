@@ -22,6 +22,9 @@ public sealed class WorldPrint
     public double Time { get; set; }
     public bool Day { get; set; }
     public int Flags { get; set; }
+    /// <summary>Where the pilot stands (px) and its life and mana: a load is a snapshot restore (PilotState).</summary>
+    public float[] Pos { get; set; }
+    public int[] Life { get; set; }
 
     public static WorldPrint Take(Player p) => new()
     {
@@ -32,6 +35,8 @@ public sealed class WorldPrint
         Time = Main.time,
         Day = Main.dayTime,
         Flags = Hash(new[] { NPC.downedBoss1, NPC.downedBoss2, NPC.downedBoss3, NPC.downedSlimeKing, NPC.downedQueenBee, NPC.downedDeerclops, Main.hardMode }.Select(b => b ? 1 : 0)),
+        Pos = [p.position.X, p.position.Y],
+        Life = [p.statLife, p.statMana],
     };
 
     public static int PlayerHash(Player p) => Hash(p.inventory.Concat(p.armor).Concat(p.miscEquips).Concat(p.bank.item).Concat(p.bank2.item)
@@ -155,6 +160,10 @@ public sealed class WorldPrint
         if (Player != saved.Player) d.Add("player items or stats differ");
         if (Math.Abs(Time - saved.Time) > 1 || Day != saved.Day) d.Add($"clock {Time:F0}/{Day} vs {saved.Time:F0}/{saved.Day}");
         if (Flags != saved.Flags) d.Add("boss flags differ");
+        if (saved.Pos != null && Math.Abs(Pos[0] - saved.Pos[0]) + Math.Abs(Pos[1] - saved.Pos[1]) > 1f)
+            d.Add($"pilot at {Pos[0] / 16f:F1},{Pos[1] / 16f:F1} vs {saved.Pos[0] / 16f:F1},{saved.Pos[1] / 16f:F1}");
+        if (saved.Life != null && (Life[0] != saved.Life[0] || Life[1] != saved.Life[1]))
+            d.Add($"life/mana {Life[0]}/{Life[1]} vs {saved.Life[0]}/{saved.Life[1]}");
         return d;
     }
 }

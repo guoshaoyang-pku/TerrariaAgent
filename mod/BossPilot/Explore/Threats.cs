@@ -110,6 +110,33 @@ internal sealed class ThreatSet
             PredictProjectile(pr, t);
             Finish(t, body);
         }
+        // The pilot's own grenades (Projectile.BombsHurtPlayers: the 128 px blast on the last tick of the fuse hurts its
+        // thrower): a miss that bounces back is dodged like any hit.
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile pr = Main.projectile[i];
+            if (!pr.active || pr.owner != p.whoAmI || pr.type != ProjectileID.Grenade || Vector2.DistanceSquared(pr.Center, pc) > 400f * 400f) continue;
+            Threat t = Rent();
+            t.Proj = i;
+            t.Type = -pr.type;
+            t.Damage = pr.damage;
+            t.Flyer = true;
+            Vector2 c = pr.Center, v = pr.velocity;
+            float ai0 = pr.ai[0];
+            for (int k = 0; k <= Threat.Horizon; k++)
+            {
+                if (k > 0)
+                {
+                    if (++ai0 > 10f) v.Y += 0.2f;
+                    if (!Collision.SolidCollision(c + v - new Vector2(7f), 14, 14)) c += v;
+                    else v = Vector2.Zero;
+                }
+                // The blast from 20 ticks before the fuse ends, a tile wider: a bounce or roll the track leaves out
+                // (sk1_s34: the pilot walked into misses it saw only 3 ticks ahead).
+                t.Track[k] = k >= pr.timeLeft - 20 && k <= pr.timeLeft ? new HitBox(c.X, c.Y, 80f, 80f) : default;
+            }
+            Finish(t, body);
+        }
     }
 
     private Threat Rent()
@@ -206,6 +233,10 @@ internal sealed class ThreatSet
             case NPCAIStyleID.ManEater:
                 t.Turret = true;
                 PredictLinear(n, t.Track);
+                return;
+            case NPCAIStyleID.SpikeBall:
+                t.Flyer = t.Turret = true;
+                PredictOrbit(n, t.Track);
                 return;
             default:
                 t.Flyer = n.noGravity;
@@ -435,6 +466,24 @@ internal sealed class ThreatSet
             c += v;
             if (grav && c.Y + hh > floor) { c.Y = floor - hh; v.Y = 0f; }
             float g = Grow(k) * 2f;
+            track[k] = new HitBox(c.X, c.Y, hw + g, hh + g);
+        }
+    }
+
+    /// <summary>
+    /// AI_020 Spike Ball: circles its chain's anchor (ai[1], ai[2]) at 6-14 px/tick; a straight-line track left the swing's
+    /// far side out (wrn16 k_bones: 3 of 5 dungeon deaths were Spike Ball hits at a hunting spot inside the orbit).
+    /// </summary>
+    private static void PredictOrbit(NPC n, HitBox[] track)
+    {
+        Vector2 o = new(n.ai[1], n.ai[2]), r = n.Center - o;
+        float hw = n.width * 0.5f, hh = n.height * 0.5f, r2 = r.LengthSquared();
+        float w = r2 > 1f ? (r.X * n.velocity.Y - r.Y * n.velocity.X) / r2 : 0f;
+        track[0] = new HitBox(n.Center.X, n.Center.Y, hw, hh);
+        for (int k = 1; k <= Threat.Horizon; k++)
+        {
+            Vector2 c = o + r.RotatedBy(w * k);
+            float g = Grow(k);
             track[k] = new HitBox(c.X, c.Y, hw + g, hh + g);
         }
     }

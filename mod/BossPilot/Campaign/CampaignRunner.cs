@@ -107,6 +107,67 @@ public sealed class CampaignRunner
         public string ReloadFrom { get; set; }
         /// <summary>The world and pilot as saved (WorldPrint): checked when the checkpoint is loaded.</summary>
         public WorldPrint Print { get; set; }
+        /// <summary>The pilot's live state the .plr does not hold (where it stands, life, buffs): put back on load.</summary>
+        public PilotState Pilot { get; set; }
+    }
+
+    /// <summary>
+    /// A load is a snapshot restore (the user's rule): the pilot is put back where it stood, moving as it was, with its
+    /// life, mana, buffs and timers, held item and spawn point. Before this a load entered at the spawn point and walked
+    /// back (return_*): k_bones checkpoints walked 500-1500 tiles through the crimson at night (24 of 34 k_bones deaths).
+    /// </summary>
+    public sealed class PilotState
+    {
+        public float[] Pos { get; set; }
+        public float[] Vel { get; set; }
+        public int Life { get; set; }
+        public int Mana { get; set; }
+        public int Selected { get; set; }
+        public int Direction { get; set; }
+        public int[] Buffs { get; set; }
+        public int[] BuffTimes { get; set; }
+        public int[] Spawn { get; set; }
+
+        public static PilotState Take(Player p) => new()
+        {
+            Pos = [p.position.X, p.position.Y],
+            Vel = [p.velocity.X, p.velocity.Y],
+            Life = p.statLife,
+            Mana = p.statMana,
+            Selected = p.selectedItem,
+            Direction = p.direction,
+            Buffs = p.buffType.Where((b, i) => b > 0 && p.buffTime[i] > 0).ToArray(),
+            BuffTimes = p.buffTime.Where((t, i) => p.buffType[i] > 0 && t > 0).ToArray(),
+            Spawn = [p.SpawnX, p.SpawnY],
+        };
+
+        public void Apply(Player p)
+        {
+            p.position = new Vector2(Pos[0], Pos[1]);
+            p.velocity = Vel is { Length: 2 } ? new Vector2(Vel[0], Vel[1]) : Vector2.Zero;
+            p.oldPosition = p.position;
+            p.fallStart = p.fallStart2 = (int)(p.position.Y / 16f);
+            // 0: not stored (a checkpoint converted from a tile Position), the loaded value stands.
+            if (Life > 0) p.statLife = Life;
+            if (Mana > 0) p.statMana = Mana;
+            p.selectedItem = Selected;
+            p.direction = Direction;
+            for (int i = 0; i < p.buffType.Length; i++)
+            {
+                p.buffType[i] = 0;
+                p.buffTime[i] = 0;
+            }
+            for (int i = 0; i < (Buffs?.Length ?? 0) && i < p.buffType.Length; i++)
+            {
+                p.buffType[i] = Buffs[i];
+                p.buffTime[i] = BuffTimes[i];
+            }
+            if (Spawn is { Length: 2 })
+            {
+                p.SpawnX = Spawn[0];
+                p.SpawnY = Spawn[1];
+            }
+        }
     }
 
     /// <summary>A death undone by reloading a checkpoint (or, Fallback, one that was respawned instead).</summary>
@@ -225,8 +286,16 @@ public sealed class CampaignRunner
             hellRow = resumed.HellRow;
             HellHouseTask.RowSide = resumed.HellRowSide;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
-            if (resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
+            resumed.Pilot?.Apply(p);
+            bool placed = resumed.Pilot != null && Vector2.Distance(p.position, new Vector2(resumed.Pilot.Pos[0], resumed.Pilot.Pos[1])) < 1f
+                && !Collision.SolidCollision(p.position + new Vector2(2f), p.width - 4, p.height - 4); // standing touches the floor
+            if (!placed && resumed.Position is { Length: 2 } && Math.Abs(resumed.Position[0] - Main.spawnTileX) + Math.Abs(resumed.Position[1] - Main.spawnTileY) > 12)
+            {
+                // A checkpoint from before PilotState, or a spot the pilot no longer fits: the old walk back from the spawn point.
                 returnTo = new Point(resumed.Position[0], resumed.Position[1]);
+                Console.WriteLine($"[BossPilot] campaign: position not restored ({(resumed.Pilot == null ? "no pilot state in the checkpoint" : "blocked")}): walking back to {resumed.Position[0]},{resumed.Position[1]}");
+                timeline.Add(new { restore_position = "failed", pilot_state = resumed.Pilot != null });
+            }
             timeline.AddRange(resumed.Timeline.Cast<object>());
             deaths.AddRange(resumed.Deaths.Cast<object>());
             reloads.AddRange(resumed.Reloads ?? []);
@@ -408,6 +477,7 @@ public sealed class CampaignRunner
             return;
         }
         bool ok = result == "success";
+        int endedAt = segIndex;
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
         if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex, "attempt");
         int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(batchStart, s => s.Label == cur.Spec.OnDeath) : -1;
@@ -462,6 +532,14 @@ public sealed class CampaignRunner
                 Finish($"failed: {cur.Spec.Label} ({result})");
                 return;
             }
+        }
+        // A stage's last segment given up on (an optional one out of attempts, or its reloads spent): the stage ends
+        // here too, not in the stages after it (jg2_s34_3: --stop-after j_chests ran on to w_hell).
+        if (!ok && segIndex > endedAt && job.StopAfter != null && job.StopAfter.Split('|').Contains(cur.Spec.Label))
+        {
+            if (!p.dead) SaveCheckpoint(segIndex);
+            Finish($"stopped after {cur.Spec.Label} ({result})");
+            return;
         }
         StartSegment();
     }
@@ -767,6 +845,11 @@ public sealed class CampaignRunner
             if (job.Trace)
             {
                 string name = string.Concat(s.Label.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
+                // Numbered on from the traces already there: a reload restarts the server, and its attempts' traces
+                // overwrote the earlier ones from 001 (the deaths a reload undid were lost to the census).
+                if (runs == 0)
+                    foreach (string f in Directory.GetFiles(outDir, "trace-*.jsonl"))
+                        if (int.TryParse(Path.GetFileName(f).AsSpan(6, 3), out int n)) runs = Math.Max(runs, n);
                 run.Trace = new StreamWriter(Path.Combine(outDir, $"trace-{++runs:D3}-{segIndex:D2}-{name}.jsonl")) { AutoFlush = true };
                 run.Exec.Nav.Log = msg => run.Trace.WriteLine(JsonSerializer.Serialize(new { t = run.Ticks, log = msg }));
                 run.Combat.Log = run.Exec.Nav.Log;
@@ -1057,9 +1140,10 @@ public sealed class CampaignRunner
             case "jungle_accessories":
                 return new JungleAccessoriesTask(s.MaxSeconds - 15, s.Count > 1 ? s.Count : 99, s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Row != 0 ? s.Row : 40, s.Target == "any", s.Until == "gate",
                     s.Until?.StartsWith("value:") == true ? long.Parse(s.Until[6..]) * 100 : 0);
-            // buy_dynamite: count Dynamite (default 170), sell what is named first ("auto": Purse.Junk); no explosive carried fails at once (no search: the jungle step's pots bring one).
+            // buy_dynamite: count Dynamite (default 170; item: another of his wares, e.g. Grenade), sell what is named first ("auto": Purse.Junk); no explosive carried fails at once (no search: the jungle step's pots bring one).
             case "buy_dynamite":
-                return new BuyDynamiteTask(s.Count > 1 ? s.Count : 170, s.Sell.Where(n => n != "auto").Select(Bag.Id).ToHashSet(), 0, s.Sell.Contains("auto"));
+                return new BuyDynamiteTask(s.Count > 1 ? s.Count : 170, s.Sell.Where(n => n != "auto").Select(Bag.Id).ToHashSet(), 0, s.Sell.Contains("auto"),
+                    s.Item != null ? Bag.Id(s.Item) : ItemID.Dynamite);
             case "npcs":
                 return new NpcWaitTask(s.Items.Keys.Select(n => NPCID.Search.TryGetId(n, out int id) ? id : throw new ArgumentException($"unknown NPC {n}")).ToArray());
             case "skybridge":
@@ -1439,6 +1523,7 @@ public sealed class CampaignRunner
                 StartingItems = startingItems,
                 Reloads = reloads,
                 Print = WorldPrint.Take(Main.LocalPlayer),
+                Pilot = PilotState.Take(Main.LocalPlayer),
             };
             WorldPrint.Dump(Path.Combine(dir, "tiles.gz"));
             File.WriteAllText(Path.Combine(dir, "resume_state.json"), JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
