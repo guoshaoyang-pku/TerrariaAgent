@@ -107,7 +107,8 @@ public sealed class Skeletron : PilotPlan
         {
             Blasting = true;
             string[] b = s.Loadout.Split('_');
-            Kit.Apply(p, b[1] == "blast100" ? WrGrenade100 : WrGrenade, s.MaxDurationSeconds);
+            // blast320: the WR's own life at Skeletron (video: 320/320, Sn0wMak3r 46:32).
+            Kit.Apply(p, b[1] == "blast100" ? WrGrenade100 : b[1] == "blast320" ? WrGrenade with { Life = 320 } : WrGrenade, s.MaxDurationSeconds);
             p.inventory[9].SetDefaults(ItemID.Dynamite);
             p.inventory[9].stack = int.Parse(b[2]);
             return;
@@ -129,6 +130,7 @@ public sealed class Skeletron : PilotPlan
     public override Point ArenaSite(ScenarioConfig s)
     {
         if (s.Biome != "dungeon") return ArenaSites.Default(s.Biome);
+        if (s.Arena == "slope") return SlopeSite();
         int x = Main.dungeonX + (Main.dungeonX < Main.maxTilesX / 2 ? 40 : -40);
         // Expert/Master need the long runway (WideHalf): a skybridge over the ground there.
         if (Main.expertMode) return new Point(x, Terrain.SkyRow(x - WideHalf, x + WideHalf, 8));
@@ -141,7 +143,13 @@ public sealed class Skeletron : PilotPlan
     {
         // Attempts must not inherit a previous kill: every attempt is a first Skeletron.
         NPC.downedBoss3 = false;
+        Shelf = null;
         if (s.Biome != "dungeon") return;
+        if (s.Arena == "shelf")
+        {
+            BuildShelf(site);
+            return;
+        }
         int half = s.Arena == "open_sky" ? 80 : 60;
         int height = s.Arena == "open_sky" ? 80 : 40;
         if (Main.expertMode)
@@ -165,6 +173,64 @@ public sealed class Skeletron : PilotPlan
             for (int y = Math.Max(y0, 1); y <= Math.Min(y1, Main.maxTilesY - 2); y++)
                 if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.WaterCandle)
                     WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+    }
+
+    /// <summary>
+    /// HARNESS ONLY (arena "shelf"): a 25-tile slab of dungeon bricks 11 tiles over the floor, with platform steps up
+    /// at its east end; the stand-in for the dungeon entrance's roof the WR is said to hook onto. A stick resting on it
+    /// is where the hovering head sits (~220 px over the pilot) while the pilot stands under it; dungeon bricks do not
+    /// crater. Not in the route: no seed carries a hook (a gem hook is 15 of one gem).
+    /// </summary>
+    public static (int x0, int x1, int top)? Shelf;
+
+    /// <summary>
+    /// HARNESS (arena "slope"): the WR's spot, the grass slope at the dungeon entrance (video 770-794 s: standing on
+    /// it outside the brick wall). The surface column within 15-70 tiles of the door, either side, with the largest
+    /// rise over the next 12 columns toward the door.
+    /// </summary>
+    private static Point SlopeSite()
+    {
+        int best = Main.dungeonX, rise = -1, gy = 0;
+        foreach (int dir in new[] { -1, 1 })
+            for (int d = 15; d <= 70; d++)
+            {
+                int x = Main.dungeonX + dir * d, g0 = Ground(x), g1 = Ground(x - dir * 12);
+                if (g0 >= Main.worldSurface || g1 >= Main.worldSurface || Main.tile[x, g0 - 1].LiquidAmount > 0) continue;
+                if (g0 - g1 > rise)
+                {
+                    rise = g0 - g1;
+                    best = x;
+                    gy = g0;
+                }
+            }
+        JoustLog.Line($"skeletron slope site {best},{gy}: {rise} tiles up over 12 toward the door at {Main.dungeonX}");
+        return new Point(best, gy);
+    }
+
+    private static int Ground(int x)
+    {
+        int y = 50;
+        while (y < Main.maxTilesY - 50 && !Terrain.SolidBlock(x, y)) y++;
+        return y;
+    }
+
+    private static void BuildShelf(Point site)
+    {
+        int g = site.Y - 30;
+        while (g < Main.maxTilesY - 50 && !Terrain.SolidBlock(site.X, g)) g++;
+        int top = g - 11, x0 = site.X - 12, x1 = site.X + 12;
+        for (int x = x0; x <= x1; x++)
+        {
+            for (int y = top - 5; y < top; y++) WorldGen.KillTile(x, y, noItem: true);
+            for (int y = top; y <= top + 1; y++)
+            {
+                WorldGen.KillTile(x, y, noItem: true);
+                WorldGen.PlaceTile(x, y, TileID.BlueDungeonBrick, mute: true, forced: true);
+            }
+        }
+        Terrain.Platforms(x1 + 1, x1 + 5, g - 4);
+        Terrain.Platforms(x1 + 1, x1 + 3, g - 8);
+        Shelf = (x0, x1, top);
     }
 
     // Expert/Master spins chase at up to ~9.5 px/tick for 400 ticks, so a 120-tile arena pins the
@@ -361,7 +427,9 @@ public sealed class Skeletron : PilotPlan
         }
         // Only on a tick the throw goes out now (no use cooldown, the key released): a throw that waited out a
         // grenade's 45-tick use went off 48 ticks late, by the pilot running on into its blast (bc2: 149 -> 0).
-        bool ready = p.itemAnimation == 0 && p.itemTime == 0 && p.releaseUseItem;
+        // On the ground (StickSim throws from a standing body) and 2 s into the fight (sh1: a throw on tick 0, the pilot
+        // still dropping in, blew it up 5 s in).
+        bool ready = p.itemAnimation == 0 && p.itemTime == 0 && p.releaseUseItem && p.velocity.Y == 0f && tick > 120;
         if (dyn >= 0 && ready && Search(p, head, tick, committed, goal.MinX, goal.MaxX, out float angle, out int wait, out int dir, out Vector2[] track))
         {
             if (!committed)
@@ -378,10 +446,48 @@ public sealed class Skeletron : PilotPlan
             JoustLog.Line($"skeletron blast: stick {sticks} at t {tick} angle {MathHelper.ToDegrees(angle):F0}, script wait {scriptWait - (tick - scriptStart)} dir {scriptDir}, head {(head.Center - p.Center) / 16f} spin {head.ai[1]:F0}/{head.ai[2]:F0}");
             return true;
         }
-        if (!committed) return false;
+        if (!committed)
+        {
+            // Sticks still lit and no script: away from the nearest, 12 tiles past it (sh3: a broken script's stick, and
+            // the climb goal walked the pilot back beside it; four deaths at 13 s).
+            Projectile lit = null;
+            foreach (Projectile pr in Main.projectile)
+                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && (lit == null || Vector2.Distance(pr.Center, p.Center) < Vector2.Distance(lit.Center, p.Center)))
+                    lit = pr;
+            if (lit != null)
+            {
+                float away = p.Center.X >= lit.Center.X ? 1f : -1f;
+                if (lit.Center.X + away * 12 * 16 > goal.MaxX || lit.Center.X + away * 12 * 16 < goal.MinX) away = -away;
+                goal.X = lit.Center.X + away * 12 * 16;
+                goal.Tol = 2 * 16;
+                goal.WX = 1f;
+                goal.PreferY = float.NaN;
+                goal.WY = 0f;
+                HoldGrenade(p);
+                return true;
+            }
+            // Shelf arena: up onto the slab during the first half of the hover, to lay sticks on it.
+            if (Shelf is var (sx0, sx1, stop) && dyn >= 0 && head.ai[1] == 0f && head.ai[2] < 500f)
+            {
+                goal.X = (sx0 + sx1) * 8f + 8f;
+                goal.Tol = 6 * 16;
+                goal.WX = 1f;
+                goal.PreferY = stop * 16f - p.height / 2f;
+                goal.WY = 1f;
+                HoldGrenade(p);
+                return true;
+            }
+            return false;
+        }
+        HoldGrenade(p);
+        return true;
+    }
+
+    /// <summary>Grenades in hand between sticks (the caller throws one when GrenadeAim finds a safe arc).</summary>
+    private static void HoldGrenade(Player p)
+    {
         int g = Slot(p, ItemID.Grenade);
         if (g >= 0 && p.itemAnimation == 0) p.selectedItem = g;
-        return true;
     }
 
     /// <summary>The dynamite + grenade layer: on for the wr_blast harness loadouts only; the route keeps its bow fight.</summary>
@@ -469,7 +575,6 @@ public sealed class Skeletron : PilotPlan
         body = at = default;
         path = new Vector2[StickSim.Fuse + 1];
         var st = PlayerSim.From(p);
-        float y0 = st.Pos.Y;
         path[0] = st.Pos;
         var hp = SkeletronPart.Head(head);
         Vector2 hPos = head.position, hVel = head.velocity, hSize = head.Size;
@@ -482,9 +587,10 @@ public sealed class Skeletron : PilotPlan
             PlayerSim.Step(ref st, Script(t - 1, wait, dir), false, false);
             path[t] = st.Pos;
             Vector2 pc = st.Center;
-            // In the arena and on its floor: past its ends lie the dungeon's Guardians (bc1: four deaths at 26 s, the
-            // run 40-54 tiles out) and slopes the plan's height does not hold to.
-            if (pc.X < minX || pc.X > maxX || Math.Abs(st.Pos.Y - y0) > 48f) return false;
+            // In the arena: past its ends lie the dungeon's Guardians (bc1: four deaths at 26 s, the run 40-54 tiles
+            // out). Up and down is the point: a stick uphill of the pilot is where the hovering head comes down to (the
+            // WR throws from the grass slope at the entrance, sh2's slab 11 tiles up: 19 of 30 sticks hit).
+            if (pc.X < minX || pc.X > maxX) return false;
             bool spin = hp.Spin;
             hp.StepHead(ref hPos, ref hVel, hSize, st.Pos, pc);
             var me = new Rectangle((int)st.Pos.X - 6, (int)st.Pos.Y - 6, PlayerSim.W + 12, PlayerSim.H + 12);
@@ -522,7 +628,9 @@ public sealed class Skeletron : PilotPlan
                 if (hit) hits++;
                 JoustLog.Line($"skeletron blast: {(hit ? "HIT" : "miss")} {hits}/{blasts}, head {(h == null ? "-" : $"{(h.Center - pr.Center) / 16f}")} tiles from the stick, pilot {(p.Center - pr.Center) / 16f}, head life {h?.life}");
             }
-            if (pr.timeLeft < 40) Planner.AddProjectile(pr, 140f);
+            // From 1.5 s before: a script broken by a knock leaves its sticks lit, and the plan's own goal walked the
+            // pilot back into one (sh2: two of four deaths, 97 -> 0 and 2.6 tiles from the stick).
+            if (pr.timeLeft < 90) Planner.AddProjectile(pr, 150f);
         }
     }
 

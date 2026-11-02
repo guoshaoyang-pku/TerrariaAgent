@@ -171,6 +171,20 @@
           "biome": "dungeon"
         },
         {
+          "name": "sk_wr_blast_shelf",
+          "_why": "harness only: a dungeon-brick slab 11 tiles up (the entrance roof the WR is said to hook onto), sticks laid on it",
+          "loadout": "wr_blast_40",
+          "biome": "dungeon",
+          "arena": "shelf"
+        },
+        {
+          "name": "sk_wr_blast_slope",
+          "_why": "harness: the WR's ground, the grass slope at the dungeon entrance, sticks thrown uphill",
+          "loadout": "wr_blast_40",
+          "biome": "dungeon",
+          "arena": "slope"
+        },
+        {
           "name": "sk_wr_bare_dungeon",
           "loadout": "wr_bare",
           "biome": "dungeon"
