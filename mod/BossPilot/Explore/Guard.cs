@@ -18,8 +18,8 @@ namespace BossPilot.Explore;
 /// in lava, in a fall the pilot's life cannot take, or (under 60 life) on spikes is dropped when letting go is safer.</item>
 /// <item>Idle stance (<see cref="Idle"/>, underworld only): a step that waits (the Guide's walk home, night) waits in a
 /// pillbox near where it stopped: two cells of floor walled both sides and roofed, a one-row window at chest height in each
-/// wall, blocks from the bag or dug from under the floor. A worm (it bores through) opens the wall toward it for grenades
-/// and dodges, and the box is shut again 5 s after it is gone. <see cref="Release"/> mines the box when the wait ends.</item>
+/// wall, blocks from the bag or dug from under the floor. A worm (it bores through) opens the wall toward it and the roof for
+/// grenades and jumps, and the box is shut again 5 s after it is gone. <see cref="Release"/> mines the box when the wait ends.</item>
 /// </list>
 /// GuardBench (scripts/guard_bench.py, 12 trials a scenario, 145 s of waves every 20 s): deaths 21 standing -> 9 guarded;
 /// Hellbats 4 -> 0, Bone Serpent 7 -> 1, hell mix 4 -> 2, Demons 0 -> 0 (95 -> 0 damage a trial); dungeon and jungle
@@ -156,12 +156,14 @@ internal sealed class Guard
             {
                 // A caster's spells come through the walls: one wall down (toward it) and the fight dodges in the open.
                 Combat.Hold = false;
+                // The roof too: a worm is dodged by jumping (gr1: 135 serpent hits in 24 trials under the roof).
                 int wx = side < 0 ? L : R;
-                foreach (int r in new[] { 0, 1, 2 })
-                    if (Navigator.SolidTile(wx, spot.Y - r) && phaseTicks < 300)
+                Point[] cut = [new(wx, spot.Y), new(wx, spot.Y - 1), new(wx, spot.Y - 2), new(spot.X, spot.Y - 3), new(spot.X + 1, spot.Y - 3)];
+                foreach (Point cell in cut)
+                    if (Navigator.SolidTile(cell.X, cell.Y) && phaseTicks < 400 && Navigator.InReach(p, cell, Navigator.PickBoost(p)))
                     {
                         Brake(p);
-                        Swing(p, new Point(wx, spot.Y - r));
+                        Swing(p, cell);
                         return;
                     }
                 if (Caster(p) != null) { casterGone = 0; Brake(p); return; }
