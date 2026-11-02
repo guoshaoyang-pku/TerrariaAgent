@@ -56,6 +56,10 @@ internal static class Purse
     public static HashSet<int> Junk(Player p)
     {
         var keep = new HashSet<int> { p.inventory[Kit.WeaponSlot].type, p.inventory[Kit.BowSlot].type, p.inventory[Kit.PickSlot].type, p.inventory[Bag.AxeSlot].type };
+        // The best bow wherever it sits (wh_s47_2: a k_grenades re-buy after a lost Skeletron sold the Lead Bow, out of
+        // its slot then, for 2 s; every later fight there started without a bow and lost).
+        if (Enumerable.Range(0, 50).Select(i => p.inventory[i]).Where(it => !it.IsAir && it.useAmmo == AmmoID.Arrow).MaxBy(it => it.damage) is Item bow)
+            keep.Add(bow.type);
         var junk = new HashSet<int>();
         var seen = new HashSet<int>(p.armor.Where(a => !a.IsAir).Select(a => a.type));
         for (int i = 0; i < 50; i++)

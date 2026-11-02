@@ -56,7 +56,12 @@ internal sealed class GuideHomeTask : Step
 /// </summary>
 internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 {
-    private enum Phase { Wait, Fill, Pour, Done }
+    /// <summary>Route flag pour_shut: the front door shut before each bucket (the A/B against pouring at once).</summary>
+    public bool ShutFirst;
+    /// <summary>Route flag guide_seal: the front doorway walled up before the bucket (Seal).</summary>
+    public bool SealFirst;
+    private enum Phase { Wait, Fill, Seal, Pour, Done }
+    private bool sealedIn;
     private Phase phase;
     private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick;
     private bool poured, idling;
@@ -135,7 +140,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 if (phaseTicks > waitLimit) Result = g == null ? "fail: the Guide did not respawn" : $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
                 return;
             case Phase.Fill:
-                if (Bag.Count(p, ItemID.LavaBucket) > 0) { Set(Phase.Pour); return; }
+                if (Bag.Count(p, ItemID.LavaBucket) > 0) { Set(SealFirst && !sealedIn ? Phase.Seal : Phase.Pour); return; }
                 int bucket = Bag.Find(p, it => it.type == ItemID.EmptyBucket);
                 if (bucket < 0) { Result = "fail: no Empty Bucket"; return; }
                 if (lava.X < 0)
@@ -160,6 +165,9 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 Brake(p);
                 if (Main.tile[lava.X, lava.Y].LiquidAmount == 0 || Main.tile[lava.X, lava.Y].LiquidType != LiquidID.Lava) { lava = new(-1, -1); return; }
                 UseAt(p, bucket, lava);
+                return;
+            case Phase.Seal:
+                if (Seal(p, g, r)) Set(Phase.Pour);
                 return;
             case Phase.Pour:
             {
@@ -192,7 +200,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                     // The front door shut first, the lava poured through it (a bucket needs no way through): an open door
                     // swung in does not shut on the Guide or the lava's cell (WorldGen.CloseDoor: Collision.EmptyTile over
                     // its cells), and he walked out of it (wu_s47_1/9).
-                    if (Main.tile[dx, top].HasTile && Main.tile[dx, top].TileType == TileID.OpenDoor && phaseTicks < 1800)
+                    if (ShutFirst && Main.tile[dx, top].HasTile && Main.tile[dx, top].TileType == TileID.OpenDoor && phaseTicks < 1800)
                     {
                         Navigator.Aim(new Point(dx, top + 1));
                         p.controlUseTile = phaseTicks % 2 == 1;
@@ -221,7 +229,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 }
                 // The door shut on it (the headless right click: WorldGen.CloseDoor), then off along the row and healed.
                 Tile d = Main.tile[dx, top];
-                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < 1200)
+                if (d.HasTile && d.TileType == TileID.OpenDoor && shutTries++ < (ShutFirst ? 1200 : 120))
                 {
                     Brake(p);
                     Navigator.Aim(new Point(dx, top + 1));
@@ -237,6 +245,50 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// The front doorway walled up before the bucket: the door picked out (shut, or swung either way) and a block in each
+    /// of its 3 cells, from two cells outside it. Without it the lava ran over the floor, he walked out of the open door
+    /// (a door swung in does not shut on him or the lava: WorldGen.CloseDoor) and stood on the row at 250 life until the
+    /// step gave up (abA/B/C_s47: 11 of 60 runs "Pour took 2 minutes", the rest of the long pours dead to the hell's
+    /// flyers). Waits while he stands within a column of the doorway. True when sealed (or given up after 60 s).
+    /// </summary>
+    private bool Seal(Player p, NPC g, RowPlan r)
+    {
+        if (HellHouseTask.Door is not (int dx, int top, int outDir)) return true;
+        if (phaseTicks > 3600) { Nav.Log?.Invoke("guide_lava: seal given up"); return true; }
+        Point? door = null, next = null;
+        for (int x = dx - 1; x <= dx + 1 && door == null; x++)
+            for (int y = top; y <= top + 2; y++)
+                if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.OpenDoor or TileID.ClosedDoor) { door = new Point(x, y); break; }
+        for (int y = top; y <= top + 2 && door == null; y++)
+            if (!Navigator.SolidTile(dx, y)) { next = new Point(dx, y); break; }
+        if (door == null && next == null) { sealedIn = true; Nav.Log?.Invoke($"guide_lava: doorway {dx} sealed (Guide {g.Center / 16f})"); return true; }
+        int sx = dx + outDir * 2;
+        if (Math.Abs(p.Center.X / 16f - (sx + 0.5f)) > 0.8f)
+        {
+            if (Nav.Goal is not BoxGoal bg || bg.X0 != sx) Nav.SetGoal(new BoxGoal(sx, r.RowAt(sx) - 1, sx, r.RowAt(sx) - 1));
+            Nav.Control(p);
+            if (Nav.Failure != null && ++waits > 6) { Nav.Log?.Invoke($"guide_lava: seal: cannot stand at {sx}: {Nav.Failure}"); return true; }
+            return false;
+        }
+        Brake(p);
+        // Not on him: the block would wall him into the doorway, out of the room's lava.
+        if (!InHouse(g) || (dx - g.Center.X / 16f) * outDir < 1.5f) return false;
+        Point q = door ?? next.Value;
+        if (phaseTicks % 300 == 1) Nav.Log?.Invoke($"guide_lava: seal {(door != null ? "door out at" : "block at")} {q} (Guide {g.Center / 16f})");
+        if (door != null)
+        {
+            if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) return false;
+            UseAt(p, Kit.PickSlot, q);
+            return false;
+        }
+        int block = Bag.FindBlock(p);
+        if (block < 0) { Nav.Log?.Invoke("guide_lava: seal: no blocks"); return true; }
+        if (p.itemAnimation > 0 && p.selectedItem != block) return false;
+        UseAt(p, block, q);
+        return false;
     }
 
     private void Set(Phase ph)
@@ -286,7 +338,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         return best;
     }
 
-    public override bool UsesItem => phase is Phase.Fill or Phase.Pour;
+    public override bool UsesItem => phase is Phase.Fill or Phase.Seal or Phase.Pour;
     public override object Detail => new { phase = phase.ToString(), lava = new[] { lava.X, lava.Y }, note };
 }
 
