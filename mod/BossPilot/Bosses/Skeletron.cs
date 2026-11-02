@@ -186,7 +186,17 @@ public sealed class Skeletron : PilotPlan
     {
         halfWidth = (Main.expertMode && ctx.Scenario.Biome == "dungeon" ? WideHalf - 3 : ctx.Scenario.Arena == "open_sky" ? 76f : 57f) * 16f;
         runSide = 0f;
+        bowSlot = p.selectedItem;
     }
+
+    private int bowSlot;
+
+    /// <summary>
+    /// The bow fight throws Grenades too, when 10+ are held (the WR route buys them): whenever an arc meets the head and
+    /// its blast clears the pilot (GrenadeAim), at half life or more; the bow otherwise. Off: on the route's pre-summon
+    /// checkpoints it won fewer (sg1: s55 2/20, s47 5/20 against 10/20 and 8/20 with the bow alone; wins threw 55-90).
+    /// </summary>
+    public static bool ExtraGrenades;
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
@@ -245,6 +255,27 @@ public sealed class Skeletron : PilotPlan
             AddOwnGrenades(p);
             shoot = GrenadeAim(p, boss, out aim);
             return goal;
+        }
+        if (ExtraGrenades && !Blasting && !Mine && head && Slot(p, ItemID.Grenade) is int gs && gs >= 0 && p.inventory[gs].stack > 0
+            && (p.inventory[gs].stack >= 10 || p.selectedItem == gs))
+        {
+            AddOwnGrenades(p);
+            if (p.itemAnimation > 0 && p.selectedItem == gs)
+            {
+                shoot = false; // a throw on its way out
+                return goal;
+            }
+            if (p.itemAnimation == 0)
+            {
+                if (p.statLife >= p.statLifeMax2 / 2 && GrenadeAim(p, boss, out Vector2 gAim))
+                {
+                    p.selectedItem = gs;
+                    aim = gAim;
+                    shoot = true;
+                    return goal;
+                }
+                if (p.selectedItem == gs && bowSlot != gs) p.selectedItem = bowSlot;
+            }
         }
         // Expert/Master: each living hand gives the head +25 defense, so the hands go first.
         aim = LeadAt(p, Main.expertMode ? NearestHand(p, boss) ?? boss : boss);
