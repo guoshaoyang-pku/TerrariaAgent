@@ -146,3 +146,52 @@ Neither run carries a grappling hook at Skeletron or the Wall of Flesh. A "Topaz
 ### Still unknown (not answerable from these frames)
 
 Exact Merchant and Demolitionist purchase lists and coin balances (the shop panels were too small at 480p); what the stack of 47 in slot 4 and the stack of 97–100 in slot 1 are; whether slot 7 is grenades; what the WoF runway looks like (not visible in the sampled frames); armor and accessories. Answering these needs full-resolution frames of 6:00–7:00 and 15:00–15:30 (a second download at 1080p, about 60–80 MB for those windows).
+
+## 9. Follow-up: seed rules, dynamite money, max-life timeline (text, kernel and existing frames only)
+
+### 9.1 Category rules: random worlds, seeds, rerolling
+
+- The speedrun.com API returns no written rules for the game (`rules` is null), and the Moon Lord category rule is only "Timing of this category stops when Moon Lord's death message appears in the chat log." The website rules page and the guides are behind a bot check (403 for the built-in browser and WebFetch). **The exact seed and reroll wording is therefore not verified.** Someone with a normal browser should read https://www.speedrun.com/terraria.
+- What the sources say:
+  - Runner descriptions (afroman, `mr257g7y`): "Must play on a randomly generated world / Classic difficulty / No major abuses/glitches (such as duping or hoiking)" and "A macro was used for world and character creation" **[src]**. PsiOnyx's rules line: "Random seed (world generation)... NMA: No major abuses (duping, hoiking, multiple worlds, etc.)" **[src]**.
+  - The speedrun.com Terraria page note surfaced by search: since the seed is no longer displayed by default in world creation, the Random Seed rules were changed **[src, snippet only]**.
+  - A world-creation macro only makes sense if runners generate many worlds and discard the unwanted ones; the video timer starts after world generation (Sn0wMak3r's timer starts ~20 s into the video; benshapiro's chapter 0:00 is "World Generation" and the timer reads 6:24 at video 411 s) **[inf]**. Title "Spawnpoints are not my friend" (zoethecat) and Sn0wMak3r's "bro just beat wr four times in a row" comment fit a reset-until-good loop **[inf]**.
+- Working conclusion **[inf, unverified]**: Random Seed means the runner does not choose the seed, but may reset and regenerate worlds between attempts; the world is judged by what the run shows early (desert/pyramid, jungle layout, spawn). A prefilter that rerolls bad worlds is consistent with how runners play. Seeded categories use fixed lists (for example `1.1.2.1057617676`) and are separate leaderboards.
+- Worlds in the sample are small, Classic, crimson (`1.1.2.*`): benshapiro `1.1.2.331962758`, afroman `1.1.2.1500122792`, Sh00g7 `1.1.2.218692056`, tjruk `1.1.2.2039337884`, PsiOnyx `1.1.2.151448546` **[src]**.
+
+### 9.2 Where the money for ~146 dynamite comes from
+
+Prices (read from the decompiled sources; identical in the 1.4.4.9 decompile, the 2026.08.3.0 kernel and `tModLoader-1.4.5-src`; **no version difference**):
+
+| Item | value (copper) | Demolitionist stock |
+|---|---|---|
+| Grenade | 75 | always |
+| Bomb | 3 s = 300 | always |
+| Dynamite | 20 s = 2000 | always |
+| Diamond | 15000 (sells base 3000 each) | n/a |
+
+The Demolitionist's shop (`NPCShop(38)`: Grenade, Bomb, Dynamite, then hardmode items) has no condition on the three explosives in 1.4.4.9, 2026.08.3.0, or 1.4.5. 146 dynamite at list price is 146 × 20 s = **29.2 gold**.
+
+Frame evidence in the benshapiro run (timer 6:24–6:34, `frames/ben_demolitionist_shop_411-421s.jpg`): a Diamond (2) tooltip reads 67 s 40 c, i.e. 33 s 70 c each against a base of 30 s, a factor of 1.123 = 1 / 0.89. So the shop applies a price adjustment of about 0.89 (NPC happiness); dynamite would cost ≈ 17.8 s each and 146 sticks ≈ **26 gold** **[inf]**. Sales are boosted by the same factor.
+
+Sources of that gold, from the sources:
+1. **Pyramid chests and desert**: the alacarra stream says "30 gold pyramid with Sandstorm" at 2:03 **[src, one stream]**; benshapiro starts with a pyramid search (0:27–2:10). So the pyramid contributes the largest early lump of coin.
+2. **Jungle loot and caves** (benshapiro chests at about video 250, 350 (Rich Mahogany) and 390 s (Ivy) **[low]**): the loot is sold to the Merchant/Demolitionist when they open at 6:24: diamonds (≈34 s each), potions (a Shine Potion sells for 2 s 24 c).
+3. alacarra: "40 gold entering jungle", jungle bags ~10 gold if sold; PsiOnyx: "17 gold out of jungle" **[src]**.
+4. No run in the text says it sells gold bars or ore for dynamite; none farms enemies for coins.
+5. Sn0wMak3r uses a Piggy Bank (placed 430 s, opened 890–910 s): a coin store for shop purchases that can be reached from the shop.
+
+So 26–29 gold ≈ pyramid coin (up to ~30 gold on a good world) plus sold jungle/cave loot. A seed without a pyramid, or a pyramid with poor loot, cannot afford ~150 dynamite; that is why runners reroll worlds, and why our "< 50 silver" failure cannot be fixed by route changes alone. What is spent: ~90 of benshapiro's 146 sticks are used between 470 s and 782 s, i.e. the hellevator and hell trip; about 24 at Skeletron; 17 at the Wall of Flesh.
+
+### 9.3 Max-life timeline (two runs)
+
+Life crystals are collected during the descent and caves, then **eaten in a batch from the inventory right before Skeletron**; they are not used one at a time.
+
+| Run | Max life steps (video time → timer) |
+|---|---|
+| Sn0wMak3r 46:32 | 100 until ~470 s; **120 at ~480 s** (first crystal, in the vertical shaft); 120 through 720 s; **180 at ~730 s; 320 at ~740 s**, i.e. +200 in 20 s with the inventory open (10 crystals consumed together, `frames/snow_maxlife_timeline_520-1070s.png`); 320 through the Wall of Flesh and the reload |
+| benshapiro 51:46 | 100 through ~670 s; **180 at ~690 s** (4 crystals eaten at once); 180 through Skeletron, WoF and 1070 s (`frames/ben_maxlife_timeline_520-1070s.png`) |
+
+Where the crystals come from: the first at about 480 s (hellevator shaft), the other 10 between 480 and 730 s, i.e. while digging down through caves and the hell trip (600–700 s shows obsidian, minecart tracks and hell sky), plus the jungle (benshapiro's chest-opening). I could not read the pickup moments at 10 s sampling. After Skeletron the max stays flat. So 100 → 120 → 320 is a late spike, not a ramp; before the batch the runner is exposed at 100–120 life for 8–12 minutes and the frames show it: Sn0wMak3r dips to 12/100 at 410 s and 40–54/100 at 270–320 s in the jungle, benshapiro dips to 63–69.
+
+Open: how many crystals each seed gives (Sn0wMak3r's 11 crystals total versus benshapiro's 4 shows a large spread), and whether the batch could be eaten earlier (it is not: both runs wait until after the hellevator).
