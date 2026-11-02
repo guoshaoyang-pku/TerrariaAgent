@@ -92,6 +92,8 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
     public readonly List<object> Log = [];
     public readonly List<string> Accessories = [];
     public int Opened, Skipped;
+    /// <summary>Chests the filter takes that are empty already: looted before a reload's checkpoint.</summary>
+    public int Looted;
     public int Chest = -1;
     /// <summary>Shop value (Purse.Value) of everything looted so far.</summary>
     public long Value;
@@ -105,14 +107,33 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         Point at = Navigator.NodeOf(p);
         Chest = -1;
         float best = float.MaxValue;
+        int all = 0, tried = 0, shut = 0, empty = 0, unpicked = 0;
         for (int i = 0; i < Main.maxChests; i++)
         {
             Chest c = Main.chest[i];
-            if (c == null || done.Contains(i)) continue;
+            if (c == null) continue;
+            all++;
+            if (done.Contains(i))
+            {
+                tried++;
+                continue;
+            }
             Tile t = Main.tile[c.x, c.y];
-            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Terraria.Chest.IsLocked(c.x, c.y)) continue;
-            if (!c.item.Any(it => it != null && !it.IsAir)) continue;
-            if (pick(i, c) is not float w) continue;
+            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Terraria.Chest.IsLocked(c.x, c.y))
+            {
+                shut++;
+                continue;
+            }
+            if (pick(i, c) is not float w)
+            {
+                unpicked++;
+                continue;
+            }
+            if (!c.item.Any(it => it != null && !it.IsAir))
+            {
+                empty++;
+                continue;
+            }
             float d = Resources.TravelEstimate(at, new Point(c.x, c.y)) * w;
             if (d < best)
             {
@@ -120,7 +141,12 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
                 Chest = i;
             }
         }
-        if (Chest < 0) return false;
+        Looted = empty;
+        if (Chest < 0)
+        {
+            nav.Log?.Invoke($"no chest: {all} chests, {tried} tried, {shut} locked or not a chest, {empty} empty, {unpicked} filtered out");
+            return false;
+        }
         Chest ch = Main.chest[Chest];
         nav.Log?.Invoke($"chest {Chest} at {ch.x},{ch.y}: target (weighted estimate {best:F0})");
         nav.SetGoal(new SurfaceFirst(new ReachGoal([new Point(ch.x, ch.y), new Point(ch.x + 1, ch.y), new Point(ch.x, ch.y + 1), new Point(ch.x + 1, ch.y + 1)]), ch.x - 4, ch.x + 5));
@@ -335,7 +361,10 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
             outside = true;
             if (!crawl.Next(p))
             {
-                Finish(p, "fail: no jungle chest");
+                // Every chest it takes looted already: a reload from a rolling checkpoint saved after them (jg5_s34_3:
+                // the one jungle chest in reach opened, then "fail" on both attempts). The gate's own test decides.
+                if (crawl.Looted > 0) Finish(p, gate && !GateMet(p) ? "fail: jungle chests looted, gate not met" : "success", "the jungle chests were looted before the checkpoint");
+                else Finish(p, "fail: no jungle chest");
                 return;
             }
         }
@@ -378,7 +407,7 @@ internal sealed class JungleAccessoriesTask(double budgetSeconds, int maxChests,
         // Under 15 s left reaches no other chest: done.
         else if (budgetSeconds - t < 15) Finish(p, "success", "time budget");
         else if (crawl.Opened >= maxChests) Finish(p, "success", $"{maxChests} chests");
-        else if (!crawl.Next(p)) Finish(p, crawl.Opened > 0 ? "success" : "fail: no reachable jungle chest", "no more jungle chests");
+        else if (!crawl.Next(p)) Finish(p, crawl.Opened > 0 || crawl.Looted > 0 ? "success" : "fail: no reachable jungle chest", "no more jungle chests");
     }
 
     private Point pot = new(-1, -1);
