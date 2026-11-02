@@ -132,12 +132,23 @@ public sealed class WorldPrint
                 if (type == now && wall == t.WallType && (bits & 15) == shape) continue;
                 bool liquid = liq > 0 || t.LiquidAmount > 0;
                 bool slopeOnly = type == now && wall == t.WallType && now >= 0 && (!Main.tileSolid[now] || Main.tileFrameImportant[now]);
-                bool isNative = wall == t.WallType && (liquid || slopeOnly);
+                // Lava meeting water on load leaves obsidian on a dry cell beside the meeting (wg_s47_4 on a node: five
+                // cells along y 1054 over the settled ones at 1055, all liquid 0 in the dump).
+                bool obsidian = type == -1 && now == TileID.Obsidian && Near(x, y, n => n.LiquidAmount > 0 || n.HasTile && n.TileType == TileID.Obsidian);
+                bool isNative = wall == t.WallType && (liquid || slopeOnly || obsidian);
                 if (isNative) native++; else foreign++;
                 if ((isNative ? native : foreign) <= max)
                     lines.Add($"{(isNative ? "native" : "FOREIGN")} {x},{y}: tile {type}->{now} wall {wall}->{t.WallType} liquid {liq}->{t.LiquidAmount} shape {bits & 15}->{shape}");
             }
         return (foreign, native, lines);
+    }
+
+    private static bool Near(int x, int y, Func<Tile, bool> f)
+    {
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                if ((dx != 0 || dy != 0) && WorldGen.InWorld(x + dx, y + dy) && f(Main.tile[x + dx, y + dy])) return true;
+        return false;
     }
 
     /// <summary>The tiles that differ from a Dump: (x, y, then, now), the first `max`.</summary>

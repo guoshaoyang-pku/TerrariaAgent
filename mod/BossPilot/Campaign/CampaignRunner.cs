@@ -878,7 +878,9 @@ public sealed class CampaignRunner
             }
             run.Exec.Nav.Threats = run.Combat.Threats;
             if (run.Exec is Step step) step.Combat = run.Combat;
-            if (job.Flags.GetValueOrDefault("guard"))
+            // Not over a boss fight: the boss plan's own dodges drop and jump where the veto stops them (wg_s55: Skeletron
+            // won 3 of 10 guarded, wg_s47 8/10 against 10/10 unguarded in wu_s47).
+            if (job.Flags.GetValueOrDefault("guard") && s.Type != "fight")
             {
                 run.Guard = new Guard(run.Combat);
                 if (run.Exec is Step gs) gs.Guard = run.Guard;

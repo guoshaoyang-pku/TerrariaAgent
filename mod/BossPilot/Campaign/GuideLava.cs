@@ -168,15 +168,6 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 // out of the open door onto the start cell, and the fight began there at 102/160 life, dead in 6-13 s).
                 if (HellHouseTask.Door is not (int dx, int top, int outDir)) { Result = "fail: no front door"; return; }
                 int lb = Bag.Find(p, it => it.type == ItemID.LavaBucket);
-                // Out of the house before a bucket (wu_s47_9: through the open door, unhurt): wait off the row again
-                // until he is home, the lava kept in the bucket.
-                if (lb >= 0 && !poured && !InHouse(g))
-                {
-                    Nav.Log?.Invoke($"guide_lava: the Guide left the house ({g.Center / 16f}): waiting again");
-                    waitLimit = 0;
-                    Set(Phase.Wait);
-                    return;
-                }
                 if (lb >= 0 && !poured)
                 {
                     // Into the room cell nearest him that a bucket reaches from one cell outside the door, 4 in at most
