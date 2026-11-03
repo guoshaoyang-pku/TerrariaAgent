@@ -136,14 +136,15 @@
    "name": "j_stone",
    "type": "dig",
    "item": "StoneBlock",
-   "count": 30,
+   "count": 60,
    "skip_if": {
     "WoodenArrow": 500
    },
    "max_seconds": 240,
    "optional": true,
    "attempts": 1,
-   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)"
+   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)",
+   "_why_count": "60: the arrows (1 stone a 5) and the 20 kept for x_potions' Furnace (f5: StoneBlock 195 of 252 grant items, x_arrows \"missing StoneBlock\" 7/10 on s308)"
   },
   {
    "name": "j_arrows",
