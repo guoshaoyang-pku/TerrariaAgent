@@ -622,7 +622,9 @@ internal sealed class Guard
     /// </summary>
     public bool LavaFall(Player p, Func<int, int> hold)
     {
-        if (p.lavaImmune || p.velocity.Y <= 1f || Navigator.Grounded(p) || p.lavaWet || p.mount.Active) { falling = 0; return false; }
+        // A hit's knock from its first tick (lf0: the reflex waited out the knock's rise, 15 ticks of drift lost), else a
+        // fall under way.
+        if (p.lavaImmune || p.velocity.Y <= 1f && !p.immune || Navigator.Grounded(p) || p.lavaWet || p.mount.Active) { falling = 0; return false; }
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), fy = (int)(p.Bottom.Y / 16f);
         int below = int.MaxValue;
         for (int x = x0; x <= x1; x++) below = Math.Min(below, Landing(x, fy, out bool lava) is int r && lava ? r : int.MaxValue);
@@ -645,8 +647,10 @@ internal sealed class Guard
         p.controlLeft = dx < -0.3f;
         p.controlRight = dx > 0.3f;
         p.controlDown = false;
-        // The double jump close over the lava (height to drift on), a fresh press.
-        p.controlJump = below <= 6 && p.AnyExtraJumpUsable() && p.releaseJump;
+        // The double jump close over the lava (height to drift on), a fresh press; at once when the umbrella is not in
+        // hand (a throw's animation holds the old item) and the ground is more than 2 columns off.
+        bool umbrellaHeld = p.inventory[p.selectedItem].type == ItemID.Umbrella;
+        p.controlJump = (below <= 6 || !umbrellaHeld && Math.Abs(dx) > 2f && p.velocity.Y > 0f) && p.AnyExtraJumpUsable() && p.releaseJump;
         return true;
     }
 
