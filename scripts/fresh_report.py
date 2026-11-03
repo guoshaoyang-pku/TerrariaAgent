@@ -77,7 +77,15 @@ def main():
             for k, v in end.items():
                 ends[k].append(v)
             per_run.append(end)
-            g = (summ.get("editor_grants") or {}).get("total") or {}
+            # From the rows (a reload restarts the server and its summary): each step's latest attempt's grants.
+            last_g = {}
+            for r in rows:
+                if r.get("editor_grants") is not None:
+                    last_g[r["segment"]] = r["editor_grants"]
+            g = collections.Counter()
+            for es in last_g.values():
+                for e in es:
+                    g[e["item"]] += e["n"]
             grants.update(g)
             grant_runs.append(sum(v for k, v in g.items() if k != "Copper"))
             cheats.append(rows[-1].get("cheat_counters", 0) if rows else 0)

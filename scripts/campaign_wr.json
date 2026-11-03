@@ -297,9 +297,10 @@
    },
    "grant": {
     "SandBlock": 6,
-    "Mushroom": 5
+    "Mushroom": 5,
+    "StoneBlock": 20
    },
-   "grant_why": "resource plan: x_sand timed out on 16/16 runs on seeds 55/308 (no Glass, no Bottle); x_mush brought 3 of 5 on seed 47 (fr batch)"
+   "grant_why": "resource plan: x_sand timed out on 16/16 runs on seeds 55/308 (no Glass, no Bottle); x_mush brought 3 of 5 on seed 47 (fr batch); the Furnace for the Glass: x_potions \"missing StoneBlock\" 5/10 on seed 308 (f2 batch)"
   },
   {
    "name": "hl_ore",

@@ -346,7 +346,8 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 /// The kit check before a fight (type "require"): each key of `items` is a set of alternatives ("LeadBow|IronBow")
 /// one of which must be held. Missing ones are fixed first: iron/lead ore for the bars they take (3 ore a bar), then
 /// the craft; what is still missing after that is logged (wj_s47: Skeletron fought with the Wooden Bow, 160 life and
-/// 1 defense because the bow step found no anvil and too little ore).
+/// 1 defense because the bow step found no anvil and too little ore). Worn counts (f2_s47: the Lead Helmet crafted and
+/// worn in hl_house was "missing", and k_kit mined ore for another for up to 900 s).
 /// </summary>
 internal sealed class KitTask(System.Collections.Generic.Dictionary<string, int> items) : Step
 {
@@ -367,7 +368,7 @@ internal sealed class KitTask(System.Collections.Generic.Dictionary<string, int>
     public override void Start(Player p)
     {
         groups = [.. items.Keys.Select(k => k.Split('|').Select(Bag.Id).ToArray())];
-        missing = [.. groups.Where(g => !g.Any(i => Bag.Count(p, i) > 0))];
+        missing = [.. groups.Where(g => !g.Any(i => Bag.Owned(p, i) > 0))];
         if (missing.Count == 0) { Result = "success"; note = "kit held"; return; }
         int bars = missing.Sum(g => Bars(g[^1])) - Bag.Count(p, ItemID.IronBar) - Bag.Count(p, ItemID.LeadBar);
         int ore = Bag.Count(p, ItemID.IronOre) + Bag.Count(p, ItemID.LeadOre);
@@ -392,12 +393,12 @@ internal sealed class KitTask(System.Collections.Generic.Dictionary<string, int>
         while (craftAt < missing.Count)
         {
             int[] g = missing[craftAt++];
-            if (g.Any(i => Bag.Count(p, i) > 0)) continue;
+            if (g.Any(i => Bag.Owned(p, i) > 0)) continue;
             sub = new CraftTask(g, 1, carry: true) { Combat = Combat };
             sub.Start(p);
             return;
         }
-        var still = groups.Where(g => !g.Any(i => Bag.Count(p, i) > 0)).Select(g => Bag.Name(g[^1])).ToList();
+        var still = groups.Where(g => !g.Any(i => Bag.Owned(p, i) > 0)).Select(g => Bag.Name(g[^1])).ToList();
         note += still.Count == 0 ? "; fixed" : $"; still missing {string.Join(", ", still)}";
         Nav.Log?.Invoke("kit: " + note);
         Result = still.Count == 0 ? "success" : "fail: kit missing " + string.Join(", ", still);
