@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -10,36 +11,81 @@ namespace BossPilot.Campaign;
 /// <summary>
 /// The WR's Skeletron (Sn0wMak3r 48:12, docs/kb/wr_runs/skeletron_trace on claude/wr-video-research-b5af36): sticks thrown
 /// onto a ledge ~16 tiles over the floor, then the pilot drops to the floor under it; Skeletron's head hovers with its top
-/// 250 px over the pilot's (NPC.AI aiStyle 11), so it sits in the pile when the 5 s fuses go off. He used a dungeon
-/// parapet and a grappling hook; our pilot has neither, so the setup builds the ledge: a block pillar beside an open
-/// column near the Old Man and wooden platform rows every 4 rows off it up to 16 rows (the pilot jumps up through them and
-/// drops through with Down, his "S"). The geometry is shared with the executor in the Skeletron plan (sk:wr).
+/// 250 px over the pilot's (NPC.AI aiStyle 11), so it sits in the pile when the 5 s fuses go off. His ledge is the dungeon's
+/// brick parapet: before hardmode dynamite breaks every block but dungeon brick, chests, meteorite and hellstone
+/// (Projectile.CanExplodeTile), and a ledge built of dirt or platforms let the sticks fall onto the pilot (wr0). So the
+/// ledge here is a natural brick one by the Old Man, and the setup builds only the way up (he used a hook): a block pillar
+/// two columns out on the open side and wooden platform rows between it and the ledge, ~4 rows apart, the top one level with
+/// the brick (the pilot jumps up through them, and drops through with Down, his "S"). Shared with the plan's sk:wr executor.
 /// </summary>
 public static class WrSkel
 {
-    /// <summary>Standing row on the floor (air over solid), the pillar's column, the side the platforms reach (+1/-1).</summary>
-    public static int Floor = -1, Pillar, Dir;
+    /// <summary>The floor's standing row under the ledge, the brick ledge (its column and tile row), the pillar's column, the
+    /// side from the pillar toward the ledge (+1/-1), platform cells per row (Pillar + Dir*1 .. Pillar + Dir*Width).</summary>
+    public static int Floor = -1, LedgeX, LedgeRow, Pillar, Dir, Width;
 
-    /// <summary>Platform columns: Pillar + Dir*1 .. Pillar + Dir*Width.</summary>
-    public const int Width = 5, Levels = 4, Step = 4;
+    /// <summary>Platform tile rows of levels 1..Levels; the last is the ledge's row.</summary>
+    public static int[] Rows = [];
 
-    public static bool Ready => Floor > 0;
+    public static bool Ready => Floor > 0 && Rows.Length > 0;
+    public static int Levels => Rows.Length;
 
-    /// <summary>Standing row on level k (0 = the floor, Levels = the top ledge).</summary>
-    public static int StandRow(int k) => Floor - Step * k;
+    /// <summary>Standing row on level k (0 = the floor).</summary>
+    public static int StandRow(int k) => k == 0 ? Floor : Rows[k - 1] - 1;
 
-    /// <summary>The platform tile row of level k (1..Levels).</summary>
-    public static int PlatformRow(int k) => Floor + 1 - Step * k;
+    public static int PlatformRow(int k) => Rows[k - 1];
 
     public static int Col(int i) => Pillar + Dir * i;
+
+    /// <summary>The ladder's climbing column (jumped up through), and the floor column the pilot waits on under the ledge.</summary>
+    public static int Climb => Col(Math.Min(2, Width));
+    public static int WaitX => LedgeX - Dir;
+
+    /// <summary>The volley's column: up to four tiles in from the ledge's edge where the brick runs on (sticks thrown at the
+    /// feet land up to a tile and a half toward the edge: from the edge brick they rolled off into the drop, wr5, and from
+    /// two in, one of four, wr9); the blast's 250 px still reach the head over the wait column.</summary>
+    public static int ThrowX;
+
+    /// <summary>The next missing cell between level k and level k+1: the pillar up to k+1's platform row, then that row's
+    /// platforms off the pillar (the builder's order, also the fight's repair of what its own sticks blew away).</summary>
+    public static Point? Missing(int k, ICollection<Point> skip, out bool platform)
+    {
+        platform = false;
+        int next = PlatformRow(k + 1);
+        for (int y = StandRow(k); y >= next; y--)
+            if (!Navigator.SolidTile(Pillar, y) && !skip.Contains(new Point(Pillar, y))) return new Point(Pillar, y);
+        platform = true;
+        for (int i = 1; i <= Width; i++)
+        {
+            Point c = new(Col(i), next);
+            Tile t = Main.tile[c.X, c.Y];
+            if (!(t.HasTile && TileID.Sets.Platforms[t.TileType]) && !skip.Contains(c)) return c;
+        }
+        return null;
+    }
+
+    /// <summary>One use toward placing `cell` (a Wood Platform or a bag block); false when out of them.</summary>
+    public static bool Place(Player p, Point cell, bool platform)
+    {
+        int slot = platform ? Kit.PlatformSlot : Kit.BlockSlot;
+        if (platform ? p.inventory[slot].type != ItemID.WoodPlatform || p.inventory[slot].stack <= 0 : Kit.Blocks(p) <= 0)
+        {
+            Bag.RefillBlocks(p);
+            if (platform ? p.inventory[slot].stack <= 0 : Kit.Blocks(p) <= 0) return false;
+        }
+        if (p.itemAnimation == 0) p.selectedItem = slot;
+        Navigator.Aim(cell);
+        p.controlUseItem = p.selectedItem == slot;
+        return true;
+    }
 }
 
 /// <summary>
-/// Route type "wr_skeleton_setup", before the summon (charged to the clock): picks the spot (the first column pair out of
-/// the dungeon's walls and bricks, either side of the Old Man, with floor under 6 columns and no solid tile in the 18 rows
-/// over them), then builds level by level: from level k the pillar cells up to the next platform row and that row's
-/// Width platforms off the pillar, a jump up onto it, and so on to the top; then Down to the floor and back to the Old Man.
-/// Blocks from the bag (BlockSlot) and Wood Platforms (PlatformSlot).
+/// Route type "wr_skeleton_setup", before the summon (charged to the clock): the nearest brick ledge to the Old Man (a
+/// dungeon brick with 3 rows of air over it) with a standing floor 12-20 rows straight under a column beside it and the
+/// columns out to the pillar open between; then builds level by level: from level k the pillar cells up to the next
+/// platform row and that row's platforms off the pillar, a jump up onto it, and so on to the ledge's row; then Down to the
+/// floor and back to the Old Man. Blocks from the bag (BlockSlot) and Wood Platforms (PlatformSlot).
 /// </summary>
 internal sealed class WrSetupTask : Step
 {
@@ -58,50 +104,76 @@ internal sealed class WrSetupTask : Step
         if (man == null) { Result = NPC.downedBoss3 ? "success" : "fail: no Old Man"; return; }
         ox = (int)(man.Center.X / 16f);
         oy = (int)((man.Bottom.Y - 2f) / 16f);
-        // Probe: dungeon-brick ledges (a brick with 3 rows of air over it) within 60 columns of the Old Man that have a
-        // standing floor 13-18 rows straight under them (outside the bricks): the WR's parapet; dynamite cannot break
-        // them before hardmode (Projectile.CanExplodeTile: tileDungeon).
-        var ledges = new System.Text.StringBuilder();
-        int found = 0;
+        int best = int.MaxValue;
+        var why = new List<string>();
+        (int lx, int ly, int fx, int fy, int pc, int s)? chosen = null;
         for (int x = ox - 60; x <= ox + 60; x++)
         for (int y = oy - 40; y <= oy + 10; y++)
         {
-            if (!WorldGen.InWorld(x, y, 30)) continue;
+            if (!WorldGen.InWorld(x, y, 30) || Math.Abs(x - ox) >= best) continue;
             Tile t = Main.tile[x, y];
             if (!t.HasTile || !Main.tileDungeon[t.TileType] || Navigator.SolidTile(x, y - 1) || Navigator.SolidTile(x, y - 2) || Navigator.SolidTile(x, y - 3)) continue;
-            foreach (int dx in new[] { -2, -1, 1, 2 })
+            foreach (int dx in new[] { -1, 1, -2, 2 })
             {
                 int c = x + dx, g = -1;
                 for (int k = 12; k <= 20 && g < 0; k++)
                     if (!Navigator.SolidTile(c, y + k - 1) && !Navigator.SolidTile(c, y + k - 2) && Navigator.SolidTile(c, y + k)) g = y + k - 1;
-                bool open = g > 0;
-                for (int yy = y; yy < g && open; yy++) if (Navigator.SolidTile(c, yy)) open = false;
-                if (!open) continue;
-                if (found++ < 12) ledges.Append($" ({x},{y})->floor({c},{g})");
-                break;
+                if (g < 0) continue;
+                int s = Math.Sign(x - c);
+                bool ok = false;
+                for (int k = 1; k <= 3 && !ok; k++)
+                {
+                    int pc = c - k * s;
+                    // The pillar on ground up to 8 rows higher (a slope; its cells there are ground already) or 1 lower.
+                    int gp = Ground(pc, g);
+                    if (gp < 0 || gp > g + 1 || gp < g - 8) { why.Add($"({x},{y}) k{k}: pillar floor {gp} vs {g}"); continue; }
+                    LedgeAt(x, y, c, g, pc, s);
+                    // The pillar's and the climbing column's whole height clear, and every platform cell (the brick wall
+                    // under a ledge is fine: nothing goes there).
+                    string bad = !Clear(pc, pc, y - 3, Math.Min(g, gp)) ? "pillar column" : !Clear(WrSkel.Climb, WrSkel.Climb, y - 3, g) ? "climbing column" : null;
+                    for (int r = 1; r <= WrSkel.Levels && bad == null; r++)
+                        if (!Clear(WrSkel.Col(1), WrSkel.Col(WrSkel.Width), WrSkel.PlatformRow(r), WrSkel.PlatformRow(r))) bad = $"platform row {WrSkel.PlatformRow(r)}";
+                    if (bad != null) { why.Add($"({x},{y}) k{k}: {bad}"); WrSkel.Floor = -1; continue; }
+                    best = Math.Abs(x - ox);
+                    chosen = (x, y, c, g, pc, s);
+                    ok = true;
+                }
+                if (ok) break;
             }
         }
-        Nav.Log?.Invoke($"wr setup: {found} brick ledges over open floor near the Old Man {ox},{oy}:{ledges}");
-        int toCenter = Main.dungeonX < Main.maxTilesX / 2 ? 1 : -1;
-        foreach (int d in new[] { toCenter, -toCenter })
+        if (chosen is var (clx, cly, cfx, cfy, cpc, cs)) LedgeAt(clx, cly, cfx, cfy, cpc, cs);
+        if (best == int.MaxValue) { Result = $"fail: no brick ledge by the Old Man ({string.Join("; ", why.GetRange(0, Math.Min(6, why.Count)))})"; return; }
+        note = $"ledge {WrSkel.LedgeX},{WrSkel.LedgeRow} (throw at {WrSkel.ThrowX}), floor {WrSkel.WaitX},{WrSkel.Floor} on {TileID.Search.GetName(Main.tile[WrSkel.WaitX, WrSkel.Floor + 1].TileType)}, pillar {WrSkel.Pillar}, platform rows [{string.Join(",", WrSkel.Rows)}] x{WrSkel.Width} (Old Man {ox},{oy})";
+        Nav.Log?.Invoke("wr setup: " + note);
+    }
+
+    private static void LedgeAt(int lx, int ly, int fx, int fy, int pc, int s)
+    {
+        WrSkel.LedgeX = lx;
+        WrSkel.LedgeRow = ly;
+        WrSkel.Floor = fy;
+        WrSkel.Pillar = pc;
+        WrSkel.Dir = s;
+        WrSkel.Width = Math.Abs(lx - pc) - 1;
+        WrSkel.ThrowX = lx;
+        foreach (int k in new[] { 4, 3, 2, 1 })
         {
-            int from = ox + d * 2;
-            while (Math.Abs(from - ox) < 40 && Dungeonish(from)) from += d;
-            for (int x = from; Math.Abs(x - ox) < 60; x += d)
-            {
-                int f = Ground(x, oy);
-                if (f < 0 || !Open(x, d, f)) continue;
-                // The pillar on the far side, the platforms reaching back toward the Old Man: coming from his door the
-                // pilot walks straight under the ledge (wr0: a pillar on the near side was a 16-row wall in the way).
-                WrSkel.Floor = f;
-                WrSkel.Pillar = x + d * WrSkel.Width;
-                WrSkel.Dir = -d;
-                note = $"pillar {x}, platforms {WrSkel.Col(1)}..{WrSkel.Col(WrSkel.Width)}, floor row {f}, top ledge row {WrSkel.PlatformRow(WrSkel.Levels)} (Old Man {ox},{oy})";
-                Nav.Log?.Invoke("wr setup: " + note);
-                return;
-            }
+            int tx = lx + s * k;
+            if (Main.tileDungeon[Main.tile[tx, ly].TileType] && Main.tile[tx, ly].HasTile && !Navigator.SolidTile(tx, ly - 1) && !Navigator.SolidTile(tx, ly - 2)
+                && Enumerable.Range(1, k).All(j => Navigator.SolidTile(lx + s * j, ly))) { WrSkel.ThrowX = tx; break; }
         }
-        Result = "fail: no open spot by the Old Man";
+        int h = fy - (ly - 1), n = (h + 3) / 4;
+        WrSkel.Rows = new int[n];
+        for (int k = 1; k <= n; k++) WrSkel.Rows[k - 1] = fy + 1 - (int)Math.Round(k * h / (double)n);
+    }
+
+    /// <summary>No solid tile or liquid in columns a..b (either order), rows top..bottom.</summary>
+    private static bool Clear(int a, int b, int top, int bottom)
+    {
+        for (int x = Math.Min(a, b); x <= Math.Max(a, b); x++)
+        for (int y = top; y <= bottom; y++)
+            if (!WorldGen.InWorld(x, y, 20) || Navigator.SolidTile(x, y) || Main.tile[x, y].LiquidAmount > 0) return false;
+        return true;
     }
 
     private bool Dungeonish(int x)
@@ -120,19 +192,6 @@ internal sealed class WrSetupTask : Step
             foreach (int y in new[] { near + k, near - k })
                 if (WorldGen.InWorld(x, y, 30) && !Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && Navigator.SolidTile(x, y + 1) && Main.tile[x, y].LiquidAmount == 0) return y;
         return -1;
-    }
-
-    /// <summary>The pillar column and Width platform columns: floor within a row of f, no solid tile 18 rows up, no liquid.</summary>
-    private static bool Open(int x, int d, int f)
-    {
-        for (int i = 0; i <= WrSkel.Width; i++)
-        {
-            int c = x + d * i;
-            if (Math.Abs(Ground(c, f) - f) > 1) return false;
-            for (int y = f - 18; y <= f; y++)
-                if (Navigator.SolidTile(c, y) || Main.tile[c, y].LiquidAmount > 0 || Main.tile[c, y].HasTile && TileID.Sets.Platforms[Main.tile[c, y].TileType]) return false;
-        }
-        return true;
     }
 
     public override void Control(Player p)
@@ -156,13 +215,13 @@ internal sealed class WrSetupTask : Step
             if (me.Y >= WrSkel.Floor && Navigator.Grounded(p) || ++jumpTicks > 240) back = true;
             return;
         }
-        int stand = WrSkel.StandRow(level), sx = WrSkel.Col(2);
+        int stand = WrSkel.StandRow(level), sx = WrSkel.Climb;
         // Far from the build column (on the floor, coming from the Old Man): walk there first.
         if (Math.Abs(p.Center.X / 16f - (sx + 0.5f)) > 6f)
         {
             if (Nav.Goal is not BoxGoal g || g.X0 != sx) Nav.SetGoal(new BoxGoal(sx, WrSkel.Floor, sx, WrSkel.Floor));
             Nav.Control(p);
-            if (Nav.Failure != null) Result = $"fail: cannot reach the build column: {Nav.Failure}";
+            if (Nav.Failure != null) Result = $"fail: cannot reach the ledge's floor: {Nav.Failure}";
             return;
         }
         // Off the level being built: get onto it (from the floor or the level below).
@@ -187,17 +246,7 @@ internal sealed class WrSetupTask : Step
             jumpTicks = 0;
             return;
         }
-        int next = WrSkel.PlatformRow(level + 1);
-        Point? cell = null;
-        bool platform = false;
-        for (int y = stand; y >= next && cell == null; y--)
-            if (!Navigator.SolidTile(WrSkel.Pillar, y) && !bad.Contains(new Point(WrSkel.Pillar, y))) cell = new Point(WrSkel.Pillar, y);
-        for (int i = 1; i <= WrSkel.Width && cell == null; i++)
-        {
-            Point c = new(WrSkel.Col(i), next);
-            Tile t = Main.tile[c.X, c.Y];
-            if (!(t.HasTile && TileID.Sets.Platforms[t.TileType]) && !bad.Contains(c)) { cell = c; platform = true; }
-        }
+        Point? cell = WrSkel.Missing(level, bad, out bool platform);
         if (cell == null)
         {
             level++;
@@ -206,15 +255,7 @@ internal sealed class WrSetupTask : Step
         if (current != cell) { current = cell; cellTicks = 0; }
         if (++cellTicks > 240) { bad.Add(cell.Value); return; }
         Brake(p);
-        int slot = platform ? Kit.PlatformSlot : Kit.BlockSlot;
-        if (platform ? p.inventory[slot].type != ItemID.WoodPlatform || p.inventory[slot].stack <= 0 : Kit.Blocks(p) <= 0)
-        {
-            Bag.RefillBlocks(p);
-            if (platform ? p.inventory[slot].stack <= 0 : Kit.Blocks(p) <= 0) { Result = $"fail: out of {(platform ? "platforms" : "blocks")}"; return; }
-        }
-        if (p.itemAnimation == 0) p.selectedItem = slot;
-        Navigator.Aim(cell.Value);
-        p.controlUseItem = p.selectedItem == slot;
+        if (!WrSkel.Place(p, cell.Value, platform)) Result = $"fail: out of {(platform ? "platforms" : "blocks")}";
     }
 
     public override bool UsesItem => true;
