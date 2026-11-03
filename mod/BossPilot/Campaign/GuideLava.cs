@@ -27,11 +27,21 @@ internal sealed class GuideHomeTask : Step
         // Home kept and in the room (he teleported in while the pilot was away): nothing to do; MoveTownNPC refuses a room
         // he already holds (wr_s47_1: "home refused", then the run went on with him at home).
         bool ok = was && GuideLavaTask.InHouse(g) || Assign(g, h);
+        // Refused as occupied (f19: "score -1 occupied True" on both refusals): whose home the room is. The Guide's own (his
+        // home tile in the room but off the check's 6 tiles) is a home already set: he teleports in on a night as any.
+        string occupant = "";
+        if (!ok)
+            foreach (NPC n in Main.npc)
+                if (n.active && n.townNPC && !n.homeless && n.homeTileX >= h.X - 1 && n.homeTileX <= h.X + 10 && n.homeTileY >= h.Y - 6 && n.homeTileY <= h.Y + 2)
+                {
+                    occupant = $", the room is {n.TypeName}'s (home {n.homeTileX},{n.homeTileY})";
+                    if (n.whoAmI == g.whoAmI) ok = true;
+                }
         note = $"Guide #{g.whoAmI} at {g.Center / 16f} ({(GuideLavaTask.InHouse(g) ? "in the house" : "not in the house")}, home {(was ? "kept" : "lost")}): home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason}; "
             + $"chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")}; "
             // MoveTownNPC past the room check: ScoreRoom's score, the room held by another NPC, evil, a stinkbug (f16-f18: 11
             // refusals with every need met and no failure reason).
-            + $"score {WorldGen.hiScore} occupied {HouseTask.Flag("roomOccupied")} evil {HouseTask.Flag("roomEvil")} stinkbug {HouseTask.Flag("roomHasStinkbug")})";
+            + $"score {WorldGen.hiScore} occupied {HouseTask.Flag("roomOccupied")} evil {HouseTask.Flag("roomEvil")} stinkbug {HouseTask.Flag("roomHasStinkbug")}){occupant}";
         Nav.Log?.Invoke(note);
         Result = ok ? "success" : "fail: the hell house is no room for the Guide";
     }

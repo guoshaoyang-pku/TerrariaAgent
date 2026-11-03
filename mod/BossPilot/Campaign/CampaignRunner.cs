@@ -1487,6 +1487,14 @@ public sealed class CampaignRunner
                     for (int hi = 1; hi < W; hi++) if (cost[len, hi] < cost[len, end]) end = hi;
                     var rows = new int[len + 1];
                     for (int k = len, hi = end; k >= 0; k--) { rows[k] = feet - H + hi; hi = from[k, hi]; }
+                    // Flat (no bridge_steps): the height free down toward the lava sea (WofSiteTask.BestBridge: the descent
+                    // costed per row, the Wall's mouth fit; w_shaft offline on f18: the landing's own height 39-65 rows off).
+                    if (!steps)
+                    {
+                        var (bc, brow, boff) = WofSiteTask.BestBridge(start, side, feet, len, miner);
+                        for (int k = 0; k <= len; k++) rows[k] = brow;
+                        Console.WriteLine($"[BossPilot] campaign: bridge height {brow} ({brow - feet:+#;-#;0} from the landing), mouth max {boff} off, cost {bc:F0}");
+                    }
                     int x0 = Math.Min(start, start + side * len), x1 = Math.Max(start, start + side * len);
                     var heights = new int[x1 - x0 + 1];
                     int open = 0, mineCells = 0;

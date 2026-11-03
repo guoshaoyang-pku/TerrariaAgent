@@ -2135,34 +2135,61 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     public bool ByLanding;
     public static string LandingNote;
 
-    private static (float cost, int landing, int maxOff) ScoreColumn(int c, int len, Miner miner)
+    /// <summary>
+    /// The best flat bridge from `start` toward `side` for a pilot landed at row `landing`: every row from 3 over it down to
+    /// just over the lava sea (60 at most), each costed as the bridge it makes (a cell to lay 1, a body cell to mine 12 +
+    /// its dig time, lava 200, the Wall's predicted mouth past 4 rows off the stick landings 30 a row, every 8th column) plus
+    /// the way there from the landing (down: 15 a row, lava in the shaft 200 a cell to seal, its cells' dig time; up: 10 a
+    /// row of pillar). Rows over the lava sea fit by themselves: the lava is the Wall's floor (liquid counts in its scan).
+    /// </summary>
+    internal static (float cost, int row, int maxOff) BestBridge(int start, int side, int landing, int len, Miner miner)
+    {
+        float best = float.MaxValue; int br = landing, bo = 0;
+        for (int r = landing - 3; r <= landing + 60; r++)
+        {
+            Tile s0 = Main.tile[start, r];
+            if (s0.LiquidAmount > 0 && s0.LiquidType == LiquidID.Lava && !Navigator.SolidTile(start, r)) break;
+            float cost = r >= landing ? (r - landing) * 15f : (landing - r) * 10f;
+            for (int y = landing; y < r; y++)
+            {
+                Tile t = Main.tile[start, y];
+                if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava) cost += 200;
+                else if (Navigator.SolidTile(start, y)) { int tk = miner.Ticks(start, y); cost += tk < 0 ? 400 : tk / 10f; }
+            }
+            int maxOff = 0;
+            for (int k = 0; k <= len && cost < best; k++)
+            {
+                int x = start + side * k;
+                Tile t = Main.tile[x, r];
+                if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava && !Navigator.SolidTile(x, r)) cost += 200;
+                else if (!Navigator.SolidTile(x, r)) cost += 1;
+                for (int yy = r - 3; yy < r; yy++)
+                {
+                    if (!Navigator.SolidTile(x, yy)) { if (Main.tile[x, yy].LiquidAmount > 0 && Main.tile[x, yy].LiquidType == LiquidID.Lava) cost += 200; continue; }
+                    if (Main.tile[x, yy].TileType == TileID.Hellstone) { cost += 400; continue; }
+                    int tk = miner.Ticks(x, yy);
+                    cost += tk < 0 ? 400 : 12 + tk / 10f;
+                }
+                if (k % 8 == 0)
+                {
+                    int off = Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, r) - (r - 6));
+                    maxOff = Math.Max(maxOff, off);
+                    cost += Math.Max(0, off - 4) * 30f;
+                }
+            }
+            if (cost < best) { best = cost; br = r; bo = maxOff; }
+        }
+        return (best, br, bo);
+    }
+
+    private static (float cost, int landing, int row, int maxOff) ScoreColumn(int c, int len, Miner miner)
     {
         int y = Main.UnderworldLayer - 20;
         while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
-        if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, 0);
-        int r = y, side = c >= Main.maxTilesX / 2 ? -1 : 1, start = c + side * 2;
-        float cost = 0;
-        int maxOff = 0;
-        for (int k = 0; k <= len; k++)
-        {
-            int x = start + side * k;
-            Tile t = Main.tile[x, r];
-            if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava && !Navigator.SolidTile(x, r)) cost += 200;
-            else if (!Navigator.SolidTile(x, r)) cost += 1;
-            for (int yy = r - 3; yy < r; yy++)
-            {
-                if (!Navigator.SolidTile(x, yy)) { if (Main.tile[x, yy].LiquidAmount > 0 && Main.tile[x, yy].LiquidType == LiquidID.Lava) cost += 200; continue; }
-                int tk = miner.Ticks(x, yy);
-                cost += tk < 0 ? 400 : 12 + tk / 10f;
-            }
-            if (k % 8 == 0)
-            {
-                int off = Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, r) - (r - 6));
-                maxOff = Math.Max(maxOff, off);
-                cost += Math.Max(0, off - 4) * 30f;
-            }
-        }
-        return (cost, r, maxOff);
+        if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, y, 0);
+        int side = c >= Main.maxTilesX / 2 ? -1 : 1;
+        var (cost, r, off) = BestBridge(c + side * 2, side, y, len, miner);
+        return (cost, y, r, off);
     }
 
     public override void Start(Player p)
@@ -2171,21 +2198,21 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
         {
             var miner = new Miner(p, p.inventory[Kit.PickSlot]);
             int px = (int)(p.Center.X / 16f);
-            float best = float.MaxValue; int bc = px, bl = 0, bo = 0;
+            float best = float.MaxValue; int bc = px, bl = 0, br = 0, bo = 0;
             var line = new System.Text.StringBuilder();
             for (int c = Math.Max(60, px - 150); c <= Math.Min(Main.maxTilesX - 60, px + 150); c += 3)
             {
-                var (cost, landing, off) = ScoreColumn(c, length, miner);
+                var (cost, landing, row, off) = ScoreColumn(c, length, miner);
                 if (cost == float.MaxValue) continue;
                 // The surface walk (2 a column) and the shaft's uncut blocks (the hellevator stalls on them: 300 each).
                 cost += Math.Abs(c - px) * 2f + Uncut(c) * 300f;
-                if ((c - px) % 30 == 0) line.Append($" {c}:{off}/{cost:F0}");
-                if (cost < best) { best = cost; bc = c; bl = landing; bo = off; }
+                if ((c - px) % 30 == 0) line.Append($" {c}:{row - landing:+#;-#;0}/{off}/{cost:F0}");
+                if (cost < best) { best = cost; bc = c; bl = landing; br = row; bo = off; }
             }
             column = bc;
-            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge mouth max {bo} rows off, cost {best:F0}";
+            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge row {br} ({br - bl:+#;-#;0}), mouth max {bo} rows off, cost {best:F0}";
             note = LandingNote;
-            Console.WriteLine($"[BossPilot] wof shaft by landing: {note}; samples (column:off/cost){line}");
+            Console.WriteLine($"[BossPilot] wof shaft by landing: {note}; samples (column:down/off/cost){line}");
             int g0 = Landmarks.GroundY(column);
             Nav.SetGoal(new BoxGoal(column - 1, g0 - 1, column + 1, g0 - 1));
             return;
