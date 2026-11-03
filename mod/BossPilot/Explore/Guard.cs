@@ -631,9 +631,19 @@ internal sealed class Guard
         if (falling++ % 10 == 0)
         {
             fallGoal = null;
-            for (int d = 1; d <= 30 && fallGoal == null; d++)
-            foreach (int x in new[] { x0 - d, x1 + d })
+            // Not past a wall the body cannot drift through (bx0 s55_2: ground 2 columns east behind a shaft wall, 24
+            // entries): a column solid anywhere from the head to the feet ends that side.
+            bool openL = true, openR = true;
+            for (int d = 1; d <= 30 && fallGoal == null && (openL || openR); d++)
+            foreach (int side in new[] { -1, 1 })
+            {
+                int x = side < 0 ? x0 - d : x1 + d;
+                if (side < 0 ? !openL : !openR) continue;
+                bool wall = false;
+                for (int y = fy - 3; y < fy && !wall; y++) wall = Navigator.SolidTile(x, y);
+                if (wall) { if (side < 0) openL = false; else openR = false; continue; }
                 if (Landing(x, fy, out bool lava) is int r && !lava && r > 0) { fallGoal = x; break; }
+            }
             if (falling == 1) Log?.Invoke($"guard: falling onto lava {below} rows down at {Navigator.NodeOf(p)}, ground at column {(fallGoal?.ToString() ?? "none")}");
         }
         int umbrella = -1;
