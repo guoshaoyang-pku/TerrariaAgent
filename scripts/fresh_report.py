@@ -105,6 +105,16 @@ def main():
             if v:
                 med = statistics.median(v)
                 print(f"     {k:10s} {len(v):2d} runs  median {mmss(med)}  best {mmss(min(v))}  WR {mmss(WR[k])}  x{med / WR[k]:.1f}")
+        # The hell trip, as the WR's (82 s landing to Recall, 2 hits): the hellevator's end to hl_home's end, the hits on the way.
+        hell_s, hell_hits = [], []
+        for name, rows, summ, out in runs(tag):
+            hv = [r for r in rows if r["segment"] == "x_hellevator"]
+            home = [r for r in rows if r["segment"] == "hl_home" and r["result"] == "success"]
+            if hv and home:
+                hell_s.append(home[-1]["start_s"] + home[-1]["seconds"] - (hv[-1]["start_s"] + hv[-1]["seconds"]))
+                hell_hits.append(sum(r["hits"] for r in rows if r["segment"] in ("w_site", "hl_house", "hl_guide", "hl_home")))
+        if hell_s:
+            print(f"   hell trip (landing to recall; WR 82 s, 2 hits): {len(hell_s)} runs, median {mmss(statistics.median(hell_s))}, best {mmss(min(hell_s))}, hits median {statistics.median(hell_hits)}")
         print(f"   deaths by phase: {dict(deaths)}")
         print(f"   editor grants: {dict(grants)} (items per run: {grant_runs})")
         print("   short steps:")

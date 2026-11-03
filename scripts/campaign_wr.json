@@ -355,6 +355,76 @@
    "_why": "5 Silk = 35 Cobweb: tops up what x_webs and the hellevator's pickups left short (a hold target)"
   },
   {
+   "name": "x_kit_walls",
+   "type": "craft",
+   "item": "DirtWall",
+   "count": 32,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "DirtWall": 32
+   },
+   "_why": "the WR crafts nothing in hell (spawn box built in ~14 s, 82 s landing to Recall): the hell house's walls, bench, chair, two doors and bed made on the surface before the hellevator"
+  },
+  {
+   "name": "x_kit_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1
+   }
+  },
+  {
+   "name": "x_kit_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WoodenChair": 1
+   }
+  },
+  {
+   "name": "x_kit_doors",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 2,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WoodenDoor": 2
+   }
+  },
+  {
+   "name": "x_kit_bed",
+   "type": "craft",
+   "item": "Bed",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "Bed": 1
+   }
+  },
+  {
+   "name": "x_grenades",
+   "type": "buy_dynamite",
+   "item": "Grenade",
+   "count": 60,
+   "sell": [
+    "auto"
+   ],
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow"
+  },
+  {
    "name": "x_hellevator",
    "type": "dyn_hellevator",
    "max_seconds": 900,
@@ -794,6 +864,7 @@
   "dynamite_leg": false,
   "wof_sticks": true,
   "guard": true,
-  "shaft_crystals": true
+  "shaft_crystals": true,
+  "hell_kit_surface": true
  }
 }

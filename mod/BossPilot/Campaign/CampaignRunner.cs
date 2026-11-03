@@ -1353,6 +1353,7 @@ public sealed class CampaignRunner
             case "hell_house":
                 // target: build | home | back | arm (HellHouseTask); built on the Wall of Flesh row's start when there is one.
                 HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
+                HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
             case "dungeon_bones":
                 return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);

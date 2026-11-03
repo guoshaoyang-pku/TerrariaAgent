@@ -578,7 +578,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         {
             // Then the kit the route crafts from iron or lead, here where the anvil and furnace are down (wj_s47: the
             // bow step at home found no anvil and 20 Lead Ore, and Skeletron was fought with the Wooden Bow).
-            while (mode is "build" or "row" && extra < Extras.Length)
+            // Flag hell_kit_surface: the bow, helmet and bucket are the k_ steps' at home (the WR crafts nothing in hell).
+            while (mode is "build" or "row" && !KitOnSurface && extra < Extras.Length)
             {
                 int[] alts = Extras[extra++];
                 if (alts.Any(a => Bag.Count(p, a) > 0)) continue;
@@ -627,6 +628,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     /// <summary>Route flag house_shell: the house's frame (floor gaps, both door columns, the roof) in blocks first,
     /// around the pilot, the crafting then done inside it; the door cells mined out again before the build.</summary>
     public static bool ShellFirst;
+    /// <summary>Route flag hell_kit_surface: the house's pieces are crafted on the surface (x_kit_ steps), none in hell.</summary>
+    public static bool KitOnSurface;
     private bool shellUp;
     private int shellHits0 = -1;
 
