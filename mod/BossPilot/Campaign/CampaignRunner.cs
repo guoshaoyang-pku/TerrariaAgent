@@ -633,6 +633,12 @@ public sealed class CampaignRunner
             cur.Combat.Threats.Build(p);
             return;
         }
+        // Guarded: falling onto lava, the Umbrella and a drift to ground first.
+        if (cur.Guard != null && cur.Guard.LavaFall(p, slot => Bag.Hold(p, slot)))
+        {
+            cur.Combat.Threats.Build(p);
+            return;
+        }
         if (cur.Exec is HellBridgeTask hb && hb.Retreat(p))
         {
             cur.Combat.Threats.Build(p);

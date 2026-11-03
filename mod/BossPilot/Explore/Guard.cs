@@ -613,6 +613,60 @@ internal sealed class Guard
         return true;
     }
 
+    /// <summary>
+    /// Falling onto lava, before anything else: the Umbrella held (slow fall), steering for the nearest column whose
+    /// drop ends on solid ground, the double jump spent near the surface. wk0 (the WR's kit in hl_house): half of 89
+    /// lava deaths were drops of 10-30 rows onto a lava lake, knocked off a bridge's head or out of the shaft's foot, with
+    /// no reflex (the navigator's runs only on its own plan, not in a fight). `hold` selects a bag slot. True while it
+    /// holds the controls.
+    /// </summary>
+    public bool LavaFall(Player p, Func<int, int> hold)
+    {
+        if (p.lavaImmune || p.velocity.Y <= 1f || Navigator.Grounded(p) || p.lavaWet || p.mount.Active) { falling = 0; return false; }
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), fy = (int)(p.Bottom.Y / 16f);
+        int below = int.MaxValue;
+        for (int x = x0; x <= x1; x++) below = Math.Min(below, Landing(x, fy, out bool lava) is int r && lava ? r : int.MaxValue);
+        if (below == int.MaxValue) { falling = 0; return false; }
+        // The nearest column that lands on ground, every 10 ticks (the drift needs no more).
+        if (falling++ % 10 == 0)
+        {
+            fallGoal = null;
+            for (int d = 1; d <= 30 && fallGoal == null; d++)
+            foreach (int x in new[] { x0 - d, x1 + d })
+                if (Landing(x, fy, out bool lava) is int r && !lava && r > 0) { fallGoal = x; break; }
+            if (falling == 1) Log?.Invoke($"guard: falling onto lava {below} rows down at {Navigator.NodeOf(p)}, ground at column {(fallGoal?.ToString() ?? "none")}");
+        }
+        int umbrella = -1;
+        for (int i = 0; i < 50 && umbrella < 0; i++)
+            if (p.inventory[i].type == ItemID.Umbrella) umbrella = i;
+        if (umbrella >= 0 && p.itemAnimation == 0 && p.inventory[p.selectedItem].type != ItemID.Umbrella) hold(umbrella);
+        p.controlUseItem = false;
+        float dx = fallGoal is int g ? g + 0.5f - p.Center.X / 16f : 0f;
+        p.controlLeft = dx < -0.3f;
+        p.controlRight = dx > 0.3f;
+        p.controlDown = false;
+        // The double jump close over the lava (height to drift on), a fresh press.
+        p.controlJump = below <= 6 && p.AnyExtraJumpUsable() && p.releaseJump;
+        return true;
+    }
+
+    private int falling;
+    private int? fallGoal;
+
+    /// <summary>Rows down from `fy` to the first solid tile or lava in column x (up to 60), and whether it is lava.</summary>
+    private static int? Landing(int x, int fy, out bool lava)
+    {
+        lava = false;
+        for (int y = fy; y < fy + 60; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 10)) return null;
+            Tile t = Main.tile[x, y];
+            if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava) { lava = true; return y - fy; }
+            if (Navigator.SolidTile(x, y) || t.HasTile && TileID.Sets.Platforms[t.TileType]) return y - fy;
+        }
+        return null;
+    }
+
     private Point? dryGoal;
     private int inLava;
 
