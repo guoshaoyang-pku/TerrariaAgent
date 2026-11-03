@@ -56,7 +56,11 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
 
     /// <summary>The door column on the hellevator's side (the shaft is dug from the spawn column): the way in and out.
     /// On the row: the back door.</summary>
-    private int DoorX => RowSide != 0 ? (RowSide > 0 ? x0 : x0 + 9) : Main.spawnTileX < x0 + 5 ? x0 : x0 + 9;
+    // The way in and out from the shaft (vented by `home`, walked back through by `back`): on the WR's bridge (flag fast_lay:
+    // the bridge laid from the landing first, the house on its start) the shaft is on the row's side, so it is the front
+    // door (bf bench: 8 of 16 w_hell "to the back door: no path", the back door on the far side of the house).
+    private int DoorX => RowSide != 0 ? (HellBridgeTask.FastLay ? (RowSide > 0 ? x0 + 9 : x0) : RowSide > 0 ? x0 : x0 + 9)
+        : Main.spawnTileX < x0 + 5 ? x0 : x0 + 9;
 
     /// <summary>Where the pilot stands inside, away from the door.</summary>
     private int InsideX => DoorX == x0 ? x0 + 6 : x0 + 3;
