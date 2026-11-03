@@ -591,6 +591,91 @@ internal sealed class Guard
     public int Vetoes => vetoes;
 
     /// <summary>
+    /// In lava, out before anything else (hb0 w_row bench: 12 of 50 deaths, every one from 140-160 life ten seconds
+    /// earlier: a Burning Sphere's knock or a fall put the pilot in a lava pool and the fight kept it there, 78 a touch
+    /// every 40 ticks). Toward the nearest cell it can stand on dry (ground under, two rows of air, no liquid) within 14
+    /// tiles, preferring up and the side it is already moving; the jump key pressed every other tick (a fresh press each
+    /// time the game allows one, liquid or ground); a healing potion when one is ready. True while it holds the controls.
+    /// </summary>
+    public bool LavaEscape(Player p)
+    {
+        if (!p.lavaWet || p.lavaImmune || p.dead) { dryGoal = null; inLava = 0; return false; }
+        if (inLava++ == 0) Log?.Invoke($"guard: in lava at {Navigator.NodeOf(p)}, life {p.statLife}");
+        if (dryGoal == null || inLava % 20 == 0) dryGoal = DryCell(p);
+        Point me = Navigator.NodeOf(p);
+        float tx = dryGoal is Point t ? t.X + 0.5f : me.X + (p.velocity.X >= 0f ? 3 : -3);
+        float dx = tx - p.Center.X / 16f;
+        p.controlLeft = dx < -0.3f;
+        p.controlRight = dx > 0.3f;
+        p.controlDown = false;
+        p.controlJump = inLava % 2 == 0 || p.jump > 0;
+        if (p.statLife < p.statLifeMax2 * 0.6f && p.potionDelay == 0 && !p.HasBuff(BuffID.PotionSickness)) p.QuickHeal();
+        return true;
+    }
+
+    private Point? dryGoal;
+    private int inLava;
+
+    /// <summary>
+    /// A rail on the lava side in a fight (hb0/hb1 w_row bench: 19 of 24 lava deaths began with a hit's knock while the
+    /// pilot stood on ground beside a pool; the fight's OverLava stand-off keeps footing but not the knock): with lava
+    /// within 3 columns at or below foot level on one side, up to three bag blocks in the column just past the pilot on
+    /// that side: under it when that is open (the anchor), then at the feet and the chest. True while it places one
+    /// (the fight's attack waits a tick or so; dodges stay off over lava anyway).
+    /// </summary>
+    public bool Rail(Player p)
+    {
+        if (p.lavaImmune || p.velocity.Y != 0f || Kit.Blocks(p) <= 0) return false;
+        Point me = Navigator.NodeOf(p);
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        foreach (int side in new[] { -1, 1 })
+        {
+            bool lava = false;
+            for (int k = 1; k <= 3 && !lava; k++)
+            for (int y = me.Y; y <= me.Y + 3 && !lava; y++)
+            {
+                Tile t = Main.tile[(side > 0 ? x1 : x0) + side * k, y];
+                lava = t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava;
+            }
+            if (!lava) continue;
+            int rc = side > 0 ? x1 + 1 : x0 - 1;
+            foreach (int y in new[] { me.Y + 1, me.Y, me.Y - 1 })
+            {
+                if (Navigator.SolidTile(rc, y) || railTried.Contains(new Point(rc, y))) continue;
+                if (++railTicks > 30) { railTried.Add(new Point(rc, y)); railTicks = 0; return false; }
+                if (railTicks == 1) Log?.Invoke($"guard: rail at {rc},{y} (lava on the {(side > 0 ? "right" : "left")})");
+                if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+                Navigator.Aim(new Point(rc, y));
+                p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+                p.controlLeft = p.controlRight = p.controlJump = false;
+                return true;
+            }
+        }
+        railTicks = 0;
+        return false;
+    }
+
+    private int railTicks;
+    private readonly HashSet<Point> railTried = [];
+
+    /// <summary>The nearest dry standing cell (see <see cref="LavaEscape"/>), up weighted lighter than down.</summary>
+    private static Point? DryCell(Player p)
+    {
+        Point me = Navigator.NodeOf(p);
+        Point? best = null;
+        float bestCost = float.MaxValue;
+        for (int x = me.X - 14; x <= me.X + 14; x++)
+        for (int y = me.Y - 14; y <= me.Y + 6; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 10) || !Navigator.SolidTile(x, y + 1) || Navigator.SolidTile(x, y) || Navigator.SolidTile(x, y - 1)) continue;
+            if (Main.tile[x, y].LiquidAmount > 0 || Main.tile[x, y - 1].LiquidAmount > 0) continue;
+            float cost = Math.Abs(x - me.X) + (y < me.Y ? 0.7f : 1.5f) * Math.Abs(y - me.Y) - (Math.Sign(x - me.X) == Math.Sign(p.velocity.X) ? 1f : 0f);
+            if (cost < bestCost) { bestCost = cost; best = new Point(x, y); }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// After the step's (or the fight's) controls are set, before the game reads them: rolls the next 40 ticks with the
     /// controls held, and with them let go (no left, right or jump), through the kinematic model on the live map. When
     /// holding them ends in lava, on hurt tiles, or in a fall that would leave under 10 life, and letting go is safer,

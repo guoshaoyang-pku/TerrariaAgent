@@ -441,7 +441,10 @@ internal sealed class Combat
             // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.
             bool close = Math.Abs(soon.X - body.X) - soon.HW < 36f && soon.Y + soon.HH > body.Y - 50f && soon.Y - soon.HH < body.Y + 30f;
             bool useSword = sword && close && !t.Turret && p.CanHit(n);
-            bool shot = bow && (spare || n.type == NPCID.VoodooDemon);
+            bool shot = bow && (spare || n.type == NPCID.VoodooDemon || n.type == NPCID.BurningSphere);
+            // A Burning Sphere has 1 life: the first thing to reach it kills it, so the arrow (hb0 w_row: the weapon slot's
+            // Wooden Boomerang, picked at point blank for its 30/s, hit after the sphere did; 13 of 50 deaths).
+            if (n.type == NPCID.BurningSphere && shot) useSword = false;
             // In swing reach the sword only when it out-damages the bow on this target: a Wooden Sword's 4 a swing on
             // a Zombie (6 defense) traded 14 a hit for 11 swings and lost every night at 100 life (wrn5, b0: 7 deaths
             // at the hellevator's top); point-blank arrows or knives do half again as much and push it off.
@@ -466,7 +469,8 @@ internal sealed class Combat
             else continue;
             // A Fire Imp in line first: it teleports beside the pilot and keeps casting Burning Spheres while it lives
             // (wb0, w_row: spheres 4 of 12 hell deaths, its own hits 1), whatever bat is nearer.
-            float score = Math.Min(t.Contact, 200) * 8f + d - (n.type == NPCID.MartianProbe ? 5000f : n.type == NPCID.FireImp ? 1600f : 0f);
+            // Its spheres before the imp itself: each is one arrow, and each that lands is ~27 and On Fire.
+            float score = Math.Min(t.Contact, 200) * 8f + d - (n.type == NPCID.MartianProbe ? 5000f : n.type == NPCID.BurningSphere ? 2400f : n.type == NPCID.FireImp ? 1600f : 0f);
             if (score < bestScore)
             {
                 bestScore = score;

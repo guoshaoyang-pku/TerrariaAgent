@@ -610,6 +610,12 @@ public sealed class CampaignRunner
             rescue.Control(p);
             return;
         }
+        // Guarded: in lava, out first (the fight, the step and a retreat all wait).
+        if (cur.Guard != null && cur.Guard.LavaEscape(p))
+        {
+            cur.Combat.Threats.Build(p);
+            return;
+        }
         if (cur.Exec is HellBridgeTask hb && hb.Retreat(p))
         {
             cur.Combat.Threats.Build(p);
@@ -633,6 +639,12 @@ public sealed class CampaignRunner
         }
         if (cur.Fighting)
         {
+            // Guarded: a rail on the lava side first (a knock into a pool from 140 life is a death).
+            if (cur.Guard != null && cur.Guard.Rail(p))
+            {
+                cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
+                return;
+            }
             cur.Combat.Fight(p);
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             cur.Guard?.Veto(p);
