@@ -478,14 +478,14 @@ public sealed class DynamiteWall : BossPlan
     /// way, span clamped to UnderworldLayer+10..+80 and at least 10 rows), iterated from the row
     /// 6 over the bridge to its fixed point.
     /// </summary>
-    internal static int Mouth(int x, int r, int thick = 1)
+    internal static int Mouth(int x, int r, int thick = 1, int roof = -1, int roofRows = 0)
     {
         int lo = Main.UnderworldLayer + 10, hi = lo + 70;
         int c = r - 6;
         for (int it = 0; it < 4; it++)
         {
-            int bottom = Scan(x, r, c + 7, +1, lo, hi, thick) + 4;
-            int top = Scan(x, r, c - 7, -1, lo, hi, thick) - 4;
+            int bottom = Scan(x, r, c + 7, +1, lo, hi, thick, roof, roofRows) + 4;
+            int top = Scan(x, r, c - 7, -1, lo, hi, thick, roof, roofRows) - 4;
             bottom = Math.Clamp(bottom, lo, hi);
             top = Math.Clamp(top, lo, hi);
             if (top > bottom - 10) top = bottom - 10;
@@ -496,7 +496,7 @@ public sealed class DynamiteWall : BossPlan
         return c;
     }
 
-    private static int Scan(int x, int r, int from, int step, int lo, int hi, int thick = 1)
+    private static int Scan(int x, int r, int from, int step, int lo, int hi, int thick = 1, int roof = -1, int roofRows = 0)
     {
         int cells = 0, y = from;
         while (cells < 15)
@@ -507,7 +507,7 @@ public sealed class DynamiteWall : BossPlan
             if (step < 0 && y < lo) return lo;
             for (int i = x; i <= x + 6; i++)
             {
-                if (y >= r && y < r + thick) { cells++; continue; } // the bridge's rows: solid once laid
+                if (y >= r && y < r + thick || roof >= 0 && y >= roof && y < roof + roofRows) { cells++; continue; } // the bridge's (and a roof's) rows: solid once laid
                 Tile t = Main.tile[i, y];
                 if (t.HasTile && Main.tileSolid[t.TileType] || t.LiquidAmount > 0) cells++;
             }

@@ -1365,6 +1365,7 @@ public sealed class CampaignRunner
                 return new StubStep(s.Label, s.Target);
             case "wof_site":
                 WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
                 return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here") { ByLanding = s.Target == "landing" };
             case "require":
@@ -1381,6 +1382,7 @@ public sealed class CampaignRunner
                 return new LavaFillTask(() => hellRow ?? WofRow.Last);
             case "dig_row":
                 WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 // hl_dig: landed off w_shaft's column (the navigating hellevator: bs2, 4-118 columns off on 12 of 18), the plan
                 // made again from where the pilot stands, its column the shaft and the best row from its feet.
                 if (s.Target != "hell" && (hellRow ?? WofRow.Last) is RowPlan dp && dp.Shaft > 0 && Math.Abs(p.Center.X / 16f - (dp.Shaft + 1)) > 3
@@ -1395,6 +1397,7 @@ public sealed class CampaignRunner
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
                 WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
                 HellBridgeTask.ThickBridge = job.Flags.GetValueOrDefault("thick_bridge");
                 // The WR's arena (flag short_row): a short dirt row out of the box's front door at its floor's level, toward
@@ -1557,6 +1560,7 @@ public sealed class CampaignRunner
                 HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
             HellHouseTask.RunwayCenter = job.Flags.GetValueOrDefault("runway_center");
             WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
             HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
             case "dungeon_loot":

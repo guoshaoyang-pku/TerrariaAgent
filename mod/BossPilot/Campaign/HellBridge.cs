@@ -2145,6 +2145,8 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     /// <summary>The deepest bridge row under the landing (flags descent_10/20/30; 60 without: bs3, rows over the lava sea
     /// laid 3 of 18).</summary>
     internal static int MaxDescent = 60;
+    /// <summary>Route flag bridge_roof: the bridge's height scored for its roofed first 60 cells.</summary>
+    internal static bool Roof;
 
     internal static (float cost, int row, int maxOff) BestBridge(int start, int side, int landing, int len, Miner miner)
     {
@@ -2176,9 +2178,12 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
                 }
                 if (k % 8 == 0)
                 {
-                    int off = Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, r) - (r - 6));
-                    maxOff = Math.Max(maxOff, off);
-                    cost += Math.Max(0, off - 4) * 30f;
+                    // Flag bridge_roof: the fight's first 60 cells with the bridge 5 thick and a 3-row roof at r-16..r-14
+                    // (built by hl_thick and hl_roof); past them the bridge as it is, at a third of the weight.
+                    bool roofed = Roof && k <= 60;
+                    int off = Math.Abs((roofed ? Common.Tactics.DynamiteWall.Mouth(x - 3, r, 5, r - 16, 3) : Common.Tactics.DynamiteWall.Mouth(x - 3, r)) - (r - 6));
+                    if (!Roof || roofed) maxOff = Math.Max(maxOff, off);
+                    cost += Math.Max(0, off - 4) * (Roof && !roofed ? 10f : 30f);
                 }
             }
             if (cost < best) { best = cost; br = r; bo = maxOff; }
@@ -2222,7 +2227,15 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
                 Plan = new RowPlan { Row = br, Start = st, X0 = Math.Min(st, st + sd * length), X1 = Math.Max(st, st + sd * length), ThrowX = st + sd * (length + 2), Shaft = bc };
                 WofRow.Last = Plan;
             }
-            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge row {br} ({br - bl:+#;-#;0}), mouth max {bo} rows off, cost {best:F0}";
+            // The fight's first 60 cells with the bridge 5 rows thick (r..r+4) and a 3-row roof at r-16..r-14 (the scans skip 7 rows
+            // each side of the center: solid from c+8 and up from c-8 for a center at r-6): the floor
+            // scan stops at the bridge (r+6), the ceiling scan at the roof (r-18), the mouth between at r-6.
+            int roofOff = 0;
+            {
+                int sd = bc >= Main.maxTilesX / 2 ? -1 : 1, st = bc + sd * 2;
+                for (int k = 0; k <= 60; k += 5) roofOff = Math.Max(roofOff, Math.Abs(Common.Tactics.DynamiteWall.Mouth(st + sd * k - 3, br, 5, br - 16, 3) - (br - 6)));
+            }
+            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge row {br} ({br - bl:+#;-#;0}), mouth max {bo} rows off, cost {best:F0}; with the roof over the first 60: max {roofOff} off";
             note = LandingNote;
             Console.WriteLine($"[BossPilot] wof shaft by landing: {note}; samples (column:down/off/cost){line}");
             int g0 = Landmarks.GroundY(column);
