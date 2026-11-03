@@ -731,6 +731,15 @@
    "attempts": 1
   },
   {
+   "name": "k_dloot",
+   "type": "dungeon_loot",
+   "max_seconds": 900,
+   "attempts": 3,
+   "on_death": "k_dloot",
+   "optional": true,
+   "_why": "the WR's dungeon run after Skeletron (docs/kb/wr_runs/dungeon_loot/reference.md, research e18719c): Golden Keys, then the locked Gold Chests for the Cobalt Shield (knockback immunity: most hell lava entries were knockback), Muramasa, Recall Potions; in place of k_bones (nothing in the route used Bone)"
+  },
+  {
    "name": "k_home2",
    "type": "home",
    "max_seconds": 3600,
