@@ -56,8 +56,11 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.armor[1].SetDefaults(b);
             p.armor[2].SetDefaults(l);
         }
+        // "fury": a Molten Fury in the bow slot (the best arrow weapon a pre-Wall route could plausibly make, from
+        // hellstone), after the armor so "ore" still reads the route's own bow.
+        if (armor.Contains("fury")) p.inventory[Kit.BowSlot].SetDefaults(ItemID.MoltenFury);
         p.statLife = p.statLifeMax;
-        note = $"{(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
+        note = $"{(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, bow {p.inventory[Kit.BowSlot].Name}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
