@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Terraria;
 using Terraria.ID;
@@ -163,5 +164,44 @@ public sealed class HarnessLava : ModPlayer
     public override void PostUpdateBuffs()
     {
         if (On && Player.FindBuffIndex(BuffID.ObsidianSkin) < 0) Player.AddBuff(BuffID.ObsidianSkin, 60 * 60 * 10);
+    }
+}
+
+/// <summary>
+/// Harness only: route type "terrain_dump" writes terrain_<x0>.txt in the run's out folder, an ASCII map of the surface
+/// band around the dungeon's entrance (Main.dungeonX +- 260 columns, the surface line - 160 to - 20 rows; Navigator.Dump's
+/// characters plus D dungeon brick), and logs ArenaSites.DungeonRun's pick (Skeletron's arena: where s47's fights die).
+/// </summary>
+internal sealed class TerrainDumpTask(string outDir) : Step
+{
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        int x0 = Math.Max(20, Main.dungeonX - 260), x1 = Math.Min(Main.maxTilesX - 20, Main.dungeonX + 260);
+        int y0 = Math.Max(20, (int)Main.worldSurface - 160), y1 = (int)Main.worldSurface - 20;
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"dungeon {Main.dungeonX},{Main.dungeonY} surface {Main.worldSurface:F0} pilot {(int)(p.Center.X / 16f)},{(int)(p.Center.Y / 16f)} columns {x0}-{x1}\n      ");
+        for (int i = x0; i <= x1; i++) sb.Append(i % 10 == 0 ? (char)('0' + i / 10 % 10) : ' ');
+        sb.Append('\n');
+        for (int j = y0; j <= y1; j++)
+        {
+            sb.Append($"{j,5} ");
+            for (int i = x0; i <= x1; i++)
+            {
+                Tile t = Main.tile[i, j];
+                char c = '.';
+                if (t.LiquidAmount > 0) c = t.LiquidType == LiquidID.Lava ? 'L' : '~';
+                if (t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType]) c = Main.tileDungeon[t.TileType] ? 'D' : Main.tileSolidTop[t.TileType] ? '=' : '#';
+                else if (t.HasTile) c = ',';
+                if (i == (int)(p.Center.X / 16f) && j == (int)(p.Center.Y / 16f)) c = '@';
+                sb.Append(c);
+            }
+            sb.Append('\n');
+        }
+        System.IO.File.WriteAllText(System.IO.Path.Combine(outDir, $"terrain_{x0}.txt"), sb.ToString());
+        var site = global::BossPilot.Common.ArenaSites.DungeonRun();
+        Nav.Log?.Invoke($"terrain dump {x0}-{x1} x {y0}-{y1}; DungeonRun site {site}");
+        Result = "success";
     }
 }
