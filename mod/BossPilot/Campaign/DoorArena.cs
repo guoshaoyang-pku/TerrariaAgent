@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -225,7 +226,7 @@ internal sealed class PitFillTask(bool liquidOnly = false) : Step
     private readonly List<Point> cells = [];
     private readonly HashSet<Point> bad = [];
     private Point? current;
-    private int cellTicks, placed;
+    private int cellTicks, walkTicks, placed;
     private string note;
 
     public override void Start(Player p)
@@ -249,8 +250,50 @@ internal sealed class PitFillTask(bool liquidOnly = false) : Step
             h[i] = g < 0 ? prev + 41 : g;
             prev = g < 0 ? prev : g;
         }
+        // Target "liquid": walking the surface out from the door, every column whose ground drops more than 2 rows (or that
+        // has none within 40) with water or lava in the drop, at the surface's support row, so each block has the
+        // opening's edge or the previous one beside it; the surface holds across the opening (s47: the site is a one-row
+        // crust over a pond, open at x870-875 in the bench's states but x867-882 and x884-897 in fresh runs, f15, where
+        // the dip rule below kept only the middle columns of the first, none placeable over open water, and the second
+        // has its water 20 rows down under a dry floor).
+        if (liquidOnly)
+        {
+            int surface = oy;
+            for (int i = 0; i < n && cells.Count < 80; i++)
+            {
+                int x = ox + d * i, g = -1;
+                // Up at most a step (f15 state 6: a block row 9 over the open pond read as the surface from there on).
+                for (int k = 0; k <= 40 && g < 0; k++)
+                    foreach (int y in k <= 3 ? new[] { surface - k, surface + k } : new[] { surface + k })
+                        if (g < 0 && WorldGen.InWorld(x, y, 20) && !Navigator.SolidTile(x, y) && !Navigator.SolidTile(x, y - 1) && Navigator.SolidTile(x, y + 1)
+                            && Main.tile[x, y].LiquidAmount == 0) g = y;
+                if (g >= 0 && g <= surface + 2) { surface = g; continue; }
+                bool wet = false;
+                for (int y = surface + 1; y <= (g < 0 ? surface + 40 : g + 1) && !wet; y++)
+                    wet = WorldGen.InWorld(x, y, 20) && Main.tile[x, y].LiquidAmount > 0;
+                if (!wet) { surface = g < 0 ? surface : g; continue; }
+                if (!Navigator.SolidTile(x, surface + 1)) cells.Add(new Point(x, surface + 1));
+            }
+            // Only openings in a crust: an edge of the run solid with liquid within 3 rows under it (s55: a 17-column lake
+            // at x652-668 between the door and the site, 0 placed in 90 s, then the Old Man out of reach in 4 of 20).
+            var keep = new List<Point>();
+            for (int a = 0, b; a < cells.Count; a = b)
+            {
+                for (b = a + 1; b < cells.Count && Math.Abs(cells[b].X - cells[b - 1].X) == 1 && cells[b].Y == cells[a].Y; b++) { }
+                int y = cells[a].Y, lo = Math.Min(cells[a].X, cells[b - 1].X) - 1, hi = Math.Max(cells[a].X, cells[b - 1].X) + 1;
+                bool crust = false;
+                foreach (int e in new[] { lo, hi })
+                    for (int k = 1; k <= 3 && !crust; k++)
+                        crust = Navigator.SolidTile(e, y) && Main.tile[e, y + k].LiquidAmount > 0;
+                // And near the fight's level (s55: the walk follows a cliff into a cave, 80 rows under the door; f15 state 6:
+                // the site on a block row 9 over the pond).
+                if (crust && Math.Abs(y - site.Y) <= 15) keep.AddRange(cells.GetRange(a, b - a));
+            }
+            cells.Clear();
+            cells.AddRange(keep);
+        }
         int deep = 0;
-        for (int i = 1; i < n - 1 && cells.Count < 80; i++)
+        for (int i = 1; i < n - 1 && cells.Count < 80 && !liquidOnly; i++)
         {
             int l = int.MaxValue, r = int.MaxValue;
             for (int k = 1; k <= 8; k++)
@@ -261,14 +304,6 @@ internal sealed class PitFillTask(bool liquidOnly = false) : Step
             int rim = Math.Max(l, r);
             if (rim == int.MaxValue || h[i] - rim < 3) continue;
             int x = ox + d * i;
-            // Target "liquid": only the openings over water or lava at the rim's row (s47: the site at x917 is a one-row
-            // crust over a pond, open at x870-875; ska0, the stopgap: 16 of 16 losses fell through it and died in the
-            // water, 907-928 x 272-284).
-            if (liquidOnly)
-            {
-                if (Main.tile[x, rim + 1].LiquidAmount > 0 && !Navigator.SolidTile(x, rim + 1)) cells.Add(new Point(x, rim + 1));
-                continue;
-            }
             if (h[i] - rim > 12)
             {
                 deep++;
@@ -281,7 +316,7 @@ internal sealed class PitFillTask(bool liquidOnly = false) : Step
         // Bottom up per column (a block needs one under or beside it), columns from the door out.
         cells.Sort((a, b) => a.X != b.X ? Math.Abs(a.X - ox).CompareTo(Math.Abs(b.X - ox)) : b.Y.CompareTo(a.Y));
         note = $"door {ox} -> site {site.X}: {cells.Count} cells in dips ({deep} bridged over chasms)";
-        Nav.Log?.Invoke("fill pits: " + note);
+        Nav.Log?.Invoke("fill pits: " + note + (liquidOnly ? " " + string.Join(" ", cells.Select(c => $"{c.X},{c.Y}")) : ""));
     }
 
     public override void Control(Player p)
@@ -290,7 +325,7 @@ internal sealed class PitFillTask(bool liquidOnly = false) : Step
         Point? next = null;
         foreach (Point c in cells)
             if (!bad.Contains(c) && !Navigator.SolidTile(c.X, c.Y)) { next = c; break; }
-        if (next == null || Tick > 60 * 90)
+        if (next == null || Tick > 60 * 110)
         {
             Nav.Log?.Invoke($"fill pits: {placed} placed, {bad.Count} skipped in {Tick / 60f:F0} s");
             Result = "success";
@@ -301,13 +336,27 @@ internal sealed class PitFillTask(bool liquidOnly = false) : Step
         {
             if (current is Point done && Navigator.SolidTile(done.X, done.Y)) placed++;
             current = cell;
-            cellTicks = 0;
+            cellTicks = walkTicks = 0;
         }
-        if (++cellTicks > 480) { bad.Add(cell); return; }
         bool over = new Rectangle(cell.X * 16, cell.Y * 16, 16, 16).Intersects(new Rectangle((int)p.position.X, (int)p.position.Y, p.width, p.height));
-        if (!Navigator.InReach(p, cell) || over)
+        bool reach = Navigator.InReach(p, cell) && !over;
+        // 8 s at the cell, 20 s to get there: a first cell that times out on the walk leaves every one past it with
+        // nothing beside it to attach to (sd5, f15 states 6, 7 and 9: the first cell skipped at reach False, the rest
+        // held in reach with the block out and never placed, 0 of 5-13).
+        if (reach ? ++cellTicks > 480 : ++walkTicks > 1200)
         {
-            if (Nav.Goal is not BoxGoal b || b.X0 != cell.X - 3) Nav.SetGoal(new BoxGoal(cell.X - 3, cell.Y - 8, cell.X + 3, cell.Y - 1));
+            Tile t = Main.tile[cell.X, cell.Y];
+            Nav.Log?.Invoke($"fill pits: skip {cell.X},{cell.Y} at {(int)(p.Center.X / 16f)},{(int)(p.Center.Y / 16f)} reach {Navigator.InReach(p, cell)} blocks {Kit.Blocks(p)} held {p.HeldItem.Name} tile {t.HasTile}/{t.TileType} liquid {t.LiquidAmount}");
+            bad.Add(cell);
+            return;
+        }
+        if (!reach)
+        {
+            // Over the cell: a step off it on the side already stood on (the box over it would hold the pilot there).
+            int side = p.Center.X / 16f < cell.X + 0.5f ? -1 : 1;
+            var box = over ? new BoxGoal(Math.Min(cell.X + side * 2, cell.X + side * 5), cell.Y - 8, Math.Max(cell.X + side * 2, cell.X + side * 5), cell.Y - 1)
+                : new BoxGoal(cell.X - 3, cell.Y - 8, cell.X + 3, cell.Y - 1);
+            if (Nav.Goal is not BoxGoal b || b.X0 != box.X0) Nav.SetGoal(box);
             Nav.Control(p);
             if (Nav.Failure != null) { bad.Add(cell); Nav.SetGoal(null); }
             return;
