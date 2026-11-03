@@ -35,6 +35,19 @@
    "attempts": 3
   },
   {
+   "name": "d_sand",
+   "type": "dig",
+   "item": "SandBlock",
+   "count": 6,
+   "skip_if": {
+    "SandBlock": 6
+   },
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 90,
+   "_why": "the potions' Glass from the desert the bottle trip stands in (f2/f3: x_sand timed out on every s55/s308 run, Sand granted)"
+  },
+  {
    "name": "d_equip",
    "type": "equip"
   },
@@ -140,7 +153,11 @@
    "partial": true,
    "optional": true,
    "attempts": 1,
-   "_why": "25 per Wood + Stone Block at the Work Bench (f2_s34: 300 were gone by the night at the home shaft)"
+   "_why": "25 per Wood + Stone Block at the Work Bench (f2_s34: 300 were gone by the night at the home shaft)",
+   "reserve": {
+    "StoneBlock": 20
+   },
+   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)"
   },
   {
    "name": "j_back",
@@ -170,7 +187,11 @@
    "partial": true,
    "optional": true,
    "attempts": 1,
-   "_why": "the jungle's stone into more arrows for the night at the home shaft"
+   "_why": "the jungle's stone into more arrows for the night at the home shaft",
+   "reserve": {
+    "StoneBlock": 20
+   },
+   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)"
   },
   {
    "name": "x_flaming",
