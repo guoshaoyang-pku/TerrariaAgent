@@ -565,7 +565,13 @@ internal sealed class Combat
         // Guarded: a worm too (its body is a string of targets that share one life, and a grenade bursts on the first
         // segment it touches: the Bone Serpent's 300 life against a Lead Bow's 11 a second, gq0).
         bool worm = Guarded && n.aiStyle == NPCAIStyleID.Worm;
-        if (p.wet || t.Flyer && !worm || p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f || d > 22f * 16f) return false;
+        // Guarded in the underworld, the WR's way (docs/kb/wr_runs/hell_house/reference.md: a grenade at anything within
+        // ~10 tiles, a Hellbat among them, at 120 life and no armor): its flyers too, from 5 tiles and 60 life (wk0/lf0, the
+        // WR's kit in hl_house: 1 grenade an attempt against 56 knives, Demon Sickles and Bone Serpents ~50 of the deaths).
+        bool hell = Guarded && p.ZoneUnderworldHeight && n.type is NPCID.Demon or NPCID.VoodooDemon or NPCID.FireImp or NPCID.Hellbat or NPCID.LavaSlime;
+        if (p.wet || t.Flyer && !worm && !hell) return false;
+        if (hell ? p.statLife < 60 || d < 5f * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
+        if (d > 22f * 16f) return false;
         float speed = p.inventory[grenadeSlot].shootSpeed;
         Vector2 goal = t.Track[0].Center, dir = default;
         int ticks = 0;
@@ -590,7 +596,7 @@ internal sealed class Combat
             HitBox b = o.Track[Math.Min(ticks, Threat.Horizon)];
             if (Math.Abs(b.X - hit.X) < 64f + b.HW && Math.Abs(b.Y - hit.Y) < 64f + b.HH) inBlast++;
         }
-        if (inBlast < 2 && !(Life(n) >= 30 && Low(p.Center) && Low(n.Center))) return false;
+        if (inBlast < 2 && !hell && !(Life(n) >= 30 && Low(p.Center) && Low(n.Center))) return false;
         at = from + dir * 160f;
         return true;
     }
