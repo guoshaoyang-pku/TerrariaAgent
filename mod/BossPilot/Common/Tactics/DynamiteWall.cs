@@ -180,6 +180,7 @@ public sealed class DynamiteWall : BossPlan
         // with 18 of 75 sampled columns lost 0/3 with the wall at 96%).
         int topFit = 0;
         var cands = new System.Collections.Generic.List<(int score, int sx, int r, int fit, int lay)>();
+        var bricksOf = new System.Collections.Generic.Dictionary<(int, int), int>();
         int houseStarts = 0;
         for (int pass = 0; pass < 2; pass++)
         for (int off = -range; off <= range; off += 10)
@@ -229,9 +230,10 @@ public sealed class DynamiteWall : BossPlan
                 // offCost: each column between the search's center and the start. From the hellevator's landing ("here") every
                 // one is walked across the underworld at night before the house stands (f2: houses 60-130 columns off the
                 // landing, 109 lava deaths in hl_house over 30 fresh runs).
-                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300) + 200 * bricks + 100 * lavaCell;
+                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300) + 100 * lavaCell;
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
+                bricksOf[(sx, r)] = bricks;
                 if (house) houseStarts++;
             }
         }
@@ -268,10 +270,58 @@ public sealed class DynamiteWall : BossPlan
             lines.Add($"row {c.r} from {c.sx} : fit {c.fit}, {c.lay} cells to lay flat, {(stepped.TryGetValue((c.sx, c.r), out int sv) ? sv : -1)} stepped ({overLava} over lava, {overAir} over a deeper floor), floor fraction {floorCells * 100 / (x1 - x0 + 1)}%, score {c.score}");
         }
         Console.WriteLine($"[BossPilot] wof floor search (top fit {topFit}, 70% floor {topFit * 7 / 10}, {houseStarts} candidates with house ground): " + string.Join(" | ", lines));
+        // Blocks the route's pickaxes do not cut (an underworld ruin's obsidian / hellstone bricks, obsidian, hellstone) in
+        // the pilot's corridor over the row: a hard reject (seed 308's ruin wall at 2007, rows 1044-1059: every row there
+        // stalled at it). Straight when any candidate is clear; else the stepped runway over or under the ruin when its
+        // corridor is clear; else the row starts past the ruin's far side (70% of its length left at least).
+        var ranked = cands.Where(c => c.score > int.MinValue / 2).OrderByDescending(c => c.score).ToList();
+        string option = "straight";
+        if (System.Collections.Generic.CollectionExtensions.GetValueOrDefault(bricksOf, (bestX, bestRow)) > 0)
+        {
+            var clear = ranked.FirstOrDefault(c => System.Collections.Generic.CollectionExtensions.GetValueOrDefault(bricksOf, (c.sx, c.r)) == 0);
+            if (clear.sx != 0 || clear.r != 0) { bestX = clear.sx; bestRow = clear.r; bestFit = clear.fit; option = "straight (next clear row)"; }
+            else
+            {
+                option = null;
+                foreach (var c in ranked.Take(40))
+                {
+                    int cx0 = Math.Min(c.sx - dir * behind, c.sx + dir * length), cx1 = Math.Max(c.sx - dir * behind, c.sx + dir * length);
+                    int[] h = Profile(cx0, cx1, c.sx, dir, c.r, out _, out _);
+                    bool blocked = false;
+                    for (int x = cx0; x <= cx1 && !blocked; x++)
+                        for (int y = c.r + h[x - cx0] - 3; y < c.r + h[x - cx0] && !blocked; y++)
+                            blocked = Uncut(x, y);
+                    if (blocked) continue;
+                    (bestX, bestRow, bestFit, option) = (c.sx, c.r, c.fit, "stepped over/under the ruin");
+                    break;
+                }
+                if (option == null)
+                    foreach (var c in ranked.Take(40))
+                    {
+                        int cx0 = Math.Min(c.sx - dir * behind, c.sx + dir * length), cx1 = Math.Max(c.sx - dir * behind, c.sx + dir * length);
+                        int far = -1;
+                        for (int x = cx0; x <= cx1; x++)
+                            for (int y = c.r - 3; y < c.r; y++)
+                                if (Uncut(x, y)) { far = dir > 0 ? Math.Max(far, x) : (far < 0 ? x : Math.Min(far, x)); break; }
+                        int nsx = far + dir * 3;
+                        if (far < 0 || Math.Abs((dir > 0 ? cx1 : cx0) - nsx) < length * 7 / 10) continue;
+                        (bestX, bestRow, bestFit, option) = (nsx, c.r, c.fit, $"started past the ruin's far side ({far})");
+                        break;
+                    }
+                option ??= "none clear: the best row with its bricks";
+            }
+        }
+        LastOption = option;
+        Console.WriteLine($"[BossPilot] row site option: {option} (row {bestRow} from {bestX})");
         return Site(bestX, bestRow, bestFit, dir, length, behind);
     }
 
-    private static RowSite Site(int bestX, int bestRow, int bestFit, int dir, int length, int behind)
+    /// <summary>The last SearchFloor's choice: straight, stepped over/under a ruin, started past it.</summary>
+    public static string LastOption;
+
+    private static bool Uncut(int x, int y) => Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Obsidian or TileID.ObsidianBrick or TileID.Hellstone or TileID.HellstoneBrick;
+
+        private static RowSite Site(int bestX, int bestRow, int bestFit, int dir, int length, int behind)
     {
         int bx0 = Math.Min(bestX - dir * behind, bestX + dir * length), bx1 = Math.Max(bestX - dir * behind, bestX + dir * length);
         var dig = new System.Collections.Generic.List<Point>();
