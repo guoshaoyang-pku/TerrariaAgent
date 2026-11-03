@@ -638,7 +638,7 @@ public sealed class CampaignRunner
             cur.Guard?.Veto(p);
             return;
         }
-        if (CrystalDetour(p)) { }
+        if (CrystalDetour(p) || ChestDetour(p)) { }
         else cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
@@ -688,6 +688,8 @@ public sealed class CampaignRunner
         int r = shaft ? 40 : 25;
         detourLimit = shaft ? 900 : 1800;
         Point n = Navigator.NodeOf(p);
+        if (!shaft && job.Flags.GetValueOrDefault("chest_detours"))
+            return ValuedCrystal(p, n);
         for (int x = n.X - r; x <= n.X + r; x++)
         for (int y = n.Y - r; y <= n.Y + r; y++)
         {
@@ -707,6 +709,135 @@ public sealed class CampaignRunner
         return false;
     }
 
+    /// <summary>
+    /// flags.chest_detours: a chest passed on a travel step (the crystal detour's steps) is
+    /// opened (the jungle crawls: chests their pick leaves out, wooden ones, others' biomes) when its expected value (ChestValue: by chest type and depth, as a runner judges it, never the
+    /// contents) pays at least 0.03 gold (300 copper) per second of the there-and-back detour, within 30 tiles.
+    /// </summary>
+    private bool ChestDetour(Player p)
+    {
+        if (chestDetour != null)
+        {
+            if (chestDetourSeg != cur)
+            {
+                chestDetour = null;
+                return false;
+            }
+            chestDetour.Control(p);
+            if (chestDetour.Result == null) return true;
+            double s = Math.Round((ticks - chestDetourStart) / 60.0, 1);
+            timeline.Add(new { chest_detour = cur.Spec.Label, chest = chestDetourChest, ev = chestDetourEv, est_s = chestDetourEst, seconds = s,
+                result = chestDetour.Result, value = chestDetour.Value, coins = chestDetour.Coins, game_seconds = Math.Round(ticks / 60.0, 1) });
+            Console.WriteLine($"[BossPilot] campaign: chest detour in {cur.Spec.Label}: {chestDetour.Result} in {s} s, {chestDetour.Value} c of loot (expected {chestDetourEv})");
+            chestDetour = null;
+            return false;
+        }
+        if (cur.Ticks % 60 != 45 || !job.Flags.GetValueOrDefault("chest_detours") || cur.Exec.UsesItem || cur.Spec.Type is not ("desert_bottle"
+            or "jungle_accessories" or "home" or "goto_arena" or "plants" or "buy_dynamite" or "chop" or "ore")) return false;
+        // The step's own chest (the bottle, the crawl's next one) is the step's business.
+        int own = cur.Exec switch { DesertBottleTask d => d.TargetChest, JungleAccessoriesTask j => j.TargetChest, _ => -1 };
+        Point n = Navigator.NodeOf(p);
+        int best = -1;
+        float bestRate = 300f, bestEst = 0;
+        int bestEv = 0;
+        for (int i = 0; i < Main.maxChests; i++)
+        {
+            Chest c = Main.chest[i];
+            if (c == null || i == own || Math.Abs(c.x - n.X) > 30 || Math.Abs(c.y - n.Y) > 30 || chestsTried.Contains(i)) continue;
+            Tile t = Main.tile[c.x, c.y];
+            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Chest.IsLocked(c.x, c.y)) continue;
+            // Opened already (by the route or before a reload's checkpoint): a runner remembers.
+            if (!c.item.Any(it => it != null && !it.IsAir)) continue;
+            Point at = new(c.x, c.y);
+            if (Vector2.Distance(n.ToVector2(), at.ToVector2()) > 30) continue;
+            int ev = ChestValue.Of(c.x, c.y);
+            float est = ChestValue.DetourSeconds(n, at), rate = ev / est;
+            if (rate < bestRate) continue;
+            best = i;
+            bestRate = rate;
+            bestEst = est;
+            bestEv = ev;
+        }
+        if (best < 0) return false;
+        chestsTried.Add(best);
+        chestDetour = new ChestDetourTask(best, (int)Math.Clamp(bestEst * 2 * 60, 600, 3600));
+        chestDetour.Nav.Threats = cur.Combat.Threats;
+        chestDetour.Nav.Log = cur.Exec.Nav.Log;
+        chestDetour.Start(p);
+        chestDetourSeg = cur;
+        chestDetourStart = ticks;
+        chestDetourChest = best;
+        chestDetourEv = bestEv;
+        chestDetourEst = Math.Round(bestEst, 1);
+        Console.WriteLine($"[BossPilot] campaign: chest {best} at {Main.chest[best].x},{Main.chest[best].y} in {cur.Spec.Label}: detour (expected {bestEv} c, ~{bestEst:F0} s)");
+        return true;
+    }
+
+    private ChestDetourTask chestDetour;
+    private object chestDetourSeg;
+    private long chestDetourStart;
+    private int chestDetourChest, chestDetourEv;
+    private double chestDetourEst;
+    private readonly HashSet<int> chestsTried = [];
+
+    /// <summary>
+    /// flags.chest_detours: Life Crystals go by the detour rule chests use, valued in seconds saved later (until the
+    /// Skeletron and Wall of Flesh fights measure it: 30 s each below 300 max life, falling to 0 at 400). Only a crystal
+    /// a runner would see counts: within 30 tiles and showing (an open tile beside it, in a cave or on the ground).
+    /// Taken when the there-and-back detour (ChestValue.DetourSeconds + 2 s to mine) costs no more than it is worth;
+    /// every crystal seen is logged once (timeline crystal_seen) with its cost and whether it was taken.
+    /// </summary>
+    private bool ValuedCrystal(Player p, Point n)
+    {
+        int life = p.statLifeMax;
+        float worth = life < 300 ? 30f : life >= 400 ? 0f : 30f * (400 - life) / 100f;
+        Point best = new(-1, -1);
+        float bestCost = float.MaxValue;
+        for (int x = n.X - 30; x <= n.X + 30; x++)
+        for (int y = n.Y - 30; y <= n.Y + 30; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 3) || !Main.tile[x, y].HasTile || Main.tile[x, y].TileType != TileID.Heart) continue;
+            Point c = new(x - Main.tile[x, y].TileFrameX / 18 % 2, y - Main.tile[x, y].TileFrameY / 18 % 2);
+            if (c.X != x || c.Y != y || crystalsTried.Contains(c) || Vector2.Distance(n.ToVector2(), c.ToVector2()) > 30 || !Shows(c)) continue;
+            float cost = ChestValue.DetourSeconds(n, c) + 2f;
+            bool take = cost <= worth;
+            if (crystalsSeen.Add(c))
+            timeline.Add(new { crystal_seen = cur.Spec.Label, at = new[] { c.X, c.Y }, dist = Math.Round(Vector2.Distance(n.ToVector2(), c.ToVector2())),
+                cost_s = Math.Round(cost, 1), worth_s = worth, life, taken = take, game_seconds = Math.Round(ticks / 60.0, 1) });
+            if (take || crystalsSeen.Count > loggedSeen) Console.WriteLine($"[BossPilot] campaign: crystal at {c.X},{c.Y} in {cur.Spec.Label}: ~{cost:F0} s for {worth:F0} s{(take ? ", detour" : "")}");
+            loggedSeen = crystalsSeen.Count;
+            if (take && cost < bestCost)
+            {
+                best = c;
+                bestCost = cost;
+            }
+        }
+        if (best.X < 0) return false;
+        crystalsTried.Add(best);
+        timeline.Add(new { crystal_detour = cur.Spec.Label, at = new[] { best.X, best.Y }, cost_s = Math.Round(bestCost, 1), life, game_seconds = Math.Round(ticks / 60.0, 1) });
+        detour = new GatherTask([TileID.Heart], 1);
+        detour.Nav.Threats = cur.Combat.Threats;
+        detour.Nav.Log = cur.Exec.Nav.Log;
+        detour.Start(p);
+        detourTicks = 0;
+        detourChecked = false;
+        detourLimit = (int)Math.Clamp(bestCost * 2 * 60, 600, 1800);
+        return true;
+    }
+
+    /// <summary>A 2x2 crystal with an open tile on its rim: on screen in a cave or on the ground, not sealed in rock.</summary>
+    private static bool Shows(Point c)
+    {
+        for (int i = c.X - 1; i <= c.X + 2; i++)
+        for (int j = c.Y - 1; j <= c.Y + 2; j++)
+        {
+            if (i >= c.X && i <= c.X + 1 && j >= c.Y && j <= c.Y + 1) continue;
+            Tile t = Main.tile[i, j];
+            if (!t.HasTile || !Main.tileSolid[t.TileType]) return true;
+        }
+        return false;
+    }
+
     private readonly HashSet<string> hopeless = [];
 
     /// <summary>What a boss fight's outcome rests on: max life, defense, the bow and the weapon, 60+ grenades.</summary>
@@ -716,7 +847,8 @@ public sealed class CampaignRunner
     private GatherTask detour;
     private int detourTicks, detourLimit = 1800;
     private bool detourChecked;
-    private readonly HashSet<Point> crystalsTried = [];
+    private readonly HashSet<Point> crystalsTried = [], crystalsSeen = [];
+    private int loggedSeen;
 
     /// <summary>A life crystal is used as soon as it is picked up, on a tick the task leaves the item channel free.</summary>
 
@@ -1180,6 +1312,12 @@ public sealed class CampaignRunner
                 return new DollTask(() => hellRow);
             case "desert_bottle":
                 return new DesertBottleTask(s.X, s.Y);
+            case "desert_loot":
+                // count = the time budget in seconds, x = columns either side of the start (DesertLootTask).
+                return new DesertLootTask(s.Count > 1 ? s.Count : 90, s.X ?? 250);
+            case "loot_audit":
+                // A test, not a route step (LootAuditTask): x = columns either side of the bottle chest.
+                return new LootAuditTask(s.X ?? 250);
             case "hell_house":
                 // target: build | home | back | arm (HellHouseTask); built on the Wall of Flesh row's start when there is one.
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);

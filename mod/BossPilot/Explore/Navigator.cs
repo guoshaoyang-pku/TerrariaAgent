@@ -43,6 +43,12 @@ internal sealed class Navigator
     private List<Planner.Step> path;
     /// <summary>Steps in the current plan, -1 before the first one (a caller's "is this worth the trip" check).</summary>
     public int PathSteps => path?.Count ?? -1;
+    /// <summary>The last plan's cost in ticks when it reaches the goal, else -1.</summary>
+    public float PlanCost = -1f;
+
+    /// <summary>Every tile mined (Act.Mine): count, ticks taken and the kernel's estimate (Miner.Ticks), by tile type.</summary>
+    public static readonly Dictionary<int, (int n, long ticks, long expect)> MineStats = [];
+    private int mineType = -1, mineExpect;
     private bool pathToGoal;
     private int idx, bestIdx, lastProgressTick, offPathTicks, stuckCount, tick, planFailStreak, searchHold, jumpFails;
     private Point stuckNode = new(-1, -1);
@@ -420,7 +426,18 @@ internal sealed class Navigator
         return true;
     }
 
-    private int frozenTicks;
+    private int frozenTicks, digOuts;
+
+    /// <summary>A full block in one of the body's cells.</summary>
+    private static bool BodyFilled(Player p)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        int y0 = (int)(p.position.Y / 16f), y1 = (int)((p.position.Y + p.height - 1) / 16f);
+        for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+            if (SolidTile(x, y) && !Main.tile[x, y].IsHalfBlock && Main.tile[x, y].Slope == Terraria.ID.SlopeType.Solid) return true;
+        return false;
+    }
 
     /// <summary>
     /// Buried by falling sand (Suffocation drains life without a hit), or wedged a few pixels into a wall for a
@@ -806,6 +823,15 @@ internal sealed class Navigator
                 planner = null;
                 return;
             }
+            // No plan because sand has filled the body's own cells (seed 221: tunnelling into the dune heaped on the
+            // pyramid's side, the slope fell in, no start node, three "no path" in a row and the step failed on every
+            // attempt): mine the body out first (SuffocationReflex's way), then plan again.
+            if (BodyFilled(p) && ++digOuts <= 40)
+            {
+                frozenTicks = Math.Max(frozenTicks, 60);
+                planner = null;
+                return;
+            }
             PlanFails++;
             if (++planFailStreak >= 3) Failure = "no path: " + planner.Note;
             planner = null;
@@ -813,6 +839,7 @@ internal sealed class Navigator
         }
         planFailStreak = 0;
         path = planner.Path;
+        PlanCost = planner.ReachedGoal ? planner.PathCost : -1f;
         pathToGoal = planner.ReachedGoal;
         planner = null;
         idx = 0;
@@ -1258,6 +1285,12 @@ internal sealed class Navigator
                 Mode = "mine";
                 while (work.Count > 0 && !SolidTile(work[0].X, work[0].Y))
                 {
+                    if (workLimit > 0 && mineType >= 0)
+                    {
+                        var m = MineStats.GetValueOrDefault(mineType);
+                        MineStats[mineType] = (m.n + 1, m.ticks + workTicks, m.expect + mineExpect);
+                        mineType = -1;
+                    }
                     work.RemoveAt(0);
                     workTicks = 0;
                     workLimit = 0;
@@ -1277,6 +1310,7 @@ internal sealed class Navigator
                 {
                     int ticks = new Miner(p, p.inventory[Kit.PickSlot]).Ticks(c.X, c.Y);
                     workLimit = ticks < 0 ? 1 : ticks * 2 + 90;
+                    (mineType, mineExpect) = (Main.tile[c.X, c.Y].TileType, ticks);
                 }
                 if (!InReach(p, c, PickBoost(p)) || workTicks > workLimit)
                 {

@@ -228,11 +228,13 @@ internal sealed class NavGrid
         if (IsLava(x - 1, y) || IsLava(x + 1, y) || IsLava(x, y - 1)) return -1;
         int c = dig[Index(x, y)] + 6;
         int k = 0;
-        while (k < 8 && (F(x, y - 1 - k) & (Falls | Solid)) == (Falls | Solid)) k++;
+        while (k < 14 && (F(x, y - 1 - k) & (Falls | Solid)) == (Falls | Solid)) k++;
         if (k > 0)
         {
-            // Over the head it buries the pilot; a tall column keeps refilling the tunnel faster than it is mined.
-            if (overBody || k > 6) return -1;
+            // Over the head it buries the pilot; a tall column refills the tunnel (each fallen tile mined again: the cost
+            // below). Up to 12 tiles: a dune heaped on a pyramid's side is 15-30 tall and every way to seed 221's bottle
+            // chest goes under one (with 6, no path on every attempt).
+            if (overBody || k > 12) return -1;
             c = c * (1 + k) + 30;
         }
         return c;

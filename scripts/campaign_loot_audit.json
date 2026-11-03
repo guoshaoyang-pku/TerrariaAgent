@@ -1,0 +1,12 @@
+{
+ "_doc": "Test outside the route: LootAuditTask teleports through the bottle pyramid's desert (250 columns either side), opening every chest, breaking every pot and mining every coin pile, to check scripts/wr_money.py's money scan against what the game gives.",
+ "spawns": false,
+ "max_game_hours": 2,
+ "max_deaths": 5,
+ "goal": "none",
+ "reload": false,
+ "flags": {},
+ "segments": [
+  {"name": "a_audit", "type": "loot_audit", "x": 250, "max_seconds": 3600}
+ ]
+}
