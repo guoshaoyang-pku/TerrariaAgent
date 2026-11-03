@@ -632,9 +632,10 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
 
     private IEnumerable<Point> ShellCells()
     {
+        // Bottom-up, the roof from both ends in: each cell then has its neighbour placed before it.
         for (int x = x0; x <= x0 + 9; x++) yield return new Point(x, f);
-        for (int y = f - 4; y <= f - 1; y++) { yield return new Point(x0, y); yield return new Point(x0 + 9, y); }
-        for (int x = x0; x <= x0 + 9; x++) yield return new Point(x, f - 5);
+        for (int y = f - 1; y >= f - 5; y--) { yield return new Point(x0, y); yield return new Point(x0 + 9, y); }
+        for (int k = 1; k <= 4; k++) { yield return new Point(x0 + k, f - 5); yield return new Point(x0 + 9 - k, f - 5); }
     }
 
     /// <summary>
@@ -664,7 +665,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         if (block < 0) { log.Add(new { shell = "no blocks" }); return true; }
         foreach (Point c in open)
         {
-            if (!Navigator.InReach(p, c) || p.Hitbox.Intersects(new Rectangle(c.X * 16, c.Y * 16, 16, 16))) continue;
+            if (!Navigator.InReach(p, c) || p.Hitbox.Intersects(new Rectangle(c.X * 16, c.Y * 16, 16, 16)) || !ShellAnchored(c)) continue;
             Brake(p);
             if (p.itemAnimation > 0 && p.selectedItem != block) return false;
             UseAt(p, block, c);
@@ -674,6 +675,16 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         int tx = (int)open.Average(c => c.X);
         p.controlRight = tx > p.Center.X / 16f + 1 && p.Center.X / 16f < x0 + 8;
         p.controlLeft = tx < p.Center.X / 16f - 1 && p.Center.X / 16f > x0 + 2;
+        return false;
+    }
+
+    /// <summary>A tile goes in only beside another or over a wall (hs1: the top-down columns' first cells floated, 14-27
+    /// of the shell's cells still open after 20 s on every attempt).</summary>
+    private static bool ShellAnchored(Point c)
+    {
+        if (Main.tile[c.X, c.Y].WallType > 0) return true;
+        foreach ((int dx, int dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            if (Main.tile[c.X + dx, c.Y + dy].HasTile) return true;
         return false;
     }
 
