@@ -22,6 +22,12 @@ public abstract class PilotPlan : BossPlan
 
     protected virtual void Begin(Player p, FightContext ctx) { }
 
+    /// <summary>A last say on the goal the planner drives to (a scripted routine's spot).</summary>
+    protected virtual Goal Adjust(Player p, NPC boss, Goal g) => g;
+
+    /// <summary>After the planner's keys and the weapon's: a scripted routine's own keys and items, when it has the controls.</summary>
+    protected virtual void After(Player p, NPC boss, FightContext ctx) { }
+
     /// <summary>The plan runs the stuck escape below (Skeletron: kg grid, every loss pinned in a pit).</summary>
     protected virtual bool Escapes => false;
 
@@ -114,6 +120,7 @@ public abstract class PilotPlan : BossPlan
         PlayerSim.Bottles = Common.Movement.Bottles.Of(p);
         Planner.BeginTick(ctx.Tick);
         Goal g = Think(p, boss, ctx, out Vector2 aim, out bool shoot);
+        g = Adjust(p, boss, g);
         // A tactic's errand (BossPlan.Detour, e.g. the nurse) replaces where the plan wants to stand.
         if (TakesErrands && Detour is Vector2 d)
         {
@@ -126,6 +133,7 @@ public abstract class PilotPlan : BossPlan
         Planner.Drive(p, g, ctx.Tick);
         Gun.Fire(p, aim, shoot);
         if (Escapes) Escape(p, boss, g);
+        After(p, boss, ctx);
         // Player.Update reads controlQuickHeal after ResetControls and before PlayerLoader.SetControls, so a key set
         // here is cleared before it is read: it never drank a potion (no fight trace before this shows a heal).
         // Drink directly, as the other pilots do.

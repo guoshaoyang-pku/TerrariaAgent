@@ -7,6 +7,7 @@ using BossPilot.Common;
 using BossPilot.Common.Tactics;
 using BossPilot.Bosses.BeeSkelWof;
 using Grenades = BossPilot.Bosses.EvilDeer.Grenades;
+using WrSkel = BossPilot.Campaign.WrSkel;
 
 namespace BossPilot.Bosses;
 
@@ -306,6 +307,125 @@ public sealed class Skeletron : PilotPlan
         fallCost = opts.Contains("fall");
         // "dyn": the dynamite planner (Blast; grenades in hand between sticks) in a route fight, with the sticks the bag holds.
         if (campaign) Blasting = opts.Contains("dyn");
+        wr = campaign && opts.Contains("wr") && WrSkel.Ready ? WrPhase.Opener : WrPhase.Off;
+        wrTicks = volleys = 0;
+        wrStart = Slot(p, ItemID.Grenade) is int g0 && g0 >= 0 ? p.inventory[g0].stack : 0;
+        Trace.Line($"wr: {(wr == WrPhase.Off ? "off" : $"on: pillar {WrSkel.Pillar} dir {WrSkel.Dir} floor {WrSkel.Floor}")}");
+    }
+
+    // ---------------------------------------------------------------- the WR's routine (sk:wr)
+
+    private enum WrPhase { Off, Opener, ToLadder, Climb, Volley, Drop, Wait, Done }
+    private WrPhase wr;
+    private int wrTicks, wrStart, volleys;
+
+    /// <summary>Opener grenades (the WR's 3 at point blank), sticks a volley (his 6, then 8, then 4), the ledge's surface aim.</summary>
+    public static int WrGrenades = 3, WrSticks = 6, WrVolleyTicks = 220;
+
+    private void WrSet(WrPhase ph, Player p)
+    {
+        Trace.Line($"wr: {wr} -> {ph} at {p.Center / 16f} life {p.statLife} tick {wrTicks}");
+        if (ph == WrPhase.Wait)
+            foreach (Projectile pr in Main.projectile)
+                if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite)
+                    Trace.Line($"wr:   stick at {pr.Center / 16f} v {pr.velocity} fuse {pr.timeLeft}");
+        wr = ph;
+        wrTicks = 0;
+        if (ph == WrPhase.Volley) wrStart = Count(p, ItemID.Dynamite);
+        if (ph == WrPhase.ToLadder) wrStart = 0;
+    }
+
+    private static int Count(Player p, int type)
+    {
+        int n = 0;
+        for (int i = 0; i < 58; i++) if (p.inventory[i].type == type) n += p.inventory[i].stack;
+        return n;
+    }
+
+    /// <summary>Waiting under the pile: the planner dodges within a tile and a half of the column under the ledge's middle.</summary>
+    protected override Goal Adjust(Player p, NPC boss, Goal g)
+    {
+        if (wr != WrPhase.Wait) return g;
+        float x = (WrSkel.Col(3) + 0.5f) * 16f;
+        g.X = x;
+        g.Tol = 24f;
+        g.WX = 1f;
+        g.MinX = Math.Min(g.MinX, x - 20 * 16f);
+        g.MaxX = Math.Max(g.MaxX, x + 20 * 16f);
+        return g;
+    }
+
+    /// <summary>
+    /// The routine's keys (docs/kb/wr_runs/skeletron_trace/procedure.md): P2 grenades at the head point blank; P3 to the
+    /// ledge (here: the platform ladder, jumping up through it); P4 a volley of sticks onto the ledge beside the feet; S
+    /// (Down) through the platforms to the floor; P5 wait under the pile (the planner dodging in place) until its sticks are
+    /// gone; again while sticks are left; then the bow fight as before.
+    /// </summary>
+    protected override void After(Player p, NPC boss, FightContext ctx)
+    {
+        if (wr is WrPhase.Off or WrPhase.Done || boss == null || boss.type != NPCID.SkeletronHead) return;
+        wrTicks++;
+        Point me = Explore.Navigator.NodeOf(p);
+        int sx = WrSkel.Col(2), top = WrSkel.StandRow(WrSkel.Levels);
+        bool grounded = p.velocity.Y == 0f;
+        switch (wr)
+        {
+            case WrPhase.Opener:
+            {
+                int g = Slot(p, ItemID.Grenade);
+                if (g < 0 || wrStart - Count(p, ItemID.Grenade) >= WrGrenades || wrTicks > 150) { WrSet(WrPhase.ToLadder, p); return; }
+                if (p.itemAnimation == 0) p.selectedItem = g;
+                Explore.Navigator.AimWorld(boss.Center);
+                p.controlUseItem = p.selectedItem == g && p.itemAnimation == 0 && p.releaseUseItem;
+                return;
+            }
+            case WrPhase.ToLadder:
+                if (Math.Abs(p.Center.X / 16f - (sx + 0.5f)) <= 0.7f && grounded) { WrSet(WrPhase.Climb, p); return; }
+                if (wrTicks > 420) { WrSet(WrPhase.Wait, p); return; }
+                p.controlRight = sx + 0.5f > p.Center.X / 16f;
+                p.controlLeft = !p.controlRight;
+                p.controlJump = p.controlJump && !grounded; // the planner's hop only once off the ground
+                p.controlDown = false;
+                return;
+            case WrPhase.Climb:
+                if (me.Y <= top && grounded) { WrSet(WrPhase.Volley, p); return; }
+                if (wrTicks > 360) { WrSet(WrPhase.Drop, p); return; }
+                p.controlLeft = p.Center.X / 16f > sx + 0.9f;
+                p.controlRight = p.Center.X / 16f < sx + 0.1f;
+                p.controlJump = grounded || p.jump > 0;
+                p.controlDown = false;
+                return;
+            case WrPhase.Volley:
+            {
+                int d = Slot(p, ItemID.Dynamite);
+                if (d < 0 || wrStart - Count(p, ItemID.Dynamite) >= WrSticks || wrTicks > WrVolleyTicks) { WrSet(WrPhase.Drop, p); return; }
+                p.controlLeft = p.controlRight = p.controlJump = p.controlDown = false;
+                if (p.itemAnimation == 0) p.selectedItem = d;
+                // Onto the ledge's surface two columns out from the feet (the sticks lie there, as on his parapet).
+                float ax = (WrSkel.Col(4) + 0.5f) * 16f, ay = WrSkel.PlatformRow(WrSkel.Levels) * 16f - 6f;
+                Explore.Navigator.AimWorld(new Vector2(ax, ay));
+                p.controlUseItem = p.selectedItem == d && p.itemAnimation == 0 && p.releaseUseItem;
+                return;
+            }
+            case WrPhase.Drop:
+                p.controlDown = true;
+                p.controlJump = false;
+                p.controlLeft = p.Center.X / 16f > WrSkel.Col(3) + 1f;
+                p.controlRight = p.Center.X / 16f < WrSkel.Col(3);
+                if (me.Y >= WrSkel.Floor && grounded || wrTicks > 150) WrSet(WrPhase.Wait, p);
+                return;
+            case WrPhase.Wait:
+            {
+                bool lit = false;
+                foreach (Projectile pr in Main.projectile)
+                    if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite) { lit = true; break; }
+                if (lit && wrTicks < 420 || wrTicks < 60) return; // the planner keeps the pilot under the pile
+                volleys++;
+                if (Slot(p, ItemID.Dynamite) >= 0 && boss.ai[1] == 0f) WrSet(WrPhase.ToLadder, p);
+                else if (Slot(p, ItemID.Dynamite) < 0) WrSet(WrPhase.Done, p);
+                return;
+            }
+        }
     }
 
     private bool campaign, hybrid, grenadeMode, fallCost;

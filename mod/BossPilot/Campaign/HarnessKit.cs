@@ -14,6 +14,7 @@ namespace BossPilot.Campaign;
 internal sealed class HarnessKitTask(int life, string armor) : Step
 {
     private string note;
+    private readonly System.Collections.Generic.List<string> grants = [];
 
     public override void Start(Player p)
     {
@@ -34,6 +35,26 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                     p.inventory[i].stack = sticks;
                     break;
                 }
+        // "wr": the WR's inventory at his summon (48:12, docs/kb/wr_runs/skeletron_trace/setup.md): Grenade x94, Dynamite x40
+        // (here also the ledge's makings: Wood Platform x60, Dirt Block x200), topped up to those counts; each grant logged.
+        if (armor.Contains("wr"))
+            foreach ((int type, int want) in new[] { (ItemID.Grenade, 94), (ItemID.Dynamite, 40), (ItemID.WoodPlatform, 60), (ItemID.DirtBlock, 200) })
+            {
+                int have = Explore.Kit.Count(p, type);
+                if (have >= want) continue;
+                int slot = type == ItemID.WoodPlatform && p.inventory[Explore.Kit.PlatformSlot].IsAir ? Explore.Kit.PlatformSlot : -1;
+                for (int i = 10; i < 50 && slot < 0; i++)
+                    if (p.inventory[i].IsAir || p.inventory[i].type == type) slot = i;
+                if (slot < 0) continue;
+                int add = want - have;
+                if (p.inventory[slot].type == type) p.inventory[slot].stack += add;
+                else
+                {
+                    p.inventory[slot].SetDefaults(type);
+                    p.inventory[slot].stack = add;
+                }
+                grants.Add($"{Lang.GetItemNameValue(type)} +{add}");
+            }
         if (armor.Contains("ore"))
         {
             int bow = p.inventory[Kit.BowSlot].type;
@@ -50,7 +71,7 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.armor[2].SetDefaults(l);
         }
         p.statLife = p.statLifeMax;
-        note = $"life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
+        note = $"life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}, grants [{string.Join(", ", grants)}]";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
@@ -62,7 +83,7 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
         Result = "success";
     }
 
-    public override object Detail => new { note, life, armor };
+    public override object Detail => new { note, life, armor, grants };
 }
 
 /// <summary>
