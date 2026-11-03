@@ -271,6 +271,26 @@ internal sealed class Combat
     /// <summary>Preempted tick: evade predicted contact (or hold still), and attack the target.</summary>
     public void Fight(Player p)
     {
+        // Over a lava lake (a bridge, a ledge): no dodging, and off the bridge's head first. A hit's knockback is 1-3
+        // tiles, so the fight stands on 4 tiles of footing each way (fr_s55_5/3: Hellbats knocked the pilot off the
+        // bridge's head toward the hell house, 76 lava deaths in hl_house over 30 fresh runs).
+        if (Navigator.OverLava(p))
+        {
+            int fx = (int)(p.Center.X / 16f), fy = (int)((p.Bottom.Y + 2f) / 16f);
+            int left = 0, right = 0;
+            while (left < 4 && Navigator.SolidTile(fx - left - 1, fy)) left++;
+            while (right < 4 && Navigator.SolidTile(fx + right + 1, fy)) right++;
+            if (Navigator.SolidTile(fx, fy) && (left < 4 || right < 4) && left + right > 0)
+            {
+                bool back = left > right;
+                p.controlLeft = back;
+                p.controlRight = !back;
+            }
+            else if (p.velocity.X > 0.3f) p.controlLeft = true;
+            else if (p.velocity.X < -0.3f) p.controlRight = true;
+            Attack(p);
+            return;
+        }
         if (holdStill || !Evade(p))
         {
             if (p.velocity.X > 0.3f) p.controlLeft = true;

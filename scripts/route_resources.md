@@ -1,0 +1,24 @@
+# Classic WR route: resource plan (scripts/campaign_wr.json)
+
+What each phase needs, where the route gets it, and what it still falls short of on fresh-character runs. Numbers are medians of the first fresh batch (fr_s47/fr_s55/fr_s308, 30 runs from o_wood, 2026-11-03; segments.jsonl items_gained/items_used, first attempt of each step). Editor grants (segment `grant`, logged as `editor_grants`, outside the cheat audit) fill only what the route is still short of, never what it already gets. The goal is to drive them to zero.
+
+| Phase | Need | Source on the route | Fresh-run median | Short (fr batch) | Grant now |
+|---|---|---|---|---|---|
+| Opening (o_*) | ~30 Wood: bench, sword, bow | o_wood chop 100 | +103 Wood | – | – |
+| Desert (d_*) | Sandstorm in a Bottle | d_bottle (pyramid chest), +54 Wood on the way | 1.2 s purse | – | – |
+| House (h_*) | ~140 Wood: walls 33, 5 benches 50, chairs 16, doors 30; 3 Gel, 8 Torches | h_wood chop 280, h_gel hunt | +153 Wood, +9 Torch | – | – |
+| Jungle (g_gate, j_*) | Stone 27 + Wood 27 for 750 arrows; money for the Demolitionist; accessories | j_chests crawl (coins, potions, webs), digging | +675 Wooden Arrow, purse 0.66 → 0.88 g | j_chests death 11/30 | – |
+| Prep (x_*) | 300 Flaming Arrows (30 Torches); 20+35 Cobweb (hell house beds); 5 Mushroom + 10 Gel + 6 Sand (→ Glass → Bottle) for 10 Lesser Healing Potions; 116 Wood | x_flaming, x_webs/hl_webs, x_mush, x_gel, x_sand, x_potions | +300 Flaming, +3 Mushroom, +0 Sand | **x_sand timed out 16/16 (seeds 55, 308)** → x_potions "missing Glass" 8/30; **x_mush 3 of 5** (seed 47) → "missing Mushroom" 2/30 | x_potions: SandBlock to 6, Mushroom to 5 |
+| Hell (hl_ore, x_hellevator, hl_house) | 109 Iron/Lead ore = 33 bars (anvil, Sawmill, ore bow 7, Empty Bucket 3, helmet 15); 35 Cobweb; house wood | hl_ore, hellevator blasts (+112 Stone, +33 Cobweb) | +55 Lead Ore | hl_ore timeout 10/30 | – |
+| Skeletron (k_*) | ore bow + helmet + bucket (k_kit); ~700 arrows, 400 Flaming; 100 Grenades (71 c each) | k_bow_ore / k_kit ore, k_wood/k_stone/k_arrows, k_grenades (shop) | purse 2.9 g at k_grenades | **k_kit without a helmet 5/9**; k_jester "missing FallenStar" 3/9 (optional) | k_jester: one helmet (Iron) if none is held or worn |
+| Bones, WoF (k_bones, w_*) | 30 Bones; 40 Dynamite (Skeletron's 5 g pays); bench, door, bucket wood | k_bones, w_sticks | +30 Bone, +40 Dynamite, purse 10.5 g | w_sticks money short 3/20 (A/B batch) | – |
+
+## Not resources: what ends the fresh runs (fr batch, 0/30 WoF)
+- **hl_house: 18 of 30 runs never got past it.** 76 lava deaths ("other 2"), then Hellbats and Burning Spheres. The traces show the pilot knocked off a bridge's head over the lava lake between the hellevator's landing and the house site on the row's start (fd4bea7 moved the house there; earlier fresh batches died about once per 4 runs here). Fix in progress: over a lava lake the fight never dodges and steps back to 4 tiles of footing first (Combat.Fight, Navigator.OverLava).
+- x_hellevator stalls ("cannot dig", "no path") leave the pilot above the underworld: hl_house "not in the underworld", 9 runs.
+- Skeletron (bow fight, before the sk:count1,walk stopgap and reload_to): 4 of 9 runs that reached it.
+
+## Grant total per batch
+| Batch | Runs | Grants (items) | Notes |
+|---|---|---|---|
+| fr (baseline) | 30 | 0 | no grants; WoF 0/30 |

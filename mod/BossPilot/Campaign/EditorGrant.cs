@@ -39,11 +39,19 @@ internal static class EditorGrant
                     log.Add(new Entry("Copper", (int)short_, s.Label, s.GrantWhy));
                     continue;
                 }
-                if (!ItemID.Search.TryGetId(name, out int type)) { Console.Error.WriteLine($"[BossPilot] campaign: grant: unknown item {name}"); continue; }
-                int n = want - Bag.Count(p, type);
+                // "A|B|C": any of them held or worn counts; the last (the cheapest, as the route lists them) is given.
+                string[] alts = name.Split('|');
+                var ids = new List<int>();
+                foreach (string a in alts)
+                    if (ItemID.Search.TryGetId(a, out int id)) ids.Add(id);
+                    else Console.Error.WriteLine($"[BossPilot] campaign: grant: unknown item {a}");
+                if (ids.Count == 0) continue;
+                int held = 0;
+                foreach (int id in ids) held += Bag.Owned(p, id);
+                int n = want - held;
                 if (n <= 0) continue;
-                int given = Give(p, type, n);
-                log.Add(new Entry(name, given, s.Label, s.GrantWhy));
+                int given = Give(p, ids[^1], n);
+                log.Add(new Entry(alts[^1], given, s.Label, s.GrantWhy));
             }
         }
         finally

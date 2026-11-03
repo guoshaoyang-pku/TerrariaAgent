@@ -135,7 +135,11 @@ public sealed class WorldPrint
                 // Lava meeting water on load leaves obsidian on a dry cell beside the meeting (wg_s47_4 on a node: five
                 // cells along y 1054 over the settled ones at 1055, all liquid 0 in the dump).
                 bool obsidian = type == -1 && now == TileID.Obsidian && Near(x, y, n => n.LiquidAmount > 0 || n.HasTile && n.TileType == TileID.Obsidian);
-                bool isNative = wall == t.WallType && (liquid || slopeOnly || obsidian);
+                // A liquid that settles on load breaks what it kills (a pot's lower cells took lava, fr_s308_1: the whole 2x2
+                // pot gone, its dry upper cells too): a lava/water-death tile gone beside liquid.
+                bool drowned = type >= 0 && now == -1 && (Main.tileLavaDeath[type] || Main.tileWaterDeath[type])
+                    && Near(x, y, n => n.LiquidAmount > 0);
+                bool isNative = wall == t.WallType && (liquid || slopeOnly || obsidian || drowned);
                 if (isNative) native++; else foreign++;
                 if ((isNative ? native : foreign) <= max)
                     lines.Add($"{(isNative ? "native" : "FOREIGN")} {x},{y}: tile {type}->{now} wall {wall}->{t.WallType} liquid {liq}->{t.LiquidAmount} shape {bits & 15}->{shape}");

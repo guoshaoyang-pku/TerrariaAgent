@@ -294,7 +294,12 @@
    "attempts": 1,
    "reserve": {
     "Bottle": 1
-   }
+   },
+   "grant": {
+    "SandBlock": 6,
+    "Mushroom": 5
+   },
+   "grant_why": "resource plan: x_sand timed out on 16/16 runs on seeds 55/308 (no Glass, no Bottle); x_mush brought 3 of 5 on seed 47 (fr batch)"
   },
   {
    "name": "hl_ore",
@@ -433,7 +438,11 @@
    "partial": true,
    "optional": true,
    "attempts": 1,
-   "_why": "from Fallen Stars picked up on night walks"
+   "_why": "from Fallen Stars picked up on night walks",
+   "grant": {
+    "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet": 1
+   },
+   "grant_why": "resource plan: k_kit ended without a helmet on 5 of 9 runs (bars short after the hell house)"
   },
   {
    "name": "k_wood",

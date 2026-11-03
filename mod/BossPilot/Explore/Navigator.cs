@@ -773,6 +773,28 @@ internal sealed class Navigator
         Failure = $"stall at {lastStall.X},{lastStall.Y} ({why})";
     }
 
+    /// <summary>
+    /// A bridge or thin ledge over a lava lake: under any of the pilot's columns (±2), at most 2 solid rows (the bridge)
+    /// and then open air down to lava within 30 rows. Lava under solid ground (the underworld's floor) does not count.
+    /// </summary>
+    public static bool OverLava(Player p)
+    {
+        int cx = (int)(p.Center.X / 16f), fy = (int)((p.Bottom.Y + 2f) / 16f);
+        for (int x = cx - 2; x <= cx + 2; x++)
+        {
+            int y = fy, solid = 0;
+            while (solid < 3 && WorldGen.InWorld(x, y) && SolidTile(x, y)) { y++; solid++; }
+            if (solid >= 3) continue;
+            for (; y <= fy + 30 && WorldGen.InWorld(x, y); y++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava) return true;
+                if (SolidTile(x, y)) break;
+            }
+        }
+        return false;
+    }
+
     private static bool LavaNear(Point c)
     {
         for (int i = -1; i <= 1; i++)
