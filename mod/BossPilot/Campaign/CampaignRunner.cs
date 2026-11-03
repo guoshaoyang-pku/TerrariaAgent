@@ -49,6 +49,8 @@ public sealed class CampaignRunner
     private Point? returnTo;
     private string finalResult;
     private bool wasDead;
+    private bool wasLava;
+    private readonly string[] lavaRing = new string[60];
     private string lastHurt;
     private readonly List<object> timeline = [];
     private readonly List<object> deaths = [];
@@ -374,6 +376,20 @@ public sealed class CampaignRunner
                 threats = cur.Combat.Threats.All.Count, day = Main.dayTime, clock = (int)Main.time,
                 fight = boss ? FightLine(p) : null,
             }));
+        }
+        // The last second tick by tick, dumped with the map at a lava entry (hh0 hl_house: entries 1 column over and 2-3
+        // rows under the 30-tick sample, no hit taken; the coarse trace does not say how).
+        if (cur.Trace != null)
+        {
+            lavaRing[ticks % lavaRing.Length] = $"{cur.Ticks} {p.Center.X / 16f:F1},{p.Bottom.Y / 16f:F1} v{p.velocity.X:F1},{p.velocity.Y:F1} "
+                + $"{(p.controlLeft ? "L" : "")}{(p.controlRight ? "R" : "")}{(p.controlJump ? "J" : "")}{(p.controlDown ? "D" : "")}{(p.controlUseItem ? "U" : "")} "
+                + $"hp{p.statLife}{(p.immune ? "i" : "")} {(cur.Fighting ? "fight" : cur.Exec.Mode)} {p.inventory[p.selectedItem].Name}";
+            if (p.lavaWet && !wasLava)
+            {
+                var last = Enumerable.Range(1, lavaRing.Length).Select(k => lavaRing[(ticks + k) % lavaRing.Length]).Where(s => s != null).ToArray();
+                cur.Trace.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, lava_entry = last, map = Navigator.Dump((int)(p.position.X / 16f), (int)((p.Bottom.Y - 1f) / 16f), 12, 10) }));
+            }
+            wasLava = p.lavaWet;
         }
 
         if (p.dead && !wasDead)
