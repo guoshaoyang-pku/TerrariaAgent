@@ -312,7 +312,10 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         bool outside = false;
         int standX = outside ? x0 + Width + 1 : job.StandX + standOffset.GetValueOrDefault(jobIndex);
         int boost = p.inventory[slot].tileBoost; // copper/tin tools reach one tile less
-        bool there = Navigator.Grounded(p) && Navigator.InReach(p, job.Cell, boost) && Math.Abs(p.Center.X - (standX * 16 + 8)) < 3 * 16f;
+        // In reach from where the pilot stands is enough (bx1: the build was 76 s of the 145 of a built hell house against
+        // the WR's 14 s ring, much of it walking to each job's own stand column); the stand column only when out of reach.
+        bool there = Navigator.Grounded(p) && Navigator.InReach(p, job.Cell, boost)
+            && (Math.Abs(p.Center.X - (standX * 16 + 8)) < 3 * 16f || job.Kind != Kind.Mine && jobTicks < 1200);
         // Blocks and doors never go where the body is: step aside first.
         bool solidJob = job.Kind == Kind.Block || job.Kind == Kind.Object && job.Item == ItemID.WoodenDoor;
         var cellBox = new Rectangle(job.Cell.X * 16 - 2, job.Cell.Y * 16, 20, job.Item == ItemID.WoodenDoor ? 48 : 16);
