@@ -755,18 +755,40 @@ internal sealed class Navigator
             return;
         }
         var miner = new Miner(p, p.inventory[Kit.PickSlot]);
+        // Lava beside a cell to dig (a pocket the shaft meets over the underworld: f3 batch, 6 hellevators given up
+        // "cannot dig" next to one): blocks into the lava cells first, as a runner plugs it, for up to 3 s.
+        if (cells.All(c => miner.Ticks(c.X, c.Y) >= 0 && !NavGrid.Blacklist.Contains(NavGrid.Key(c.X, c.Y))) && Kit.Blocks(p) > 0 && lavaPlugTicks < 180)
+            foreach (Point c in cells)
+                for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    Point q = new(c.X + i, c.Y + j);
+                    Tile t = Main.tile[q.X, q.Y];
+                    if (SolidTile(q.X, q.Y) || t.LiquidAmount == 0 || t.LiquidType != LiquidID.Lava || !InReach(p, q)) continue;
+                    lavaPlugTicks++;
+                    if (lavaPlugTicks % 60 == 1) Log?.Invoke($"lava plug at {q} before digging {c}");
+                    Brake(p);
+                    if (p.itemAnimation == 0) p.selectedItem = Kit.BlockSlot;
+                    Aim(q);
+                    p.controlUseItem = p.selectedItem == Kit.BlockSlot;
+                    return;
+                }
         foreach (Point c in cells)
             if (miner.Ticks(c.X, c.Y) < 0 || NavGrid.Blacklist.Contains(NavGrid.Key(c.X, c.Y)) || LavaNear(c))
             {
                 GiveUp(node, $"cannot dig {c}");
                 return;
             }
+        lavaPlugTicks = 0;
         StartMine(cells);
         DoAct(p, node, grounded);
     }
 
+    private int lavaPlugTicks;
+
     private void GiveUp(Point node, string why)
     {
+        lavaPlugTicks = 0;
         fallbackTicks = 0;
         act = Act.None;
         Log?.Invoke($"fallback at {node}: {why}; goal given up");

@@ -90,9 +90,10 @@ def main():
     ap.add_argument("rest", nargs=argparse.REMAINDER)
     a = ap.parse_args()
     rest = a.rest
-    # Options before "--" are this script's (argparse's REMAINDER takes them along with the rest).
-    if "--" in rest:
-        mine, rest = rest[:rest.index("--")], rest[rest.index("--") + 1:]
+    # Options before "--" are this script's (argparse's REMAINDER takes them along with the rest); without "--" (push,
+    # status, pull) all of them are (a "push host --lane x" once went to the default lane, under running runs).
+    if "--" in rest or a.cmd != "run":
+        mine, rest = (rest[:rest.index("--")], rest[rest.index("--") + 1:]) if "--" in rest else (rest, [])
         for k in range(0, len(mine) - 1, 2):
             if mine[k] == "--first":
                 a.first = int(mine[k + 1])
