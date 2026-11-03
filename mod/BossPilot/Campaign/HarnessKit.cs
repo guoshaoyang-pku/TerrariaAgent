@@ -37,6 +37,7 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                 }
         // "wr": the WR's inventory at his summon (48:12, docs/kb/wr_runs/skeletron_trace/setup.md): Grenade x94, Dynamite x40
         // (here also the ledge's makings: Wood Platform x60, Dirt Block x200), topped up to those counts; each grant logged.
+        countsBefore = $"bricks {Explore.Kit.Count(p, ItemID.PinkBrick) + Explore.Kit.Count(p, ItemID.BlueBrick) + Explore.Kit.Count(p, ItemID.GreenBrick)}, dirt {Explore.Kit.Count(p, ItemID.DirtBlock)}, stone {Explore.Kit.Count(p, ItemID.StoneBlock)}, platforms {Explore.Kit.Count(p, ItemID.WoodPlatform)}, wood {Explore.Kit.Count(p, ItemID.Wood)}";
         if (armor.Contains("wr"))
             foreach ((int type, int want) in new[] { (ItemID.Grenade, 94), (ItemID.Dynamite, 40), (ItemID.WoodPlatform, 60), (ItemID.DirtBlock, 200) })
             {
@@ -77,7 +78,9 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.armor[2].SetDefaults(l);
         }
         p.statLife = p.statLifeMax;
-        note = $"life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}, grants [{string.Join(", ", grants)}]";
+        // What the route carries toward a brick perch (dungeon brick is blast-proof before Skeletron; dirt is not).
+        int bricks = Explore.Kit.Count(p, ItemID.PinkBrick) + Explore.Kit.Count(p, ItemID.BlueBrick) + Explore.Kit.Count(p, ItemID.GreenBrick);
+        note = $"bricks {bricks}, dirt {Explore.Kit.Count(p, ItemID.DirtBlock)}, platforms {Explore.Kit.Count(p, ItemID.WoodPlatform)}, life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}, grants [{string.Join(", ", grants)}]";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
@@ -89,7 +92,8 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
         Result = "success";
     }
 
-    public override object Detail => new { note, life, armor, grants };
+    public override object Detail => new { note, before = countsBefore, life, armor, grants };
+    private string countsBefore;
 }
 
 /// <summary>

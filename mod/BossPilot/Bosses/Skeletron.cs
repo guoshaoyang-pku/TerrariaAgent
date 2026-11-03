@@ -308,6 +308,12 @@ public sealed class Skeletron : PilotPlan
         // "dyn": the dynamite planner (Blast; grenades in hand between sticks) in a route fight, with the sticks the bag holds.
         if (campaign) Blasting = opts.Contains("dyn");
         wr = campaign && opts.Contains("wr") && WrSkel.Ready ? WrPhase.Opener : WrPhase.Off;
+        // The volley's searched parameters (sk:wr,hk=5,ay=-8,wx=3): hook stand columns out from the perch's edge brick,
+        // the hook's aim height relative to the perch's top (px), wait-spot columns out from the drop column.
+        int Opt(string k, int d) => opts.FirstOrDefault(o => o.StartsWith(k + "=")) is string o && int.TryParse(o[(k.Length + 1)..], out int v) ? v : d;
+        if (WrSkel.Hook && Opt("hk", 0) > 0) WrSkel.HookX = WrSkel.LedgeX - WrSkel.Dir * Opt("hk", 0);
+        hookAimY = Opt("ay", -8);
+        WrSkel.WaitShift = Opt("wx", 0);
         wrTicks = failedClimbs = trailed = 0;
         wrStart = Slot(p, ItemID.Grenade) is int g0 && g0 >= 0 ? p.inventory[g0].stack : 0;
         Trace.Line($"wr: {(wr == WrPhase.Off ? "off" : $"on: pillar {WrSkel.Pillar} dir {WrSkel.Dir} floor {WrSkel.Floor}")}");
@@ -372,6 +378,7 @@ public sealed class Skeletron : PilotPlan
 
     private int trailed, trailGap, failedClimbs, lastHook = -100;
     private bool swing;
+    private int hookAimY = -8;
     public static int WrTrail = 8;
 
     /// <summary>A stick lower than the ledge's surface (fallen off it).</summary>
@@ -416,7 +423,7 @@ public sealed class Skeletron : PilotPlan
         g.MinX = Math.Max(g.MinX, l * 16f + 8f);
         g.MaxX = Math.Min(g.MaxX, (r + 1) * 16f - 8f);
         if (!AnyLit(p)) return g;
-        g.X = (WrSkel.WaitX + 0.5f) * 16f;
+        g.X = (WrSkel.StandX + 0.5f) * 16f;
         g.Tol = 24f;
         g.WX = 1f;
         return g;
@@ -557,7 +564,7 @@ public sealed class Skeletron : PilotPlan
                     // From out: at a point just over the perch's top edge (aimed at the edge tile, the hook's flight grazed
                     // the overhang's bottom corner and latched there, wi1), so it catches the outer face's top.
                     if (WrSkel.HookX != WrSkel.WaitX && target == new Point(WrSkel.LedgeX, WrSkel.LedgeRow))
-                        Explore.Navigator.AimWorld(new Vector2((WrSkel.Dir > 0 ? WrSkel.LedgeX * 16f : (WrSkel.LedgeX + 1) * 16f) + WrSkel.Dir * 4f, WrSkel.LedgeRow * 16f - 8f));
+                        Explore.Navigator.AimWorld(new Vector2((WrSkel.Dir > 0 ? WrSkel.LedgeX * 16f : (WrSkel.LedgeX + 1) * 16f) + WrSkel.Dir * 4f, WrSkel.LedgeRow * 16f + hookAimY));
                     else
                         Explore.Navigator.Aim(target);
                     p.controlHook = true;
@@ -626,8 +633,8 @@ public sealed class Skeletron : PilotPlan
                 // first: a jump lets go).
                 p.controlDown = true;
                 p.controlJump = p.grapCount > 0;
-                p.controlLeft = p.Center.X / 16f > WrSkel.WaitX + 1f;
-                p.controlRight = p.Center.X / 16f < WrSkel.WaitX;
+                p.controlLeft = p.Center.X / 16f > WrSkel.StandX + 1f;
+                p.controlRight = p.Center.X / 16f < WrSkel.StandX;
                 if (me.Y >= WrSkel.Floor && grounded || wrTicks > 240) WrSet(WrPhase.Wait, p);
                 return;
             case WrPhase.Wait:
@@ -694,10 +701,18 @@ public sealed class Skeletron : PilotPlan
         AddGenericHazards(p, n => head && (n.whoAmI == boss.whoAmI || n.type == NPCID.SkeletronHand && (int)n.ai[1] == boss.whoAmI));
         // The routine's own sticks (sk:wr), out of the volley: the blast's 250 px box around each that goes off within the
         // horizon (wr1: a knocked throw fell into the pit and blew up the pilot waiting there, 239).
+        // No-stand zone (round 3b: 6 self-kills): every live stick's box where StickSim says it will lie when it goes off
+        // (a stick still rolling or falling lands elsewhere than it is), from 150 ticks before its blast, and a stray's
+        // box where it is now for its whole fuse; weighted as the 180 a stick takes against the head's 40.
         if (wr is not (WrPhase.Off or WrPhase.Done or WrPhase.Volley or WrPhase.Opener))
+        {
+            foreach ((Vector2 at, int left) in Lit(p))
+                if (left <= 150)
+                    Planner.Hazards.Add(new Hazard { Pos = at - new Vector2(125f), Size = new Vector2(250f), Vel = Vector2.Zero, Margin = 16f, Weight = 4f, Id = -1, GravDelay = int.MaxValue });
             foreach (Projectile pr in Main.projectile)
-                if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && (pr.timeLeft <= Planner.Horizon + 10 || Stray(pr)))
-                    Planner.Hazards.Add(new Hazard { Pos = pr.Center - new Vector2(125f), Size = new Vector2(250f), Vel = Vector2.Zero, Margin = 8f, Weight = 1f, Id = -1, GravDelay = int.MaxValue });
+                if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && Stray(pr))
+                    Planner.Hazards.Add(new Hazard { Pos = pr.Center - new Vector2(125f), Size = new Vector2(250f), Vel = Vector2.Zero, Margin = 16f, Weight = 4f, Id = -1, GravDelay = int.MaxValue });
+        }
         // Under the surface line in the dungeon the Guardian spawns and kills in a hit (round 2 bench: 7 of 14 s55 fights
         // dodged down the slope into it): in sk:wr, all of it below the line is a hazard to the planner.
         if (wr is not (WrPhase.Off or WrPhase.Done) && p.Bottom.Y < Main.worldSurface * 16f)

@@ -51,6 +51,10 @@ public static class WrSkel
     public static int HookX;
     public static int WaitX => LedgeX - Dir;
 
+    /// <summary>Where the pilot waits for the blasts: the drop column, moved WaitShift columns out (searched, sk:wr wx=).</summary>
+    public static int WaitShift;
+    public static int StandX => WaitX - Dir * WaitShift;
+
     /// <summary>The volley's column: up to four tiles in from the ledge's edge where the brick runs on (sticks thrown at the
     /// feet land up to a tile and a half toward the edge: from the edge brick they rolled off into the drop, wr5, and from
     /// two in, one of four, wr9); the blast's 250 px still reach the head over the wait column.</summary>
