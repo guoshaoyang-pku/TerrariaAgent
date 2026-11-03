@@ -138,6 +138,10 @@ def main():
         if cats:
             tot = sum(cats.values())
             print("   hell trip time by kind (all runs, attempts included): " + ", ".join(f"{k} {mmss(v)} ({100 * v / tot:.0f}%)" for k, v in cats.most_common()))
+        # The second descent (w_hell: from home down to the hell house after the bones), its own split.
+        desc = [(r["seconds"], r["hits"]) for name, rows, summ, out in runs(tag) for r in rows if r["segment"] == "w_hell" and r["result"] == "success"]
+        if desc:
+            print(f"   second descent (w_hell, successful attempts): {len(desc)}, median {mmss(statistics.median(d[0] for d in desc))}, best {mmss(min(d[0] for d in desc))}, hits median {statistics.median(d[1] for d in desc)}")
         if hell_s:
             print(f"   hell trip (landing to recall; WR 82 s, 2 hits): {len(hell_s)} runs, median {mmss(statistics.median(hell_s))}, best {mmss(min(hell_s))}, hits median {statistics.median(hell_hits)}")
         # "other 2" is lava or a hot tile (hellstone, meteorite) or On Fire: a death with a lava_entry dump in its trace
