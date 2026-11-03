@@ -126,8 +126,12 @@ internal static class Purse
 /// Opens chests one after another with the owner's navigator (ChestTask's walk-reach-open-Loot All), the
 /// nearest first by travel estimate times a per-chest weight; `pick` filters and weights (null = skip).
 /// </summary>
-internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
+internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick, bool unlock = false)
 {
+    /// <summary>A locked Gold Chest the bag holds a Golden Key for (dungeon_loot): unlocked as the right click does.</summary>
+    public static bool KeyOpens(Player p, int x, int y) =>
+        Main.tile[x, y].TileType == TileID.Containers && Main.tile[x, y].TileFrameX / 36 == 2 && Bag.Count(p, ItemID.GoldenKey) > 0;
+
     public readonly List<object> Log = [];
     public readonly List<string> Accessories = [];
     public int Opened, Skipped;
@@ -158,7 +162,7 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
                 continue;
             }
             Tile t = Main.tile[c.x, c.y];
-            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Terraria.Chest.IsLocked(c.x, c.y))
+            if (!t.HasTile || !TileID.Sets.BasicChest[t.TileType] || Terraria.Chest.IsLocked(c.x, c.y) && !(unlock && KeyOpens(p, c.x, c.y)))
             {
                 shut++;
                 continue;
@@ -245,6 +249,24 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick)
         }
         // In reach: a right click (TileInteractionsUse), else the same state change directly.
         openTicks++;
+        // Locked (dungeon_loot): the Golden Key's use (Player.TileInteractionsUse: Chest.Unlock, then one key spent).
+        if (unlock && Terraria.Chest.IsLocked(c.x, c.y))
+        {
+            Navigator.Aim(new Point(c.x, c.y));
+            int key = Bag.Find(p, it => it.type == ItemID.GoldenKey);
+            if (openTicks > 20 && key >= 0 && Terraria.Chest.Unlock(c.x, c.y))
+            {
+                if (--p.inventory[key].stack <= 0) p.inventory[key].TurnToAir();
+                nav.Log?.Invoke($"chest {Chest} at {c.x},{c.y}: unlocked, {Bag.Count(p, ItemID.GoldenKey)} keys left");
+                openTicks = 0;
+            }
+            else if (key < 0)
+            {
+                done.Add(Chest);
+                return true;
+            }
+            return false;
+        }
         if (p.chest != Chest)
         {
             if (p.velocity.X > 0.3f) p.controlLeft = true;
