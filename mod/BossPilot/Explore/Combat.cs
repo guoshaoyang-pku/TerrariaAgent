@@ -78,6 +78,16 @@ internal sealed class Combat
         Threats.Build(p);
         Heal(p);
         target = Choose(p);
+        // Laying walking (NoStop): the fight never takes the tick; the step's walk and placements go on and the weapon gets
+        // the item channel between them (Overlay).
+        if (NoStop)
+        {
+            evadeT = -1;
+            preemptRun = 0;
+            if (wasPreempting) Log?.Invoke("fight over (laying on)");
+            wasPreempting = false;
+            return false;
+        }
         if (Rest(p, task))
         {
             if (!wasPreempting) Log?.Invoke($"rest at {p.statLife}/{p.statLifeMax2}: no heal held, nothing coming");
@@ -139,6 +149,16 @@ internal sealed class Combat
 
     /// <summary>The guard layer runs over this combat layer (job flag "guard"): grenades at worms too.</summary>
     public bool Guarded;
+
+    /// <summary>
+    /// Set by the runner while the hell row is laid walking (route flag lay_no_stop, the fast lay's Extend): no preempt, no
+    /// evasive jumps, no rest; shots and swings share the item channel with the placements (<see cref="Overlay"/>). fl3 (20
+    /// runs, 29 hl_row deaths): 871 of 1127 fights started while laying were evasive stops at a threat with nothing to aim
+    /// at (a bat behind rock, a worm in it), the jump off the row into what came next; and the bow never fired while laying
+    /// (the step holds the item channel): a Skeleton hit 16 times in 11 s at a pilot that laid on.
+    /// </summary>
+    public bool NoStop;
+    private bool owe;
 
     private bool Rest(Player p, TaskExec task)
     {
@@ -302,10 +322,36 @@ internal sealed class Combat
     /// <summary>After the task's own controls: shoot on the free item channel.</summary>
     public void Overlay(Player p, TaskExec task)
     {
+        if (NoStop)
+        {
+            Interleave(p);
+            return;
+        }
         if (target == null || p.controlUseItem || p.controlUseTile || task.Nav.ItemBusy || task.UsesItem) return;
         if (p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot && p.selectedItem != Kit.BowSlot && p.selectedItem != grenadeSlot) return;
         if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f && !(Guarded && target.Turret)) return; // not coming at us yet
         Attack(p);
+    }
+
+    /// <summary>
+    /// Laying walking (<see cref="NoStop"/>), after the step's own controls: the step's legs stay; the item channel goes to
+    /// the weapon after each use of the step's (a placement, a pick swing), and on every free tick when the target is under
+    /// a second from contact (the WR throws between cells: ~120 tiles in ~57 s, 2 hits).
+    /// </summary>
+    private void Interleave(Player p)
+    {
+        bool mine = p.selectedItem == Kit.WeaponSlot || p.selectedItem == Kit.BowSlot || p.selectedItem == grenadeSlot;
+        if (p.itemAnimation > 0 && !mine)
+        {
+            owe = true;
+            return;
+        }
+        if (target == null || p.itemAnimation > 0 || DrinkLesser) return;
+        if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f) return;
+        // The step's turn: it pressed this tick and has not had one since the last attack.
+        if (p.controlUseItem && !owe && target.Contact > 60) return;
+        Attack(p);
+        if (p.controlUseItem) owe = false;
     }
 
     private static float Dist(Player p, Threat t) => Vector2.Distance(p.Center, t.Track[0].Center);
@@ -486,7 +532,6 @@ internal sealed class Combat
         int life = Life(bn);
         if (!engaged.TryGetValue(best.Npc, out Engagement e) || e.Type != bn.type || life < e.Life || life > e.Life + 20)
             e = new Engagement { Type = bn.type, Life = life };
-        e.Ticks++;
         engaged[best.Npc] = e;
         if (e.Ticks > 360)
         {
@@ -536,6 +581,13 @@ internal sealed class Combat
         if (target == null) return;
         int slot = grenade ? grenadeSlot : melee ? Kit.WeaponSlot : Kit.BowSlot;
         if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
+        // The 6 s without damage that ignore a target count only ticks spent attacking it (fl3_s55_5_2: a Skeleton in
+        // contact, never shot at while the step held the item channel, ignored at the 6 s, 16 hits to the death).
+        if (engaged.TryGetValue(target.Npc, out Engagement e))
+        {
+            e.Ticks++;
+            engaged[target.Npc] = e;
+        }
         p.selectedItem = slot;
         Navigator.AimWorld(aim);
         // Neither weapon auto-reuses: press on the first free tick after a release.

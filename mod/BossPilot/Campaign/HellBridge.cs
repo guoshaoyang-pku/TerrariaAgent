@@ -1704,6 +1704,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             bool walk = ahead >= 2.2f;
             if (walk) { p.controlRight = Dir > 0; p.controlLeft = Dir < 0; }
             else Brake(p);
+            // The weapon's use between cells (lay_no_stop: the combat layer's shots) is not this cell's time.
+            if (Combat is { NoStop: true } && p.itemAnimation > 0 && p.selectedItem != slot) return;
             bool body = p.Hitbox.Intersects(new Rectangle(cell.X * 16, cell.Y * 16, 16, 16));
             if (Navigator.InReach(p, cell) && !body && Anchored(cell))
             {
@@ -1811,6 +1813,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private readonly System.Collections.Generic.HashSet<Point> left = [];
 
     public override bool UsesItem => phase is Phase.Extend or Phase.Go;
+    /// <summary>Laying the hell row walking (fast lay's Extend): the combat layer shares the item channel (route flag lay_no_stop).</summary>
+    public bool FastLaying => FastLay && dirt && inHell && phase == Phase.Extend && !retreating;
     // On the dirt row in hell the pilot dodges (Burning Spheres were rf2's top cause, 943 of ~4000 damage, most at a pilot
     // standing to lay a cell); the evasive search keeps off lava and lands on the laid row.
     public override bool HoldStill => phase == Phase.Extend && !(dirt && inHell);
