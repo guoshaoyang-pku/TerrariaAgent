@@ -38,7 +38,7 @@ The "hell house" is **a spawn box, not a valid NPC house**: a dirt-block ring ab
 | 635.4–636.7 | 10:16–10:18 | **workbench** tooltip then placed inside on the left; Wood Door selected (slot 9) at 636.7 | high |
 | 638–641.9 | 10:19–10:23 | a banner/painting-type decor goes on the left wall (639.3), door placed (slot 9 = door at 640), pickaxe used to open a gap on the top (640.6–641.9) | med |
 | ~641.5 | 10:22 | **Recall Potion** (slot 0 29 → 28) | high |
-| 642 | 10:23 | back on the surface at the spawn house, NPC dialog with the Merchant open; life 80/120 | high |
+| 642 | 10:23 | back on the surface at the spawn house, NPC shop dialog open (which NPC is not readable); life 80/120 | high |
 
 House, from first wall block (627.8) to recall (~641.5): **~14 s**; from landing (560) to recall: **~82 s**; from the first bridge block (566) to the box: **~62 s**. "Roof on" is the top row of the ring (closed by ~631); "door" at ~640; there is **no valid-housing state**: no background walls, no chair; the sole function is the spawn point (the message at 634.1) **[med]**.
 
