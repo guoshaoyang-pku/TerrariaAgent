@@ -1431,11 +1431,14 @@ public sealed class CampaignRunner
                     int side = p.Center.X / 16f >= Main.maxTilesX / 2 ? -1 : 1;
                     int feet = (int)Math.Round(p.Bottom.Y / 16f), start = (int)(p.Center.X / 16f) + side;
                     // Stepped along the open air (the WR's bridge goes down diagonal steps and over ruins: fight_kinematics.md
-                    // 990-992): per column a height within 12 of the landing, up 1 or down 3 at most from the last; a cell to
+                    // 990-992): per column a height within 4 of the landing, up 1 or down 2 at most from the last (fl4: within 12, the
+                    // laying lost the row on its 12-row steps, 3 of 20 laid against 7 flat; within 4, fl5 2 of 20, mostly
+                    // "stuck"): flag bridge_steps, off: one height within 3 (the DP with no step), the fl3 row; a cell to
                     // lay costs 1, a body cell to mine 12 + its dig time (fl3: a flat row tunnelled 140-147 cells at 0.4/s),
                     // lava 200, Hellstone in the body 400; each step 0.5, each row off the landing 0.2.
                     var miner = new Miner(p, p.inventory[Kit.PickSlot]);
-                    const int H = 12;
+                    bool steps = job.Flags.GetValueOrDefault("bridge_steps");
+                    int H = steps ? 4 : 3;
                     float Cell(int x, int r)
                     {
                         float c = 0;
@@ -1461,11 +1464,11 @@ public sealed class CampaignRunner
                         for (int hi = 0; hi < W; hi++)
                         {
                             int r = feet - H + hi;
-                            float here = Cell(x, r) + Math.Abs(r - feet) * 0.2f;
+                            float here = Cell(x, r) + Math.Abs(r - feet) * (steps ? 0.2f : len / 10f / (len + 1));
                             if (k == 0) { cost[k, hi] = here + Math.Abs(r - feet) * 5f; from[k, hi] = hi; continue; }
                             float best = float.MaxValue; int bi = hi;
                             // r - prev: -1 (one up) .. +3 (down)
-                            for (int d = -1; d <= 3; d++)
+                            for (int d = steps ? -1 : 0; d <= (steps ? 2 : 0); d++)
                             {
                                 int pi = hi - d;
                                 if (pi < 0 || pi >= W) continue;
