@@ -21,7 +21,7 @@ namespace BossPilot.Campaign;
 /// The hell house (HellHouseTask) is one such room at a given site with walls of its own kind, a bed in
 /// the middle and no walk out.
 /// </summary>
-internal sealed class HouseTask(int rooms, string label = "house", Point? at = null, int wall = ItemID.WoodWall, bool bed = false) : Step
+internal sealed class HouseTask(int rooms, string label = "house", Point? at = null, int wall = ItemID.WoodWall, bool bed = false, bool chairLeft = false) : Step
 {
     private const int Inner = 8, High = 4, Pitch = 9;
     private int x0, f;
@@ -173,8 +173,11 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         for (int k = 0; k < rooms; k++)
         {
             int xa = x0 + k * Pitch;
-            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 1, f - 1), Item = ItemID.WorkBench, StandX = xa + 4 });
-            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 7, f - 1), Item = ItemID.WoodenChair, StandX = xa + 5 });
+            // chairLeft: mirrored, the chair 2 in from the left door (the hell box with its front door on the left: the Guide
+            // sits where a bucket from outside that door reaches him; wg2_f14_s308_4: in his chair 7 in, the lava poured at
+            // the door's cell, "bucket 2 not filled" on 9 of 20).
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + (chairLeft ? 7 : 1), f - 1), Item = ItemID.WorkBench, StandX = xa + 4 });
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + (chairLeft ? 2 : 7), f - 1), Item = ItemID.WoodenChair, StandX = xa + 5 });
             // A bed (4x2, origin its second column, bottom row) on columns 3..6 under the torch.
             if (bed) jobs.Add(new Job { Kind = Kind.Object, Cell = new(xa + 4, f - 1), Item = ItemID.Bed, StandX = xa + 2 });
         }

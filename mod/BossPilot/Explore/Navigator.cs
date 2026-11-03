@@ -144,6 +144,52 @@ internal sealed class Navigator
         return SolidTile(x, y) || NavGrid.TopTile(t);
     }
 
+    private int doorTicks, doorOpens;
+
+    private bool OpenNearDoor(Player p)
+    {
+        int cx = (int)(p.Center.X / 16f), feet = (int)((p.position.Y + p.height - 1) / 16f);
+        // Not in the underworld: the hell box's doors keep the Guide in (out, he dies in the lava: a stray Wall).
+        if (feet >= Main.UnderworldLayer) return false;
+        for (int d = 1; d <= 12; d++)
+            foreach (int x in new[] { cx - d, cx + d })
+                for (int y = feet; y >= feet - 2; y--)
+                {
+                    Tile t = Main.tile[x, y];
+                    if (!t.HasTile || t.TileType != TileID.ClosedDoor) continue;
+                    int top = y - t.TileFrameY / 18 % 3, dir = x > cx ? 1 : -1;
+                    bool ok = WorldGen.OpenDoor(x, top, dir) || WorldGen.OpenDoor(x, top, -dir);
+                    Log?.Invoke($"no plan: door at {x},{top} {(ok ? "opened" : "would not open")}");
+                    if (ok) return true;
+                }
+        return false;
+    }
+
+    /// <summary>
+    /// A shut door the body walks into, opened as a player does (the right click: headless the interaction path does not
+    /// fire, so WorldGen.OpenDoor, the call it makes), after half a second against it (f15 seed 55: 9 of 10 x_grenades
+    /// "timeout", the pilot in the NPC house's east room pressed against its shut inner door for the 600 s).
+    /// </summary>
+    private void OpenDoorAhead(Player p)
+    {
+        int dir = p.controlRight ? 1 : p.controlLeft ? -1 : 0;
+        if (dir == 0 || Math.Abs(p.velocity.X) > 0.5f || p.Bottom.Y / 16f >= Main.UnderworldLayer) { doorTicks = 0; return; }
+        int x = dir > 0 ? (int)((p.position.X + p.width + 2) / 16f) : (int)((p.position.X - 2) / 16f);
+        int feet = (int)((p.position.Y + p.height - 1) / 16f);
+        for (int y = feet; y >= feet - 2; y--)
+        {
+            Tile t = Main.tile[x, y];
+            if (!t.HasTile || t.TileType != TileID.ClosedDoor) continue;
+            if (++doorTicks < 30) return;
+            int top = y - t.TileFrameY / 18 % 3;
+            if (!WorldGen.OpenDoor(x, top, dir)) WorldGen.OpenDoor(x, top, -dir);
+            Log?.Invoke($"door opened at {x},{top} (walking {(dir > 0 ? "right" : "left")})");
+            doorTicks = 0;
+            return;
+        }
+        doorTicks = 0;
+    }
+
     public void Control(Player p)
     {
         NavGrid.LavaImmune = p.lavaImmune || p.HasBuff(BuffID.ObsidianSkin);
@@ -161,6 +207,7 @@ internal sealed class Navigator
             p.mount.Dismount(p);
             return;
         }
+        OpenDoorAhead(p);
         Point node = NodeOf(p);
         bool grounded = Grounded(p);
         // Wading at the goal counts too (seed 3: bobbing at a pool's edge beside the iron, "end without arrival"
@@ -873,6 +920,14 @@ internal sealed class Navigator
             if (BodyFilled(p) && ++digOuts <= 40)
             {
                 frozenTicks = Math.Max(frozenTicks, 60);
+                planner = null;
+                return;
+            }
+            // Shut in a room (a shut door is solid to the planner): the nearest shut door in the body's rows within 12
+            // columns opened, as a player's right click does, and the plan again (f15 seed 55: x_grenades' shelter left the
+            // pilot in the NPC house's last room with its outer door shut, x_hellevator "no path: exhausted" at 0 s on 4 of 6).
+            if (planner.Expanded < 400 && OpenNearDoor(p) && ++doorOpens <= 6)
+            {
                 planner = null;
                 return;
             }

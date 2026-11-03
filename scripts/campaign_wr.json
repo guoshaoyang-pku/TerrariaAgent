@@ -427,10 +427,10 @@
    "sell": [
     "auto"
    ],
-   "max_seconds": 600,
+   "max_seconds": 240,
    "optional": true,
    "attempts": 1,
-   "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow"
+   "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing."
   },
   {
    "name": "x_hellevator",
@@ -805,6 +805,17 @@
    "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s)"
   },
   {
+   "name": "w_fill",
+   "type": "lava_fill",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 90,
+   "items": {
+    "EmptyBucket": 1
+   },
+   "_why": "the WR's bucket comes full to the box (docs/kb/wr_runs/wof/reference.md: one pour, the empty bucket after it): filled from the laid row over its own lava, so w_guide is one pour (wr2: 7 of 10 'Fill took 2 minutes' in w_guide)"
+  },
+  {
    "name": "w_guide",
    "type": "guide_lava",
    "optional": true,
@@ -824,7 +835,8 @@
    "max_seconds": 2400,
    "attempts": 1,
    "where": "no_wof",
-   "_why": " (fallback: skipped when w_guide raised the wall)"
+   "_why": " (fallback: skipped when w_guide raised the wall) Off by default (flag wof_doll): the voodoo hunt is off the WR route and killed runs (wr2: 4 of 10 ended in it).",
+   "flag": "wof_doll"
   },
   {
    "name": "w_doll",
@@ -832,7 +844,8 @@
    "max_seconds": 600,
    "attempts": 2,
    "where": "no_wof",
-   "_why": " (fallback: skipped when w_guide raised the wall)"
+   "_why": " (fallback: skipped when w_guide raised the wall) Off by default (flag wof_doll): the voodoo hunt is off the WR route and killed runs (wr2: 4 of 10 ended in it).",
+   "flag": "wof_doll"
   },
   {
    "name": "w_fight",
@@ -885,6 +898,8 @@
   "shaft_crystals": true,
   "hell_kit_surface": true,
   "box_at_landing": true,
-  "short_row": true
+  "short_row": true,
+  "fill_on_descent": true,
+  "wof_doll": false
  }
 }

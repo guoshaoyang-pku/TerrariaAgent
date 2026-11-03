@@ -60,10 +60,12 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     public bool ShutFirst;
     /// <summary>Route flag guide_seal: the front doorway walled up before the bucket (Seal).</summary>
     public bool SealFirst;
+    /// <summary>Route flag fill_on_descent: the bucket comes full (w_fill); w_guide pours, it does not fill the first.</summary>
+    public bool BucketFirst;
     private enum Phase { Wait, Fill, Seal, Pour, Done }
     private bool sealedIn;
     private Phase phase;
-    private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick;
+    private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick, pourWait;
     private bool poured, idling;
     private Point lava = new(-1, -1);
     private string note;
@@ -95,7 +97,11 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 far = Math.Clamp(far, fr.X0, fr.X1);
                 Common.Tactics.DynamiteWall.AdoptSpan = (Math.Min(near, far), Math.Max(near, far));
             }
-            note = $"the wall is up ({Main.npc[Main.wofNPCIndex].Center / 16f}), pilot {p.Center / 16f}, fight span {Common.Tactics.DynamiteWall.AdoptSpan}";
+            // Where the fight starts (wr2: the one w_fight died within 10 s on every try, from 3 rows under the row).
+            int px = (int)(p.Center.X / 16f), feet = (int)Math.Round((p.position.Y + p.height) / 16f);
+            bool onRow = plan() is RowPlan rr && px >= rr.X0 && px <= rr.X1 && Math.Abs(feet - rr.RowAt(px)) <= 1;
+            note = $"the wall is up ({Main.npc[Main.wofNPCIndex].Center / 16f}), pilot {p.Center / 16f} life {p.statLife}/{p.statLifeMax2} on the row {onRow}, "
+                + $"dynamite {Bag.Count(p, ItemID.Dynamite)}, fight span {Common.Tactics.DynamiteWall.AdoptSpan}";
             Nav.Log?.Invoke(note);
             Result = "success";
             return;
@@ -124,7 +130,13 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 if (waitLimit == 0) waitLimit = (Main.dayTime ? (int)(54000 - Main.time) : 0) + 5400;
                 if (waitLimit > 54000 + 5400) { Result = $"fail: the Guide is not in the hell house (at {g?.Center / 16f})"; return; }
                 // Off along the row, out of his and the home's screen, until he is home.
-                int away = r.Start + side * 80;
+                // Flag fill_on_descent: at the row's start by the front door, where the pour is (wg1_f14_s55_6: 80 along a
+                // 34-cell short row is off its end in the open, dead there among 28 threats waiting for him).
+                // Still far off (on the surface: hl_home's vent dropped his home), he teleports home only on a night with
+                // the home off every screen (NPC.AI_007): then 80 along, as before (wg2: 5 of 20 "did not come home" from
+                // the door, the Guide at the surface spawn).
+                bool far = g == null || Vector2.Distance(g.Center, new Vector2(h.X * 16 + 80, h.Y * 16)) > 100 * 16;
+                int away = BucketFirst && !far ? r.Start : r.Start + side * 80;
                 // Arrived, a guarded run waits in the guard's box there (Guard.Idle) instead of in the open.
                 if (idling && Guard != null) Guard.Idle(p, this);
                 else
@@ -141,6 +153,12 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 return;
             case Phase.Fill:
                 if (Bag.Count(p, ItemID.LavaBucket) > 0) { Set(SealFirst && !sealedIn ? Phase.Seal : Phase.Pour); return; }
+                // The WR comes with the bucket full (docs/kb/wr_runs/wof/reference.md: one pour, the empty bucket after it);
+                // the route fills it at the row (w_fill). The first bucket missing is a bug of the route, not a fill here
+                // (wr2: 7 of 10 "Fill took 2 minutes" in the hell's open with the Guide waiting). A second bucket (pours > 0)
+                // only from the row's own lava, 20 s.
+                if (BucketFirst && pours == 0) { Result = "fail: no Lava Bucket at the pour (bug: w_fill did not fill it)"; return; }
+                if (BucketFirst && phaseTicks > 1200) { Result = $"fail: bucket {pours + 1} not filled in 20 s"; return; }
                 int bucket = Bag.Find(p, it => it.type == ItemID.EmptyBucket);
                 if (bucket < 0) { Result = "fail: no Empty Bucket"; return; }
                 if (lava.X < 0)
@@ -188,15 +206,41 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                     }
                     int standX = dx + outDir;
                     bool there = Math.Abs(p.Center.X / 16f - (standX + 0.5f)) <= 0.8f;
+                    // Flag fill_on_descent: from wherever by the front door's outside the Guide's cell is in the bucket's reach
+                    // (the short row is up to 20 under the floor: wg/wr2 f14 s308 "Pour took 2 minutes" 9 under, arrived on the
+                    // row); the row's start when the row is in reach, else the stair's or the shaft's top at the floor.
+                    int floor = top + 3;
+                    if (BucketFirst)
+                    {
+                        if (InHouse(g)) cell = new Point((int)(g.Center.X / 16f), top + 2);
+                        there = Navigator.Grounded(p) && (p.Center.X / 16f - (dx + 0.5f)) * outDir > 0.5f && (p.Center.X / 16f - (dx + 0.5f)) * outDir < 4.5f;
+                    }
                     while (there && !Navigator.InReach(p, cell) && cell.X != dx - outDir) cell.X += outDir;
                     if (!there || !Navigator.InReach(p, cell))
                     {
+                        if (BucketFirst)
+                        {
+                            int a = dx + outDir, b2 = dx + outDir * 3;
+                            if (Nav.Goal is not BoxGoal pb2 || pb2.X0 != Math.Min(a, b2) || pb2.Y0 != floor - 4)
+                                Nav.SetGoal(new BoxGoal(Math.Min(a, b2), floor - 4, Math.Max(a, b2), floor + 2));
+                            Nav.Control(p);
+                            if (Nav.Failure != null && ++waits > 6) Result = $"fail: cannot get by the front door: {Nav.Failure}";
+                            if (phaseTicks % 300 == 1) Nav.Log?.Invoke($"pour: to the door {dx},{floor} pilot {p.Center / 16f} cell {cell} there {there} reach {Navigator.InReach(p, cell)}");
+                            return;
+                        }
                         if (Nav.Goal is not BoxGoal pb || pb.X0 != standX) Nav.SetGoal(new BoxGoal(standX, r.RowAt(standX) - 1, standX, r.RowAt(standX) - 1));
                         Nav.Control(p);
                         if (Nav.Failure != null && ++waits > 6) Result = $"fail: cannot get to the front door: {Nav.Failure}";
                         return;
                     }
                     Brake(p);
+                    // Flag fill_on_descent: onto his own cell (the WR: the floor next to him, dead in a second); out of reach
+                    // (deeper in than a bucket reaches from outside), up to 30 s for him to come nearer, then the nearest cell.
+                    if (BucketFirst && InHouse(g) && cell.X != (int)(g.Center.X / 16f) && pourWait++ < 1800)
+                    {
+                        if (pourWait % 300 == 1) Nav.Log?.Invoke($"pour: waiting for the Guide ({g.Center / 16f}) in reach, nearest cell {cell}");
+                        return;
+                    }
                     // The front door shut first, the lava poured through it (a bucket needs no way through): an open door
                     // swung in does not shut on the Guide or the lava's cell (WorldGen.CloseDoor: Collision.EmptyTile over
                     // its cells), and he walked out of it (wu_s47_1/9).
@@ -300,16 +344,17 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     }
 
     /// <summary>
-    /// Lava under the laid row on its long side within 40 cells of the start, at most 5 rows under the feet there (in a
-    /// bucket's reach from the row): the nearest. (-1,-1) if none.
+    /// Lava under the laid row on its long side within 40 cells of the start, at most 3 rows under the feet there (a
+    /// bucket's reach from the row, Player.tileRangeY 4 from the body's bottom tile; wr2_f14_s308_4/9: 4 under, "arrived"
+    /// over it until "Fill took 2 minutes"): the nearest. (-1,-1) if none.
     /// </summary>
-    private static Point RowLava(RowPlan r, int side)
+    internal static Point RowLava(RowPlan r, int side)
     {
         for (int k = 2; k <= 40; k++)
         {
             int x = r.Start + side * k, row = r.RowAt(x);
             if (!Navigator.SolidTile(x, row)) continue;
-            for (int y = row + 1; y <= row + 4; y++)
+            for (int y = row + 1; y <= row + 3; y++)
             {
                 Tile t = Main.tile[x, y];
                 if (t.HasTile && Main.tileSolid[t.TileType]) break;
@@ -320,7 +365,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     }
 
     /// <summary>The nearest lava cell (full enough to fill a bucket) within `range` tiles of the house, a dry cell over it.</summary>
-    private static Point NearestLava(Point h, int range)
+    internal static Point NearestLava(Point h, int range)
     {
         Point best = new(-1, -1);
         float bd = float.MaxValue;
@@ -340,6 +385,101 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
 
     public override bool UsesItem => phase is Phase.Fill or Phase.Seal or Phase.Pour;
     public override object Detail => new { phase = phase.ToString(), lava = new[] { lava.X, lava.Y }, note };
+}
+
+/// <summary>
+/// The Lava Bucket filled before the pour (route step lava_fill, flag fill_on_descent): from the laid row over its own
+/// lava (RowLava), else the nearest lava within 40 tiles of the hell house with a dry cell over it, from a cell in the
+/// bucket's reach. A lava cell the pilot stands by without reaching (2 s) is passed over for the next. 60 s at most.
+/// </summary>
+internal sealed class LavaFillTask(Func<RowPlan> plan) : Step
+{
+    private Point lava = new(-1, -1);
+    private readonly System.Collections.Generic.HashSet<Point> passed = [];
+    private int stuck, tries;
+    private string note;
+
+    public override void Start(Player p)
+    {
+        if (Bag.Count(p, ItemID.LavaBucket) > 0) { Result = "success"; note = "already full"; return; }
+        if (Bag.Find(p, it => it.type == ItemID.EmptyBucket) < 0) { Result = "fail: no Empty Bucket"; return; }
+    }
+
+    private Point Pick(Player p)
+    {
+        RowPlan r = plan();
+        int side = HellHouseTask.RowSide != 0 ? HellHouseTask.RowSide : r != null ? HellHouseTask.LongSide(r) : 1;
+        if (r != null)
+            for (int k = 2; k <= 40; k++)
+            {
+                int x = r.Start + side * k, row = r.RowAt(x);
+                if (!Navigator.SolidTile(x, row)) continue;
+                for (int y = row + 1; y <= row + 3; y++)
+                {
+                    Tile t = Main.tile[x, y];
+                    if (t.HasTile && Main.tileSolid[t.TileType]) break;
+                    if (t.LiquidAmount >= 200 && t.LiquidType == LiquidID.Lava && !passed.Contains(new Point(x, y))) return new Point(x, y);
+                }
+            }
+        Point c = HellHouseTask.House ?? Navigator.NodeOf(p);
+        Point best = new(-1, -1);
+        float bd = float.MaxValue;
+        for (int x = c.X - 40; x <= c.X + 40; x++)
+            for (int y = c.Y - 10; y <= c.Y + 25; y++)
+            {
+                Tile t = Main.tile[x, y], up = Main.tile[x, y - 1];
+                if (t.HasTile && Main.tileSolid[t.TileType] || t.LiquidAmount < 200 || t.LiquidType != LiquidID.Lava || up.LiquidAmount > 0) continue;
+                if (passed.Contains(new Point(x, y))) continue;
+                float d = Math.Abs(x - p.Center.X / 16f) + Math.Abs(y - p.Center.Y / 16f) * 1.5f;
+                if (d < bd) { bd = d; best = new Point(x, y); }
+            }
+        return best;
+    }
+
+    public override void Control(Player p)
+    {
+        Tick++;
+        if (Result != null) return;
+        if (Bag.Count(p, ItemID.LavaBucket) > 0)
+        {
+            // The use button let go and the bucket out of the hand: held, the full bucket pours itself back out on the next
+            // use (wg1: w_fill "success", then "no Lava Bucket at the pour" on 4 of 11).
+            p.controlUseItem = false;
+            if (p.HeldItem.type == ItemID.LavaBucket && p.itemAnimation == 0) p.selectedItem = Kit.PickSlot;
+            if (p.itemAnimation > 0 || p.HeldItem.type == ItemID.LavaBucket) return;
+            Result = "success"; note = $"filled at {lava} in {Tick / 60f:F1} s"; Nav.Log?.Invoke("lava fill: " + note); return;
+        }
+        if (Tick > 3600) { Result = $"fail: no lava filled in 60 s (last {lava}, {passed.Count} passed over)"; return; }
+        if (lava.X < 0 || Main.tile[lava.X, lava.Y].LiquidAmount == 0 || Main.tile[lava.X, lava.Y].LiquidType != LiquidID.Lava)
+        {
+            lava = Pick(p);
+            stuck = 0;
+            if (lava.X < 0) { Result = "fail: no lava within 40 tiles"; return; }
+            Nav.Log?.Invoke($"lava fill: the lava at {lava}, pilot {p.Center / 16f}");
+        }
+        int bucket = Bag.Find(p, it => it.type == ItemID.EmptyBucket);
+        if (bucket < 0) { Result = "fail: no Empty Bucket"; return; }
+        if (!Navigator.InReach(p, lava))
+        {
+            // Stand 1-3 rows over the lava (the bucket's reach is 4 rows from the body's bottom tile).
+            if (Nav.Goal is not BoxGoal b || b.X0 != lava.X - 2)
+                Nav.SetGoal(new BoxGoal(lava.X - 2, lava.Y - 3, lava.X + 2, lava.Y - 1));
+            Nav.Control(p);
+            if ((Nav.Arrived || Nav.Failure != null) && ++stuck > 120)
+            {
+                passed.Add(lava);
+                note = $"passed over {lava} ({Nav.Failure ?? "arrived out of reach"})";
+                lava = new(-1, -1);
+            }
+            return;
+        }
+        Brake(p);
+        UseAt(p, bucket, lava);
+        if (++tries % 60 == 0) { passed.Add(lava); lava = new(-1, -1); }
+    }
+
+    public override bool UsesItem => true;
+    public override object Detail => new { lava = new[] { lava.X, lava.Y }, passed = passed.Count, note };
 }
 
 /// <summary>
