@@ -1576,6 +1576,15 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             }
             if (!Navigator.InReach(p, c, Navigator.PickBoost(p)))
             {
+                // Over the body's rows and out of reach from beside the cell (f14 s308: a block 7-8 rows over the box roof's
+                // row, "walking the row stopped: timeout" at the same column on 6 of 10 runs, on every try, from every stand):
+                // it only takes headroom, as Hellstone does.
+                if (y < rowHere - 3 && Math.Abs(p.Center.X / 16f - (c.X + 0.5f)) < 2.5f)
+                {
+                    left.Add(c);
+                    note = $"left a {TileID.Search.GetName(t.TileType)} out of reach at {c.X},{c.Y}";
+                    continue;
+                }
                 farBlock = true;
                 break;
             }
@@ -1697,6 +1706,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
             Nav.SetGoal(new BoxGoal(stand - 1, Plan.RowAt(stand) - 1, stand - 1, Plan.RowAt(stand) - 1));
         Nav.Control(p);
+        if (phaseTicks % 600 == 1)
+            Nav.Log?.Invoke($"lay walk: next {nextX},{rowHere} stand {stand} pilot {p.Center.X / 16f:F1},{(p.position.Y + p.height) / 16f:F1} farBlock {farBlock} grounded {Navigator.Grounded(p)} inReach {Navigator.InReach(p, cell)} isRow {IsRow(cell.X, cell.Y)} arrived {Nav.Arrived} goal {Nav.Goal} failure {Nav.Failure}\n{Navigator.Dump(nextX, rowHere, 8, 5)}");
         if (Nav.Failure != null || phaseTicks > 1800)
         {
             if (++regoes > 8) Result = $"fail: walking the row stopped at x {nextX}: {Nav.Failure ?? "timeout"}";

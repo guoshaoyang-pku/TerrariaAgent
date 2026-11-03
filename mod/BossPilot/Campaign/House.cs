@@ -315,7 +315,7 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         // In reach from where the pilot stands is enough (bx1: the build was 76 s of the 145 of a built hell house against
         // the WR's 14 s ring, much of it walking to each job's own stand column); the stand column only when out of reach.
         bool there = Navigator.Grounded(p) && Navigator.InReach(p, job.Cell, boost)
-            && (Math.Abs(p.Center.X - (standX * 16 + 8)) < 3 * 16f || job.Kind != Kind.Mine && jobTicks < 1200 && !WrongSideOfDoor(p, job, standX));
+            && (Math.Abs(p.Center.X - (standX * 16 + 8)) < 3 * 16f || job.Kind != Kind.Mine && jobTicks < 1200 && SameRoom(p, standX));
         // Blocks and doors never go where the body is: step aside first.
         bool solidJob = job.Kind == Kind.Block || job.Kind == Kind.Object && job.Item == ItemID.WoodenDoor;
         var cellBox = new Rectangle(job.Cell.X * 16 - 2, job.Cell.Y * 16, 20, job.Item == ItemID.WoodenDoor ? 48 : 16);
@@ -436,12 +436,17 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
     }
 
     /// <summary>
-    /// A door placed from the other side of it than its stand column shuts the pilot in a room (f14 seed 55: 10 of 30
-    /// h_house tries "no valid room", the pilot in the west room behind its east door, the three doors on past it "no
-    /// path", and every later step from there "no path"): a door in place only from its stand column's side.
+    /// The pilot inside the house, in the room of the job's stand column (rooms split at the inner walls). From anywhere
+    /// in reach it walled itself out or in: f14 seed 55, 10 of 30 h_house tries shut in the west room behind its east
+    /// door, every later step "no path"; seed 47, 47 deaths, outside the walls each job's walk went for the planner's
+    /// frontier, 2000 tiles east into the ocean by night.
     /// </summary>
-    private static bool WrongSideOfDoor(Player p, Job job, int standX) =>
-        job.Kind == Kind.Object && job.Item == ItemID.WoodenDoor && Math.Sign(p.Center.X / 16f - (job.Cell.X + 0.5f)) != Math.Sign(standX - job.Cell.X);
+    private bool SameRoom(Player p, int standX)
+    {
+        float px = p.Center.X / 16f;
+        if (px < x0 + 1 || px > x0 + Width - 1) return false;
+        return (int)((px - x0) / Pitch) == (standX - x0) / Pitch;
+    }
 
     /// <summary>Runs the game's own room check on every room (read-only) and reports.</summary>
     private int leaveTicks;
