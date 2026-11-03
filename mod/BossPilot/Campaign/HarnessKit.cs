@@ -38,6 +38,9 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
         // "god": no damage from anything for the rest of the run (HarnessGod), to measure what a step needs besides
         // survival (the w_row bench: does an unkillable pilot finish the row?).
         HarnessGod.On = armor.Contains("god");
+        // "lava": the Obsidian Skin buff held for the rest of the run (HarnessLava), to measure what lava immunity buys a
+        // step (hl_house: every lava entry a death, the guard's fixes no measurable change) before the route carries one.
+        HarnessLava.On = armor.Contains("lava");
         if (armor.Contains("ore"))
         {
             int bow = p.inventory[Kit.BowSlot].type;
@@ -54,7 +57,7 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.armor[2].SetDefaults(l);
         }
         p.statLife = p.statLifeMax;
-        note = $"{(HarnessGod.On ? "GOD MODE (harness), " : "")}life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
+        note = $"{(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
@@ -132,4 +135,15 @@ public sealed class HarnessGod : ModPlayer
     public static bool On;
 
     public override bool FreeDodge(Player.HurtInfo info) => On;
+}
+
+/// <summary>Harness only: the Obsidian Skin buff kept on while <see cref="On"/> (harness_kit target "lava").</summary>
+public sealed class HarnessLava : ModPlayer
+{
+    public static bool On;
+
+    public override void PostUpdateBuffs()
+    {
+        if (On && Player.FindBuffIndex(BuffID.ObsidianSkin) < 0) Player.AddBuff(BuffID.ObsidianSkin, 60 * 60 * 10);
+    }
 }
