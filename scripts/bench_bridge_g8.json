@@ -820,6 +820,19 @@
    }
   },
   {
+   "name": "w_bucket_check",
+   "type": "require",
+   "items": {
+    "EmptyBucket|LavaBucket": 1
+   },
+   "grant": {
+    "EmptyBucket": 1
+   },
+   "grant_why": "the Guide kill's bucket when w_bucket's craft chain fell short (bs2_f18_s308_6_2: w_bucket 'missing StoneBlock', w_fill 'no Empty Bucket', the pour never happened)",
+   "attempts": 1,
+   "max_seconds": 30
+  },
+  {
    "name": "w_down",
    "type": "hell_house",
    "target": "down",

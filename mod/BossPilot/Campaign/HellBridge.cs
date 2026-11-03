@@ -2285,7 +2285,7 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
 /// hellevator: to the underworld (`toHell`, the route's x_hellevator) or on to the Wall of Flesh row's level (w_dig).
 /// Over a cave deeper than a safe fall the navigator takes the pilot down it within two columns of the shaft. Off the
 /// column by more than 2 is a failure (wg1_s34: the navigating hellevator came down 78 columns off). Lava beside or under
-/// the next cells is sealed with blocks (12 at most, then it stops above).
+/// the next cells is sealed with blocks (40 at most, then it stops above).
 /// </summary>
 internal sealed class DigToRowTask(Func<RowPlan> plan, bool toHell = false) : Step
 {
@@ -2365,7 +2365,8 @@ internal sealed class DigToRowTask(Func<RowPlan> plan, bool toHell = false) : St
             Tile lt = Main.tile[lc.X, lc.Y];
             if (lt.HasTile || lt.LiquidAmount == 0 || lt.LiquidType != LiquidID.Lava) continue;
             int block = Bag.FindBlock(p);
-            if (block < 0 || seals >= 12 || !Navigator.InReach(p, lc))
+            // 40 (bs2: the bridge's row just over the lava sea, the shaft through its pockets: "dug to row 1020 of 1052" on 7)
+            if (block < 0 || seals >= 40 || !Navigator.InReach(p, lc))
             {
                 Result = "success";
                 note = $"stopped above lava at row {lc.Y} ({seals} sealed, target {target})";

@@ -80,6 +80,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     private Phase phase;
     private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick, pourWait;
     private bool poured, idling;
+    private LavaFillTask refill;
     private Point lava = new(-1, -1);
     private string note;
 
@@ -170,8 +171,23 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 // the route fills it at the row (w_fill). The first bucket missing is a bug of the route, not a fill here
                 // (wr2: 7 of 10 "Fill took 2 minutes" in the hell's open with the Guide waiting). A second bucket (pours > 0)
                 // only from the row's own lava, 20 s.
-                if (BucketFirst && pours == 0) { Result = "fail: no Lava Bucket at the pour (bug: w_fill did not fill it)"; return; }
-                if (BucketFirst && phaseTicks > 1200) { Result = $"fail: bucket {pours + 1} not filled in 20 s"; return; }
+                // Empty with an Empty Bucket held (a reload after the pour: the rolling checkpoint holds the poured bucket,
+                // bs2_f18_s55_6_2 then failed "no Lava Bucket" on every try): filled again the w_fill way, 90 s at most.
+                if (BucketFirst && Bag.Find(p, it => it.type == ItemID.EmptyBucket) >= 0)
+                {
+                    if (refill == null)
+                    {
+                        refill = new LavaFillTask(plan) { Combat = Combat };
+                        refill.Nav.Threats = Nav.Threats;
+                        refill.Nav.Log = Nav.Log;
+                        refill.Start(p);
+                    }
+                    if (refill.Result == null) { refill.Control(p); return; }
+                    if (refill.Result != "success") { Result = $"fail: bucket {pours + 1} not refilled ({refill.Result})"; return; }
+                    refill = null;
+                    return;
+                }
+                if (BucketFirst) { Result = "fail: no bucket at the pour"; return; }
                 int bucket = Bag.Find(p, it => it.type == ItemID.EmptyBucket);
                 if (bucket < 0) { Result = "fail: no Empty Bucket"; return; }
                 if (lava.X < 0)

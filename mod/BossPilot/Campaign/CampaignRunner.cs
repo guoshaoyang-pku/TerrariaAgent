@@ -1379,6 +1379,17 @@ public sealed class CampaignRunner
                 // The Lava Bucket filled before the pour (the WR's bucket comes full: one pour on the Guide in the box).
                 return new LavaFillTask(() => hellRow ?? WofRow.Last);
             case "dig_row":
+                // hl_dig: landed off w_shaft's column (the navigating hellevator: bs2, 4-118 columns off on 12 of 18), the plan
+                // made again from where the pilot stands, its column the shaft and the best row from its feet.
+                if (s.Target != "hell" && (hellRow ?? WofRow.Last) is RowPlan dp && dp.Shaft > 0 && Math.Abs(p.Center.X / 16f - (dp.Shaft + 1)) > 3
+                    && p.Bottom.Y / 16f >= Main.UnderworldLayer - 40 && Navigator.Grounded(p))
+                {
+                    int col = (int)(p.Center.X / 16f), sd = col >= Main.maxTilesX / 2 ? -1 : 1, st = col + sd * 2, ln = dp.X1 - dp.X0;
+                    var (rc, rr, ro) = WofSiteTask.BestBridge(st, sd, (int)Math.Round(p.Bottom.Y / 16f), ln, new Miner(p, p.inventory[Kit.PickSlot]));
+                    hellRow = new RowPlan { Row = rr, Start = st, X0 = Math.Min(st, st + sd * ln), X1 = Math.Max(st, st + sd * ln), ThrowX = st + sd * (ln + 2), Shaft = col };
+                    WofRow.Last = hellRow;
+                    Console.WriteLine($"[BossPilot] campaign: hl_dig re-planned at the landing {col}: row {rr}, mouth max {ro} off, cost {rc:F0} (w_shaft's column {dp.Shaft})");
+                }
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
                 HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
