@@ -444,7 +444,7 @@
   {
    "name": "w_site",
    "type": "wof_site",
-   "length": 260,
+   "length": 180,
    "max_seconds": 60,
    "optional": true,
    "attempts": 1,
@@ -461,6 +461,15 @@
     "Cobweb": 35
    },
    "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on); its craft phase also makes the ore bow, the Empty Bucket and the helmet at the same stations (HellHouseTask.Extras)"
+  },
+  {
+   "name": "hl_row",
+   "type": "wof_row",
+   "length": 180,
+   "max_seconds": 1500,
+   "attempts": 2,
+   "checkpoint": true,
+   "_why": "the WR's bridge (docs/kb/wr_runs/wof/fight_kinematics.md, research 40096cd): ~120-175 tiles laid on trip 1 from the hell house along the hellevator's row; the Wall's fight is a run back along it throwing behind, nothing placed then (his platform and dirt counts unchanged after 976). 180 cells: the bench kill used 253 at 5.4 tiles/s; the WR runs 175"
   },
   {
    "name": "hl_guide",
@@ -812,12 +821,11 @@
   {
    "name": "w_row",
    "type": "wof_row",
-   "length": 260,
+   "length": 180,
    "max_seconds": 1800,
    "attempts": 2,
    "checkpoint": true,
-   "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s) Flag runway_center: the short row is the retreat runway out of the box's front door toward the center, count 260 (cut toward the cells the wins use: dynamite_wall logs \"runway used\").",
-   "count": 260
+   "_why": "trip 2: the runway laid on trip 1 (hl_row) walked onto and finished where a cell is missing"
   },
   {
    "name": "w_fill",
@@ -867,7 +875,7 @@
    "type": "fight",
    "boss": "wall_of_flesh",
    "arena": "bridge",
-   "tactic": "dynamite_wall:l260:b40",
+   "tactic": "dynamite_wall:l180:b40:g5",
    "max_seconds": 600,
    "attempts": 1,
    "checkpoint": true
@@ -912,10 +920,10 @@
   "guard": true,
   "shaft_crystals": true,
   "hell_kit_surface": true,
-  "box_at_landing": true,
-  "short_row": true,
+  "box_at_landing": false,
+  "short_row": false,
   "fill_on_descent": true,
   "wof_doll": false,
-  "runway_center": true
+  "runway_center": false
  }
 }

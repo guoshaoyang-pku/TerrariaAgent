@@ -217,7 +217,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 if (Unshell(p)) Set(Phase.Build);
                 return;
             case Phase.Build:
-                if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: true, chairLeft: BoxAtLanding && RowSide < 0), p);
+                if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: true, chairLeft: RowSide < 0), p);
                 if (!RunSub(p)) return;
                 log.Add(new { house = sub.Result, detail = sub.Detail });
                 // Skipped jobs (a door an NPC or the pilot stood in) are usually done on a second pass (wrn12 seed 34:
