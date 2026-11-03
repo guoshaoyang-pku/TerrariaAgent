@@ -486,7 +486,6 @@ internal sealed class Combat
         int life = Life(bn);
         if (!engaged.TryGetValue(best.Npc, out Engagement e) || e.Type != bn.type || life < e.Life || life > e.Life + 20)
             e = new Engagement { Type = bn.type, Life = life };
-        e.Ticks++;
         engaged[best.Npc] = e;
         if (e.Ticks > 360)
         {
@@ -536,6 +535,15 @@ internal sealed class Combat
         if (target == null) return;
         int slot = grenade ? grenadeSlot : melee ? Kit.WeaponSlot : Kit.BowSlot;
         if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
+        // The 6 s without damage that ignore a target count only ticks spent attacking it: picked but not fought (the step
+        // holding the item channel, airborne, laying the hell row) it was ignored while hitting the pilot (fl3_s55_5_2: a
+        // Skeleton in contact, 16 hits in 11 s, never shot at). hl_row bench (10 f16 states): no measured change in deaths
+        // per hl_row hour (on 74a946e 5.9 -> 4.4 over 3 runs a state; on 801e44a 7.3 -> 7.8 over 4).
+        if (engaged.TryGetValue(target.Npc, out Engagement e))
+        {
+            e.Ticks++;
+            engaged[target.Npc] = e;
+        }
         p.selectedItem = slot;
         Navigator.AimWorld(aim);
         // Neither weapon auto-reuses: press on the first free tick after a release.
