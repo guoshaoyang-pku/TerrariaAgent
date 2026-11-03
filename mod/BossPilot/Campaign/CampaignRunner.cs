@@ -68,6 +68,7 @@ public sealed class CampaignRunner
     /// <summary>Editor grants by step (the latest attempt's), for the summary.</summary>
     private readonly Dictionary<string, List<EditorGrant.Entry>> editorGrants = [];
     private System.Collections.Generic.HashSet<int> townSeen = [];
+    internal static int BridgeOpenCols;
     private bool wofLogged;
 
     private sealed class Run
@@ -1429,29 +1430,71 @@ public sealed class CampaignRunner
                     int len = s.Length > 0 && s.Length < 1000 ? s.Length : 180;
                     int side = p.Center.X / 16f >= Main.maxTilesX / 2 ? -1 : 1;
                     int feet = (int)Math.Round(p.Bottom.Y / 16f), start = (int)(p.Center.X / 16f) + side;
+                    // Stepped along the open air (the WR's bridge goes down diagonal steps and over ruins: fight_kinematics.md
+                    // 990-992): per column a height within 12 of the landing, up 1 or down 3 at most from the last; a cell to
+                    // lay costs 1, a body cell to mine 12 + its dig time (fl3: a flat row tunnelled 140-147 cells at 0.4/s),
+                    // lava 200, Hellstone in the body 400; each step 0.5, each row off the landing 0.2.
                     var miner = new Miner(p, p.inventory[Kit.PickSlot]);
-                    int bestRow = feet; float bestCost = float.MaxValue;
-                    for (int r = feet - 3; r <= feet + 3; r++)
+                    const int H = 12;
+                    float Cell(int x, int r)
                     {
-                        float cost = Math.Abs(r - feet) * len / 10f;
-                        for (int k = 0; k <= len; k++)
+                        float c = 0;
+                        Tile t = Main.tile[x, r];
+                        if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava && !Navigator.SolidTile(x, r)) c += 200;
+                        else if (!Navigator.SolidTile(x, r) || t.TileType == TileID.HellstoneBrick) c += 1;
+                        for (int y = r - 3; y < r; y++)
                         {
-                            int x = start + side * k;
-                            Tile cell = Main.tile[x, r];
-                            if (cell.LiquidAmount > 0 && cell.LiquidType == LiquidID.Lava) cost += 200;
-                            else if (!Navigator.SolidTile(x, r)) cost += 1;
-                            for (int y = r - 3; y < r; y++)
-                            {
-                                if (!Navigator.SolidTile(x, y)) { if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) cost += 200; continue; }
-                                int t = miner.Ticks(x, y);
-                                cost += t < 0 ? 300 : 1 + t / 30f;
-                            }
+                            Tile b = Main.tile[x, y];
+                            if (!Navigator.SolidTile(x, y)) { if (b.LiquidAmount > 0 && b.LiquidType == LiquidID.Lava) c += 200; continue; }
+                            if (b.TileType == TileID.Hellstone) { c += 400; continue; }
+                            int tk = miner.Ticks(x, y);
+                            c += tk < 0 ? 400 : 12 + tk / 10f;
                         }
-                        if (cost < bestCost) { bestCost = cost; bestRow = r; }
+                        return c;
                     }
-                    Console.WriteLine($"[BossPilot] campaign: bridge from the landing {start},{feet}: row {bestRow}, {len} cells toward {side}, cost {bestCost:F0}");
-                    hellRow = new RowPlan { Row = bestRow, Start = start, X0 = Math.Min(start, start + side * len), X1 = Math.Max(start, start + side * len), ThrowX = start + side * (len + 2) };
+                    int W = 2 * H + 1;
+                    var cost = new float[len + 1, W];
+                    var from = new int[len + 1, W];
+                    for (int k = 0; k <= len; k++)
+                    {
+                        int x = start + side * k;
+                        for (int hi = 0; hi < W; hi++)
+                        {
+                            int r = feet - H + hi;
+                            float here = Cell(x, r) + Math.Abs(r - feet) * 0.2f;
+                            if (k == 0) { cost[k, hi] = here + Math.Abs(r - feet) * 5f; from[k, hi] = hi; continue; }
+                            float best = float.MaxValue; int bi = hi;
+                            // r - prev: -1 (one up) .. +3 (down)
+                            for (int d = -1; d <= 3; d++)
+                            {
+                                int pi = hi - d;
+                                if (pi < 0 || pi >= W) continue;
+                                float c = cost[k - 1, pi] + Math.Abs(d) * 0.5f;
+                                if (c < best) { best = c; bi = pi; }
+                            }
+                            cost[k, hi] = best + here;
+                            from[k, hi] = bi;
+                        }
+                    }
+                    int end = 0;
+                    for (int hi = 1; hi < W; hi++) if (cost[len, hi] < cost[len, end]) end = hi;
+                    var rows = new int[len + 1];
+                    for (int k = len, hi = end; k >= 0; k--) { rows[k] = feet - H + hi; hi = from[k, hi]; }
+                    int x0 = Math.Min(start, start + side * len), x1 = Math.Max(start, start + side * len);
+                    var heights = new int[x1 - x0 + 1];
+                    int open = 0, mineCells = 0;
+                    for (int k = 0; k <= len; k++)
+                    {
+                        int x = start + side * k;
+                        heights[x - x0] = rows[k] - feet;
+                        for (int y = rows[k] - 3; y < rows[k]; y++) if (Navigator.SolidTile(x, y)) mineCells++;
+                        if (Navigator.SolidTile(x, rows[k] - 1) || Navigator.SolidTile(x, rows[k] - 2)) continue;
+                        open++;
+                    }
+                    Console.WriteLine($"[BossPilot] campaign: bridge from the landing {start},{feet}: stepped {rows.Min() - feet:+#;-#;0}..{rows.Max() - feet:+#;-#;0}, {len} cells toward {side}, cost {cost[len, end]:F0}, {open} open columns, {mineCells} body cells to mine");
+                    hellRow = new RowPlan { Row = feet, Start = start, X0 = x0, X1 = x1, ThrowX = start + side * (len + 2), Heights = heights };
                     WofRow.Last = hellRow;
+                    BridgeOpenCols = open;
                     return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
                 }
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).

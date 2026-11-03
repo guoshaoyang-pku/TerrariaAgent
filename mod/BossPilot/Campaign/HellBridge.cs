@@ -60,6 +60,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     /// <summary>Rows kept clear over the row: the body (3) and room to jump while dodging.</summary>
     private readonly int Headroom = headroom;
+    /// <summary>The rows cleared over the row: the body's 3 on a fast lay (fl3_f16_s55_6: 8 rows mined per column of a
+    /// tunnel, ~3 s each, the 1500 s spent 50 columns in), else the headroom.</summary>
+    private int Clear => FastLay && dirt && inHell ? 3 : Headroom;
     public Point Site => new(Plan.ThrowX, Plan.Row);
 
     private enum Phase { Find, Go, Link, Extend, Done }
@@ -1531,7 +1534,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     /// in 147 tries, most before the first cell.
     /// </summary>
     internal static bool FastLay;
-    private int extendTick0 = -1;
+    private int extendTick0 = -1, mineTicks;
+    private readonly System.Collections.Generic.HashSet<int> minedCols = [];
 
     private void Extend(Player p)
     {
@@ -1583,6 +1587,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 float secs = (Tick - extendTick0) / 60f;
                 Nav.Log?.Invoke($"laid: {placed} placed, {mined} mined over {Math.Abs(end - Origin)} cells in {secs:F0} s ({Math.Abs(end - Origin) / Math.Max(1f, secs):F2} cells/s), fast {FastLay}");
                 Console.WriteLine($"[BossPilot] row laid: {placed} placed, {mined} mined, {Math.Abs(end - Origin)} cells in {secs:F0} s ({Math.Abs(end - Origin) / Math.Max(1f, secs):F2}/s), fast {FastLay}, life {p.statLife}/{p.statLifeMax2}");
+                int cols = Math.Abs(end - Origin), mc = minedCols.Count;
+                float ms = mineTicks / 60f, os = Math.Max(0.1f, secs - ms);
+                Console.WriteLine($"[BossPilot] row laid split: open {cols - mc} cells in {os:F0} s ({(cols - mc) / os:F2}/s), mined {mc} cells in {ms:F0} s ({mc / Math.Max(0.1f, ms):F2}/s)");
             }
             phase = Phase.Done;
             return;
@@ -1591,7 +1598,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // the row cell itself (a torch or a chair of a ruined house).
         int rowHere = Plan.RowAt(nextX);
         bool farBlock = false;
-        for (int y = rowHere - Headroom; y <= rowHere; y++)
+        for (int y = rowHere - Clear; y <= rowHere; y++)
         {
             var c = new Point(nextX, y);
             Tile t = Main.tile[c.X, c.Y];
@@ -1679,6 +1686,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 else Result = $"fail: {TileID.Search.GetName(t.TileType)} at {c.X},{c.Y} stays in the way";
             }
             if (placeTicks == 1) mined++;
+            mineTicks++;
+            minedCols.Add(nextX);
             return;
         }
         int slot = dirt ? Bag.FindBlock(p) : Bag.Find(p, IsPlatformItem);
@@ -1795,7 +1804,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private bool HeadClear(int x)
     {
         int row = Plan.RowAt(x);
-        for (int y = row - Headroom; y < row; y++)
+        for (int y = row - Clear; y < row; y++)
             if (Hard(x, y) && !left.Contains(new Point(x, y))) return false;
         return true;
     }
