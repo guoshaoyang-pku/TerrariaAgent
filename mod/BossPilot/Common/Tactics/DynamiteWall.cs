@@ -211,11 +211,14 @@ public sealed class DynamiteWall : BossPlan
                 // The pilot's corridor over the row (3 rows) through blocks the route's pickaxes do not cut (an underworld
                 // ruin's obsidian / hellstone bricks: f3_s55_9's row ran into one 7 columns out and never got past), and
                 // lava in the row's own cell, where a platform does not take (f3_s47_10, f2_s47_5): near vetoes.
-                int bricks = 0, lavaCell = 0;
+                // Natural hellstone (it is in most rows' corridor somewhere) is a cost; a ruin's blocks are counted apart.
+                int bricks = 0, lavaCell = 0, hellCols = 0;
                 for (int x = x0; x <= x1; x++)
                 {
                     for (int y = r - 3; y < r; y++)
-                        if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Obsidian or TileID.ObsidianBrick or TileID.Hellstone or TileID.HellstoneBrick) { bricks++; break; }
+                        if (Uncut(x, y)) { bricks++; break; }
+                    for (int y = r - 3; y < r; y++)
+                        if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType == TileID.Hellstone) { hellCols++; break; }
                     if (Main.tile[x, r].LiquidAmount > 0 && Main.tile[x, r].LiquidType == LiquidID.Lava && !Main.tile[x, r].HasTile) lavaCell++;
                 }
                 int lavaStart = 0;
@@ -230,7 +233,7 @@ public sealed class DynamiteWall : BossPlan
                 // offCost: each column between the search's center and the start. From the hellevator's landing ("here") every
                 // one is walked across the underworld at night before the house stands (f2: houses 60-130 columns off the
                 // landing, 109 lava deaths in hl_house over 30 fresh runs).
-                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300) + 100 * lavaCell;
+                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300) + 100 * lavaCell + 50 * hellCols;
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
                 bricksOf[(sx, r)] = bricks;
@@ -319,7 +322,9 @@ public sealed class DynamiteWall : BossPlan
     /// <summary>The last SearchFloor's choice: straight, stepped over/under a ruin, started past it.</summary>
     public static string LastOption;
 
-    private static bool Uncut(int x, int y) => Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Obsidian or TileID.ObsidianBrick or TileID.Hellstone or TileID.HellstoneBrick;
+    /// <summary>A ruin's blocks the route's pickaxes do not cut (f7: with natural Hellstone in too, every candidate on every
+    /// seed was rejected, "none clear").</summary>
+    private static bool Uncut(int x, int y) => Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Obsidian or TileID.ObsidianBrick or TileID.HellstoneBrick;
 
         private static RowSite Site(int bestX, int bestRow, int bestFit, int dir, int length, int behind)
     {
