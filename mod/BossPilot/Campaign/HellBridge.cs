@@ -71,7 +71,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int pass;
     private int FarDir => Plan.ThrowX < Plan.Start ? -1 : 1;
     /// <summary>The hell house on the row's start (HellHouseTask.RowSide): the long side is laid first, out of its front door.</summary>
-    private bool RowHouse => dirt && inHell && HellHouseTask.RowSide != 0 && HellHouseTask.House != null;
+    // Only with the house's floor on the row: a short row below the box (flag short_row, 7-12 rows under its floor in f13)
+    // is got onto the general way (out of the house, the stair, the dig down, the pillar), which the row house's path
+    // never tried ("cannot get onto the row" / "walking the row stopped" on 13 of 14 f13 runs at the row).
+    private bool RowHouse => dirt && inHell && HellHouseTask.RowSide != 0 && HellHouseTask.House is Point rh && rh.Y == Plan.Row;
     private int First => RowHouse ? HellHouseTask.RowSide : FarDir;
     private int Dir => pass == 0 ? First : -First;
 
