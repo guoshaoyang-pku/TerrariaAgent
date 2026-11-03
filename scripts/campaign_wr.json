@@ -355,6 +355,14 @@
    "_why": "5 Silk = 35 Cobweb: tops up what x_webs and the hellevator's pickups left short (a hold target)"
   },
   {
+   "name": "x_kit_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 600,
+   "_why": "the kit's stations (Sawmill, Loom, anvil) on flat ground at home: after hl_webs the pilot stands in a cave (f10b: x_kit_bed failed 20 of 30, 'carving a niche took too long' 7, 'no flat ground for Sawmill' 6)"
+  },
+  {
    "name": "x_kit_walls",
    "type": "craft",
    "item": "DirtWall",

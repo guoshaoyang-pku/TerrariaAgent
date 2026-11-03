@@ -282,6 +282,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     public override void Control(Player p)
     {
         Tick++;
+        ShutHouseDoors(p);
         // The hell house's bed as a spawn point (a death or recall lands at the world spawn when it fails): logged when it
         // changes, with the house's map.
         if (inHell && Tick % 60 == 1 && CampaignRunner.StoredSpawn(p) is Point bed)
@@ -1485,15 +1486,29 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private bool extendLogged;
     private int standCloser, standCloserFor = int.MinValue;
 
+    /// <summary>
+    /// Both of the hell house's doors shut once the pilot is 3+ columns off them, in every phase of the row step (the
+    /// headless right click: WorldGen.CloseDoor): the Guide out of the house dies in the row's lava and the Wall comes
+    /// early (f5-f9: 14; f10b with the front door only and only while laying: 4, "Guide dead").
+    /// </summary>
+    private void ShutHouseDoors(Player p)
+    {
+        if (!inHell || Tick % 30 != 0 || HellHouseTask.House is not Point h) return;
+        foreach (int dx in new[] { h.X, h.X + 9 })
+        {
+            int top = h.Y - 3;
+            if (Main.tile[dx, top].HasTile && Main.tile[dx, top].TileType == TileID.OpenDoor && Math.Abs(p.Center.X / 16f - (dx + 0.5f)) > 3f)
+                WorldGen.CloseDoor(dx, top);
+        }
+    }
+
     private void Extend(Player p)
     {
         if (sectionFrom < 0) sectionFrom = Laid;
         // The front door shut behind the pilot (the headless right click: WorldGen.CloseDoor), so the Guide stays in:
         // out of the open door onto the row he dies in its lava and the Wall comes before the step that summons it
         // (f5-f9: 14 Hungry / Wall deaths in w_row and w_hell, before w_guide).
-        if (RowHouse && Tick % 30 == 0 && HellHouseTask.Door is (int ddx, int dtop, _) && Main.tile[ddx, dtop].HasTile
-            && Main.tile[ddx, dtop].TileType == TileID.OpenDoor && Math.Abs(p.Center.X / 16f - (ddx + 0.5f)) > 3f)
-            WorldGen.CloseDoor(ddx, dtop);
+
         if (!extendLogged)
         {
             extendLogged = true;
