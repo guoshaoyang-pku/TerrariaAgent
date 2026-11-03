@@ -408,6 +408,9 @@ internal static class Bag
     private static bool Keep(Player p, Item it)
     {
         if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
+        // The hell house's pieces made on the surface (flag hell_kit_surface): worth almost nothing, so they were the first
+        // stacks thrown out for room (f11_s47: the 32 Dirt Walls trashed on 9 of 10 runs, crafted again in hell).
+        if (HellHouseTask.KitOnSurface && it.type is ItemID.DirtWall or ItemID.WorkBench or ItemID.WoodenChair or ItemID.WoodenDoor or ItemID.Bed or ItemID.Torch) return true;
         // Hardmode: pre-hardmode materials, situational potions (Battle Potions raise the spawn rate) and junk
         // accessories only when the route names them. (Every wood stays: arrows take the wood group.)
         if (Main.hardMode && HardmodeClutter(p, it)) return false;

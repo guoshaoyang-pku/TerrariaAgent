@@ -333,6 +333,10 @@ public sealed class CampaignRunner
         NoteRoute(0);
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
+        // The hell house's route flags, from the start (Bag.Keep reads KitOnSurface while the surface kit is made).
+        HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
+        HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
+        HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
         wallStart = DateTime.UtcNow;
         if (job.Director)
         {
