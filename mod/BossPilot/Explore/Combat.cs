@@ -566,11 +566,11 @@ internal sealed class Combat
         // segment it touches: the Bone Serpent's 300 life against a Lead Bow's 11 a second, gq0).
         bool worm = Guarded && n.aiStyle == NPCAIStyleID.Worm;
         // Guarded in the underworld, the WR's way (docs/kb/wr_runs/hell_house/reference.md: a grenade at anything within
-        // ~10 tiles, a Hellbat among them, at 120 life and no armor): its flyers too, from 5 tiles and 60 life (wk0/lf0, the
+        // ~10 tiles, a Hellbat among them, at 120 life and no armor): its slower flyers too (not Hellbats: gr0, 10 deaths to its own grenades, Hellbats 19 -> 27), from 5 tiles and 80 life (a blast of its own is 50-66; wk0/lf0, the
         // WR's kit in hl_house: 1 grenade an attempt against 56 knives, Demon Sickles and Bone Serpents ~50 of the deaths).
-        bool hell = Guarded && p.ZoneUnderworldHeight && n.type is NPCID.Demon or NPCID.VoodooDemon or NPCID.FireImp or NPCID.Hellbat or NPCID.LavaSlime;
+        bool hell = Guarded && p.ZoneUnderworldHeight && n.type is NPCID.Demon or NPCID.VoodooDemon or NPCID.FireImp or NPCID.LavaSlime;
         if (p.wet || t.Flyer && !worm && !hell) return false;
-        if (hell ? p.statLife < 60 || d < 5f * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
+        if (hell ? p.statLife < 80 || d < 5f * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
         if (d > 22f * 16f) return false;
         float speed = p.inventory[grenadeSlot].shootSpeed;
         Vector2 goal = t.Track[0].Center, dir = default;
