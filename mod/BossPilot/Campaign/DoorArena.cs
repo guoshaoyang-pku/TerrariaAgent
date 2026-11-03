@@ -220,7 +220,7 @@ internal sealed class DoorArenaTask(int length) : Step
 /// starting there, never got out (kg/se1: losses pinned in a pit at s47 x~813, s55 x~780 and x~628).
 /// Not on the route: with the stuck escape, sp2 won 1/20 (s55) and 7/20 (s47); 11-31 of 41-57 cells placed in 80-90 s.
 /// </summary>
-internal sealed class PitFillTask : Step
+internal sealed class PitFillTask(bool liquidOnly = false) : Step
 {
     private readonly List<Point> cells = [];
     private readonly HashSet<Point> bad = [];
@@ -261,6 +261,14 @@ internal sealed class PitFillTask : Step
             int rim = Math.Max(l, r);
             if (rim == int.MaxValue || h[i] - rim < 3) continue;
             int x = ox + d * i;
+            // Target "liquid": only the openings over water or lava at the rim's row (s47: the site at x917 is a one-row
+            // crust over a pond, open at x870-875; ska0, the stopgap: 16 of 16 losses fell through it and died in the
+            // water, 907-928 x 272-284).
+            if (liquidOnly)
+            {
+                if (Main.tile[x, rim + 1].LiquidAmount > 0 && !Navigator.SolidTile(x, rim + 1)) cells.Add(new Point(x, rim + 1));
+                continue;
+            }
             if (h[i] - rim > 12)
             {
                 deep++;
