@@ -241,3 +241,7 @@ Life crystals are carried as a stack in the main inventory and eaten in batches:
 
 - 320 life = 11 crystals is real (Sn0wMak3r), but benshapiro finishes Skeletron on 180 (5 crystals) at 51:46, so the route does not need 11; Skeletron is killed in ~30 s at both 180 and 320 max life.
 - The dynamite money is large (~27–30 gold) and spent at one shop visit at 6:30–7:00; ~26–29 gold exceeds what the scan found by the jungle exit, so either the runners' worlds are selected for rich pyramids/chests (consistent with rerolling to Crimson and picking good worlds), or the scan under-counts coin sources.
+
+## 11. Skeletron trace (48:12, 1080p) supersedes parts of section 8
+
+The frame-by-frame trace of the 48:12 reference is in `skeletron_trace/` (`setup.md`, `procedure.md`, `trace.json`, key frames). It corrects section 8 for this run: **Sn0wMak3r's 48:12 does use a grappling hook (key presses at 788.98, 790.23, 805.15 video s) and a minecart on the approach**, fights at 180 max life with 3 Grenades then 18 Dynamite in three fuse-timed volleys, and finishes at 16/180 life. The "no hook" finding in section 8 applies to the 46:32 run's first 18 minutes at 480p only.
