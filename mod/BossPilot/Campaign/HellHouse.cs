@@ -91,6 +91,13 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 }
                 Set(x0 >= 0 ? Phase.Craft : Phase.Site);
                 break;
+            case "down":
+                // Down the hellevator and to the row's start only (route step hl_down, before hl_row lays the bridge from
+                // the landing): Site's descent and walk, no house (fl1: hl_row from the shaft's top dug a second shaft
+                // 700 rows at the row's start, 0 cells laid on 38 of 40 tries).
+                downOnly = true;
+                Set(Phase.Site);
+                break;
             case "home":
                 if (x0 < 0) { Result = "fail: no hell house"; return; }
                 Set(Phase.Vent);
@@ -168,6 +175,12 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                     log.Add(new { to_row = sub.Result, at = Navigator.NodeOf(p) });
                     toRow++;
                     sub = null;
+                    return;
+                }
+                if (downOnly)
+                {
+                    Result = "success";
+                    note = $"down at {Navigator.NodeOf(p)}";
                     return;
                 }
                 if (!BoxAtLanding && row?.Invoke() is RowPlan rp && RowSite(p, rp, out x0, out f, out int side, why))
@@ -644,6 +657,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     public static bool KitOnSurface;
     /// <summary>Route flag box_at_landing: the house at the hellevator's landing (FindSite), not on the row's start.</summary>
     public static bool BoxAtLanding;
+    private bool downOnly;
     /// <summary>Route flag runway_center: the landing box's front door and its row toward the world's center.</summary>
     public static bool RunwayCenter;
     private bool shellUp;

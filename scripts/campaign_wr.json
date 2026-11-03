@@ -452,6 +452,23 @@
    "target": "here"
   },
   {
+   "name": "hl_down",
+   "type": "hell_house",
+   "target": "down",
+   "max_seconds": 900,
+   "attempts": 2,
+   "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing"
+  },
+  {
+   "name": "hl_row",
+   "type": "wof_row",
+   "length": 180,
+   "max_seconds": 1500,
+   "attempts": 2,
+   "checkpoint": true,
+   "_why": "the WR's bridge (docs/kb/wr_runs/wof/fight_kinematics.md, research 40096cd): ~120-175 tiles laid on trip 1 from the hell house along the hellevator's row; the Wall's fight is a run back along it throwing behind, nothing placed then (his platform and dirt counts unchanged after 976). 180 cells: the bench kill used 253 at 5.4 tiles/s; the WR runs 175 Laid first from the landing (no house to leave onto it: br, most deaths before the first cell), walking (flag fast_lay); the house after, on its start."
+  },
+  {
    "name": "hl_house",
    "type": "hell_house",
    "target": "build",
@@ -461,15 +478,6 @@
     "Cobweb": 35
    },
    "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on); its craft phase also makes the ore bow, the Empty Bucket and the helmet at the same stations (HellHouseTask.Extras)"
-  },
-  {
-   "name": "hl_row",
-   "type": "wof_row",
-   "length": 180,
-   "max_seconds": 1500,
-   "attempts": 2,
-   "checkpoint": true,
-   "_why": "the WR's bridge (docs/kb/wr_runs/wof/fight_kinematics.md, research 40096cd): ~120-175 tiles laid on trip 1 from the hell house along the hellevator's row; the Wall's fight is a run back along it throwing behind, nothing placed then (his platform and dirt counts unchanged after 976). 180 cells: the bench kill used 253 at 5.4 tiles/s; the WR runs 175"
   },
   {
    "name": "hl_guide",
@@ -924,6 +932,7 @@
   "short_row": false,
   "fill_on_descent": true,
   "wof_doll": false,
-  "runway_center": false
+  "runway_center": false,
+  "fast_lay": true
  }
 }

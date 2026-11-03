@@ -1524,8 +1524,18 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
     }
 
+    /// <summary>
+    /// Route flag fast_lay: the dirt row in hell laid walking (the WR: ~120 tiles in ~57 s while moving, 2 hits): the next
+    /// cell placed as soon as it is in reach without a stop, the body walking on while that cell is 2+ ahead; the stand
+    /// points only where that does not reach (a gap, a block over the row). br bench: 54-1136 s for 180 cells, 103 deaths
+    /// in 147 tries, most before the first cell.
+    /// </summary>
+    internal static bool FastLay;
+    private int extendTick0 = -1;
+
     private void Extend(Player p)
     {
+        if (extendTick0 < 0) extendTick0 = Tick;
         if (sectionFrom < 0) sectionFrom = Laid;
         // The front door shut behind the pilot (the headless right click: WorldGen.CloseDoor), so the Guide stays in:
         // out of the open door onto the row he dies in its lava and the Wall comes before the step that summons it
@@ -1561,11 +1571,18 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         {
             // The row house stands on the behind side: its long side is the row (wb5_s47: 279 cells laid, then every
             // attempt died going out the back door for the behind cells); the doll goes off the house's side as laid.
-            if (pass == 0 && !RowHouse)
+            // Fast lay (the WR's bridge on trip 1): no behind pass, the hell house goes on that side after.
+            if (pass == 0 && !RowHouse && !(FastLay && dirt && inHell))
             {
                 pass = 1;
                 nextX = Origin + Dir;
                 return;
+            }
+            if (extendTick0 >= 0)
+            {
+                float secs = (Tick - extendTick0) / 60f;
+                Nav.Log?.Invoke($"laid: {placed} placed, {mined} mined over {Math.Abs(end - Origin)} cells in {secs:F0} s ({Math.Abs(end - Origin) / Math.Max(1f, secs):F2} cells/s), fast {FastLay}");
+                Console.WriteLine($"[BossPilot] row laid: {placed} placed, {mined} mined, {Math.Abs(end - Origin)} cells in {secs:F0} s ({Math.Abs(end - Origin) / Math.Max(1f, secs):F2}/s), fast {FastLay}, life {p.statLife}/{p.statLifeMax2}");
             }
             phase = Phase.Done;
             return;
@@ -1671,6 +1688,22 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             return;
         }
         var cell = new Point(nextX, rowHere);
+        // Fast lay: walking, the next cell placed the moment it is in reach (no Brake, no stand point 4 back).
+        if (FastLay && dirt && inHell && !farBlock && Navigator.Grounded(p) && !IsRow(cell.X, cell.Y) && placeTicks < 90)
+        {
+            float ahead = (cell.X + 0.5f - p.Center.X / 16f) * Dir;
+            bool walk = ahead >= 2.2f;
+            if (walk) { p.controlRight = Dir > 0; p.controlLeft = Dir < 0; }
+            else Brake(p);
+            bool body = p.Hitbox.Intersects(new Rectangle(cell.X * 16, cell.Y * 16, 16, 16));
+            if (Navigator.InReach(p, cell) && !body && Anchored(cell))
+            {
+                UseAt(p, slot, cell);
+                if (++placeTicks == 1) placed++;
+                return;
+            }
+            if (walk) return;
+        }
         // A laid cell with something over it out of reach: walk closer (nothing to place).
         if (!farBlock && Navigator.Grounded(p) && Navigator.InReach(p, cell) && !IsRow(cell.X, cell.Y))
         {
