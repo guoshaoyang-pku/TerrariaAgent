@@ -337,7 +337,7 @@ public sealed class Skeletron : PilotPlan
         wrTicks = 0;
         if (ph == WrPhase.Volley) wrStart = Count(p, ItemID.Dynamite);
         if (ph == WrPhase.ToLadder) wrStart = 0;
-        if (ph == WrPhase.Climb) { repaired = 0; skip.Clear(); fixing = null; lastHook = -100; }
+        if (ph == WrPhase.Climb) { repaired = 0; skip.Clear(); fixing = null; lastHook = -100; swing = false; }
     }
 
     /// <summary>
@@ -371,6 +371,7 @@ public sealed class Skeletron : PilotPlan
     }
 
     private int trailed, trailGap, failedClimbs, lastHook = -100;
+    private bool swing;
     public static int WrTrail = 8;
 
     /// <summary>A stick lower than the ledge's surface (fallen off it).</summary>
@@ -485,16 +486,39 @@ public sealed class Skeletron : PilotPlan
                 if (wrTicks > 300) { failedClimbs++; WrSet(WrPhase.Drop, p); return; }
                 p.controlDown = false;
                 bool hooked = p.grapCount > 0;
-                // Over the top, or hanging beside the wall just under the edge (a jump off the chain clears 2-3 rows).
-                if (p.Bottom.Y < WrSkel.LedgeRow * 16f - 2f || hooked && p.velocity.Length() < 1f && p.Bottom.Y <= (WrSkel.LedgeRow + 3.5f) * 16f
-                    && Math.Abs(p.Center.X / 16f - (WrSkel.WaitX + 0.5f)) < 0.8f)
+                // Over the top: onto the brick, the jump (and bottle jumps) kept going.
+                bool bottle = Common.Movement.Bottles.Climb(grounded, p.jump, p.releaseJump, Common.Movement.Bottles.Used(p), Common.Movement.Bottles.Of(p).Length);
+                if (p.Bottom.Y < WrSkel.LedgeRow * 16f - 2f)
                 {
-                    p.controlJump = hooked || p.jump > 0;
+                    p.controlJump = bottle;
                     p.controlRight = WrSkel.Dir > 0;
                     p.controlLeft = WrSkel.Dir < 0;
                     return;
                 }
+                // Hanging still up to 8 rows under the top (the bench's s47/s55 hangs: 5-7 rows, under the overhang):
+                // off the chain with a jump, out from under the overhang, a bottle jump near the top of it, then in
+                // over the brick (the branch above).
+                if (hooked && p.velocity.Length() < 1f && p.Bottom.Y <= (WrSkel.LedgeRow + 8f) * 16f) { swing = true; p.controlJump = true; return; }
+
+                if (swing && !hooked)
+                {
+                    if (grounded || p.velocity.Y > 1f && Common.Movement.Bottles.Used(p) >= Common.Movement.Bottles.Of(p).Length) { swing = false; return; }
+                    p.controlJump = bottle;
+                    // Under the overhang (a few px of margin: beside its face the hitbox touches it, wi1).
+                    bool under = (WrSkel.Dir > 0 ? p.Right.X > WrSkel.LedgeX * 16f + 4f : p.Left.X < (WrSkel.LedgeX + 1) * 16f - 4f) && p.Bottom.Y > WrSkel.LedgeRow * 16f;
+                    p.controlRight = under ? WrSkel.Dir < 0 : WrSkel.Dir > 0;
+                    p.controlLeft = under ? WrSkel.Dir > 0 : WrSkel.Dir < 0;
+                    return;
+                }
                 p.controlLeft = p.controlRight = false;
+                // Stopped before the jump (wi1 drifted 2 tiles in, under the overhang, on the walk's momentum).
+                if (grounded && Math.Abs(p.velocity.X) > 0.5f)
+                {
+                    p.controlLeft = p.velocity.X > 0f;
+                    p.controlRight = p.velocity.X < 0f;
+                    p.controlJump = false;
+                    return;
+                }
                 p.controlJump = !hooked && (grounded || p.jump > 0);
                 bool still = hooked ? p.velocity.Length() < 1f : !grounded && p.velocity.Y > -2f && p.velocity.Y < 1f;
                 if (still && wrTicks - lastHook > 20)
@@ -505,13 +529,16 @@ public sealed class Skeletron : PilotPlan
                     // s55_9's perch is 3 rows of brick over open space). Else the edge brick.
                     Point target = new(WrSkel.LedgeX, WrSkel.LedgeRow);
                     int c0 = WrSkel.WaitX, best = int.MaxValue;
+                    // From the column out: the perch's edge brick (the pull slides up its outer face).
+                    if (WrSkel.HookX != WrSkel.WaitX) best = -1;
+                    else best = int.MaxValue;
                     for (int k = 0; k <= 2; k++)
                     for (int y = WrSkel.LedgeRow - 5; y <= WrSkel.LedgeRow + 1; y++)
                     {
                         int x = c0 - WrSkel.Dir * k;
                         Tile t = Main.tile[x, y];
                         bool plat = t.HasTile && TileID.Sets.Platforms[t.TileType];
-                        if (!(plat || k > 0 && Explore.Navigator.SolidTile(x, y))) continue;
+                        if (best < 0 || !(plat || k > 0 && Explore.Navigator.SolidTile(x, y))) continue;
                         if (Vector2.Distance(p.Center, new Vector2(x * 16f + 8f, y * 16f + 8f)) > 290f) continue;
                         int score = Math.Abs(y - WrSkel.LedgeRow) + 2 * k;
                         if (score < best) { best = score; target = new Point(x, y); }
@@ -527,7 +554,12 @@ public sealed class Skeletron : PilotPlan
                         float dd = Vector2.Distance(at, stand);
                         if (dd < bestD) { bestD = dd; target = new Point(x, y); }
                     }
-                    Explore.Navigator.Aim(target);
+                    // From out: at a point just over the perch's top edge (aimed at the edge tile, the hook's flight grazed
+                    // the overhang's bottom corner and latched there, wi1), so it catches the outer face's top.
+                    if (WrSkel.HookX != WrSkel.WaitX && target == new Point(WrSkel.LedgeX, WrSkel.LedgeRow))
+                        Explore.Navigator.AimWorld(new Vector2((WrSkel.Dir > 0 ? WrSkel.LedgeX * 16f : (WrSkel.LedgeX + 1) * 16f) + WrSkel.Dir * 4f, WrSkel.LedgeRow * 16f - 8f));
+                    else
+                        Explore.Navigator.Aim(target);
                     p.controlHook = true;
                     Trace.Line($"wr:   hook at {target} from {p.Center / 16f} hooked {hooked} v {p.velocity}");
                 }

@@ -44,7 +44,11 @@ public static class WrSkel
     public static int Col(int i) => Pillar + Dir * i;
 
     /// <summary>The ladder's climbing column (jumped up through), and the floor column the pilot waits on under the ledge.</summary>
-    public static int Climb => Hook ? WaitX : Col(Math.Min(2, Width));
+    public static int Climb => Hook ? HookX : Col(Math.Min(2, Width));
+
+    /// <summary>Where the hook is fired from: a column out from the drop column when that is open the whole way (the pull
+    /// then slides up the perch's outer face; from the drop column the body overlaps the perch and hangs under it).</summary>
+    public static int HookX;
     public static int WaitX => LedgeX - Dir;
 
     /// <summary>The volley's column: up to four tiles in from the ledge's edge where the brick runs on (sticks thrown at the
@@ -374,13 +378,42 @@ internal sealed class WrPerchTask : Step
         WrSkel.Rows = [];
         WrSkel.Hook = true;
         WrSkel.ThrowX = pick.x;
+        // The hook's stand: 4-5 columns out where the column is open down to a floor within 6 rows of the drop's and the
+        // perch's edge within 290 px of the top of a jump there, so the pull's line clears the overhang's outer corner (from closer it hangs the
+        // pilot under it: s47's perch is the roof's 4-row eave over a 14-row corridor, wi1); else the drop column.
+        WrSkel.HookX = pick.x - pick.s;
+        foreach (int k in new[] { 5, 4, 3, 2 })
+        {
+            int o = pick.x - k * pick.s, fo = pick.y - 2;
+            while (fo < pick.f + 4 && !Hard(o, fo + 1)) fo++;
+            bool clear = true;
+            for (int y = pick.y - 2; y <= fo && clear; y++) clear = !Hard(o, y);
+            if (!clear || !Hard(o, fo + 1) || Math.Abs(fo - pick.f) > 6) continue;
+            // Fired near the top of a jump (~5 rows up).
+            if (Vector2.Distance(new Vector2(o + 0.5f, fo - 6.5f), new Vector2(pick.x + 0.5f, pick.y + 0.5f)) * 16f > 290f) continue;
+            WrSkel.HookX = o;
+            break;
+        }
         for (int k = 3; k >= 1; k--)
         {
             int tx = pick.x + pick.s * k;
             if (Enumerable.Range(1, k).All(j => Main.tileDungeon[Main.tile[pick.x + pick.s * j, pick.y].TileType] && Navigator.SolidTile(pick.x + pick.s * j, pick.y))
                 && !Navigator.SolidTile(tx, pick.y - 1) && !Navigator.SolidTile(tx, pick.y - 2)) { WrSkel.ThrowX = tx; break; }
         }
-        note = $"perch {pick.x},{pick.y} (throw at {WrSkel.ThrowX}), floor {WrSkel.WaitX},{pick.f} ({pick.f - pick.y} up), runway {pick.run}, {found} candidates (Old Man {ox},{oy})";
+        // The perch's surroundings as text (the same legend as the failure map; P the perch tile, F the floor under the edge).
+        map = [];
+        for (int y = pick.y - 8; y <= pick.f + 3; y++)
+        {
+            var row = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = pick.x - 14; x <= pick.x + 14; x++)
+            {
+                Tile t = Main.tile[x, y];
+                row.Append(x == pick.x && y == pick.y ? 'P' : x == pick.x - pick.s && y == pick.f ? 'F' : t.HasTile && Main.tileDungeon[t.TileType] ? 'B'
+                    : t.HasTile && TileID.Sets.Platforms[t.TileType] ? '-' : Navigator.SolidTile(x, y) ? '#' : t.LiquidAmount > 0 ? '~' : '.');
+            }
+            map.Add(row.ToString());
+        }
+        note = $"perch {pick.x},{pick.y} (throw at {WrSkel.ThrowX}, hook from {WrSkel.HookX}), floor {WrSkel.WaitX},{pick.f} ({pick.f - pick.y} up), runway {pick.run}, {found} candidates (Old Man {ox},{oy})";
         Nav.Log?.Invoke("wr perch: " + note);
         Result = "success";
     }
