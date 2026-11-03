@@ -237,7 +237,8 @@ def main():
             cells = f", row {last['RowCells']} cells, {last['Cells']} this attempt" if last.get('Cells') is not None else ""
             print(f"reload {reloads}: {last['Segment']} ({last['Cause']}){cells}, from {Path(r['checkpoint']).name}", flush=True)
             p, log, d = stage(run_dir, job, tmod, wld, r["checkpoint"], 1000 + reloads,
-                              patch={"Ticks": r["ticks"], "Reloads": r["reloads"], "ReloadFrom": r["checkpoint"]})
+                              patch={"Ticks": r["ticks"], "Reloads": r["reloads"], "ReloadFrom": r["checkpoint"],
+                                     **({"SegmentName": r["segment"]} if r.get("segment") else {})})
             continue
         if c and c["result"] != "running":
             break

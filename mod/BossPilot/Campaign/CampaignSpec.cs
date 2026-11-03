@@ -185,5 +185,19 @@ public sealed class CampaignSegment
     /// <summary>loot: pick-up radius in tiles around the last fight.</summary>
     [JsonPropertyName("radius")] public float Radius { get; init; } = 70f;
 
+    /// <summary>
+    /// A logged editor grant at the step's start (the from-scratch route's resource plan, docs: scripts/route_resources.md):
+    /// each item topped up to this count held, "Copper" the purse in copper. Only the shortfall is given, never what the
+    /// route already got; listed as the row's editor_grants and the summary's, apart from the cheat audit (which it
+    /// does not touch: EditorGrant disarms it for the grant).
+    /// </summary>
+    [JsonPropertyName("grant")] public Dictionary<string, int> Grant { get; init; } = [];
+    [JsonPropertyName("grant_why")] public string GrantWhy { get; init; }
+    /// <summary>
+    /// A death here reloads the last checkpoint as usual but goes on from this segment, not the one that died (k_fight:
+    /// a reload replays the same losing Skeletron fight, near-deterministic, so k_regroup's new night instead).
+    /// </summary>
+    [JsonPropertyName("reload_to")] public string ReloadTo { get; init; }
+
     public string Label => Name ?? (Type == "landmark" ? Target : Item != null ? $"{Type}_{Item}" : Type);
 }

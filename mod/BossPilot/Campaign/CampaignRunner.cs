@@ -63,6 +63,9 @@ public sealed class CampaignRunner
     private string pendingBoundary;
     private readonly List<object> batchRows = [];
 
+    /// <summary>Editor grants by step (the latest attempt's), for the summary.</summary>
+    private readonly Dictionary<string, List<EditorGrant.Entry>> editorGrants = [];
+
     private sealed class Run
     {
         public CampaignSegment Spec;
@@ -77,6 +80,7 @@ public sealed class CampaignRunner
         public StreamWriter Trace;
         public List<string> Trashed = [];
         public List<string> Equipped = [];
+        public List<EditorGrant.Entry> Grants = [];
     }
 
     /// <summary>What a checkpoint stores besides the world and player files.</summary>
@@ -404,8 +408,10 @@ public sealed class CampaignRunner
                     File.WriteAllText(Path.Combine(outDir, "reload_request.json"), JsonSerializer.Serialize(new
                     {
                         checkpoint = lastCheckpoint, ticks = ticks + ReloadCost, reloads,
+                        segment = cur.Spec.ReloadTo,
                     }, new JsonSerializerOptions { WriteIndented = true }));
                     Console.WriteLine($"[BossPilot] campaign: reload {lastCheckpoint} after a death in {e.Segment} ({e.Cause}), {e.Lost / 60.0:F0} game s lost"
+                        + (cur.Spec.ReloadTo != null ? $", on at {cur.Spec.ReloadTo}" : "")
                         + (row ? $", row {e.RowCells} cells, {e.Cells} this attempt" : ""));
                     EndSegment("death (reload)");
                     Finish("reload");
@@ -870,7 +876,10 @@ public sealed class CampaignRunner
             // hostile within 12 tiles (rprobe3: a retry's save kept 59 cells laid at whatever life and fight).
             bool rowRetry = s.Type == "wof_row" && attempt > 0 && (p.statLife < p.statLifeMax2 * 0.6f || HostileNear(p, 12));
             if (job.Reload && Risky(s) && !s.Label.StartsWith("return_") && !p.dead && !rowRetry && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p)) SaveCheckpoint(segIndex, "start");
-            var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime };
+            // After the start's save: a reload to it grants again, and the step's latest grants are the ones counted.
+            var grants = s.Grant.Count > 0 ? EditorGrant.Apply(p, s) : [];
+            if (grants.Count > 0) editorGrants[s.Label] = grants;
+            var run = new Run { Spec = s, Combat = new Combat { ArrowReserve = job.ArrowReserve }, Inv0 = Bag.Counts(p), Clock0 = ticks / 60.0, Day0 = Main.dayTime, Grants = grants };
             Bag.BossAmmo = false;
             Bag.Organize(p);
             run.Equipped = Bag.Equip(p);
@@ -1345,6 +1354,7 @@ public sealed class CampaignRunner
             detail = r.Exec.Detail,
             spawns = SpawnsEnabled,
             cheat_counters = CheatAudit.Total,
+            editor_grants = r.Grants,
         };
         string line = JsonSerializer.Serialize(row);
         rows.WriteLine(line);
@@ -1496,6 +1506,11 @@ public sealed class CampaignRunner
                 log = reloads,
             },
             cheat_audit = CheatAudit.Report(),
+            editor_grants = new
+            {
+                total = editorGrants.Values.SelectMany(g => g).GroupBy(g => g.item).ToDictionary(g => g.Key, g => g.Sum(e => e.n)),
+                by_step = editorGrants,
+            },
         };
         File.WriteAllText(Path.Combine(outDir, "campaign.json"), JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
     }
