@@ -619,7 +619,7 @@ internal sealed class Guard
     /// <summary>
     /// A rail on the lava side in a fight (hb0/hb1 w_row bench: 19 of 24 lava deaths began with a hit's knock while the
     /// pilot stood on ground beside a pool; the fight's OverLava stand-off keeps footing but not the knock): with lava
-    /// within 3 columns at or below foot level on one side, up to three bag blocks in the column just past the pilot on
+    /// within 3 columns and 8 rows under foot level on one side (hc0: s47_10's ledge stands 4+ rows over its pool), up to three bag blocks in the column just past the pilot on
     /// that side: under it when that is open (the anchor), then at the feet and the chest. True while it places one
     /// (the fight's attack waits a tick or so; dodges stay off over lava anyway).
     /// </summary>
@@ -632,7 +632,7 @@ internal sealed class Guard
         {
             bool lava = false;
             for (int k = 1; k <= 3 && !lava; k++)
-            for (int y = me.Y; y <= me.Y + 3 && !lava; y++)
+            for (int y = me.Y; y <= me.Y + 8 && !lava; y++)
             {
                 Tile t = Main.tile[(side > 0 ? x1 : x0) + side * k, y];
                 lava = t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava;

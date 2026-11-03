@@ -622,6 +622,14 @@ public sealed class CampaignRunner
             return;
         }
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
+        // Guarded: a rail on the lava side first, in a fight or with anything hostile about (hc0: the pilot stood 5 s on
+        // a pool's edge with the step vetoed, then a sphere out of line knocked it in; a knock into lava from 120+ life
+        // is a death).
+        if (cur.Guard != null && (cur.Fighting || cur.Combat.Threats.All.Count > 0) && !(cur.Exec is HellBridgeTask row && row.StandsOnRow(p)) && cur.Guard.Rail(p))
+        {
+            cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
+            return;
+        }
         // The guard's box under construction outranks the fight (its blocks need the item channel for a few seconds).
         if (cur.Guard is { Urgent: true } && cur.Exec is not null)
         {
@@ -639,12 +647,6 @@ public sealed class CampaignRunner
         }
         if (cur.Fighting)
         {
-            // Guarded: a rail on the lava side first (a knock into a pool from 140 life is a death).
-            if (cur.Guard != null && cur.Guard.Rail(p))
-            {
-                cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
-                return;
-            }
             cur.Combat.Fight(p);
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             cur.Guard?.Veto(p);

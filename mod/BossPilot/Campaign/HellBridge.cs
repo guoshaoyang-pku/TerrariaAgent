@@ -1002,6 +1002,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         p.controlDown = true;
     }
 
+    /// <summary>On the laid row (the guard's lava rail stays off there: it would wall off the row's own way ahead).</summary>
+    public bool StandsOnRow(Player p) => Plan != null && OnRow(p);
+
     private bool OnRow(Player p)
     {
         Point n = Navigator.NodeOf(p);

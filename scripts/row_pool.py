@@ -9,7 +9,7 @@ rows = collections.defaultdict(list)
 causes = collections.Counter()
 fails = collections.Counter()
 for tag in sys.argv[1:]:
-    for d in sorted(glob.glob(f".runs/{tag}_*_[0-9]/")):
+    for d in sorted(glob.glob(f".runs/{tag}_*_[0-9]*/")):
         state = re.sub(rf"^\.runs/{tag}_(.*)_\d+/$", r"\1", d)
         try:
             segs = [json.loads(l) for l in open(d + "w0/out/segments.jsonl")]
