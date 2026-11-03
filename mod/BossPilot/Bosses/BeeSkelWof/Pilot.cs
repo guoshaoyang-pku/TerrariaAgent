@@ -560,6 +560,13 @@ public sealed class Planner
     /// goal's side: "right, no jump" into the wall until death (kg/se3: every loss so).
     /// </summary>
     public bool CountHits;
+
+    /// <summary>
+    /// A rollout ending more than 12 rows under where it started costs per row, steeply past 20 (fall damage starts at 25):
+    /// the plan has no fall in its body model, and on natural ground (and among dynamite craters) it dodged off ledges
+    /// (dy1: a 164-damage fall at 65% of Skeletron's head left).
+    /// </summary>
+    public bool FallCost;
     public readonly List<Hazard> Hazards = [];
     /// <summary>False over a platform runway with nothing under it: no candidate drops through.</summary>
     public bool AllowDown = true;
@@ -835,6 +842,11 @@ public sealed class Planner
             }
 
             float cost = path + near * 3f;
+            if (FallCost)
+            {
+                float drop = (s.Pos.Y - s0.Pos.Y) / 16f;
+                if (drop > 12f) cost += (drop - 12f) * 20f + Math.Max(0f, drop - 20f) * HitCost / 5f;
+            }
             if (CountHits)
             {
                 cost += hitCost;

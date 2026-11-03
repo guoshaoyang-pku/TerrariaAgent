@@ -298,9 +298,18 @@ public sealed class Skeletron : PilotPlan
         runSide = 0f;
         bowSlot = p.selectedItem;
         campaign = ctx.Scenario.Name.StartsWith("campaign");
+        string t = ctx.Scenario.Tactic ?? "";
+        string[] opts = t.StartsWith("sk:") ? t[3..].Split(',') : [];
+        countMode = opts.Contains("count1") ? 1 : opts.Contains("count2") ? 2 : CountHitsMode;
+        hybrid = ExtraGrenades || opts.Contains("hybrid");
+        grenadeMode = opts.Contains("grenades");
+        fallCost = opts.Contains("fall");
+        // "dyn": the dynamite planner (Blast; grenades in hand between sticks) in a route fight, with the sticks the bag holds.
+        if (campaign) Blasting = opts.Contains("dyn");
     }
 
-    private bool campaign;
+    private bool campaign, hybrid, grenadeMode, fallCost;
+    private int countMode;
 
     /// <summary>
     /// The route's fights (natural ground): Planner.CountHits over a 60-tick horizon, so a jump out of a pin beats pressing
@@ -330,8 +339,9 @@ public sealed class Skeletron : PilotPlan
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
-        bool pinned = campaign && (CountHitsMode == 1 || CountHitsMode == 2 && (p.immune || Planner.LastHitAt == 1));
+        bool pinned = campaign && (countMode == 1 || countMode == 2 && (p.immune || Planner.LastHitAt == 1));
         Planner.CountHits = pinned;
+        Planner.FallCost = campaign && fallCost;
         Planner.Horizon = pinned ? 60 : 40;
         float cx = ctx.Site.X * 16f + 8f;
         var goal = new Goal { X = cx, Tol = 12 * 16, WX = 0.3f, MinX = cx - halfWidth, MaxX = cx + halfWidth, PreferY = float.NaN, KeepJump = true };
@@ -391,6 +401,9 @@ public sealed class Skeletron : PilotPlan
             goal.Tol = 3 * 16;
             goal.WX = 1f;
         }
+        // "sk:grenades": the grenade mode below on the route too, with Grenades in hand while any are left.
+        if (grenadeMode && !Blasting && !Mine && p.itemAnimation == 0 && Slot(p, ItemID.Grenade) is int gm && gm >= 0 && p.inventory[gm].stack > 0)
+            p.selectedItem = gm;
         if (p.HeldItem.type == ItemID.Grenade)
         {
             // The WR's weapon (12:45 frame, 95 Grenades). The hovering head keeps its top 250 px over the pilot's top:
@@ -421,7 +434,7 @@ public sealed class Skeletron : PilotPlan
             shoot = GrenadeAim(p, boss, out aim);
             return goal;
         }
-        if (ExtraGrenades && !Blasting && !Mine && head && Slot(p, ItemID.Grenade) is int gs && gs >= 0 && p.inventory[gs].stack > 0
+        if (hybrid && !grenadeMode && !Blasting && !Mine && head && Slot(p, ItemID.Grenade) is int gs && gs >= 0 && p.inventory[gs].stack > 0
             && (p.inventory[gs].stack >= 10 || p.selectedItem == gs))
         {
             AddOwnGrenades(p);
