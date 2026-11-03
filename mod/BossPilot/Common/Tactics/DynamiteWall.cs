@@ -172,7 +172,7 @@ public sealed class DynamiteWall : BossPlan
     /// gaps (no ground in the row or the two under it for more than 8 columns), lava at the start, and the surface walk.
     /// From the hell house's level instead (WofRow.Plan) the trip down to an open-cavern row cost every run (wr-survive).
     /// </summary>
-    public static RowSite SearchFloor(int cx, int length = 260, int behind = 40, int range = 400, bool shaftCheck = true)
+    public static RowSite SearchFloor(int cx, int length = 260, int behind = 40, int range = 400, bool shaftCheck = true, float offCost = 0.1f)
     {
         int dir = FleeDir(new Point(cx, 0));
         int bestRow = Main.UnderworldLayer + 50, bestX = cx, best = int.MinValue, bestFit = 0;
@@ -216,7 +216,10 @@ public sealed class DynamiteWall : BossPlan
                 bool house = Campaign.HellHouseTask.HouseGround(dir > 0 ? sx - 10 : sx + 1, r, sx) == null;
                 // ... and a shaft behind it the pickaxe can dig (sa2_s34: crimstone at 223 in every column near 2508).
                 bool shaft = house && !shaftCheck || house && Enumerable.Range(0, 31).Any(k => Campaign.WofSiteTask.Uncut(sx - dir * (11 + k) - (dir > 0 ? 1 : 0)) == 0);
-                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + Math.Abs(off) / 10 + (house ? 0 : 400) + (shaft ? 0 : 300);
+                // offCost: each column between the search's center and the start. From the hellevator's landing ("here") every
+                // one is walked across the underworld at night before the house stands (f2: houses 60-130 columns off the
+                // landing, 109 lava deaths in hl_house over 30 fresh runs).
+                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300);
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
                 if (house) houseStarts++;

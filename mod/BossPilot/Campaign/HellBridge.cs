@@ -1866,7 +1866,7 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     {
         // `here`: chosen in the underworld from where the navigating hellevator landed (within 150 columns either side),
         // with no shaft to plan: the hell house and the row then go there (the straight column reached hell on 0/24 runs).
-        var r = here ? Common.Tactics.DynamiteWall.SearchFloor((int)(p.Center.X / 16f), length, 40, 150, shaftCheck: false)
+        var r = here ? Common.Tactics.DynamiteWall.SearchFloor((int)(p.Center.X / 16f), length, 40, 150, shaftCheck: false, offCost: 2f)
             : Common.Tactics.DynamiteWall.SearchFloor(Main.spawnTileX, length);
         Plan = WofRow.PlanFrom(r, length, 40);
         if (Plan == null) { Result = "fail: no Wall of Flesh site: " + WofRow.Siting; return; }
