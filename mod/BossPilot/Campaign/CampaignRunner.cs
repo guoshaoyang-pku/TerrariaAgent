@@ -1433,6 +1433,7 @@ public sealed class CampaignRunner
                 HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
                 HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
                 HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
+            HellHouseTask.RunwayCenter = job.Flags.GetValueOrDefault("runway_center");
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
             case "dungeon_bones":
                 return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);

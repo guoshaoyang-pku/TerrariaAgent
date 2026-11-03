@@ -424,12 +424,16 @@ internal sealed class LavaFillTask(Func<RowPlan> plan) : Step
         Point c = HellHouseTask.House ?? Navigator.NodeOf(p);
         Point best = new(-1, -1);
         float bd = float.MaxValue;
-        for (int x = c.X - 40; x <= c.X + 40; x++)
-            for (int y = c.Y - 10; y <= c.Y + 25; y++)
+        // 80 columns either way and 40 rows down (f16: "no lava within 40 tiles" on 3 of 19 fills, a dry landing).
+        for (int x = c.X - 80; x <= c.X + 80; x++)
+            for (int y = c.Y - 10; y <= c.Y + 40; y++)
             {
+                if (!WorldGen.InWorld(x, y, 2)) continue;
                 Tile t = Main.tile[x, y], up = Main.tile[x, y - 1];
                 if (t.HasTile && Main.tileSolid[t.TileType] || t.LiquidAmount < 200 || t.LiquidType != LiquidID.Lava || up.LiquidAmount > 0) continue;
                 if (passed.Contains(new Point(x, y))) continue;
+                // Not the poured lava in the box.
+                if (HellHouseTask.House is Point hb && x >= hb.X - 1 && x <= hb.X + 10 && y >= hb.Y - 5 && y <= hb.Y + 1) continue;
                 float d = Math.Abs(x - p.Center.X / 16f) + Math.Abs(y - p.Center.Y / 16f) * 1.5f;
                 if (d < bd) { bd = d; best = new Point(x, y); }
             }
@@ -449,12 +453,12 @@ internal sealed class LavaFillTask(Func<RowPlan> plan) : Step
             if (p.itemAnimation > 0 || p.HeldItem.type == ItemID.LavaBucket) return;
             Result = "success"; note = $"filled at {lava} in {Tick / 60f:F1} s"; Nav.Log?.Invoke("lava fill: " + note); return;
         }
-        if (Tick > 3600) { Result = $"fail: no lava filled in 60 s (last {lava}, {passed.Count} passed over)"; return; }
+        if (Tick > 5400) { Result = $"fail: no lava filled in 90 s (last {lava}, {passed.Count} passed over)"; return; }
         if (lava.X < 0 || Main.tile[lava.X, lava.Y].LiquidAmount == 0 || Main.tile[lava.X, lava.Y].LiquidType != LiquidID.Lava)
         {
             lava = Pick(p);
             stuck = 0;
-            if (lava.X < 0) { Result = "fail: no lava within 40 tiles"; return; }
+            if (lava.X < 0) { Result = "fail: no lava within 80 tiles"; return; }
             Nav.Log?.Invoke($"lava fill: the lava at {lava}, pilot {p.Center / 16f}");
         }
         int bucket = Bag.Find(p, it => it.type == ItemID.EmptyBucket);

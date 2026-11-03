@@ -715,6 +715,20 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 return true;
             }
             Brake(p);
+            // Lava outside the front door first, a block into each cell in reach, nearest first (f16: 13 of 30 w_row tries
+            // "cannot get onto the row: no path", the landing box's door onto a lava pocket, the guard's veto on the step).
+            if (inHell && dirt && Bag.FindBlock(p) is int sb && sb >= 0)
+                for (int k = 1; k <= 3; k++)
+                    for (int y = top; y <= top + 3; y++)
+                    {
+                        var c = new Point(dx + outDir * k, y);
+                        Tile lt = Main.tile[c.X, c.Y];
+                        if (lt.HasTile && Main.tileSolid[lt.TileType] || lt.LiquidAmount == 0 || lt.LiquidType != LiquidID.Lava) continue;
+                        if (!Navigator.InReach(p, c)) continue;
+                        if (leaveTicks % 120 == 1) Nav.Log?.Invoke($"row house: lava at {c} outside the door, a block into it");
+                        UseAt(p, sb, c);
+                        return true;
+                    }
             Navigator.Aim(new Point(dx, top + 1));
             p.controlUseTile = leaveTicks % 2 == 1;
             // Into the house: swung out it stands in the start's column over the row's first cells (wb3_s47/s55: "no

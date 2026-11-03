@@ -199,6 +199,10 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 if (BoxAtLanding)
                 {
                     RowSide = p.Center.X / 16f >= Main.maxTilesX / 2 ? 1 : -1;
+                    // Flag runway_center: the front door toward the center, the row out of it the retreat runway (the Wall
+                    // comes from behind the box, 75 tiles off at 5.6 tiles/s: wf2, a 34-cell row toward it was reached at
+                    // ~13 s with 4-5 sticks thrown, 0/20; the harness's l260 retreating wins 3/3).
+                    if (RunwayCenter) RowSide = -RowSide;
                     note += $", at the landing, front door toward {RowSide}";
                 }
                 Set(ShellFirst ? Phase.Shell : Phase.Craft);
@@ -640,6 +644,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     public static bool KitOnSurface;
     /// <summary>Route flag box_at_landing: the house at the hellevator's landing (FindSite), not on the row's start.</summary>
     public static bool BoxAtLanding;
+    /// <summary>Route flag runway_center: the landing box's front door and its row toward the world's center.</summary>
+    public static bool RunwayCenter;
     private bool shellUp;
     private int shellHits0 = -1;
 

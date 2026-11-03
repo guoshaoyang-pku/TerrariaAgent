@@ -816,14 +816,15 @@
    "max_seconds": 1800,
    "attempts": 2,
    "checkpoint": true,
-   "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s)"
+   "_why": "260 tiles: the WoF harness at the route's gear (160 life, Lead Bow, no boots or armor) wins 3/3 on l260 and 0/3 on l160 (the pilot runs off the row's end around 28 s) Flag runway_center: the short row is the retreat runway out of the box's front door toward the center, count 260 (cut toward the cells the wins use: dynamite_wall logs \"runway used\").",
+   "count": 260
   },
   {
    "name": "w_fill",
    "type": "lava_fill",
    "optional": true,
    "attempts": 1,
-   "max_seconds": 90,
+   "max_seconds": 120,
    "items": {
     "EmptyBucket": 1
    },
@@ -914,6 +915,7 @@
   "box_at_landing": true,
   "short_row": true,
   "fill_on_descent": true,
-  "wof_doll": false
+  "wof_doll": false,
+  "runway_center": true
  }
 }

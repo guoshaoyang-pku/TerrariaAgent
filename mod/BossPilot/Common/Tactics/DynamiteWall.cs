@@ -48,6 +48,12 @@ public sealed class DynamiteWall : BossPlan
     /// so one blast on the row reaches all three parts, each a separate hit on the one life pool (realLife).
     /// </summary>
     private int ceiling;
+    /// <summary>g&lt;k&gt;: tiles between a new stick and each one still lit (8: a blast breaks the dirt within 7 and drops the
+    /// sticks lying there; the WR throws one every 0.8 s, so the A/B runs looser spacings).</summary>
+    private int spacing = 8;
+    /// <summary>Where the fight began and the furthest the pilot went from it along the row (the runway it used).</summary>
+    private float startX = float.NaN, usedMax;
+    private bool wallSeen, usedLogged;
 
     public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
@@ -59,13 +65,13 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0;
+        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g };
     }
 
     public override string Boss => Inner.Boss;
@@ -622,6 +628,7 @@ public sealed class DynamiteWall : BossPlan
         ticks = throws = 0;
         lastLife = -1;
         moved = true;
+        startX = float.NaN; usedMax = 0; wallSeen = usedLogged = false;
         row = ctx.Site.Y;
         gun = p.selectedItem;
         pending.Clear();
@@ -708,7 +715,19 @@ public sealed class DynamiteWall : BossPlan
             if (cx > sx1 + 1 && !p.controlLeft) p.controlLeft = true;
         }
         NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
-        if (wof == null || !wof.active || wof.type != NPCID.WallofFlesh) return r;
+        if (float.IsNaN(startX)) startX = p.Center.X;
+        usedMax = Math.Max(usedMax, Math.Abs(p.Center.X - startX) / 16f);
+        if (wof == null || !wof.active || wof.type != NPCID.WallofFlesh)
+        {
+            if (wallSeen && !usedLogged)
+            {
+                usedLogged = true;
+                JoustLog.Line($"dynamite_wall runway used: {usedMax:F0} cells from the start at {startX / 16f:F0} in {ticks / 60f:F1} s, throws {throws}, spacing {spacing}");
+                Console.WriteLine($"[BossPilot] dynamite_wall runway used: {usedMax:F0} cells in {ticks / 60f:F1} s, throws {throws}, spacing {spacing}, pilot {p.statLife}/{p.statLifeMax2}");
+            }
+            return r;
+        }
+        wallSeen = true;
         if (!moved) PullIn(p, wof);
         if (ticks % 60 == 0)
         {
@@ -757,7 +776,7 @@ public sealed class DynamiteWall : BossPlan
                 foreach (var (py, half) in partYs) if (Math.Abs(res.At.Y - py) <= 125f + half - 8f) { tall = true; break; }
                 if (!tall) continue;
                 bool crater = false;
-                foreach (var e in pending) if (Math.Abs(e.x - res.At.X) < 8 * 16f) crater = true;
+                foreach (var e in pending) if (Math.Abs(e.x - res.At.X) < spacing * 16f) crater = true;
                 if (crater) continue;
                 if (err < bestErr) { bestErr = err; best = a; bestAt = res.At; }
             }
