@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Fresh-character route batch table: fresh_report.py TAG... (rows .runs/<tag>_<n>/w0/out/segments.jsonl, campaign.json).
+
+Per seed: WoF kills, Skeletron kills, game clock at the end of each phase (median over runs that got there) against
+the WR's splits, editor grants (total and per item), cheat counters, the steps that came up short (results naming
+what was missing), and death counts by phase.
+"""
+import collections, glob, json, re, statistics, sys
+
+# Phase of a segment by its prefix (scripts/campaign_wr.json's naming).
+PHASES = [("opening", "o_"), ("desert", "d_"), ("house", "h_"), ("jungle", ("g_gate", "j_")), ("prep", ("x_", "g_topup")),
+          ("hell", ("hl_", "w_site", "x_hellevator")), ("skeletron", ("k_",)), ("wof", ("w_",))]
+# WR phase lengths (Classic, Sn0wMak3r 48:12; the user's numbers): Skeletron's phase ~13:00, the Wall's ~16-17 min, so
+# the way to the hell house ~19 min. Phase lengths here: Skeletron = its kill minus the hell phase's end; the Wall =
+# its kill minus Skeletron's (the bones included, as in the WR).
+WR = {"hell": 48.2 * 60 - 13 * 60 - 16.5 * 60, "skeletron": 13 * 60, "wof": 16.5 * 60}
+
+
+def phase(seg):
+    if seg in ("k_bones", "k_home2"):
+        return "bones"
+    for name, pre in PHASES:
+        if seg.startswith(pre if isinstance(pre, tuple) else (pre,)):
+            return name
+    return "other"
+
+
+def mmss(s):
+    return "-" if s is None else f"{int(s // 60)}:{int(s % 60):02d}"
+
+
+def runs(tag):
+    for d in sorted(glob.glob(f".runs/{tag}_*/"), key=lambda x: int(re.search(r"_(\d+)/$", x).group(1))):
+        try:
+            rows = [json.loads(l) for l in open(d + "w0/out/segments.jsonl")]
+        except FileNotFoundError:
+            continue
+        try:
+            summ = json.load(open(d + "w0/out/campaign.json"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            summ = {}
+        out = open(d[:-1] + ".out").read() if glob.glob(d[:-1] + ".out") else ""
+        yield d.rstrip("/").split("/")[-1], rows, summ, out
+
+
+def main():
+    for tag in sys.argv[1:]:
+        n = wof = skel = 0
+        ends = collections.defaultdict(list)
+        grants = collections.Counter()
+        grant_runs = []
+        short = collections.Counter()
+        deaths = collections.Counter()
+        cheats = []
+        last = collections.Counter()
+        per_run = []
+        for name, rows, summ, out in runs(tag):
+            n += 1
+            won = "defeated: True" in out
+            wof += won
+            if any(r["segment"] == "k_fight" and r["result"] == "success" for r in rows):
+                skel += 1
+            end = {}
+            for r in rows:
+                end[phase(r["segment"])] = r["start_s"] + r["seconds"]
+                deaths[phase(r["segment"])] += r.get("deaths", 0)
+                res = r["result"]
+                if "missing" in res or "money" in res or "short" in res:
+                    short[(r["segment"], re.sub(r"\d+", "#", res)[:70])] += 1
+            # Skeletron's split: the fight won; the Wall's: its fight won (a run without the kill has no split).
+            end.pop("skeletron", None)
+            end.pop("wof", None)
+            for seg, key in (("k_fight", "skeletron"), ("w_fight", "wof")):
+                t = [r["start_s"] + r["seconds"] for r in rows if r["segment"] == seg and r["result"] == "success"]
+                if t:
+                    end[key] = t[0]
+            for k, v in end.items():
+                ends[k].append(v)
+            per_run.append(end)
+            g = (summ.get("editor_grants") or {}).get("total") or {}
+            grants.update(g)
+            grant_runs.append(sum(v for k, v in g.items() if k != "Copper"))
+            cheats.append(rows[-1].get("cheat_counters", 0) if rows else 0)
+            if not won and rows:
+                last[(rows[-1]["segment"], rows[-1]["result"][:40])] += 1
+        print(f"== {tag}: {n} runs, WoF {wof}/{n}, Skeletron {skel}/{n}, cheat counters {sorted(set(cheats))}")
+        print("   phase end (game clock, median of runs that got there; WR splits for Skeletron 13:00, the Wall 16:30):")
+        prev = None
+        for k in ["opening", "desert", "house", "jungle", "prep", "hell", "skeletron", "bones", "wof"]:
+            v = ends.get(k)
+            if v:
+                med = statistics.median(v)
+                print(f"     {k:10s} {len(v):2d} runs  ends median {mmss(med)}  best {mmss(min(v))}")
+        print("   phase lengths (median; WR):")
+        for k, a in (("hell", None), ("skeletron", "hell"), ("wof", "skeletron")):
+            v = [e[k] - (e[a] if a else 0) for e in per_run if k in e and (a is None or a in e)]
+            if v:
+                med = statistics.median(v)
+                print(f"     {k:10s} {len(v):2d} runs  median {mmss(med)}  best {mmss(min(v))}  WR {mmss(WR[k])}  x{med / WR[k]:.1f}")
+        print(f"   deaths by phase: {dict(deaths)}")
+        print(f"   editor grants: {dict(grants)} (items per run: {grant_runs})")
+        print("   short steps:")
+        for (seg, res), c in short.most_common(12):
+            print(f"     {c:2d}  {seg}: {res}")
+        print("   unfinished runs ended at:")
+        for (seg, res), c in last.most_common(8):
+            print(f"     {c:2d}  {seg}: {res}")
+
+
+if __name__ == "__main__":
+    main()

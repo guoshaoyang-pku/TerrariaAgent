@@ -558,7 +558,9 @@
    "max_seconds": 600,
    "attempts": 1,
    "on_fail": "k_regroup",
-   "on_death": "k_regroup"
+   "on_death": "k_regroup",
+   "reload_to": "k_regroup",
+   "_why_reload_to": "a reload replays the same losing fight (abA_s55: rrrr then k_regroup on 15 of 19 runs); the reload keeps the coins, k_regroup gives a new night"
   },
   {
    "name": "k_loot",
@@ -757,6 +759,6 @@
   "dynamite_leg": false,
   "wof_sticks": true,
   "guard": true,
-    "shaft_crystals": true
+  "shaft_crystals": true
  }
 }
