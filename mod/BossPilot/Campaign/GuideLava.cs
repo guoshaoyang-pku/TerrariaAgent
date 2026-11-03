@@ -28,7 +28,10 @@ internal sealed class GuideHomeTask : Step
         // he already holds (wr_s47_1: "home refused", then the run went on with him at home).
         bool ok = was && GuideLavaTask.InHouse(g) || Assign(g, h);
         note = $"Guide #{g.whoAmI} at {g.Center / 16f} ({(GuideLavaTask.InHouse(g) ? "in the house" : "not in the house")}, home {(was ? "kept" : "lost")}): home {(ok ? "set" : "refused")} to {g.homeTileX},{g.homeTileY} (room {WorldGen.roomCheckFailureReason}; "
-            + $"chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")})";
+            + $"chair {HouseTask.Flag("roomChair")} table {HouseTask.Flag("roomTable")} light {HouseTask.Flag("roomTorch")} door {HouseTask.Flag("roomDoor")}; "
+            // MoveTownNPC past the room check: ScoreRoom's score, the room held by another NPC, evil, a stinkbug (f16-f18: 11
+            // refusals with every need met and no failure reason).
+            + $"score {WorldGen.hiScore} occupied {HouseTask.Flag("roomOccupied")} evil {HouseTask.Flag("roomEvil")} stinkbug {HouseTask.Flag("roomHasStinkbug")})";
         Nav.Log?.Invoke(note);
         Result = ok ? "success" : "fail: the hell house is no room for the Guide";
     }

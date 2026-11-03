@@ -810,6 +810,25 @@
    }
   },
   {
+   "name": "w_down",
+   "type": "hell_house",
+   "target": "down",
+   "max_seconds": 900,
+   "attempts": 2,
+   "_why": "the second descent to the landing (hl_down's way), so w_fill fills the bucket at the landing's lava before the box"
+  },
+  {
+   "name": "w_fill",
+   "type": "lava_fill",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 120,
+   "items": {
+    "EmptyBucket": 1
+   },
+   "_why": "the WR's bucket comes full to the box (docs/kb/wr_runs/wof/reference.md: one pour, the empty bucket after it): filled from the laid row over its own lava, so w_guide is one pour (wr2: 7 of 10 'Fill took 2 minutes' in w_guide) Filled at the landing before the walk into the box (w_down first), as the WR comes with it full."
+  },
+  {
    "name": "w_hell",
    "type": "hell_house",
    "target": "back",
@@ -835,17 +854,6 @@
    "attempts": 2,
    "checkpoint": true,
    "_why": "trip 2: the runway laid on trip 1 (hl_row) walked onto and finished where a cell is missing"
-  },
-  {
-   "name": "w_fill",
-   "type": "lava_fill",
-   "optional": true,
-   "attempts": 1,
-   "max_seconds": 120,
-   "items": {
-    "EmptyBucket": 1
-   },
-   "_why": "the WR's bucket comes full to the box (docs/kb/wr_runs/wof/reference.md: one pour, the empty bucket after it): filled from the laid row over its own lava, so w_guide is one pour (wr2: 7 of 10 'Fill took 2 minutes' in w_guide)"
   },
   {
    "name": "w_guide",
@@ -884,7 +892,7 @@
    "type": "fight",
    "boss": "wall_of_flesh",
    "arena": "bridge",
-   "tactic": "dynamite_wall:l180:b40:g5",
+   "tactic": "dynamite_wall:l180:b40:g5:k36",
    "max_seconds": 600,
    "attempts": 1,
    "checkpoint": true

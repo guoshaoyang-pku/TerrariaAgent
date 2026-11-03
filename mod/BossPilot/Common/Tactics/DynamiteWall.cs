@@ -51,6 +51,9 @@ public sealed class DynamiteWall : BossPlan
     /// <summary>g&lt;k&gt;: tiles between a new stick and each one still lit (8: a blast breaks the dirt within 7 and drops the
     /// sticks lying there; the WR throws one every 0.8 s, so the A/B runs looser spacings).</summary>
     private int spacing = 8;
+    /// <summary>k&lt;tiles&gt;: the least distance kept from the wall (the WR runs from his first throw with it 33-38 tiles
+    /// off and it never closes: fight_kinematics.md; at the default ~27 the pilot stood 9 s at the door, bf_s55_9_2).</summary>
+    private int keepMin;
     /// <summary>Where the fight began and the furthest the pilot went from it along the row (the runway it used).</summary>
     private float startX = float.NaN, usedMax;
     private bool wallSeen, usedLogged;
@@ -65,13 +68,13 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8;
+        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8, kp = 0;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp };
     }
 
     public override string Boss => Inner.Boss;
@@ -475,14 +478,14 @@ public sealed class DynamiteWall : BossPlan
     /// way, span clamped to UnderworldLayer+10..+80 and at least 10 rows), iterated from the row
     /// 6 over the bridge to its fixed point.
     /// </summary>
-    private static int Mouth(int x, int r)
+    internal static int Mouth(int x, int r, int thick = 1)
     {
         int lo = Main.UnderworldLayer + 10, hi = lo + 70;
         int c = r - 6;
         for (int it = 0; it < 4; it++)
         {
-            int bottom = Scan(x, r, c + 7, +1, lo, hi) + 4;
-            int top = Scan(x, r, c - 7, -1, lo, hi) - 4;
+            int bottom = Scan(x, r, c + 7, +1, lo, hi, thick) + 4;
+            int top = Scan(x, r, c - 7, -1, lo, hi, thick) - 4;
             bottom = Math.Clamp(bottom, lo, hi);
             top = Math.Clamp(top, lo, hi);
             if (top > bottom - 10) top = bottom - 10;
@@ -493,7 +496,7 @@ public sealed class DynamiteWall : BossPlan
         return c;
     }
 
-    private static int Scan(int x, int r, int from, int step, int lo, int hi)
+    private static int Scan(int x, int r, int from, int step, int lo, int hi, int thick = 1)
     {
         int cells = 0, y = from;
         while (cells < 15)
@@ -504,7 +507,7 @@ public sealed class DynamiteWall : BossPlan
             if (step < 0 && y < lo) return lo;
             for (int i = x; i <= x + 6; i++)
             {
-                if (y == r) { cells++; continue; } // the bridge row: solid once laid
+                if (y >= r && y < r + thick) { cells++; continue; } // the bridge's rows: solid once laid
                 Tile t = Main.tile[i, y];
                 if (t.HasTile && Main.tileSolid[t.TileType] || t.LiquidAmount > 0) cells++;
             }
@@ -600,7 +603,7 @@ public sealed class DynamiteWall : BossPlan
     {
         float f = (float)wof.life / wof.lifeMax;
         float reach = f < 0.5f ? 700f : f < 0.75f ? 500f : 300f;
-        return Math.Max(Math.Abs(wof.velocity.X) * Fuse, reach * 1.3f + 40f);
+        return Math.Max(Math.Max(Math.Abs(wof.velocity.X) * Fuse, reach * 1.3f + 40f), keepMin * 16f);
     };
 
     private static int Sticks(Player p)

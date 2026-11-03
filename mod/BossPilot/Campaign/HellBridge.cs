@@ -34,6 +34,9 @@ public sealed class RowPlan
     /// following ground near the row's height so fewer cells are laid. Null: flat.
     /// </summary>
     public int[] Heights { get; set; }
+    /// <summary>Columns X0..X1 to thicken (two rows under the row): where the Wall's predicted mouth over a one-row bridge
+    /// sits 8+ rows off the stick landings (DynamiteWall.Mouth). Null: every column (flag thick_bridge).</summary>
+    public bool[] Thick { get; set; }
 
     /// <summary>The runway's row at column x.</summary>
     public int RowAt(int x) => Heights != null && x >= X0 && x - X0 < Heights.Length ? Row + Heights[x - X0] : Row;
@@ -1559,6 +1562,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (x < Plan.X0 || x > Plan.X1) continue;
             int row = Plan.RowAt(x);
             if (!Navigator.SolidTile(x, row)) continue;
+            if (Plan.Thick != null && x - Plan.X0 < Plan.Thick.Length && !Plan.Thick[x - Plan.X0]) continue;
             for (int y = row + 1; y <= row + 2; y++)
             {
                 if (Navigator.SolidTile(x, y)) continue;

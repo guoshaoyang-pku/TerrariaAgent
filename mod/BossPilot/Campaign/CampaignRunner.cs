@@ -1466,6 +1466,9 @@ public sealed class CampaignRunner
                         {
                             int r = feet - H + hi;
                             float here = Cell(x, r) + Math.Abs(r - feet) * (steps ? 0.2f : len / 10f / (len + 1));
+                            // Mouth fit (every 8th column): the Wall's mouth over a one-row bridge at r (DynamiteWall.Mouth, its
+                            // AI's floor/ceiling scan) against the sticks' landings 6 over the row; past 4 rows off, 3 a row.
+                            if (k % 8 == 0) here += Math.Max(0, Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, r) - (r - 6)) - 4) * 3f;
                             if (k == 0) { cost[k, hi] = here + Math.Abs(r - feet) * 5f; from[k, hi] = hi; continue; }
                             float best = float.MaxValue; int bi = hi;
                             // r - prev: -1 (one up) .. +3 (down)
@@ -1496,7 +1499,19 @@ public sealed class CampaignRunner
                         open++;
                     }
                     Console.WriteLine($"[BossPilot] campaign: bridge from the landing {start},{feet}: stepped {rows.Min() - feet:+#;-#;0}..{rows.Max() - feet:+#;-#;0}, {len} cells toward {side}, cost {cost[len, end]:F0}, {open} open columns, {mineCells} body cells to mine");
-                    hellRow = new RowPlan { Row = feet, Start = start, X0 = x0, X1 = x1, ThrowX = start + side * (len + 2), Heights = heights };
+                    // Thicken where a one-row bridge leaves the mouth 8+ rows off the landings (and three rows bring it in).
+                    var thick = new bool[x1 - x0 + 1];
+                    int thickN = 0, offMax = 0;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int r = feet + heights[x - x0];
+                        int off = Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, r) - (r - 6));
+                        offMax = Math.Max(offMax, off);
+                        if (off > 8) { thick[x - x0] = true; thickN++; }
+                    }
+                    Console.WriteLine($"[BossPilot] campaign: bridge mouth fit: {thickN} of {x1 - x0 + 1} columns 8+ rows off over one row (max {offMax}), "
+                        + $"over three rows max {Enumerable.Range(x0, x1 - x0 + 1).Where(x => x % 10 == 0).Select(x => Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, feet + heights[x - x0], 3) - (feet + heights[x - x0] - 6))).DefaultIfEmpty(0).Max()}");
+                    hellRow = new RowPlan { Row = feet, Start = start, X0 = x0, X1 = x1, ThrowX = start + side * (len + 2), Heights = heights, Thick = thick };
                     WofRow.Last = hellRow;
                     BridgeOpenCols = open;
                     return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
