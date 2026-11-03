@@ -168,3 +168,42 @@ public sealed class HarnessLava : ModPlayer
         if (On && Player.FindBuffIndex(BuffID.ObsidianSkin) < 0) Player.AddBuff(BuffID.ObsidianSkin, 60 * 60 * 10);
     }
 }
+
+/// <summary>
+/// Harness only: route type "dungeon_census" lists the dungeon's chests (inside dungeon walls: position, rows under the
+/// entrance, style: gold, locked gold, shadow..., the items), the Bound Mechanic and the Golden Keys held, in Detail and the
+/// log (the WR's dungeon run opens 5 gold chests with 3 keys: docs/kb/wr_runs/dungeon_loot/reference.md).
+/// </summary>
+internal sealed class DungeonCensusTask : Step
+{
+    private object detail;
+
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        var chests = new System.Collections.Generic.List<object>();
+        int locked = 0, open = 0;
+        foreach (Chest c in Main.chest)
+        {
+            if (c == null || !WorldGen.InWorld(c.x, c.y, 2) || !Main.wallDungeon[Main.tile[c.x, c.y].WallType]) continue;
+            Tile t = Main.tile[c.x, c.y];
+            string style = t.TileType == TileID.Containers ? (t.TileFrameX / 36) switch
+            {
+                1 => "gold", 2 => "locked gold", 3 => "shadow", 4 => "locked shadow", int k => $"style {k}",
+            } : $"{TileID.Search.GetName(t.TileType)} {t.TileFrameX / 36}";
+            if (style == "locked gold") locked++;
+            else if (style == "gold") open++;
+            var items = c.item.Where(it => it != null && !it.IsAir).Select(it => $"{it.Name} x{it.stack}").ToArray();
+            chests.Add(new { x = c.x, y = c.y, below = c.y - Main.dungeonY, across = c.x - Main.dungeonX, style, items });
+            Nav.Log?.Invoke($"dungeon chest {c.x},{c.y} ({c.x - Main.dungeonX:+0;-0},{c.y - Main.dungeonY:+0;-0}) {style}: {string.Join(", ", items)}");
+        }
+        NPC mech = Main.npc.FirstOrDefault(n => n.active && n.type == NPCID.BoundMechanic);
+        int keys = p.inventory.Where(it => it.type == ItemID.GoldenKey).Sum(it => it.stack);
+        detail = new { dungeon = new[] { Main.dungeonX, Main.dungeonY }, surface = (int)Main.worldSurface, keys, mechanic = mech == null ? null : new[] { (int)(mech.Center.X / 16), (int)(mech.Center.Y / 16) }, locked, open, chests };
+        Nav.Log?.Invoke($"dungeon census: entrance {Main.dungeonX},{Main.dungeonY}, {open} gold, {locked} locked gold, keys {keys}, mechanic {(mech == null ? "none" : $"{(int)(mech.Center.X / 16)},{(int)(mech.Center.Y / 16)}")}");
+        Result = "success";
+    }
+
+    public override object Detail => detail;
+}
