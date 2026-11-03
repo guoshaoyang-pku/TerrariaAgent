@@ -349,10 +349,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 // get onto the row: no path" on 5 of 5 tries).
                 // The row is stepped (RowAt): its height at the pilot's column, not the flat Row (rgd_f6_s308_6: arrived and
                 // grounded at 1058 inside the goal box 1055..1058, the row at 1056, for the whole step on every try).
-                int goFeet = (int)Math.Round((p.position.Y + p.height) / 16f), goX = (int)(p.Center.X / 16f);
-                int rowAtGo = goX >= Plan.X0 && goX <= Plan.X1 ? Plan.RowAt(goX) : Plan.Row;
+                // Every column under the body (rg6_f6_s308_6: on the last laid cell, 1839 at 1058, the center over 1840
+                // where the profile steps to 1059).
+                int goFeet = (int)Math.Round((p.position.Y + p.height) / 16f);
+                bool atRowHeight = false;
+                for (int bx = (int)(p.position.X / 16f); bx <= (int)((p.position.X + p.width - 1) / 16f); bx++)
+                    atRowHeight |= bx >= Plan.X0 && bx <= Plan.X1 && Plan.RowAt(bx) == goFeet;
                 bool houseFloor = RowHouse && HellHouseTask.Inside(p) && Navigator.Grounded(p) && goFeet == Plan.Row;
-                if (OnRow(p) || houseFloor || Nav.Arrived && Navigator.Grounded(p) && (goFeet == rowAtGo || goFeet == Plan.Row))
+                if (OnRow(p) || houseFloor || Nav.Arrived && Navigator.Grounded(p) && (atRowHeight || goFeet == Plan.Row))
                 {
                     // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
                     // the old start's next cell, 100 tiles off over open air).
@@ -1031,9 +1035,13 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
 
     private bool OnRow(Player p)
     {
+        // Each column at its own stepped height (the body over a step stood on the lower cell with the center's height
+        // the higher one: never "on the row", rg6_f6_s308_6).
         Point n = Navigator.NodeOf(p);
-        int x = n.X + 1, row = Plan.RowAt(x);
-        return Navigator.Grounded(p) && n.Y + 1 == row && (IsRow(x - 1, row) || IsRow(x, row) || IsRow(x + 1, row));
+        if (!Navigator.Grounded(p)) return false;
+        for (int x = n.X; x <= n.X + 2; x++)
+            if (Plan.RowAt(x) == n.Y + 1 && IsRow(x, n.Y + 1)) return true;
+        return false;
     }
 
     /// <summary>
