@@ -282,12 +282,30 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         void No(string k) => why[k] = why.GetValueOrDefault(k) + 1;
         side = LongSide(r);
         bf = r.Row;
-        int door = r.Start - side;
-        bx = side > 0 ? door - 9 : door;
-        if (Math.Abs(p.Center.X / 16f - r.Start) > 80 || Math.Abs(p.Bottom.Y / 16f - r.Row) > 40) { No($"row far (pilot {(int)(p.Center.X / 16f)},{(int)(p.Bottom.Y / 16f)}, start {r.Start},{r.Row})"); return false; }
-        if (HouseGround(bx, bf, r.Start) is string bad) { No(bad); return false; }
-        if (NaturalWalls(bx, bf) < 0) { No("row natural wall"); return false; }
-        return true;
+        bx = -1;
+        // Any height over the row: the hellevator's landing is often a ledge 40-60 rows up (f3_s55_2/7: the house went
+        // up there, 37 rows over the row, and w_row found no way down: "could not step out of the hell house").
+        if (Math.Abs(p.Center.X / 16f - r.Start) > 80) { No($"row far (pilot {(int)(p.Center.X / 16f)},{(int)(p.Bottom.Y / 16f)}, start {r.Start},{r.Row})"); return false; }
+        // The start slides along the row (up to 40 columns either way, the nearest first) to where the house's ground
+        // holds, as a runner puts the house where it fits: the row then starts at its front door.
+        for (int k = 0; k <= 40; k++)
+            foreach (int sgn in k == 0 ? new[] { 1 } : new[] { 1, -1 })
+            {
+                int start = r.Start + sgn * k;
+                if (start - 12 < r.X0 - 40 || start + 12 > r.X1 + 40) continue;
+                int door = start - side, x = side > 0 ? door - 9 : door;
+                if (HouseGround(x, bf, start) is string bad) { No(bad); continue; }
+                if (NaturalWalls(x, bf) < 0) { No("row natural wall"); continue; }
+                bx = x;
+                if (start != r.Start)
+                {
+                    why[$"start moved {r.Start}->{start}"] = 1;
+                    r.Start = start;
+                    if (side > 0) r.X0 = Math.Min(r.X0, start); else r.X1 = Math.Max(r.X1, start);
+                }
+                return true;
+            }
+        return false;
     }
 
     /// <summary>The pilot stands inside the built house (its bed spawn: where a reload or a death puts it).</summary>
