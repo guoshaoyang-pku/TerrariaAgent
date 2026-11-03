@@ -873,6 +873,8 @@
   "wof_sticks": true,
   "guard": true,
   "shaft_crystals": true,
-  "hell_kit_surface": true
+  "hell_kit_surface": true,
+  "box_at_landing": true,
+  "short_row": true
  }
 }

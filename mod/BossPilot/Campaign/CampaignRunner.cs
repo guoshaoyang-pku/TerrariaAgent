@@ -1372,7 +1372,32 @@ public sealed class CampaignRunner
                 {
                     int side = HellHouseTask.RowSide, len = s.Count > 1 ? s.Count : 34;
                     int start = (side > 0 ? bh.X + 9 : bh.X) + side;
-                    hellRow = new RowPlan { Row = bh.Y, Start = start, X0 = Math.Min(start, start + side * len), X1 = Math.Max(start, start + side * len), ThrowX = start + side * (len + 2) };
+                    // The row's height near the box, as the WR's platform 12 rows under his: from 6 over the floor to 20
+                    // under, the corridor (3 rows over the row) costed by what the pilot's pickaxe cannot cut or digs
+                    // slowly, lava, cells to lay and the drop from the floor (f12box_s308_3: at the floor's level the row
+                    // ran into a hill of Gold Ore and Stone, "walking the row stopped" on every try).
+                    var miner = new Miner(p, p.inventory[Kit.PickSlot]);
+                    int bestRow = bh.Y; float bestCost = float.MaxValue;
+                    for (int r = bh.Y - 6; r <= bh.Y + 20; r++)
+                    {
+                        float cost = Math.Abs(r - bh.Y) * 2f;
+                        for (int k = 0; k <= len; k++)
+                        {
+                            int x = start + side * k;
+                            Tile cell = Main.tile[x, r];
+                            if (cell.LiquidAmount > 0 && cell.LiquidType == LiquidID.Lava) cost += 200;
+                            else if (!Navigator.SolidTile(x, r)) cost += 1;
+                            for (int y = r - 3; y < r; y++)
+                            {
+                                if (!Navigator.SolidTile(x, y)) { if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) cost += 200; continue; }
+                                int t = miner.Ticks(x, y);
+                                cost += t < 0 ? 300 : 1 + t / 30f;
+                            }
+                        }
+                        if (cost < bestCost) { bestCost = cost; bestRow = r; }
+                    }
+                    Console.WriteLine($"[BossPilot] campaign: short row at {bestRow} (the box floor {bh.Y}), cost {bestCost:F0}");
+                    hellRow = new RowPlan { Row = bestRow, Start = start, X0 = Math.Min(start, start + side * len), X1 = Math.Max(start, start + side * len), ThrowX = start + side * (len + 2) };
                     WofRow.Last = hellRow;
                     return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
                 }
