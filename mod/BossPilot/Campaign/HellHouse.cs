@@ -167,7 +167,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 var why = new Dictionary<string, int>();
                 // Away from the row's start (a reload's walk back from the world spawn stopped at the shaft's top part:
                 // wh1_s55 at 2169,961 for a row at 1052): walked there first, down the shaft, twice at most.
-                if (row?.Invoke() is RowPlan far && toRow < 2 && (Math.Abs(p.Center.X / 16f - far.Start) > 80 || Math.Abs(p.Bottom.Y / 16f - far.Row) > 40))
+                if (!downOnly && row?.Invoke() is RowPlan far && toRow < 2 && (Math.Abs(p.Center.X / 16f - far.Start) > 80 || Math.Abs(p.Bottom.Y / 16f - far.Row) > 40))
                 {
                     int side0 = LongSide(far), gx = far.Start - side0 * 5;
                     if (sub == null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = gx, Y = far.Row - 1, Start = "continue" }), p);

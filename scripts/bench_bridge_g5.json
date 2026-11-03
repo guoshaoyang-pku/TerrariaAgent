@@ -466,7 +466,8 @@
    "max_seconds": 1500,
    "attempts": 2,
    "checkpoint": true,
-   "_why": "the WR's bridge (docs/kb/wr_runs/wof/fight_kinematics.md, research 40096cd): ~120-175 tiles laid on trip 1 from the hell house along the hellevator's row; the Wall's fight is a run back along it throwing behind, nothing placed then (his platform and dirt counts unchanged after 976). 180 cells: the bench kill used 253 at 5.4 tiles/s; the WR runs 175 Laid first from the landing (no house to leave onto it: br, most deaths before the first cell), walking (flag fast_lay); the house after, on its start."
+   "_why": "the WR's bridge (docs/kb/wr_runs/wof/fight_kinematics.md, research 40096cd): ~120-175 tiles laid on trip 1 from the hell house along the hellevator's row; the Wall's fight is a run back along it throwing behind, nothing placed then (his platform and dirt counts unchanged after 976). 180 cells: the bench kill used 253 at 5.4 tiles/s; the WR runs 175 Laid first from the landing (no house to leave onto it: br, most deaths before the first cell), walking (flag fast_lay); the house after, on its start.",
+   "target": "here"
   },
   {
    "name": "hl_house",

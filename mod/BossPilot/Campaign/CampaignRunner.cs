@@ -1380,6 +1380,7 @@ public sealed class CampaignRunner
             case "dig_row":
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
+                HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
                 // The WR's arena (flag short_row): a short dirt row out of the box's front door at its floor's level, toward
                 // where the Wall comes from; the fight is fought from its box end (docs/kb/wr_runs/wof/reference.md: 34 dirt,
                 // the Wall from the left, dead 29 s after the summon).
@@ -1416,6 +1417,39 @@ public sealed class CampaignRunner
                         if (cost < bestCost) { bestCost = cost; bestRow = r; }
                     }
                     Console.WriteLine($"[BossPilot] campaign: short row at {bestRow} (the box floor {bh.Y}), cost {bestCost:F0}");
+                    hellRow = new RowPlan { Row = bestRow, Start = start, X0 = Math.Min(start, start + side * len), X1 = Math.Max(start, start + side * len), ThrowX = start + side * (len + 2) };
+                    WofRow.Last = hellRow;
+                    return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
+                }
+                // The WR's bridge (target "here", trip 1): from where the pilot stands at the landing, at about its height,
+                // toward the world's center (the Wall comes from the far side), the height within 3 rows by the same costs
+                // (fl2: w_site's row 40 under the landing, dug and pillared down to through lava, 0 cells on most tries).
+                if (s.Target == "here" && p.Bottom.Y / 16f >= Main.UnderworldLayer - 40 && Navigator.Grounded(p))
+                {
+                    int len = s.Length > 0 && s.Length < 1000 ? s.Length : 180;
+                    int side = p.Center.X / 16f >= Main.maxTilesX / 2 ? -1 : 1;
+                    int feet = (int)Math.Round(p.Bottom.Y / 16f), start = (int)(p.Center.X / 16f) + side;
+                    var miner = new Miner(p, p.inventory[Kit.PickSlot]);
+                    int bestRow = feet; float bestCost = float.MaxValue;
+                    for (int r = feet - 3; r <= feet + 3; r++)
+                    {
+                        float cost = Math.Abs(r - feet) * len / 10f;
+                        for (int k = 0; k <= len; k++)
+                        {
+                            int x = start + side * k;
+                            Tile cell = Main.tile[x, r];
+                            if (cell.LiquidAmount > 0 && cell.LiquidType == LiquidID.Lava) cost += 200;
+                            else if (!Navigator.SolidTile(x, r)) cost += 1;
+                            for (int y = r - 3; y < r; y++)
+                            {
+                                if (!Navigator.SolidTile(x, y)) { if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) cost += 200; continue; }
+                                int t = miner.Ticks(x, y);
+                                cost += t < 0 ? 300 : 1 + t / 30f;
+                            }
+                        }
+                        if (cost < bestCost) { bestCost = cost; bestRow = r; }
+                    }
+                    Console.WriteLine($"[BossPilot] campaign: bridge from the landing {start},{feet}: row {bestRow}, {len} cells toward {side}, cost {bestCost:F0}");
                     hellRow = new RowPlan { Row = bestRow, Start = start, X0 = Math.Min(start, start + side * len), X1 = Math.Max(start, start + side * len), ThrowX = start + side * (len + 2) };
                     WofRow.Last = hellRow;
                     return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
