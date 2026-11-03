@@ -625,7 +625,9 @@ public sealed class CampaignRunner
         // Guarded: a rail on the lava side first, in a fight or with anything hostile about (hc0: the pilot stood 5 s on
         // a pool's edge with the step vetoed, then a sphere out of line knocked it in; a knock into lava from 120+ life
         // is a death).
-        if (cur.Guard != null && (cur.Fighting || cur.Combat.Threats.All.Count > 0) && !(cur.Exec is HellBridgeTask row && row.StandsOnRow(p)) && cur.Guard.Rail(p))
+        // The rail only while laying the row (f6: on in every guarded step, hl_house deaths to Hellbats 17 -> 44 and Burning
+        // Spheres 13 -> 28 against f5, 16 of 30 runs ended dying there; and it spent the house's wood as blocks).
+        if (cur.Guard != null && cur.Exec is HellBridgeTask row && (cur.Fighting || cur.Combat.Threats.All.Count > 0) && !row.StandsOnRow(p) && cur.Guard.Rail(p))
         {
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
             return;
