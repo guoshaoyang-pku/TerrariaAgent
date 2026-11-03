@@ -37,6 +37,8 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                 }
         // "wr": the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: 116 Grenades, 14 Bombs, 194 Throwing Knives)
         // and the house's pieces as if crafted on the surface (route flag hell_kit_surface: nothing crafted in hell).
+        // A full bag (hrk: the hell trip's ore and junk) takes none of it: room made first, as a mid-segment pickup would.
+        if (armor.Contains("wr") && Bag.FreeSlots(p) < 9) Bag.MakeRoom(p, 9);
         if (armor.Contains("wr"))
             foreach ((int item, int n) in new[] { (ItemID.Grenade, 116), (ItemID.Bomb, 14), (ItemID.ThrowingKnife, 194), (ItemID.DirtWall, 32),
                 (ItemID.WorkBench, 1), (ItemID.WoodenChair, 1), (ItemID.WoodenDoor, 2), (ItemID.Torch, 1), (ItemID.Bed, 1) })
@@ -75,7 +77,8 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
         // hellstone), after the armor so "ore" still reads the route's own bow.
         if (armor.Contains("fury")) p.inventory[Kit.BowSlot].SetDefaults(ItemID.MoltenFury);
         p.statLife = p.statLifeMax;
-        note = $"{(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, bow {p.inventory[Kit.BowSlot].Name}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
+        int knives = p.inventory.Where(it => it.type == ItemID.ThrowingKnife).Sum(it => it.stack), grenades = p.inventory.Where(it => it.type == ItemID.Grenade).Sum(it => it.stack);
+        note = $"knives {knives}, grenades {grenades}, {(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, bow {p.inventory[Kit.BowSlot].Name}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
