@@ -160,6 +160,15 @@ internal sealed class Combat
     public bool NoStop;
     private bool owe;
 
+    /// <summary>
+    /// Set by the runner while the hell row is laid walking (route flag lay_no_dodge): no evasive stop for a contact with
+    /// nothing to aim at (fl3: 871 of 1127 fights started while laying; a bat behind rock, a worm in it).
+    /// </summary>
+    public bool NoBlindDodge;
+
+    /// <summary>Set by the runner while the hell row is laid walking (route flag lay_walk_long): see <see cref="Preempt"/>; shots between cells.</summary>
+    public bool WalkLong;
+
     private bool Rest(Player p, TaskExec task)
     {
         bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown && !NoRest && !p.ZoneDungeon
@@ -246,6 +255,7 @@ internal sealed class Combat
         bool imminent = Threats.Contact <= Imminent && !(p.immune && p.immuneTime > Threats.Contact + 10);
         // Nothing to hit: stop only for an evasive move that beats holding still, else keep the task going.
         holdStill = task.HoldStill || Hold;
+        if (imminent && (target == null || target.Turret) && NoBlindDodge) imminent = false;
         if (imminent && (target == null || target.Turret))
         {
             if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
@@ -264,6 +274,10 @@ internal sealed class Combat
                 // 22 tiles over the pilot it has flown off and started Martian Madness (NPC.AI aiStyle 80).
                 || Main.npc[target.Npc].type == NPCID.MartianProbe;
         }
+        // Laying walking (WalkLong): a target the weapon needs over 6 s for is shot between cells, the row going on (fl3/hra:
+        // 12 of 20 deaths fighting while laying were Bone Serpents and Demons, 300 and 120 life against ~4-14 a second).
+        if (WalkLong && engage && !imminent && target != null && Life(Main.npc[target.Npc]) > 6f * Math.Max(1f, melee ? MeleeRate(p, Main.npc[target.Npc]) : RangedRate(p, Main.npc[target.Npc])))
+            engage = false;
         if (!imminent && !engage)
         {
             preemptRun = 0;
@@ -322,7 +336,7 @@ internal sealed class Combat
     /// <summary>After the task's own controls: shoot on the free item channel.</summary>
     public void Overlay(Player p, TaskExec task)
     {
-        if (NoStop)
+        if (NoStop || WalkLong)
         {
             Interleave(p);
             return;

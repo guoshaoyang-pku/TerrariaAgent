@@ -664,6 +664,8 @@ public sealed class CampaignRunner
             Console.WriteLine($"[BossPilot] campaign: the Wall of Flesh came in {cur.Spec.Label} (pilot {p.Center / 16f}, Guide {(GuideHomeTask.Guide is NPC gd ? (gd.Center / 16f).ToString() : "dead")}, house {HellHouseTask.House})");
         }
         cur.Combat.NoStop = job.Flags.GetValueOrDefault("lay_no_stop") && cur.Exec is HellBridgeTask { FastLaying: true };
+        cur.Combat.NoBlindDodge = job.Flags.GetValueOrDefault("lay_no_dodge") && cur.Exec is HellBridgeTask { FastLaying: true };
+        cur.Combat.WalkLong = job.Flags.GetValueOrDefault("lay_walk_long") && cur.Exec is HellBridgeTask { FastLaying: true };
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
         // Guarded: a rail on the lava side first, in a fight or with anything hostile about (hc0: the pilot stood 5 s on
         // a pool's edge with the step vetoed, then a sphere out of line knocked it in; a knock into lava from 120+ life

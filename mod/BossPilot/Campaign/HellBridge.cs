@@ -1705,7 +1705,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             if (walk) { p.controlRight = Dir > 0; p.controlLeft = Dir < 0; }
             else Brake(p);
             // The weapon's use between cells (lay_no_stop: the combat layer's shots) is not this cell's time.
-            if (Combat is { NoStop: true } && p.itemAnimation > 0 && p.selectedItem != slot) return;
+            if (Combat is { NoStop: true } or { WalkLong: true } && p.itemAnimation > 0 && p.selectedItem != slot) return;
             bool body = p.Hitbox.Intersects(new Rectangle(cell.X * 16, cell.Y * 16, 16, 16));
             if (Navigator.InReach(p, cell) && !body && Anchored(cell))
             {
