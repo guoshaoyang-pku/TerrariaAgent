@@ -511,8 +511,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // there, OnRow). A shaft of 45 rows takes a while: 2 min.
         if (feet >= row || ++digTicks > 7200) { digDone = true; return false; }
         int px = (int)(p.Center.X / 16f);
-        // Walk over to the start's column along the floor the house stands on.
-        if (Math.Abs(px - sx) > 1)
+        // Walk over to the start's column along the floor the house stands on. Arrived counts: the goal box is in nodes
+        // (a node is the body's left column), so its right end puts the center 2 off (rg2_f6_s308_6 and four more states:
+        // "dig:arrived" for the whole 30 min, 0% of the row, on every try).
+        bool atColumn = Math.Abs(px - sx) <= 1 || Nav.Arrived && Nav.Goal is BoxGoal ag && ag.X0 == sx - 1 && Math.Abs(px - sx) <= 2;
+        if (!atColumn)
         {
             if (Math.Abs(px - sx) > 30) { digDone = true; return false; }
             if (Nav.Goal is not BoxGoal b || b.X0 != sx - 1 || b.Y0 != feet - 1) Nav.SetGoal(new BoxGoal(sx - 1, feet - 1, sx + 1, feet - 1));
@@ -1594,6 +1597,15 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             {
                 Brake(p);
                 UseAt(p, ab, a);
+                return;
+            }
+            // In the navigator's reach but past the game's for a block (rg2_f5_s308_1/2: 4.2 tiles from the cell, anchored
+            // beside the house's floor, 260 ticks of "did not take" on every try): a step toward it after a second.
+            if (placeTicks > 60 && placeTicks < 200 && Math.Abs(p.Center.X / 16f - (cell.X + 0.5f)) > 2.5f)
+            {
+                p.controlRight = Dir > 0;
+                p.controlLeft = Dir < 0;
+                placeTicks++;
                 return;
             }
             Brake(p);
