@@ -73,12 +73,19 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.armor[1].SetDefaults(b);
             p.armor[2].SetDefaults(l);
         }
+        // "shield": a Cobalt Shield worn (knockback immunity, +1 defense: the dungeon loot run's prize), to measure what it
+        // buys in hell before the route carries one; in the first free accessory slot, else the last.
+        if (armor.Contains("shield") && !p.armor.Take(10).Any(a => a.type == ItemID.CobaltShield))
+        {
+            int slot = Enumerable.Range(3, 5).FirstOrDefault(i => p.armor[i].IsAir, 7);
+            p.armor[slot].SetDefaults(ItemID.CobaltShield);
+        }
         // "fury": a Molten Fury in the bow slot (the best arrow weapon a pre-Wall route could plausibly make, from
         // hellstone), after the armor so "ore" still reads the route's own bow.
         if (armor.Contains("fury")) p.inventory[Kit.BowSlot].SetDefaults(ItemID.MoltenFury);
         p.statLife = p.statLifeMax;
         int knives = p.inventory.Where(it => it.type == ItemID.ThrowingKnife).Sum(it => it.stack), grenades = p.inventory.Where(it => it.type == ItemID.Grenade).Sum(it => it.stack);
-        note = $"knives {knives}, grenades {grenades}, {(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, bow {p.inventory[Kit.BowSlot].Name}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
+        note = $"knives {knives}, grenades {grenades}, {(p.armor.Take(10).Any(a => a.type == ItemID.CobaltShield) ? "Cobalt Shield worn, " : "")}{(HarnessGod.On ? "GOD MODE (harness), " : "")}{(HarnessLava.On ? "OBSIDIAN SKIN (harness), " : "")}life {p.statLifeMax}, bow {p.inventory[Kit.BowSlot].Name}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
