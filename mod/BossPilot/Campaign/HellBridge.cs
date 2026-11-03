@@ -2142,10 +2142,14 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     /// the way there from the landing (down: 15 a row, lava in the shaft 200 a cell to seal, its cells' dig time; up: 10 a
     /// row of pillar). Rows over the lava sea fit by themselves: the lava is the Wall's floor (liquid counts in its scan).
     /// </summary>
+    /// <summary>The deepest bridge row under the landing (flags descent_10/20/30; 60 without: bs3, rows over the lava sea
+    /// laid 3 of 18).</summary>
+    internal static int MaxDescent = 60;
+
     internal static (float cost, int row, int maxOff) BestBridge(int start, int side, int landing, int len, Miner miner)
     {
         float best = float.MaxValue; int br = landing, bo = 0;
-        for (int r = landing - 3; r <= landing + 60; r++)
+        for (int r = landing - 3; r <= landing + MaxDescent; r++)
         {
             Tile s0 = Main.tile[start, r];
             if (s0.LiquidAmount > 0 && s0.LiquidType == LiquidID.Lava && !Navigator.SolidTile(start, r)) break;
