@@ -207,6 +207,16 @@ public sealed class DynamiteWall : BossPlan
                 for (int x = x0; x <= x1; x++)
                     for (int y = r - 3; y <= r; y++)
                         if (Main.tile[x, y].LiquidAmount > 0 && Main.tile[x, y].LiquidType == LiquidID.Lava) { lavaRow++; break; }
+                // The pilot's corridor over the row (3 rows) through blocks the route's pickaxes do not cut (an underworld
+                // ruin's obsidian / hellstone bricks: f3_s55_9's row ran into one 7 columns out and never got past), and
+                // lava in the row's own cell, where a platform does not take (f3_s47_10, f2_s47_5): near vetoes.
+                int bricks = 0, lavaCell = 0;
+                for (int x = x0; x <= x1; x++)
+                {
+                    for (int y = r - 3; y < r; y++)
+                        if (Main.tile[x, y].HasTile && Main.tile[x, y].TileType is TileID.Obsidian or TileID.ObsidianBrick or TileID.Hellstone or TileID.HellstoneBrick) { bricks++; break; }
+                    if (Main.tile[x, r].LiquidAmount > 0 && Main.tile[x, r].LiquidType == LiquidID.Lava && !Main.tile[x, r].HasTile) lavaCell++;
+                }
                 int lavaStart = 0;
                 for (int x = sx - 4; x <= sx + 4; x++)
                     for (int y = r - 3; y <= r; y++)
@@ -219,7 +229,7 @@ public sealed class DynamiteWall : BossPlan
                 // offCost: each column between the search's center and the start. From the hellevator's landing ("here") every
                 // one is walked across the underworld at night before the house stands (f2: houses 60-130 columns off the
                 // landing, 109 lava deaths in hl_house over 30 fresh runs).
-                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300);
+                score -= lay + 3 * longGaps + 20 * lavaStart + 30 * lavaRow + (int)(Math.Abs(off) * offCost) + (house ? 0 : 400) + (shaft ? 0 : 300) + 200 * bricks + 100 * lavaCell;
                 if (score > best) { best = score; bestRow = r; bestX = sx; bestFit = fit; }
                 cands.Add((score, sx, r, fit, lay));
                 if (house) houseStarts++;
