@@ -213,10 +213,15 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                     // (the short row is up to 20 under the floor: wg/wr2 f14 s308 "Pour took 2 minutes" 9 under, arrived on the
                     // row); the row's start when the row is in reach, else the stair's or the shaft's top at the floor.
                     int floor = top + 3;
+                    // The row at the door's floor (the house on the bridge's start): the stand is on the row itself, where the
+                    // fight starts (bf2_s55_5_2: poured from 4 rows up on the house's wall, the pilot then dropped off its far
+                    // side into a pit under the row's level and the wall had it in 4 s).
+                    bool rowAtDoor = Math.Abs(r.RowAt(dx + outDir) - floor) <= 1;
                     if (BucketFirst)
                     {
                         if (InHouse(g)) cell = new Point((int)(g.Center.X / 16f), top + 2);
-                        there = Navigator.Grounded(p) && (p.Center.X / 16f - (dx + 0.5f)) * outDir > 0.5f && (p.Center.X / 16f - (dx + 0.5f)) * outDir < 4.5f;
+                        there = Navigator.Grounded(p) && (p.Center.X / 16f - (dx + 0.5f)) * outDir > 0.5f && (p.Center.X / 16f - (dx + 0.5f)) * outDir < 4.5f
+                            && (!rowAtDoor || Math.Abs(p.Bottom.Y / 16f - r.RowAt((int)(p.Center.X / 16f))) < 0.6f);
                     }
                     while (there && !Navigator.InReach(p, cell) && cell.X != dx - outDir) cell.X += outDir;
                     if (!there || !Navigator.InReach(p, cell))
@@ -224,8 +229,9 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                         if (BucketFirst)
                         {
                             int a = dx + outDir, b2 = dx + outDir * 3;
-                            if (Nav.Goal is not BoxGoal pb2 || pb2.X0 != Math.Min(a, b2) || pb2.Y0 != floor - 4)
-                                Nav.SetGoal(new BoxGoal(Math.Min(a, b2), floor - 4, Math.Max(a, b2), floor + 2));
+                            int y0 = rowAtDoor ? r.RowAt(a) - 1 : floor - 4, y1 = rowAtDoor ? r.RowAt(a) - 1 : floor + 2;
+                            if (Nav.Goal is not BoxGoal pb2 || pb2.X0 != Math.Min(a, b2) || pb2.Y0 != y0)
+                                Nav.SetGoal(new BoxGoal(Math.Min(a, b2), y0, Math.Max(a, b2), y1));
                             Nav.Control(p);
                             if (Nav.Failure != null && ++waits > 6) Result = $"fail: cannot get by the front door: {Nav.Failure}";
                             if (phaseTicks % 300 == 1) Nav.Log?.Invoke($"pour: to the door {dx},{floor} pilot {p.Center / 16f} cell {cell} there {there} reach {Navigator.InReach(p, cell)}");
