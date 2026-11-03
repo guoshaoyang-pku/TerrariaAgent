@@ -1484,7 +1484,7 @@ public sealed class CampaignRunner
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":
-                return new PitFillTask();
+                return new PitFillTask(s.Target == "liquid");
             case "door_arena":
                 return new DoorArenaTask(s.Length > 0 && s.Length < 200 ? s.Length : 40);
             case "guard_bench":
