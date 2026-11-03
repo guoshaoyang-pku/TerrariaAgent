@@ -24,6 +24,7 @@ What each phase needs, where the route gets it, and what it still falls short of
 | fr (baseline) | 30 | 0 | no grants; WoF 0/30, Skeletron 4/30 |
 | f2 (round 1) | 30 | 108 (SandBlock 72, Mushroom 36) | WoF 0/30, Skeletron 8/30 (sk:count1,walk; reload_to). Sand granted on every s55/s308 run: x_sand never gets it there. The helmet grant never fired: k_kit called the worn Lead Helmet "missing" (counted the bag only; fixed). x_potions "missing StoneBlock" 5/10 on s308 (Furnace): StoneBlock to 20 added. |
 | f3 (round 2) | 30 | 312 (StoneBlock 216, SandBlock 67, Mushroom 29) | WoF 0/30, Skeletron 10/30 (s55 phase median 17:21 vs WR 13:00). w_site near the landing: hell deaths s55 59→32, s308 39→25, s47 16→17. Stone is granted on most runs: the arrows (j_arrows, x_arrows) spend it before x_potions' Furnace, so the plan needs ~20 stone kept back there. |
+| f4b (round 3) | 30 | 178 (StoneBlock 85, SandBlock 73, Mushroom 20) | WoF 0/30, Skeletron 15/30. d_sand timed out on every s55/s308 run with no sand: DigTask matched dirt for every item but stone (x_sand had the same bug since it was added; fixed after f4b). Stone still short on s308 (x_arrows "missing StoneBlock" 3/10 with the 20 kept back). |
 
 ## After f3: what ends the runs now
 - Past Skeletron, the Wall's row: w_row deaths, "cannot get onto the row: no path", "keeps falling off the row", timeouts (8 of the 10 runs past Skeletron).

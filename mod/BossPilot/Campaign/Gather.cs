@@ -424,7 +424,10 @@ internal sealed class DigTask(int item, int count) : Step
     {
         Tile t = Main.tile[x, y];
         if (!t.HasTile || t.IsActuated) return false;
-        bool ok = item == ItemID.StoneBlock ? t.TileType == TileID.Stone : t.TileType is TileID.Dirt or TileID.Grass;
+        // The tile the item places (Sand for SandBlock: until f4b every item but stone dug dirt, so x_sand and d_sand
+        // timed out on every run with no sand and the potions' Sand was granted); dirt also from grass.
+        int tileType = ContentSamples.ItemsByType[item].createTile;
+        bool ok = item == ItemID.DirtBlock ? t.TileType is TileID.Dirt or TileID.Grass : tileType >= 0 && t.TileType == tileType;
         if (!ok) return false;
         // Exposed: open air on a side (no liquid next to it), so mining it never opens a pocket of water
         // onto the pilot; not holding up furniture or a tree.
