@@ -144,6 +144,22 @@ def main():
             print(f"   second descent (w_hell, successful attempts): {len(desc)}, median {mmss(statistics.median(d[0] for d in desc))}, best {mmss(min(d[0] for d in desc))}, hits median {statistics.median(d[1] for d in desc)}")
         if hell_s:
             print(f"   hell trip (landing to recall; WR 82 s, 2 hits): {len(hell_s)} runs, median {mmss(statistics.median(hell_s))}, best {mmss(min(hell_s))}, hits median {statistics.median(hell_hits)}")
+        # The dungeon loot run (k_dloot): the Cobalt Shield per run, and the trip-2 deaths (the w_ steps) with and without it.
+        shield = {True: [0, 0], False: [0, 0]}
+        dl = 0
+        for name, rows, summ, out in runs(tag):
+            if not any(r["segment"] == "k_dloot" for r in rows):
+                continue
+            dl += 1
+            has = any("CobaltShield" in (r.get("items_gained") or {}) for r in rows if r["segment"] == "k_dloot")
+            trip2 = [r for r in rows if r["segment"].startswith("w_")]
+            if trip2:
+                shield[has][0] += 1
+                shield[has][1] += sum(r.get("deaths", 0) for r in trip2)
+        if dl:
+            got = sum(1 for name, rows, summ, out in runs(tag) if any("CobaltShield" in (r.get("items_gained") or {}) for r in rows if r["segment"] == "k_dloot"))
+            print(f"   Cobalt Shield: {got} of {dl} runs that ran k_dloot; trip-2 deaths per run with it {shield[True][1] / max(1, shield[True][0]):.1f} ({shield[True][0]} runs), "
+                  f"without {shield[False][1] / max(1, shield[False][0]):.1f} ({shield[False][0]} runs)")
         print(f"   deaths by phase: {dict(deaths)}")
         print(f"   editor grants: {dict(grants)} (items per run: {grant_runs})")
         print("   short steps:")
