@@ -2,6 +2,8 @@
 
 Source: `videos/reference/classic_ml_sn0wmak3r_4812/video_1080.mp4`. Times are video seconds; the run timer is video − ~19 s here (video 969.4 = 0:15:50.3). Confidence: **[high]** HUD/overlay, **[med]** clear frame, **[low]** interpretation. Pictures in `frames/`. This continues `../hell_house/reference.md` (the spawn box at video 627–642 s).
 
+> **Correction (see `fight_kinematics.md`):** he does not stand on the 34-block row. He runs ~175 tiles right along a long pre-existing platform bridge while throwing (26 sticks every 0.73 s, fuse ~3.3 s), and the Wall never gets closer than ~33 tiles.
+
 ## Short answer
 1. **Back to hell:** after the dungeon (Skeletron 786–814, bones farming 818–940), he **save-and-quits (小退) at 942.5 from inside the dungeon**, reloads at 944.2 **in the hell spawn box** (bed spawn), recalls to the surface house at 945.8 (shop visit 946–968), then **recalls again at ~969 and arrives in the box at 969.5**. No death, no second descent, no 大退.
 2. **Summon:** he **kills the NPC living in the box by pouring lava on it**: an empty-bucket tooltip (空桶) after the pour, an NPC named "Marty 209/250" burning in the box at 970.15–970.6 (the Guide's name tag; the NPC type is not readable). No Voodoo Doll is used and none is visible.
