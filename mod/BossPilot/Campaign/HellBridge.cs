@@ -1408,6 +1408,27 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         phaseTicks = 0;
     }
 
+    /// <summary>Breadth-first from `cell` over empty cells (4 steps at most): the nearest one with an anchor in reach.</summary>
+    private Point? AnchorFor(Player p, Point cell)
+    {
+        var seen = new HashSet<Point> { cell };
+        var q = new Queue<(Point c, int d)>();
+        q.Enqueue((cell, 0));
+        while (q.Count > 0)
+        {
+            var (c, d) = q.Dequeue();
+            if (c != cell && Anchored(c) && Navigator.InReach(p, c) && !p.Hitbox.Intersects(new Rectangle(c.X * 16, c.Y * 16, 16, 16))) return c;
+            if (d >= 4) continue;
+            foreach ((int dx, int dy) in new[] { (-Dir, 0), (0, -1), (0, 1), (Dir, 0) })
+            {
+                var n = new Point(c.X + dx, c.Y + dy);
+                if (Main.tile[n.X, n.Y].HasTile || Main.tile[n.X, n.Y].LiquidAmount > 0 || !seen.Add(n)) continue;
+                q.Enqueue((n, d + 1));
+            }
+        }
+        return null;
+    }
+
     /// <summary>A cell a tile can go into: a tile on one of its four sides, or a wall behind it.</summary>
     private static bool Anchored(Point c)
     {
@@ -1566,16 +1587,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             // Nor into a cell with nothing beside it (no tile on a side, no wall behind: WorldGen.PlaceTile's anchor rule).
             // A stepped row one row down from the house's floor has its first cell floating (rw0/rw1_3_s55_9: "did not take
             // (tile -, liquid 0)" on 10 of 10 tries): a block behind it or over it first, whichever has an anchor.
-            if (!Anchored(cell))
-                foreach (Point a in new[] { new Point(cell.X - Dir, cell.Y), new Point(cell.X, cell.Y - 1) })
-                {
-                    if (Main.tile[a.X, a.Y].HasTile || !Anchored(a) || !Navigator.InReach(p, a)) continue;
-                    int ab = Bag.FindBlock(p);
-                    if (ab < 0) break;
-                    Brake(p);
-                    UseAt(p, ab, a);
-                    return;
-                }
+            // Two rows down (rw2_3_s308_2: 1835,1058 under the floor at 1056), neither is: the nearest empty anchored cell
+            // within 4 of it, in reach, the chain grown one block a time toward it.
+            if (!Anchored(cell) && AnchorFor(p, cell) is Point a && Bag.FindBlock(p) is int ab && ab >= 0)
+            {
+                Brake(p);
+                UseAt(p, ab, a);
+                return;
+            }
             Brake(p);
             if (UnderFire(p)) return;
             // A platform that will not go in (liquid, an odd tile): a plain block serves as the row too.
