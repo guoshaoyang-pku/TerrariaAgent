@@ -16,7 +16,7 @@ Source: `videos/reference/classic_ml_sn0wmak3r_4812/video_1080.mp4`. Times are v
 | 641.5–642 | 10:22 | Recall from the box, arrives at the surface spawn house, an NPC shop dialog open | high |
 | 642–~730 | | shop, then to the dungeon (crimson, minecart): see `../skeletron_trace/` | high |
 | 786.2 | 12:45 | summons Skeletron; killed ~814.5 | high |
-| 818–940 | 13:20–15:20 | dungeon: collects drops, walks down the shaft, **bone farming** (kills skeletons, damage numbers on screen at 934–940); life 180/180 throughout | med |
+| 818–940 | 13:20–15:20 | **correction**: not a fixed bone farm; a dungeon loot run (Mechanic, 5 chests, Muramasa) ending with a skeleton pack (bones 0 → 31); life 149–180; see `../dungeon_loot/reference.md` | high |
 | **942.0–943.5** | **15:21** | **save-and-quit (小退)**: "Saving world data 84%", then the title screen and "Settling liquids 3%" tip screens (`01_smallquit_942-947.jpg`) | high |
 | **944.2** | **15:23.5** | in the game again **inside the hell spawn box** (bed spawn, same box as 630–642 s) with the Guide/NPC standing inside | high |
 | 945.0–945.8 | 15:24.7 | uses Recall at the box (black screen at 945.8) | high |
