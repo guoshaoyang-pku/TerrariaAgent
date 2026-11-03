@@ -370,6 +370,17 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 if (RowHouse)
                 {
                     if (LeaveRowHouse(p)) break;
+                    // Arrived outside on ground one row under the row (w_guide_home leaves the pilot off along the row:
+                    // rg2-4_f6_s308_6 stood at 1840 on 1057 under the row at 1056, "arrived" for the whole 30 min on every
+                    // try): the row starts at its column, one row up (the navigator pillars the block under the feet).
+                    int gf = (int)Math.Round((p.position.Y + p.height) / 16f), gx = (int)(p.Center.X / 16f);
+                    if (Nav.Arrived && Navigator.Grounded(p) && gf == Plan.Row + 1 && !HellHouseTask.Inside(p) && gx > Plan.X0 + 2 && gx < Plan.X1 - 2
+                        && !(Nav.Goal is BoxGoal ug && ug.Y0 == Plan.Row - 1 && ug.X0 == gx - 1))
+                    {
+                        Plan.Start = gx;
+                        Nav.SetGoal(new BoxGoal(gx - 1, Plan.Row - 1, gx + 1, Plan.Row - 1));
+                        Nav.Log?.Invoke($"one row under the row at {gx}: the start moves here, up one");
+                    }
                     Nav.Control(p);
                     if (Nav.Failure != null && Tick - lastGoFail > 120) { lastGoFail = Tick; if (++goFails > 6) Result = "fail: cannot get onto the row: " + Nav.Failure; else GoToRow(); }
                     break;
