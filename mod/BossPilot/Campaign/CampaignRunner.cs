@@ -385,11 +385,7 @@ public sealed class CampaignRunner
             lavaRing[ticks % lavaRing.Length] = $"{cur.Ticks} {p.Center.X / 16f:F1},{p.Bottom.Y / 16f:F1} v{p.velocity.X:F1},{p.velocity.Y:F1} "
                 + $"{(p.controlLeft ? "L" : "")}{(p.controlRight ? "R" : "")}{(p.controlJump ? "J" : "")}{(p.controlDown ? "D" : "")}{(p.controlUseItem ? "U" : "")} "
                 + $"hp{p.statLife}{(p.immune ? "i" : "")} {(cur.Fighting ? "fight" : cur.Exec.Mode)} {p.inventory[p.selectedItem].Name}";
-            if (p.lavaWet && !wasLava)
-            {
-                var last = Enumerable.Range(1, lavaRing.Length).Select(k => lavaRing[(ticks + k) % lavaRing.Length]).Where(s => s != null).ToArray();
-                cur.Trace.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, lava_entry = last, map = Navigator.Dump((int)(p.position.X / 16f), (int)((p.Bottom.Y - 1f) / 16f), 12, 10) }));
-            }
+            if (p.lavaWet && !wasLava) DumpLava(p);
             wasLava = p.lavaWet;
         }
 
@@ -907,10 +903,24 @@ public sealed class CampaignRunner
         p.controlUseItem = p.releaseUseItem;
     }
 
+    /// <summary>The lava-entry dump: the last 60 ticks and the map around.</summary>
+    private void DumpLava(Player p)
+    {
+        var last = Enumerable.Range(1, lavaRing.Length).Select(k => lavaRing[(ticks + k) % lavaRing.Length]).Where(s => s != null).ToArray();
+        cur.Trace.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, lava_entry = last, map = Navigator.Dump((int)(p.position.X / 16f), (int)((p.Bottom.Y - 1f) / 16f), 12, 10) }));
+    }
+
     public void NoteHurt(int damage, string source)
     {
         lastHurt = source;
         if (cur == null) return;
+        // A lava touch that kills on its tick (under ~80 life) is dead before AfterTick sees lavaWet: dumped here
+        // (gr/gb benches: 118 of ~200 lava deaths had no dump).
+        if (source == "other 2" && !wasLava && cur.Trace != null)
+        {
+            wasLava = true;
+            DumpLava(Main.LocalPlayer);
+        }
         cur.Hits++;
         cur.Damage += damage;
         cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, hurt = damage, source }));
