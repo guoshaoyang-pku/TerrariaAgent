@@ -459,7 +459,8 @@
    "optional": true,
    "attempts": 1,
    "_why": "the Wall of Flesh row chosen in the underworld from where the hellevator landed (within 150 columns, room for the hell house behind its start, mouth fit >= 70% of the best): hl_house then builds there and the pilot walks out of its front door onto the row",
-   "target": "here"
+   "target": "here",
+   "flag": "site_here"
   },
   {
    "name": "hl_down",
@@ -468,6 +469,14 @@
    "max_seconds": 900,
    "attempts": 2,
    "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing"
+  },
+  {
+   "name": "hl_dig",
+   "type": "dig_row",
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 2,
+   "_why": "the hellevator's column dug on from the landing to the bridge's row (w_shaft's plan; the shaft two wide, lava sealed), so the bridge starts where the pilot stands"
   },
   {
    "name": "hl_row",
@@ -944,6 +953,7 @@
   "wof_doll": false,
   "runway_center": false,
   "fast_lay": true,
-  "thick_bridge": false
+  "thick_bridge": false,
+  "site_here": false
  }
 }

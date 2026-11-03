@@ -2210,6 +2210,14 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
                 if (cost < best) { best = cost; bc = c; bl = landing; br = row; bo = off; }
             }
             column = bc;
+            // The plan the shaft is dug for: the bridge's row at its chosen height, so hl_dig takes the hellevator's own
+            // column on down to it (DigToRowTask: two wide, lava sealed) instead of hl_row digging and pillaring there from
+            // the landing (bs1: 9 deaths, 3 timeouts, 4 stuck in 18 hl_row tries, descents of 27-54 rows).
+            {
+                int sd = bc >= Main.maxTilesX / 2 ? -1 : 1, st = bc + sd * 2;
+                Plan = new RowPlan { Row = br, Start = st, X0 = Math.Min(st, st + sd * length), X1 = Math.Max(st, st + sd * length), ThrowX = st + sd * (length + 2), Shaft = bc };
+                WofRow.Last = Plan;
+            }
             LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge row {br} ({br - bl:+#;-#;0}), mouth max {bo} rows off, cost {best:F0}";
             note = LandingNote;
             Console.WriteLine($"[BossPilot] wof shaft by landing: {note}; samples (column:down/off/cost){line}");
