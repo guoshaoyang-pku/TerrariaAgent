@@ -134,8 +134,9 @@ public sealed class WorldPrint
                 bool slopeOnly = type == now && wall == t.WallType && now >= 0 && (!Main.tileSolid[now] || Main.tileFrameImportant[now]);
                 // Lava meeting water on load leaves obsidian on a dry cell beside the meeting (wg_s47_4 on a node: five
                 // cells along y 1054 over the settled ones at 1055, all liquid 0 in the dump).
-                // (also over a plant the liquid cut: f8_s47_5, moss 184 -> obsidian at 2185,947)
-                bool obsidian = (type == -1 || type >= 0 && Main.tileCut[type]) && now == TileID.Obsidian && Near(x, y, n => n.LiquidAmount > 0 || n.HasTile && n.TileType == TileID.Obsidian);
+                // (also over a plant the liquid cut: f8_s47_5, moss 184 -> obsidian at 2185,947; or furniture lava burns:
+                // f13_s47_4, a Sawmill and a WorkBench 106/18 -> obsidian at 2210,1016)
+                bool obsidian = (type == -1 || type >= 0 && (Main.tileCut[type] || Main.tileLavaDeath[type])) && now == TileID.Obsidian && Near(x, y, n => n.LiquidAmount > 0 || n.HasTile && n.TileType == TileID.Obsidian);
                 // A liquid that settles on load breaks what it kills (a pot's lower cells took lava, fr_s308_1: the whole 2x2
                 // pot gone, its dry upper cells too): a lava/water-death tile gone beside liquid.
                 bool drowned = type >= 0 && now == -1 && (Main.tileLavaDeath[type] || Main.tileWaterDeath[type])

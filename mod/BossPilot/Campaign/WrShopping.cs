@@ -95,6 +95,9 @@ internal static class Purse
         var keep = new HashSet<int> { p.inventory[Kit.WeaponSlot].type, p.inventory[Kit.BowSlot].type, p.inventory[Kit.PickSlot].type, p.inventory[Bag.AxeSlot].type,
             ItemID.RecallPotion, ItemID.MagicMirror, ItemID.IceMirror, ItemID.CellPhone };
         keep.UnionWith(BuffTask.Potions);
+        // The hell house's pieces made on the surface (flag hell_kit_surface): x_grenades sold the Bed and the Chair on most
+        // f13 runs, and the bed was crafted again in hell (Cobweb short).
+        if (HellHouseTask.KitOnSurface) keep.UnionWith([ItemID.Bed, ItemID.WoodenChair, ItemID.WorkBench, ItemID.WoodenDoor, ItemID.DirtWall]);
         HashSet<int> metals = MetalsKept(p);
         // The best bow wherever it sits (wh_s47_2: a k_grenades re-buy after a lost Skeletron sold the Lead Bow, out of
         // its slot then, for 2 s; every later fight there started without a bow and lost).
