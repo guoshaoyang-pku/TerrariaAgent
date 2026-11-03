@@ -369,6 +369,14 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         switchTicks = 0;
         if (tries == 0 && job.Kind == Kind.Object)
             Nav.Log?.Invoke($"house: {job} with slot {slot} ({Bag.Name(p.inventory[slot].type)}), held {p.selectedItem} ({Bag.Name(p.HeldItem.type)}) anim {p.itemAnimation} at {p.position / 16f}");
+        // A plain block left in an object's cell (gc1_f8_s308_5_2: the bed's cell held Stone, a skipped floor job):
+        // mined out first.
+        if (job.Kind == Kind.Object && jt.HasTile && Main.tileSolid[jt.TileType] && !Main.tileFrameImportant[jt.TileType])
+        {
+            if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) return;
+            UseAt(p, Kit.PickSlot, job.Cell);
+            return;
+        }
         // Object cells are their placement origins (bench: left, chair: bottom, door: top).
         UseAt(p, slot, job.Cell);
         if (job.Item == ItemID.WoodenChair && tries < 25)
@@ -376,6 +384,19 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         // A copper axe needs a dozen swings per trunk tile (axe power 7 x 1.2 per hit, 100 to break).
         if (++tries > (Main.tileAxe[jt.TileType] && jt.HasTile ? 1500 : 240))
         {
+            // The bed (4 wide on the floor) somewhere else in the room before giving up (gc1: "no bed in the house" on
+            // 8 attempts, the bed's footprint over a gap or the pilot): one column on, 4 times.
+            if (job.Item == ItemID.Bed && job.Requeued < 4)
+            {
+                job.Requeued++;
+                int lo = x0 + 2, hi = x0 + Width - 4;
+                job.Cell = new Point(job.Cell.X + 1 > hi ? lo : job.Cell.X + 1, job.Cell.Y);
+                job.StandX = job.Cell.X < x0 + Width / 2 ? job.Cell.X + 3 : job.Cell.X - 2;
+                standOffset.Remove(jobIndex);
+                tries = jobTicks = 0;
+                Nav.Log?.Invoke($"house: the bed tries {job.Cell}");
+                return;
+            }
             Tile c = Main.tile[job.Cell.X, job.Cell.Y];
             Tile up = Main.tile[job.Cell.X, job.Cell.Y - 1], down = Main.tile[job.Cell.X, job.Cell.Y + (job.Item == ItemID.WoodenDoor ? 3 : 1)];
             Skip(job, $"did not take: cell {(c.HasTile ? TileID.Search.GetName(c.TileType) : "-")} f{c.TileFrameX},{c.TileFrameY} wall {c.WallType}, held {Bag.Name(p.HeldItem.type)}, "
