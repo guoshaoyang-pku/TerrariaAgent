@@ -1439,6 +1439,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     }
 
     private bool extendLogged;
+    private int standCloser, standCloserFor = int.MinValue;
 
     private void Extend(Player p)
     {
@@ -1611,7 +1612,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
         // A block over the row out of the pick's reach from 4 back (a copper pick reaches one tile less): 2 back
         // (rf1_r47_2: idle 6 min at x 2245 under a 6-high column at 2249, "walking the row stopped: timeout").
-        int stand = nextX - Dir * (farBlock ? 2 : 4);
+        // Arrived 4 back with the cell still out of reach (rg0_3_s308_6: at 1992.6 for 1997, 4.4 tiles, "arrived" until
+        // the walk timed out on 10 of 10 tries): the stand moves a cell closer each time, down to 1 back.
+        if (standCloserFor != nextX) { standCloserFor = nextX; standCloser = 0; }
+        if (Nav.Arrived && Navigator.Grounded(p) && standCloser < 3 && Nav.Goal is BoxGoal sg && Math.Abs(p.Center.X / 16f - (sg.X0 + 1)) < 1.5f) standCloser++;
+        int stand = nextX - Dir * Math.Max(1, (farBlock ? 2 : 4) - standCloser);
         if (Nav.Goal is not BoxGoal b || b.X0 != stand - 1)
             Nav.SetGoal(new BoxGoal(stand - 1, Plan.RowAt(stand) - 1, stand - 1, Plan.RowAt(stand) - 1));
         Nav.Control(p);
