@@ -1382,6 +1382,7 @@ public sealed class CampaignRunner
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
                 HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
+                HellBridgeTask.ThickBridge = job.Flags.GetValueOrDefault("thick_bridge");
                 // The WR's arena (flag short_row): a short dirt row out of the box's front door at its floor's level, toward
                 // where the Wall comes from; the fight is fought from its box end (docs/kb/wr_runs/wof/reference.md: 34 dirt,
                 // the Wall from the left, dead 29 s after the summon).

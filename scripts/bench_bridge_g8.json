@@ -934,6 +934,7 @@
   "fill_on_descent": true,
   "wof_doll": false,
   "runway_center": false,
-  "fast_lay": true
+  "fast_lay": true,
+  "thick_bridge": true
  }
 }

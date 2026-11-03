@@ -65,7 +65,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int Clear => FastLay && dirt && inHell ? 3 : Headroom;
     public Point Site => new(Plan.ThrowX, Plan.Row);
 
-    private enum Phase { Find, Go, Link, Extend, Done }
+    private enum Phase { Find, Go, Link, Extend, Thicken, Done }
     private Phase phase;
     private int phaseTicks, nextX, placeTicks, placed, mined;
     private string note, siting;
@@ -427,6 +427,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 break;
             case Phase.Extend:
                 Extend(p);
+                break;
+            case Phase.Thicken:
+                Thicken(p);
                 break;
             case Phase.Done:
                 Result = "success";
@@ -1534,6 +1537,51 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     /// in 147 tries, most before the first cell.
     /// </summary>
     internal static bool FastLay;
+    /// <summary>
+    /// Route flag thick_bridge: two more rows under the laid row, walking back to its start (where the house goes). The
+    /// Wall's floor is the 15th solid or liquid cell its ~6 columns meet going down (NPC AI style 27), so one row of dirt
+    /// is passed through and the mouth rides at the open cavern's middle (bf_s55_9_2: the bridge at 1009, the mouth at
+    /// 1041-1045, 0 sticks thrown in 4 fights); three rows (18) are its floor, the mouth then between it and the ceiling.
+    /// </summary>
+    internal static bool ThickBridge;
+    private int thickTick0, thickPlaced;
+
+    private void Thicken(Player p)
+    {
+        if (Tick - thickTick0 > 60 * 240) { note = $"thicken gave up after 240 s, {thickPlaced} placed"; phase = Phase.Done; return; }
+        int block = Bag.FindBlock(p);
+        if (block < 0) { note = $"thicken: out of blocks, {thickPlaced} placed"; phase = Phase.Done; return; }
+        // The nearest empty under-cell in reach (row + 1, then row + 2 under it), any column of the row.
+        int px = (int)(p.Center.X / 16f);
+        for (int dx = -5; dx <= 5; dx++)
+        {
+            int x = px + dx;
+            if (x < Plan.X0 || x > Plan.X1) continue;
+            int row = Plan.RowAt(x);
+            if (!Navigator.SolidTile(x, row)) continue;
+            for (int y = row + 1; y <= row + 2; y++)
+            {
+                if (Navigator.SolidTile(x, y)) continue;
+                var c = new Point(x, y);
+                if (!Navigator.InReach(p, c) || !Anchored(c)) break;
+                UseAt(p, block, c);
+                if (p.itemAnimation == 0) thickPlaced++;
+                return;
+            }
+        }
+        // Nothing left in reach: on toward the start; there, done.
+        float toStart = (Origin + 0.5f - p.Center.X / 16f) * Dir;
+        if (toStart > -1.5f)
+        {
+            Brake(p);
+            float secs = (Tick - thickTick0) / 60f;
+            Console.WriteLine($"[BossPilot] row thickened: {thickPlaced} placed in {secs:F0} s");
+            phase = Phase.Done;
+            return;
+        }
+        p.controlRight = Dir < 0;
+        p.controlLeft = Dir > 0;
+    }
     private int extendTick0 = -1, mineTicks;
     private readonly System.Collections.Generic.HashSet<int> minedCols = [];
 
@@ -1591,7 +1639,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 float ms = mineTicks / 60f, os = Math.Max(0.1f, secs - ms);
                 Console.WriteLine($"[BossPilot] row laid split: open {cols - mc} cells in {os:F0} s ({(cols - mc) / os:F2}/s), mined {mc} cells in {ms:F0} s ({mc / Math.Max(0.1f, ms):F2}/s)");
             }
-            phase = Phase.Done;
+            phase = ThickBridge && FastLay && dirt && inHell ? Phase.Thicken : Phase.Done;
+            thickTick0 = Tick;
             return;
         }
         // Clear the body's way at the next column (rows above the row), and whatever non-block stands in
