@@ -170,7 +170,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                     sub = null;
                     return;
                 }
-                if (row?.Invoke() is RowPlan rp && RowSite(p, rp, out x0, out f, out int side, why))
+                if (!BoxAtLanding && row?.Invoke() is RowPlan rp && RowSite(p, rp, out x0, out f, out int side, why))
                 {
                     RowSide = side;
                     note = $"site {x0},{f} on the row's start {rp.Start}, front door toward {side}";
@@ -193,6 +193,14 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                     return;
                 }
                 note = $"site {x0},{f}";
+                // At the landing (route flag box_at_landing, the WR's box): the front door toward the world's edge on the
+                // pilot's side, where the Wall comes from (NPC.SpawnWOF: 75 tiles beyond the pilot, away from the center);
+                // the short row runs out of it (w_row, flag short_row).
+                if (BoxAtLanding)
+                {
+                    RowSide = p.Center.X / 16f >= Main.maxTilesX / 2 ? 1 : -1;
+                    note += $", at the landing, front door toward {RowSide}";
+                }
                 Set(ShellFirst ? Phase.Shell : Phase.Craft);
                 return;
             case Phase.Shell:
@@ -630,6 +638,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     public static bool ShellFirst;
     /// <summary>Route flag hell_kit_surface: the house's pieces are crafted on the surface (x_kit_ steps), none in hell.</summary>
     public static bool KitOnSurface;
+    /// <summary>Route flag box_at_landing: the house at the hellevator's landing (FindSite), not on the row's start.</summary>
+    public static bool BoxAtLanding;
     private bool shellUp;
     private int shellHits0 = -1;
 

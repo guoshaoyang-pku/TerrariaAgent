@@ -1351,6 +1351,17 @@ public sealed class CampaignRunner
             case "dig_row":
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
+                // The WR's arena (flag short_row): a short dirt row out of the box's front door at its floor's level, toward
+                // where the Wall comes from; the fight is fought from its box end (docs/kb/wr_runs/wof/reference.md: 34 dirt,
+                // the Wall from the left, dead 29 s after the summon).
+                if (job.Flags.GetValueOrDefault("short_row") && HellHouseTask.House is Point bh && HellHouseTask.RowSide != 0)
+                {
+                    int side = HellHouseTask.RowSide, len = s.Count > 1 ? s.Count : 34;
+                    int start = (side > 0 ? bh.X + 9 : bh.X) + side;
+                    hellRow = new RowPlan { Row = bh.Y, Start = start, X0 = Math.Min(start, start + side * len), X1 = Math.Max(start, start + side * len), ThrowX = start + side * (len + 2) };
+                    WofRow.Last = hellRow;
+                    return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
+                }
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
             case "doll":
@@ -1367,6 +1378,7 @@ public sealed class CampaignRunner
                 // target: build | home | back | arm (HellHouseTask); built on the Wall of Flesh row's start when there is one.
                 HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
                 HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
+                HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
             case "dungeon_bones":
                 return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);
