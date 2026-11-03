@@ -113,6 +113,31 @@ def main():
             if hv and home:
                 hell_s.append(home[-1]["start_s"] + home[-1]["seconds"] - (hv[-1]["start_s"] + hv[-1]["seconds"]))
                 hell_hits.append(sum(r["hits"] for r in rows if r["segment"] in ("w_site", "hl_house", "hl_guide", "hl_home")))
+        # Where the hell trip's time goes (trace samples are 0.5 s; hl_house's mode starts with its phase).
+        cats = collections.Counter()
+        for name, rows, summ, out in runs(tag):
+            for t in glob.glob(f".runs/{name}/w0/out/trace-*-w_site.jsonl") + glob.glob(f".runs/{name}/w0/out/trace-*-hl_house.jsonl") \
+                    + glob.glob(f".runs/{name}/w0/out/trace-*-hl_guide.jsonl") + glob.glob(f".runs/{name}/w0/out/trace-*-hl_home.jsonl"):
+                for l in open(t):
+                    m = json.loads(l).get("mode")
+                    if m is None:
+                        continue
+                    ph, _, sub = m.partition(":")
+                    if m.startswith("fight") or sub.startswith("fight"):
+                        cats["fight"] += 0.5
+                    elif ph in ("Craft",):
+                        cats["craft"] += 0.5
+                    elif ph in ("Build", "Shell", "Unshell", "Spawn"):
+                        cats["build"] += 0.5
+                    elif ph in ("Vent", "Recall", "Walk", "Plug"):
+                        cats["home"] += 0.5
+                    elif any(k in m for k in ("Bridge", "bridge", "Pillar", "pillar")):
+                        cats["bridge"] += 0.5
+                    else:
+                        cats["travel"] += 0.5
+        if cats:
+            tot = sum(cats.values())
+            print("   hell trip time by kind (all runs, attempts included): " + ", ".join(f"{k} {mmss(v)} ({100 * v / tot:.0f}%)" for k, v in cats.most_common()))
         if hell_s:
             print(f"   hell trip (landing to recall; WR 82 s, 2 hits): {len(hell_s)} runs, median {mmss(statistics.median(hell_s))}, best {mmss(min(hell_s))}, hits median {statistics.median(hell_hits)}")
         print(f"   deaths by phase: {dict(deaths)}")

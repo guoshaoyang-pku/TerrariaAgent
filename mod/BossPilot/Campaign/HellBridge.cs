@@ -1476,6 +1476,12 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private void Extend(Player p)
     {
         if (sectionFrom < 0) sectionFrom = Laid;
+        // The front door shut behind the pilot (the headless right click: WorldGen.CloseDoor), so the Guide stays in:
+        // out of the open door onto the row he dies in its lava and the Wall comes before the step that summons it
+        // (f5-f9: 14 Hungry / Wall deaths in w_row and w_hell, before w_guide).
+        if (RowHouse && Tick % 30 == 0 && HellHouseTask.Door is (int ddx, int dtop, _) && Main.tile[ddx, dtop].HasTile
+            && Main.tile[ddx, dtop].TileType == TileID.OpenDoor && Math.Abs(p.Center.X / 16f - (ddx + 0.5f)) > 3f)
+            WorldGen.CloseDoor(ddx, dtop);
         if (!extendLogged)
         {
             extendLogged = true;

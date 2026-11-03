@@ -67,6 +67,7 @@ public sealed class CampaignRunner
 
     /// <summary>Editor grants by step (the latest attempt's), for the summary.</summary>
     private readonly Dictionary<string, List<EditorGrant.Entry>> editorGrants = [];
+    private bool wofLogged;
 
     private sealed class Run
     {
@@ -636,6 +637,12 @@ public sealed class CampaignRunner
         {
             cur.Combat.Threats.Build(p);
             return;
+        }
+        // An unplanned Wall of Flesh (not in w_guide/w_doll/w_fight): where the Guide was, once.
+        if (Main.wofNPCIndex >= 0 && !wofLogged && cur.Spec.Label is not ("w_guide" or "w_doll" or "w_fight" or "w_loot"))
+        {
+            wofLogged = true;
+            Console.WriteLine($"[BossPilot] campaign: the Wall of Flesh came in {cur.Spec.Label} (pilot {p.Center / 16f}, Guide {(GuideHomeTask.Guide is NPC gd ? (gd.Center / 16f).ToString() : "dead")}, house {HellHouseTask.House})");
         }
         cur.Fighting = cur.Combat.Begin(p, cur.Exec);
         // Guarded: a rail on the lava side first, in a fight or with anything hostile about (hc0: the pilot stood 5 s on

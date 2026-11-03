@@ -1009,6 +1009,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     }
 
     public override bool UsesItem => phase is Phase.Shell or Phase.Unshell or Phase.Spawn or Phase.Vent or Phase.Recall or Phase.Plug || sub?.UsesItem == true;
-    public override string Mode => sub?.Result == null && sub != null ? sub.Mode : phase.ToString();
+    // The phase first (the hell trip's breakdown in fresh_report.py: bridge, travel, craft, build, home).
+    public override string Mode => phase + (sub?.Result == null && sub != null ? ":" + sub.Mode : "");
     public override object Detail => new { mode, phase = phase.ToString(), house = x0 >= 0 ? new[] { x0, f } : null, spawn = new[] { spawn.X, spawn.Y }, wall = wallItem > 0 ? Bag.Name(wallItem) : null, note, log };
 }
