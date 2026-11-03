@@ -344,7 +344,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 // The row house's floor is on the row: its front door opened first (wb4: on the row inside, the door shut,
                 // "no path" to the first stand point outside).
                 if (RowHouse && !left0 && LeaveRowHouse(p)) break;
-                if (OnRow(p) || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
+                // In the row house on its floor, which is the row's level: the row is laid from the doorway on (its first
+                // cells outside are open air by design, so there is no node out there to arrive on: rw0_3_s308_2, "cannot
+                // get onto the row: no path" on 5 of 5 tries).
+                bool houseFloor = RowHouse && HellHouseTask.Inside(p) && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row;
+                if (OnRow(p) || houseFloor || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
                 {
                     // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
                     // the old start's next cell, 100 tiles off over open air).
@@ -1540,6 +1544,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // A laid cell with something over it out of reach: walk closer (nothing to place).
         if (!farBlock && Navigator.Grounded(p) && Navigator.InReach(p, cell) && !IsRow(cell.X, cell.Y))
         {
+            // A tile does not go into the pilot's own body (rw0_3_s55_9: standing in the step down from the house's floor,
+            // the next cell under its feet column, 260 ticks of "did not take" on an empty dry cell, every try): back off.
+            if (p.Hitbox.Intersects(new Rectangle(cell.X * 16, cell.Y * 16, 16, 16)))
+            {
+                p.controlLeft = Dir > 0;
+                p.controlRight = Dir < 0;
+                return;
+            }
             Brake(p);
             if (UnderFire(p)) return;
             // A platform that will not go in (liquid, an odd tile): a plain block serves as the row too.
