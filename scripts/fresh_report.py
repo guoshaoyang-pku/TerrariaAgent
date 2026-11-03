@@ -140,6 +140,21 @@ def main():
             print("   hell trip time by kind (all runs, attempts included): " + ", ".join(f"{k} {mmss(v)} ({100 * v / tot:.0f}%)" for k, v in cats.most_common()))
         if hell_s:
             print(f"   hell trip (landing to recall; WR 82 s, 2 hits): {len(hell_s)} runs, median {mmss(statistics.median(hell_s))}, best {mmss(min(hell_s))}, hits median {statistics.median(hell_hits)}")
+        # "other 2" is lava or a hot tile (hellstone, meteorite) or On Fire: a death with a lava_entry dump in its trace
+        # within 600 ticks before it is lava (the survival session's split: about half the "lava" deaths never touch it).
+        other2 = lava = 0
+        for name, rows, summ, out in runs(tag):
+            for t in glob.glob(f".runs/{name}/w0/out/trace-*.jsonl"):
+                entries = []
+                for l in open(t):
+                    d = json.loads(l)
+                    if "lava_entry" in d:
+                        entries.append(d.get("t", 0))
+                    if d.get("death") == "other 2":
+                        other2 += 1
+                        lava += any(0 <= d.get("t", 0) - e <= 600 for e in entries)
+        if other2:
+            print(f"   'other 2' deaths: {other2}, lava (a lava_entry within 10 s) {lava}, hot tiles / On Fire {other2 - lava}")
         print(f"   deaths by phase: {dict(deaths)}")
         print(f"   editor grants: {dict(grants)} (items per run: {grant_runs})")
         print("   short steps:")
