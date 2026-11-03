@@ -25,6 +25,8 @@ Source: `videos/reference/classic_ml_sn0wmak3r_4812/video_1080.mp4`. Times are v
 
 So 小退 is used **once, from the dungeon**, to relocate to the hell bed (the spawn point set at 634) without spending a Recall; the two Recalls then shuttle surface ⇄ box. This agrees with the Recall comment on benshapiro's run ("recalling to both the bed in hell and the beginning spawn point").
 
+> **Teleport mechanics:** see `../hell_house/spawn_teleports.md`: every potion/reload destination in this section is explained there (room-validity check of the box bed, chimney door).
+
 ## 2. How the Wall is summoned
 (`03_lava_pour_on_guide_969.4-971.1.jpg`, `02_surface_shop_966-971.jpg`)
 - At 969.55 the box (about 6 × 5 tiles, hanging on the rope from the west cliff) contains an NPC (orange hair, standing on the left half) and the bed on the right half **[med]**. Cyan sparkles from the arrival teleport cover the bed.
