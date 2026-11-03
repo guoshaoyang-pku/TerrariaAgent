@@ -1517,6 +1517,9 @@ public sealed class CampaignRunner
             HellHouseTask.RunwayCenter = job.Flags.GetValueOrDefault("runway_center");
             HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
                 return new HellHouseTask(s.Target ?? "build", () => hellRow ?? WofRow.Last);
+            case "dungeon_loot":
+                // The WR's dungeon run after Skeletron: Golden Keys from the wooden chests, the locked Gold Chests by priority.
+                return new DungeonLootTask(s.Target);
             case "dungeon_bones":
                 return new DungeonBonesTask(s.Count > 0 ? s.Count : 30, s.Row);
             case "loot":
@@ -1604,6 +1607,8 @@ public sealed class CampaignRunner
                 return new SpawnDoorProbe();
             case "crystal_census":
                 return new CrystalCensusTask(s.X ?? 0);
+            case "dungeon_census":
+                return new DungeonCensusTask();
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":
