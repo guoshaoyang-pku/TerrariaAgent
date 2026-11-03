@@ -34,7 +34,7 @@ namespace BossPilot.Campaign;
 internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Step
 {
     public const string Label = "hell_house";
-    private enum Phase { Site, Craft, Build, Spawn, Vent, Recall, Walk, Plug, Done }
+    private enum Phase { Site, Shell, Craft, Unshell, Build, Spawn, Vent, Recall, Walk, Plug, Done }
     private Phase phase;
     private TaskExec sub;
     private readonly List<(int item, int count)> needs = [];
@@ -174,7 +174,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 {
                     RowSide = side;
                     note = $"site {x0},{f} on the row's start {rp.Start}, front door toward {side}";
-                    Set(Phase.Craft);
+                    Set(ShellFirst ? Phase.Shell : Phase.Craft);
                     return;
                 }
                 if (mode == "row")
@@ -193,10 +193,16 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                     return;
                 }
                 note = $"site {x0},{f}";
-                Set(Phase.Craft);
+                Set(ShellFirst ? Phase.Shell : Phase.Craft);
+                return;
+            case Phase.Shell:
+                if (Shell(p)) Set(Phase.Craft);
                 return;
             case Phase.Craft:
                 Craft(p);
+                return;
+            case Phase.Unshell:
+                if (Unshell(p)) Set(Phase.Build);
                 return;
             case Phase.Build:
                 if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: true), p);
@@ -580,7 +586,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 return;
             }
             Unprotect(p);
-            Set(Phase.Build);
+            Set(ShellFirst && shellUp ? Phase.Unshell : Phase.Build);
             return;
         }
         // Walls: whichever kind the bag still makes (wrn13 seed 55: the dirt went into bridges on the way to the site).
@@ -617,6 +623,78 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     private bool wallSwitch;
     private bool onRoof;
     private readonly HashSet<Point> holes = [];
+
+    /// <summary>Route flag house_shell: the house's frame (floor gaps, both door columns, the roof) in blocks first,
+    /// around the pilot, the crafting then done inside it; the door cells mined out again before the build.</summary>
+    public static bool ShellFirst;
+    private bool shellUp;
+    private int shellHits0 = -1;
+
+    private IEnumerable<Point> ShellCells()
+    {
+        for (int x = x0; x <= x0 + 9; x++) yield return new Point(x, f);
+        for (int y = f - 4; y <= f - 1; y++) { yield return new Point(x0, y); yield return new Point(x0 + 9, y); }
+        for (int x = x0; x <= x0 + 9; x++) yield return new Point(x, f - 5);
+    }
+
+    /// <summary>
+    /// The shell (parent's arm d: the WR's hell house goes up in seconds, ours took 135 s in the open on wk_s47_1):
+    /// inside the footprint, every shell cell in reach gets a block; done when all are solid or after 20 s. Logs the
+    /// seconds from the site to the shell and the hits taken meanwhile.
+    /// </summary>
+    private bool Shell(Player p)
+    {
+        if (shellHits0 < 0) shellHits0 = p.statLife;
+        bool inside = p.Center.X / 16f > x0 + 1 && p.Center.X / 16f < x0 + 9 && p.Bottom.Y / 16f > f - 4.5f && p.Bottom.Y / 16f < f + 0.5f;
+        var open = ShellCells().Where(c => !Navigator.SolidTile(c.X, c.Y)).ToList();
+        if (open.Count == 0 || phaseTicks > 1200)
+        {
+            shellUp = open.Count == 0;
+            log.Add(new { shell = shellUp ? "up" : $"{open.Count} cells open after 20 s", seconds = Math.Round(phaseTicks / 60.0, 1), life_lost = shellHits0 - p.statLife });
+            return true;
+        }
+        if (!inside)
+        {
+            if (sub == null || sub.Result != null) Begin(TaskExec.Create(new ExploreTask { Type = "goto", X = x0 + 4, Y = f - 1, Start = "continue" }), p);
+            RunSub(p);
+            return false;
+        }
+        sub = null;
+        int block = Bag.FindBlock(p);
+        if (block < 0) { log.Add(new { shell = "no blocks" }); return true; }
+        foreach (Point c in open)
+        {
+            if (!Navigator.InReach(p, c) || p.Hitbox.Intersects(new Rectangle(c.X * 16, c.Y * 16, 16, 16))) continue;
+            Brake(p);
+            if (p.itemAnimation > 0 && p.selectedItem != block) return false;
+            UseAt(p, block, c);
+            return false;
+        }
+        // Nothing in reach from here: toward the open cells' middle, inside.
+        int tx = (int)open.Average(c => c.X);
+        p.controlRight = tx > p.Center.X / 16f + 1 && p.Center.X / 16f < x0 + 8;
+        p.controlLeft = tx < p.Center.X / 16f - 1 && p.Center.X / 16f > x0 + 2;
+        return false;
+    }
+
+    /// <summary>The shell's door cells (rows f-3..f-1 at both ends) mined out for the doors.</summary>
+    private bool Unshell(Player p)
+    {
+        var cells = new[] { x0, x0 + 9 }.SelectMany(x => Enumerable.Range(f - 3, 3).Select(y => new Point(x, y))).Where(c => Navigator.SolidTile(c.X, c.Y)).ToList();
+        if (cells.Count == 0 || phaseTicks > 1200) return true;
+        foreach (Point c in cells)
+        {
+            if (!Navigator.InReach(p, c, Navigator.PickBoost(p))) continue;
+            Brake(p);
+            if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) return false;
+            UseAt(p, Kit.PickSlot, c);
+            return false;
+        }
+        int tx = cells[0].X;
+        p.controlRight = tx > p.Center.X / 16f;
+        p.controlLeft = !p.controlRight;
+        return false;
+    }
 
     private void Protect(Player p)
     {
@@ -916,7 +994,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
         UseAt(p, slot, new Point(DoorX, f - 3));
     }
 
-    public override bool UsesItem => phase is Phase.Spawn or Phase.Vent or Phase.Recall or Phase.Plug || sub?.UsesItem == true;
+    public override bool UsesItem => phase is Phase.Shell or Phase.Unshell or Phase.Spawn or Phase.Vent or Phase.Recall or Phase.Plug || sub?.UsesItem == true;
     public override string Mode => sub?.Result == null && sub != null ? sub.Mode : phase.ToString();
     public override object Detail => new { mode, phase = phase.ToString(), house = x0 >= 0 ? new[] { x0, f } : null, spawn = new[] { spawn.X, spawn.Y }, wall = wallItem > 0 ? Bag.Name(wallItem) : null, note, log };
 }
