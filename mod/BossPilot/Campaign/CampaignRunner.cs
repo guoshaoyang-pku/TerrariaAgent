@@ -1365,7 +1365,7 @@ public sealed class CampaignRunner
                 return new StubStep(s.Label, s.Target);
             case "wof_site":
                 // The Wall of Flesh's site chosen up top, and the walk to the hellevator's column over its start.
-                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here");
+                return new WofSiteTask(s.Length > 0 && s.Length < 1000 ? s.Length : 260, s.Target == "here") { ByLanding = s.Target == "landing" };
             case "require":
                 // The kit a fight needs (items: "A|B" alternatives -> 1), fixed first when missing (KitTask).
                 return new KitTask(s.Items);

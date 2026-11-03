@@ -2124,8 +2124,72 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     private int column = -1, walkTicks;
     private string note;
 
+    /// <summary>
+    /// Mode `landing` (route w_shaft, before x_hellevator): the shaft's column chosen on the surface by the bridge its landing
+    /// would carry (the WR's bridge at the landing's height, fight_kinematics.md): per candidate within 150 of the pilot,
+    /// the landing (the first floor under the column in hell), a flat bridge there toward the center scored as hl_row does
+    /// (cells to lay, body cells to mine, lava, the Wall's predicted mouth against the stick landings: DynamiteWall.Mouth),
+    /// plus the surface walk and the shaft's uncut blocks. bf3: all three kills on the one state 12 rows off at most; the
+    /// others 18-91 off, the bridge over a tall cavern.
+    /// </summary>
+    public bool ByLanding;
+    public static string LandingNote;
+
+    private static (float cost, int landing, int maxOff) ScoreColumn(int c, int len, Miner miner)
+    {
+        int y = Main.UnderworldLayer - 20;
+        while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
+        if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, 0);
+        int r = y, side = c >= Main.maxTilesX / 2 ? -1 : 1, start = c + side * 2;
+        float cost = 0;
+        int maxOff = 0;
+        for (int k = 0; k <= len; k++)
+        {
+            int x = start + side * k;
+            Tile t = Main.tile[x, r];
+            if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava && !Navigator.SolidTile(x, r)) cost += 200;
+            else if (!Navigator.SolidTile(x, r)) cost += 1;
+            for (int yy = r - 3; yy < r; yy++)
+            {
+                if (!Navigator.SolidTile(x, yy)) { if (Main.tile[x, yy].LiquidAmount > 0 && Main.tile[x, yy].LiquidType == LiquidID.Lava) cost += 200; continue; }
+                int tk = miner.Ticks(x, yy);
+                cost += tk < 0 ? 400 : 12 + tk / 10f;
+            }
+            if (k % 8 == 0)
+            {
+                int off = Math.Abs(Common.Tactics.DynamiteWall.Mouth(x - 3, r) - (r - 6));
+                maxOff = Math.Max(maxOff, off);
+                cost += Math.Max(0, off - 4) * 30f;
+            }
+        }
+        return (cost, r, maxOff);
+    }
+
     public override void Start(Player p)
     {
+        if (ByLanding)
+        {
+            var miner = new Miner(p, p.inventory[Kit.PickSlot]);
+            int px = (int)(p.Center.X / 16f);
+            float best = float.MaxValue; int bc = px, bl = 0, bo = 0;
+            var line = new System.Text.StringBuilder();
+            for (int c = Math.Max(60, px - 150); c <= Math.Min(Main.maxTilesX - 60, px + 150); c += 3)
+            {
+                var (cost, landing, off) = ScoreColumn(c, length, miner);
+                if (cost == float.MaxValue) continue;
+                // The surface walk (2 a column) and the shaft's uncut blocks (the hellevator stalls on them: 300 each).
+                cost += Math.Abs(c - px) * 2f + Uncut(c) * 300f;
+                if ((c - px) % 30 == 0) line.Append($" {c}:{off}/{cost:F0}");
+                if (cost < best) { best = cost; bc = c; bl = landing; bo = off; }
+            }
+            column = bc;
+            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge mouth max {bo} rows off, cost {best:F0}";
+            note = LandingNote;
+            Console.WriteLine($"[BossPilot] wof shaft by landing: {note}; samples (column:off/cost){line}");
+            int g0 = Landmarks.GroundY(column);
+            Nav.SetGoal(new BoxGoal(column - 1, g0 - 1, column + 1, g0 - 1));
+            return;
+        }
         // `here`: chosen in the underworld from where the navigating hellevator landed (within 150 columns either side),
         // with no shaft to plan: the hell house and the row then go there (the straight column reached hell on 0/24 runs).
         var r = here ? Common.Tactics.DynamiteWall.SearchFloor((int)(p.Center.X / 16f), length, 40, 150, shaftCheck: false, offCost: 2f)

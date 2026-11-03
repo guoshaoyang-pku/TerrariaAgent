@@ -433,6 +433,16 @@
    "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing."
   },
   {
+   "name": "w_shaft",
+   "type": "wof_site",
+   "target": "landing",
+   "length": 180,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the hellevator's column chosen by the bridge its landing would carry: the Wall's predicted mouth against the stick landings, lava and cells to mine, the surface walk (bf3: the kills only where the mouth fit; most landings 18-91 rows off)"
+  },
+  {
    "name": "x_hellevator",
    "type": "dyn_hellevator",
    "max_seconds": 900,
@@ -943,6 +953,6 @@
   "wof_doll": false,
   "runway_center": false,
   "fast_lay": true,
-  "thick_bridge": true
+  "thick_bridge": false
  }
 }
