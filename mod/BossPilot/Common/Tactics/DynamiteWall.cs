@@ -739,6 +739,12 @@ public sealed class DynamiteWall : BossPlan
         if (p.inventory[slot].type != ItemID.Dynamite || p.inventory[slot].stack <= 0)
             for (int i = 0; i < 50; i++)
                 if (p.inventory[i].type == ItemID.Dynamite && p.inventory[i].stack > 0) { slot = i; break; }
+        // The parts a blast may reach: the mouth, and the eyes (WallofFleshEye, realLife = the wall: their damage is its).
+        // On a short row under a high cavern the mouth rides 20+ rows over the row and only the lower eye is in a stick's
+        // box (f16_s55_6: mouth row 1044, row 1065, 40 sticks held and 0 thrown in 5 fights, dead at the wall in 15 s).
+        var partYs = new System.Collections.Generic.List<(float y, float half)> { (wof.Center.Y, wof.height / 2f) };
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type == NPCID.WallofFleshEye) partYs.Add((n.Center.Y, n.height / 2f));
         if (p.inventory[slot].type == ItemID.Dynamite && p.inventory[slot].stack > 0)
             for (int k = 0; k < 36; k++)
             {
@@ -747,7 +753,9 @@ public sealed class DynamiteWall : BossPlan
                 float err = Math.Abs(res.At.X - mouthAt);
                 if (err > reach) continue;
                 // The 250 px box must also reach the mouth's 100 px hitbox in height.
-                if (Math.Abs(res.At.Y - wof.Center.Y) > 125f + wof.height / 2f - 8f) continue;
+                bool tall = false;
+                foreach (var (py, half) in partYs) if (Math.Abs(res.At.Y - py) <= 125f + half - 8f) { tall = true; break; }
+                if (!tall) continue;
                 bool crater = false;
                 foreach (var e in pending) if (Math.Abs(e.x - res.At.X) < 8 * 16f) crater = true;
                 if (crater) continue;

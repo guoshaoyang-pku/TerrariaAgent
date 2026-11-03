@@ -873,7 +873,11 @@
    "tactic": "dynamite_wall:l260:b40",
    "max_seconds": 600,
    "attempts": 1,
-   "checkpoint": true
+   "checkpoint": true,
+   "grant": {
+    "Dynamite": 30
+   },
+   "grant_why": "bench: a full stick count at the summon"
   },
   {
    "name": "w_loot",
