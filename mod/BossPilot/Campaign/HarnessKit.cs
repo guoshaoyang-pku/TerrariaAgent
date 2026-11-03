@@ -35,6 +35,21 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                     p.inventory[i].stack = sticks;
                     break;
                 }
+        // "wr": the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: 116 Grenades, 14 Bombs, 194 Throwing Knives)
+        // and the house's pieces as if crafted on the surface (route flag hell_kit_surface: nothing crafted in hell).
+        if (armor.Contains("wr"))
+            foreach ((int item, int n) in new[] { (ItemID.Grenade, 116), (ItemID.Bomb, 14), (ItemID.ThrowingKnife, 194), (ItemID.DirtWall, 32),
+                (ItemID.WorkBench, 1), (ItemID.WoodenChair, 1), (ItemID.WoodenDoor, 2), (ItemID.Torch, 1), (ItemID.Bed, 1) })
+            {
+                int have = p.inventory.Where(it => it.type == item).Sum(it => it.stack);
+                for (int i = 10; i < 50 && have < n; i++)
+                    if (p.inventory[i].IsAir)
+                    {
+                        p.inventory[i].SetDefaults(item);
+                        p.inventory[i].stack = n - have;
+                        have = n;
+                    }
+            }
         // "god": no damage from anything for the rest of the run (HarnessGod), to measure what a step needs besides
         // survival (the w_row bench: does an unkillable pilot finish the row?).
         HarnessGod.On = armor.Contains("god");
