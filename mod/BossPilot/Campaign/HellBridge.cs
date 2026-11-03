@@ -347,8 +347,12 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 // In the row house on its floor, which is the row's level: the row is laid from the doorway on (its first
                 // cells outside are open air by design, so there is no node out there to arrive on: rw0_3_s308_2, "cannot
                 // get onto the row: no path" on 5 of 5 tries).
-                bool houseFloor = RowHouse && HellHouseTask.Inside(p) && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row;
-                if (OnRow(p) || houseFloor || Nav.Arrived && Navigator.Grounded(p) && (int)Math.Round((p.position.Y + p.height) / 16f) == Plan.Row)
+                // The row is stepped (RowAt): its height at the pilot's column, not the flat Row (rgd_f6_s308_6: arrived and
+                // grounded at 1058 inside the goal box 1055..1058, the row at 1056, for the whole step on every try).
+                int goFeet = (int)Math.Round((p.position.Y + p.height) / 16f), goX = (int)(p.Center.X / 16f);
+                int rowAtGo = goX >= Plan.X0 && goX <= Plan.X1 ? Plan.RowAt(goX) : Plan.Row;
+                bool houseFloor = RowHouse && HellHouseTask.Inside(p) && Navigator.Grounded(p) && goFeet == Plan.Row;
+                if (OnRow(p) || houseFloor || Nav.Arrived && Navigator.Grounded(p) && (goFeet == rowAtGo || goFeet == Plan.Row))
                 {
                     // From where the row starts now (the dirt row's pillar or shaft may have moved it: wofr11_s47 kept
                     // the old start's next cell, 100 tiles off over open air).
@@ -374,11 +378,13 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     // rg2-4_f6_s308_6 stood at 1840 on 1057 under the row at 1056, "arrived" for the whole 30 min on every
                     // try): the row starts at its column, one row up (the navigator pillars the block under the feet).
                     int gf = (int)Math.Round((p.position.Y + p.height) / 16f), gx = (int)(p.Center.X / 16f);
-                    if (Nav.Arrived && Navigator.Grounded(p) && gf == Plan.Row + 1 && !HellHouseTask.Inside(p) && gx > Plan.X0 + 2 && gx < Plan.X1 - 2
-                        && !(Nav.Goal is BoxGoal ug && ug.Y0 == Plan.Row - 1 && ug.X0 == gx - 1))
+                    if (phaseTicks % 600 == 1) Nav.Log?.Invoke($"row house go: pilot {p.Center.X / 16f:F1},{gf} row {Plan.Row} start {Plan.Start} span {Plan.X0}..{Plan.X1} inside {HellHouseTask.Inside(p)} arrived {Nav.Arrived} grounded {Navigator.Grounded(p)} onRow {OnRow(p)} goal {Nav.Goal} failure {Nav.Failure}");
+                    if (Nav.Arrived && Navigator.Grounded(p) && gf == Plan.RowAt(Math.Clamp(gx, Plan.X0, Plan.X1)) + 1 && !HellHouseTask.Inside(p) && gx > Plan.X0 + 2 && gx < Plan.X1 - 2
+                        && !(Nav.Goal is BoxGoal ug && ug.Y0 == Plan.RowAt(gx) - 1 && ug.X0 == gx - 1))
                     {
                         Plan.Start = gx;
-                        Nav.SetGoal(new BoxGoal(gx - 1, Plan.Row - 1, gx + 1, Plan.Row - 1));
+                        int ur = Plan.RowAt(gx);
+                        Nav.SetGoal(new BoxGoal(gx - 1, ur - 1, gx + 1, ur - 1));
                         Nav.Log?.Invoke($"one row under the row at {gx}: the start moves here, up one");
                     }
                     Nav.Control(p);
