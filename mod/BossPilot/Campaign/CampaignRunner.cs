@@ -67,6 +67,7 @@ public sealed class CampaignRunner
 
     /// <summary>Editor grants by step (the latest attempt's), for the summary.</summary>
     private readonly Dictionary<string, List<EditorGrant.Entry>> editorGrants = [];
+    private System.Collections.Generic.HashSet<int> townSeen = [];
     private bool wofLogged;
 
     private sealed class Run
@@ -643,6 +644,17 @@ public sealed class CampaignRunner
         {
             cur.Combat.Threats.Build(p);
             return;
+        }
+        // Each town NPC's arrival (or death), with the step and the game clock: when the Demolitionist moves in decides the
+        // shops (f14/f15: w_sticks 0/11 and 7/11, the Nurse before him).
+        if (Main.GameUpdateCount % 60 == 0)
+        {
+            var town = new System.Collections.Generic.HashSet<int>(Main.npc.Where(n => n.active && n.townNPC).Select(n => n.type));
+            foreach (int t in town.Except(townSeen))
+                Console.WriteLine($"[BossPilot] campaign: town NPC in: {Lang.GetNPCNameValue(t)} at {ticks / 60.0:F0} s in {cur.Spec.Label} ({(Main.dayTime ? "day" : "night")} {Main.time:F0}), town {string.Join(",", town.Select(Lang.GetNPCNameValue))}");
+            foreach (int t in townSeen.Except(town))
+                Console.WriteLine($"[BossPilot] campaign: town NPC gone: {Lang.GetNPCNameValue(t)} at {ticks / 60.0:F0} s in {cur.Spec.Label}");
+            townSeen = town;
         }
         // An unplanned Wall of Flesh (not in w_guide/w_doll/w_fight): where the Guide was, once.
         if (Main.wofNPCIndex >= 0 && !wofLogged && cur.Spec.Label is not ("w_guide" or "w_doll" or "w_fight" or "w_loot"))

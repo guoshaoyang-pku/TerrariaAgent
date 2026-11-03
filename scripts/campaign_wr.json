@@ -721,7 +721,21 @@
    "optional": true,
    "attempts": 1,
    "flag": "wof_sticks",
-   "_why": "the Wall of Flesh's dynamite (harness, l260 at the route's gear: 20-24 thrown; wq_s47_3 ran out at 25 with the wall at 1753 of 8000, and 3-7 gold was left after buying 25: 40, as many as the purse pays for); Skeletron's drop (value 50000 = 5 gold) pays for 25; waits for the Demolitionist ~300 s at most"
+   "_why": "the Wall of Flesh's dynamite (harness, l260 at the route's gear: 20-24 thrown; wq_s47_3 ran out at 25 with the wall at 1753 of 8000, and 3-7 gold was left after buying 25: 40, as many as the purse pays for); Skeletron's drop (value 50000 = 5 gold) pays for 25; waits for the Demolitionist ~300 s at most The WR's own after-bones shop (docs/kb/wr_runs/wof/reference.md: Dynamite 44 -> 108 at the surface house between the bones and the box)."
+  },
+  {
+   "name": "w_sticks_check",
+   "type": "require",
+   "items": {
+    "Dynamite": 30
+   },
+   "grant": {
+    "Dynamite": 30
+   },
+   "grant_why": "the Wall's sticks when w_sticks fell short (the Demolitionist late or the purse short: f14 0/11, f15 7/11 bought); a fight without them is lost in ~15 s (wg3: dynamite 0 at the summon)",
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "required: the WR throws 26 at the Wall; 30 held before the second descent"
   },
   {
    "name": "w_bench",
