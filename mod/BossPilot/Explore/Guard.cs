@@ -625,7 +625,10 @@ internal sealed class Guard
     /// </summary>
     public bool Rail(Player p)
     {
-        if (p.lavaImmune || p.velocity.Y != 0f || Kit.Blocks(p) <= 0) return false;
+        // Common blocks only (dirt, stone, ash...): Kit.IsBuildBlock counts Wood, and f6's rails spent the hell house's
+        // wood (hl_house "missing Wood" on 5 of 10 s55 runs).
+        if (p.lavaImmune || p.velocity.Y != 0f || Kit.Blocks(p) <= 0 || p.inventory[Kit.BlockSlot].type is ItemID.Wood or ItemID.BorealWood
+            or ItemID.RichMahogany or ItemID.Ebonwood or ItemID.Shadewood or ItemID.PalmWood or ItemID.Pearlwood or ItemID.AshWood) return false;
         Point me = Navigator.NodeOf(p);
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
         foreach (int side in new[] { -1, 1 })
