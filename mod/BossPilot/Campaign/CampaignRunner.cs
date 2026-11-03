@@ -1904,6 +1904,12 @@ public sealed class CampaignRunner
             var (foreign, nat, lines) = WorldPrint.Classify(tiles);
             native = nat;
             if (foreign > 0) diff.Add($"tiles: {foreign} cells differ");
+            // The world's liquid totals (Classify passes over liquid-only changes, so they are the liquid check): the load
+            // settles liquid everywhere ("Settling liquids"), so within 1% with no cell foreign is the load's own (f17_s47_2:
+            // "liquid 0" off by 0.5% on a reload, every changed cell native); more stays a mismatch.
+            if (foreign == 0)
+                diff.RemoveAll(d => System.Text.RegularExpressions.Regex.Match(d, @"^liquid \d+: (\d+) vs (\d+)$") is { Success: true } m
+                    && Math.Abs(long.Parse(m.Groups[1].Value) - long.Parse(m.Groups[2].Value)) <= Math.Max(long.Parse(m.Groups[1].Value), long.Parse(m.Groups[2].Value)) / 100);
             Console.WriteLine("[BossPilot] campaign: restore tile diff:\n" + string.Join("\n", lines));
         }
         string verdict = diff.Count == 0 ? "exact" + (native > 0 ? $" (load settled {native} cells)" : "") : "MISMATCH: " + string.Join("; ", diff);
