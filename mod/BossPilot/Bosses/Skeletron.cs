@@ -188,9 +188,14 @@ public sealed class Skeletron : PilotPlan
         runSide = 0f;
         bowSlot = p.selectedItem;
         campaign = ctx.Scenario.Name.StartsWith("campaign");
+        string t = ctx.Scenario.Tactic ?? "";
+        string[] opts = t.StartsWith("sk:") ? t[3..].Split(',') : [];
+        countMode = opts.Contains("count1") ? 1 : opts.Contains("count2") ? 2 : CountHitsMode;
+        fallCost = opts.Contains("fall");
     }
 
-    private bool campaign;
+    private bool campaign, fallCost;
+    private int countMode;
 
     /// <summary>
     /// The route's fights (natural ground): Planner.CountHits over a 60-tick horizon, so a jump out of a pin beats pressing
@@ -220,8 +225,9 @@ public sealed class Skeletron : PilotPlan
 
     protected override Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot)
     {
-        bool pinned = campaign && (CountHitsMode == 1 || CountHitsMode == 2 && (p.immune || Planner.LastHitAt == 1));
+        bool pinned = campaign && (countMode == 1 || countMode == 2 && (p.immune || Planner.LastHitAt == 1));
         Planner.CountHits = pinned;
+        Planner.FallCost = campaign && fallCost;
         Planner.Horizon = pinned ? 60 : 40;
         float cx = ctx.Site.X * 16f + 8f;
         var goal = new Goal { X = cx, Tol = 12 * 16, WX = 0.3f, MinX = cx - halfWidth, MaxX = cx + halfWidth, PreferY = float.NaN, KeepJump = true };
@@ -279,7 +285,8 @@ public sealed class Skeletron : PilotPlan
             shoot = GrenadeAim(p, boss, out aim);
             return goal;
         }
-        // ExtraGrenades (claude/wr-survive e70b9e5) needs 614455e's Skeletron dynamite layer, which this branch leaves out; off there too.
+        // ExtraGrenades / "sk:hybrid", "sk:grenades", "sk:dyn" (claude/wr-survive e70b9e5, 5461960) need 614455e's Skeletron
+        // dynamite layer, which this branch leaves out.
         // Expert/Master: each living hand gives the head +25 defense, so the hands go first.
         aim = LeadAt(p, Main.expertMode ? NearestHand(p, boss) ?? boss : boss);
         return goal;

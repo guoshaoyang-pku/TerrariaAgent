@@ -1,3 +1,4 @@
+using System.Linq;
 using Terraria;
 using Terraria.ID;
 using BossPilot.Explore;
@@ -23,7 +24,17 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.statLifeMax = life;
             p.statLifeMax2 = life;
         }
-        if (armor == "ore")
+        // "dyn<n>" in the target: n Dynamite into a free bag slot (the route's Demolitionist leg, for measurement).
+        int di = armor.IndexOf("dyn");
+        if (di >= 0 && int.TryParse(new string(armor[(di + 3)..].TakeWhile(char.IsDigit).ToArray()), out int sticks))
+            for (int i = 10; i < 50; i++)
+                if (p.inventory[i].IsAir)
+                {
+                    p.inventory[i].SetDefaults(ItemID.Dynamite);
+                    p.inventory[i].stack = sticks;
+                    break;
+                }
+        if (armor.Contains("ore"))
         {
             int bow = p.inventory[Kit.BowSlot].type;
             (int h, int b, int l) = bow switch

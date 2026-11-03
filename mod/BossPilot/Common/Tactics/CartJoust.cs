@@ -50,6 +50,8 @@ public static class TacticCatalog
         "dynamite_deep" when plan != null => new DynamiteShaft(plan, 60),
         // Sweep form: dynamite:d<depth>:h<perch>:p<preThrow ticks>:s<spawn tiles to the side>.
         _ when plan != null && tactic.StartsWith("dynamite:") => DynamiteShaft.Parse(tactic, plan),
+        // Skeletron's own options ("sk:count1,walk,hybrid,grenades"), read by the plan from the scenario (Skeletron.Begin).
+        _ when plan != null && tactic.StartsWith("sk:") => plan,
         _ => throw new ArgumentException($"unknown tactic '{tactic}' for {plan?.Boss ?? "a plan-less boss"}"),
     };
 }
