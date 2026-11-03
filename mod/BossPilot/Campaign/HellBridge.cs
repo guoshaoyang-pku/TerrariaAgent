@@ -1405,6 +1405,15 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         phaseTicks = 0;
     }
 
+    /// <summary>A cell a tile can go into: a tile on one of its four sides, or a wall behind it.</summary>
+    private static bool Anchored(Point c)
+    {
+        if (Main.tile[c.X, c.Y].WallType > 0) return true;
+        foreach ((int dx, int dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            if (Main.tile[c.X + dx, c.Y + dy].HasTile && !Main.tile[c.X + dx, c.Y + dy].IsActuated) return true;
+        return false;
+    }
+
     private bool extendLogged;
 
     private void Extend(Player p)
@@ -1544,14 +1553,26 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // A laid cell with something over it out of reach: walk closer (nothing to place).
         if (!farBlock && Navigator.Grounded(p) && Navigator.InReach(p, cell) && !IsRow(cell.X, cell.Y))
         {
-            // A tile does not go into the pilot's own body (rw0_3_s55_9: standing in the step down from the house's floor,
-            // the next cell under its feet column, 260 ticks of "did not take" on an empty dry cell, every try): back off.
+            // A tile does not go into the pilot's own body: back off first.
             if (p.Hitbox.Intersects(new Rectangle(cell.X * 16, cell.Y * 16, 16, 16)))
             {
                 p.controlLeft = Dir > 0;
                 p.controlRight = Dir < 0;
                 return;
             }
+            // Nor into a cell with nothing beside it (no tile on a side, no wall behind: WorldGen.PlaceTile's anchor rule).
+            // A stepped row one row down from the house's floor has its first cell floating (rw0/rw1_3_s55_9: "did not take
+            // (tile -, liquid 0)" on 10 of 10 tries): a block behind it or over it first, whichever has an anchor.
+            if (!Anchored(cell))
+                foreach (Point a in new[] { new Point(cell.X - Dir, cell.Y), new Point(cell.X, cell.Y - 1) })
+                {
+                    if (Main.tile[a.X, a.Y].HasTile || !Anchored(a) || !Navigator.InReach(p, a)) continue;
+                    int ab = Bag.FindBlock(p);
+                    if (ab < 0) break;
+                    Brake(p);
+                    UseAt(p, ab, a);
+                    return;
+                }
             Brake(p);
             if (UnderFire(p)) return;
             // A platform that will not go in (liquid, an odd tile): a plain block serves as the row too.
