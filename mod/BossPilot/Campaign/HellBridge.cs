@@ -511,10 +511,14 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // there, OnRow). A shaft of 45 rows takes a while: 2 min.
         if (feet >= row || ++digTicks > 7200) { digDone = true; return false; }
         int px = (int)(p.Center.X / 16f);
+        if (digTicks % 600 == 1) Nav.Log?.Invoke($"dig down: pilot {p.Center.X / 16f:F1},{feet} start {sx} row {row} arrived {Nav.Arrived} grounded {Navigator.Grounded(p)} goal {Nav.Goal}");
         // Walk over to the start's column along the floor the house stands on. Arrived counts: the goal box is in nodes
         // (a node is the body's left column), so its right end puts the center 2 off (rg2_f6_s308_6 and four more states:
         // "dig:arrived" for the whole 30 min, 0% of the row, on every try).
-        bool atColumn = Math.Abs(px - sx) <= 1 || Nav.Arrived && Nav.Goal is BoxGoal ag && ag.X0 == sx - 1 && Math.Abs(px - sx) <= 2;
+        bool atColumn = Math.Abs(px - sx) <= 1 || Nav.Arrived && Nav.Goal is BoxGoal ag && ag.X0 == sx - 1;
+        // Where it stopped is the shaft's column then (rg3_f6_s308_6: arrived 3 off, still "dig:arrived" with a 2-column
+        // tolerance): the row starts over the shaft.
+        if (atColumn && Math.Abs(px - sx) > 1 && px > Plan.X0 && px < Plan.X1) Plan.Start = sx = px;
         if (!atColumn)
         {
             if (Math.Abs(px - sx) > 30) { digDone = true; return false; }
