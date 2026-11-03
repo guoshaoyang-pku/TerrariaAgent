@@ -1,6 +1,7 @@
 using System.Linq;
 using Terraria;
 using Terraria.ID;
+using Terraria.ModLoader;
 using BossPilot.Explore;
 
 namespace BossPilot.Campaign;
@@ -34,6 +35,9 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                     p.inventory[i].stack = sticks;
                     break;
                 }
+        // "god": no damage from anything for the rest of the run (HarnessGod), to measure what a step needs besides
+        // survival (the w_row bench: does an unkillable pilot finish the row?).
+        HarnessGod.On = armor.Contains("god");
         if (armor.Contains("ore"))
         {
             int bow = p.inventory[Kit.BowSlot].type;
@@ -50,7 +54,7 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
             p.armor[2].SetDefaults(l);
         }
         p.statLife = p.statLifeMax;
-        note = $"life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
+        note = $"{(HarnessGod.On ? "GOD MODE (harness), " : "")}life {p.statLifeMax}, armor {p.armor[0].Name}/{p.armor[1].Name}/{p.armor[2].Name}";
         Nav.Log?.Invoke("harness kit: " + note);
     }
 
@@ -120,4 +124,12 @@ internal sealed class CrystalCensusTask(int shaftX) : Step
     }
 
     public override object Detail => detail;
+}
+
+/// <summary>Harness only: every hit dodged while <see cref="On"/> (harness_kit target "god").</summary>
+public sealed class HarnessGod : ModPlayer
+{
+    public static bool On;
+
+    public override bool FreeDodge(Player.HurtInfo info) => On;
 }
