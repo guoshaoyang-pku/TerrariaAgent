@@ -1213,6 +1213,18 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // block beside it (one put there by something else) is mined below.
         if ((Platform(sx, f) || Platform(sx + 1, f)) && !Navigator.SolidTile(sx, f) && !Navigator.SolidTile(sx + 1, f))
         {
+            // Not onto lava: the shaft's columns down to their first solid cell (lf0wrkit_f8_s55_10_1: through two
+            // landings at 1052 and 1062 into a lava pocket under the shaft's foot). The navigator takes it from here.
+            for (int y = f + 1; y < f + 60 && y < Main.maxTilesY - 1; y++)
+            {
+                if (Navigator.SolidTile(sx, y) || Navigator.SolidTile(sx + 1, y)) break;
+                if (Main.tile[sx, y].LiquidType == LiquidID.Lava && Main.tile[sx, y].LiquidAmount > 0
+                    || Main.tile[sx + 1, y].LiquidType == LiquidID.Lava && Main.tile[sx + 1, y].LiquidAmount > 0)
+                {
+                    if (shaftTicks % 300 == 0) Nav.Log?.Invoke($"shaft landing at {sx},{f}: lava under it at {y}, no drop");
+                    return false;
+                }
+            }
             p.controlDown = true;
             return true;
         }
