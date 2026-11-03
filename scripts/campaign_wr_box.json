@@ -654,6 +654,16 @@
    "attempts": 1
   },
   {
+   "name": "k_seal",
+   "type": "fill_pits",
+   "target": "liquid",
+   "max_seconds": 120,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "k_go",
+   "_why": "the openings over water/lava on the rim row between the Old Man and the fight site filled (survival e679582: s47's site is a crust over a pond, the stopgap's losses fell in, 4-5/20 -> 32/40; s55 a no-op)"
+  },
+  {
    "name": "k_summon",
    "type": "old_man",
    "max_seconds": 300,
