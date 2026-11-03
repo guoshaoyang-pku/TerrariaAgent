@@ -1059,6 +1059,11 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         if (!Navigator.Grounded(p)) return false;
         for (int x = n.X; x <= n.X + 2; x++)
             if (Plan.RowAt(x) == n.Y + 1 && IsRow(x, n.Y + 1)) return true;
+        // Over a buried stretch (natural ground one over the row, the laid row under it): on the row too, the way ahead is
+        // cleared down to the row column by column (rw bench: a floor-level runway under a ridge, "keeps falling off the
+        // row" on 4 of 34, the pilot on the ridge's top each time).
+        for (int x = n.X; x <= n.X + 2; x++)
+            if (x >= Plan.X0 && x <= Plan.X1 && Plan.RowAt(x) == n.Y + 2 && Navigator.SolidTile(x, n.Y + 1) && Navigator.SolidTile(x, n.Y + 2)) return true;
         return false;
     }
 

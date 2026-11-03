@@ -1393,9 +1393,13 @@ public sealed class CampaignRunner
                     // ran into a hill of Gold Ore and Stone, "walking the row stopped" on every try).
                     var miner = new Miner(p, p.inventory[Kit.PickSlot]);
                     int bestRow = bh.Y; float bestCost = float.MaxValue;
-                    for (int r = bh.Y - 6; r <= bh.Y + 20; r++)
+                    // A runway (flag runway_center, 260 cells): near the floor, each row off it costed as a tenth of the
+                    // row's cells (rw bench: at 17-19 under the floor the way down from the door was dug and pillared
+                    // through lava pockets, 10 of 34 w_row tries dead getting there).
+                    bool runway = HellHouseTask.RunwayCenter;
+                    for (int r = bh.Y - (runway ? 3 : 6); r <= bh.Y + (runway ? 8 : 20); r++)
                     {
-                        float cost = Math.Abs(r - bh.Y) * 2f;
+                        float cost = Math.Abs(r - bh.Y) * (runway ? len / 10f : 2f);
                         for (int k = 0; k <= len; k++)
                         {
                             int x = start + side * k;
