@@ -55,6 +55,12 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                 }
                 grants.Add($"{Lang.GetItemNameValue(type)} +{add}");
             }
+        // The WR's way up to his parapet: a grappling hook (two grapples, 788.98 and 790.23).
+        if (armor.Contains("wr") && p.miscEquips[4].IsAir)
+        {
+            p.miscEquips[4].SetDefaults(ItemID.GrapplingHook);
+            grants.Add("Grappling Hook +1");
+        }
         if (armor.Contains("ore"))
         {
             int bow = p.inventory[Kit.BowSlot].type;

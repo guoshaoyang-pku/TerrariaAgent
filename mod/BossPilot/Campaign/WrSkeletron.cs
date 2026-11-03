@@ -27,7 +27,13 @@ public static class WrSkel
     /// <summary>Platform tile rows of levels 1..Levels; the last is the ledge's row.</summary>
     public static int[] Rows = [];
 
-    public static bool Ready => Floor > 0 && Rows.Length > 0;
+    /// <summary>The perch is reached with the grappling hook (wr_perch; no ladder, Levels 0), as the WR did.</summary>
+    public static bool Hook;
+
+    public static bool Ready => Floor > 0 && (Hook || Rows.Length > 0);
+
+    /// <summary>The standing row on top of the ledge.</summary>
+    public static int Top => Hook ? LedgeRow - 1 : StandRow(Levels);
     public static int Levels => Rows.Length;
 
     /// <summary>Standing row on level k (0 = the floor).</summary>
@@ -38,13 +44,29 @@ public static class WrSkel
     public static int Col(int i) => Pillar + Dir * i;
 
     /// <summary>The ladder's climbing column (jumped up through), and the floor column the pilot waits on under the ledge.</summary>
-    public static int Climb => Col(Math.Min(2, Width));
+    public static int Climb => Hook ? WaitX : Col(Math.Min(2, Width));
     public static int WaitX => LedgeX - Dir;
 
     /// <summary>The volley's column: up to four tiles in from the ledge's edge where the brick runs on (sticks thrown at the
     /// feet land up to a tile and a half toward the edge: from the edge brick they rolled off into the drop, wr5, and from
     /// two in, one of four, wr9); the blast's 250 px still reach the head over the wait column.</summary>
     public static int ThrowX;
+
+    /// <summary>Walkable columns from c along dir on the floor near row f (steps of a row), up to 30.</summary>
+    public static int Run(int c, int f, int dir)
+    {
+        int n = 0, y = f;
+        for (int x = c + dir; n < 30; x += dir)
+        {
+            int ny = -1;
+            foreach (int dy in new[] { 0, -1, 1 })
+                if (!Navigator.SolidTile(x, y + dy) && !Navigator.SolidTile(x, y + dy - 1) && !Navigator.SolidTile(x, y + dy - 2) && Navigator.SolidTile(x, y + dy + 1)) { ny = y + dy; break; }
+            if (ny < 0) break;
+            y = ny;
+            n++;
+        }
+        return n;
+    }
 
     /// <summary>The next missing cell between level k and level k+1: the pillar up to k+1's platform row, then that row's
     /// platforms off the pillar (the builder's order, also the fight's repair of what its own sticks blew away).</summary>
@@ -155,6 +177,7 @@ internal sealed class WrSetupTask : Step
         WrSkel.Pillar = pc;
         WrSkel.Dir = s;
         WrSkel.Width = Math.Abs(lx - pc) - 1;
+        WrSkel.Hook = false;
         WrSkel.ThrowX = lx;
         foreach (int k in new[] { 4, 3, 2, 1 })
         {
@@ -260,4 +283,110 @@ internal sealed class WrSetupTask : Step
 
     public override bool UsesItem => true;
     public override object Detail => new { note, level, seconds = Math.Round(Tick / 60.0, 1), skipped = bad.Count };
+}
+
+/// <summary>
+/// Route type "wr_perch", before the summon (a scan, no time): the WR's geometry (docs/kb/wr_runs/skeletron_trace on
+/// claude/wr-video-research-b5af36, 5ac3292): a dungeon-brick perch 8-22 rows (16 preferred) over a floor above the surface line
+/// (his parapet, 16 up, over the entrance corridor; never a floor deeper in the dungeon, where the Guardian spawns: wr
+/// bench round 2 lost 7 of 14 s55 fights to it), the column beside the perch's edge open from the floor to it (the drop,
+/// and the hook's line up), and a runway on that floor for the retreat volley (longer scored better). Nearest to the Old
+/// Man wins. The fight's sk:wr climbs it with the grappling hook.
+/// </summary>
+internal sealed class WrPerchTask : Step
+{
+    private string note;
+
+    public override void Start(Player p) { }
+
+    public override void Control(Player p)
+    {
+        NPC man = null;
+        foreach (NPC n in Main.npc)
+            if (n.active && n.type == NPCID.OldMan) man = n;
+        if (man == null) { Result = NPC.downedBoss3 ? "success" : "fail: no Old Man"; return; }
+        int ox = (int)(man.Center.X / 16f), oy = (int)((man.Bottom.Y - 2f) / 16f);
+        int best = int.MaxValue, found = 0;
+        var why = new Dictionary<string, int>();
+        void No(string r) => why[r] = why.GetValueOrDefault(r) + 1;
+        var drops = new List<string>();
+        (int x, int y, int s, int f, int run) pick = default;
+        for (int x = ox - 70; x <= ox + 70; x++)
+        for (int y = oy - 30; y <= oy + 10; y++)
+        {
+            if (!WorldGen.InWorld(x, y, 30)) continue;
+            Tile t = Main.tile[x, y];
+            if (!t.HasTile || !Main.tileDungeon[t.TileType] || Navigator.SolidTile(x, y - 1) || Navigator.SolidTile(x, y - 2) || Navigator.SolidTile(x, y - 3)) continue;
+            foreach (int s in new[] { 1, -1 })
+            {
+                // s: from the open edge column into the brick.
+                int c = x - s;
+                // Platforms are no edge and no floor: the drop and the hook pass them (wh1: a dungeon shelf row
+                // beside s55_9's corridor edge).
+                if (Hard(c, y) || !Navigator.SolidTile(x + s, y)) { No("no edge"); continue; }
+                int r = y;
+                while (r < y + 24 && !Hard(c, r + 1) && Main.tile[c, r].LiquidAmount == 0) r++;
+                int f = r;
+                if (f - y < 8 || f - y > 22) { No(f - y < 8 ? "drop < 8" : "drop > 22"); drops.Add($"{x},{y}{(s > 0 ? "+" : "-")}{f - y}"); continue; }
+                // Above the surface line: below it, in the dungeon, the Guardian spawns (Player.ZoneDungeon).
+                if (f >= Main.worldSurface - 2) { No("floor under the surface line"); continue; }
+                int run = WrSkel.Run(c, f, -1) + WrSkel.Run(c, f, 1) + 1;
+                if (run < 1) { No("no floor"); continue; }
+                found++;
+                // Nearest, and the WR's 16 up preferred (the head hovers ~16 over the feet).
+                int score = Math.Abs(x - ox) + 3 * Math.Abs(f - y - 16) + 3 * Math.Max(0, 16 - run);
+                if (score < best) { best = score; pick = (x, y, s, f, run); }
+            }
+        }
+        // The entrance as text (B dungeon brick, # other solid, - platform, ~ liquid, O the Old Man, _ the surface line).
+        map = [];
+        for (int y = oy - 30; y <= oy + 25; y++)
+        {
+            var row = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = ox - 60; x <= ox + 60; x++)
+            {
+                Tile t = Main.tile[x, y];
+                row.Append(x == ox && y == oy ? 'O' : t.HasTile && Main.tileDungeon[t.TileType] ? 'B' : t.HasTile && TileID.Sets.Platforms[t.TileType] ? '-'
+                    : Navigator.SolidTile(x, y) ? '#' : t.LiquidAmount > 0 ? '~' : y == (int)Main.worldSurface ? '_' : '.');
+            }
+            map.Add(row.ToString());
+        }
+        // The entrance as text (B dungeon brick, # other solid, - platform, ~ liquid, O the Old Man, _ the surface line).
+        map = [];
+        for (int y = oy - 30; y <= oy + 25; y++)
+        {
+            var row = new System.Text.StringBuilder($"{y,4} ");
+            for (int x = ox - 60; x <= ox + 60; x++)
+            {
+                Tile t = Main.tile[x, y];
+                row.Append(x == ox && y == oy ? 'O' : t.HasTile && Main.tileDungeon[t.TileType] ? 'B' : t.HasTile && TileID.Sets.Platforms[t.TileType] ? '-'
+                    : Navigator.SolidTile(x, y) ? '#' : t.LiquidAmount > 0 ? '~' : y == (int)Main.worldSurface ? '_' : '.');
+            }
+            map.Add(row.ToString());
+        }
+        if (best == int.MaxValue) { Result = $"fail: no brick perch 8-22 over a floor above the surface line (Old Man {ox},{oy}; {string.Join(", ", why.Select(kv => $"{kv.Key} {kv.Value}"))}; drops {string.Join(" ", drops)})"; return; }
+        WrSkel.LedgeX = pick.x;
+        WrSkel.LedgeRow = pick.y;
+        WrSkel.Dir = pick.s;
+        WrSkel.Floor = pick.f;
+        WrSkel.Pillar = pick.x - 2 * pick.s;
+        WrSkel.Width = 1;
+        WrSkel.Rows = [];
+        WrSkel.Hook = true;
+        WrSkel.ThrowX = pick.x;
+        for (int k = 3; k >= 1; k--)
+        {
+            int tx = pick.x + pick.s * k;
+            if (Enumerable.Range(1, k).All(j => Main.tileDungeon[Main.tile[pick.x + pick.s * j, pick.y].TileType] && Navigator.SolidTile(pick.x + pick.s * j, pick.y))
+                && !Navigator.SolidTile(tx, pick.y - 1) && !Navigator.SolidTile(tx, pick.y - 2)) { WrSkel.ThrowX = tx; break; }
+        }
+        note = $"perch {pick.x},{pick.y} (throw at {WrSkel.ThrowX}), floor {WrSkel.WaitX},{pick.f} ({pick.f - pick.y} up), runway {pick.run}, {found} candidates (Old Man {ox},{oy})";
+        Nav.Log?.Invoke("wr perch: " + note);
+        Result = "success";
+    }
+
+    private static bool Hard(int x, int y) => Navigator.SolidTile(x, y) && !TileID.Sets.Platforms[Main.tile[x, y].TileType];
+
+    public override object Detail => new { note, map };
+    private List<string> map;
 }

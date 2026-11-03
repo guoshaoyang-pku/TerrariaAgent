@@ -1263,6 +1263,8 @@ public sealed class CampaignRunner
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "wr_skeleton_setup":
                 return new WrSetupTask();
+            case "wr_perch":
+                return new WrPerchTask();
             case "fill_pits":
                 return new PitFillTask();
             case "door_arena":

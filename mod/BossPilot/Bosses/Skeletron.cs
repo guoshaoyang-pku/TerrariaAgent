@@ -308,7 +308,7 @@ public sealed class Skeletron : PilotPlan
         // "dyn": the dynamite planner (Blast; grenades in hand between sticks) in a route fight, with the sticks the bag holds.
         if (campaign) Blasting = opts.Contains("dyn");
         wr = campaign && opts.Contains("wr") && WrSkel.Ready ? WrPhase.Opener : WrPhase.Off;
-        wrTicks = 0;
+        wrTicks = failedClimbs = trailed = 0;
         wrStart = Slot(p, ItemID.Grenade) is int g0 && g0 >= 0 ? p.inventory[g0].stack : 0;
         Trace.Line($"wr: {(wr == WrPhase.Off ? "off" : $"on: pillar {WrSkel.Pillar} dir {WrSkel.Dir} floor {WrSkel.Floor}")}");
     }
@@ -337,8 +337,41 @@ public sealed class Skeletron : PilotPlan
         wrTicks = 0;
         if (ph == WrPhase.Volley) wrStart = Count(p, ItemID.Dynamite);
         if (ph == WrPhase.ToLadder) wrStart = 0;
-        if (ph == WrPhase.Climb) { repaired = 0; skip.Clear(); fixing = null; }
+        if (ph == WrPhase.Climb) { repaired = 0; skip.Clear(); fixing = null; lastHook = -100; }
     }
+
+    /// <summary>
+    /// His P6, volley 2 while retreating (797.5-802.9, 8 sticks): the spinning head chases the pilot along the floor and
+    /// trails it, so a stick dropped at the feet lies where the head passes ~5 s later. The spinning head closes at ~1.5
+    /// px/tick (wh7), ~25 tiles a fuse: during the spin (ai[1] 1), between volleys, grounded, a stick at the feet when the
+    /// head is 10-30 tiles out, 50+ ticks apart, at most WrTrail a spin (wh7: a running-away trigger never fired, the
+    /// pilot parked in a pocket). The planner's own-stick hazards move the pilot off the pile, the head following over
+    /// it. Returns true on a throw tick (the bow rule stays off).
+    /// </summary>
+    private bool Trail(Player p, NPC boss)
+    {
+        if (wr != WrPhase.Wait || boss.ai[1] == 0f) { if (boss.ai[1] == 0f) trailed = 0; return false; }
+        int d = Slot(p, ItemID.Dynamite);
+        float dist = Vector2.Distance(p.Center, boss.Center);
+        if (d < 0 || trailed >= WrTrail || p.velocity.Y != 0f || dist < 10 * 16f || dist > 30 * 16f || ++trailGap < 50) return false;
+        // Room to get out of its blast (8 tiles) away from the head along the floor: wh8 threw in a pocket and died to it.
+        Point me = Explore.Navigator.NodeOf(p);
+        if (WrSkel.Run(me.X, me.Y, p.Center.X >= boss.Center.X ? 1 : -1) < 9) return false;
+        if (p.itemAnimation == 0) p.selectedItem = d;
+        if (p.selectedItem != d) return true;
+        Explore.Navigator.AimWorld(new Vector2(p.Center.X, p.Bottom.Y + 8f));
+        if (p.itemAnimation == 0 && p.releaseUseItem)
+        {
+            p.controlUseItem = true;
+            trailed++;
+            trailGap = 0;
+            Trace.Line($"wr:   trail stick at {p.Center / 16f}, head {dist / 16f:F0} tiles out");
+        }
+        return true;
+    }
+
+    private int trailed, trailGap, failedClimbs, lastHook = -100;
+    public static int WrTrail = 8;
 
     /// <summary>A stick lower than the ledge's surface (fallen off it).</summary>
     private static bool Stray(Projectile pr) => pr.Center.Y > (WrSkel.LedgeRow + 1) * 16f;
@@ -362,7 +395,8 @@ public sealed class Skeletron : PilotPlan
     /// under the ledge's middle.</summary>
     protected override Goal Adjust(Player p, NPC boss, Goal g)
     {
-        if (wr != WrPhase.Wait) return g;
+        // Spinning: free to run (the retreat volley runs along the floor, Trail).
+        if (wr != WrPhase.Wait || boss.ai[1] != 0f) return g;
         // A stick off the ledge (rolled off its edge: wr9 died to one on the floor): the planner free to get away from it.
         foreach (Projectile pr in Main.projectile)
             if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && Stray(pr)) return g;
@@ -410,13 +444,14 @@ public sealed class Skeletron : PilotPlan
         wrTicks++;
         // Explosives only in the opener and the volleys: anywhere else the bow (the plan's own weapon logic would keep
         // throwing what is held: wr1 threw 14 sticks for a 6-stick volley, one into the pit at the pilot's feet).
+        if (Trail(p, boss)) return;
         if (wr is not (WrPhase.Opener or WrPhase.Volley) && p.HeldItem.type is ItemID.Dynamite or ItemID.Grenade)
         {
             p.controlUseItem = false;
             if (p.itemAnimation == 0) p.selectedItem = bowSlot;
         }
         Point me = Explore.Navigator.NodeOf(p);
-        int sx = WrSkel.Climb, top = WrSkel.StandRow(WrSkel.Levels);
+        int sx = WrSkel.Climb, top = WrSkel.Top;
         bool grounded = p.velocity.Y == 0f;
         // The way up only while the head hovers (ai[1] 0, ai[2] counting to 800): spinning it chases and hits every 40
         // ticks, and wr2 died standing still on the ladder repairing it. Down to the floor, the planner dodging there.
@@ -440,6 +475,64 @@ public sealed class Skeletron : PilotPlan
                 p.controlJump = p.controlJump && !grounded; // the planner's hop only once off the ground
                 p.controlDown = false;
                 return;
+            case WrPhase.Climb when WrSkel.Hook:
+            {
+                // His P3, two grapples: the hook at a hard tile above the perch's top within reach and in a clear line
+                // (the one nearest the throw spot; else the perch's edge brick, hanging under it); pulled up past the
+                // top, off the chain (a jump lets go) onto the brick toward the throw column. wh1/wh2: a jump off a hang
+                // under the edge fell short of the top.
+                if (me.Y <= top && grounded) { WrSet(WrPhase.Ledge, p); return; }
+                if (wrTicks > 300) { failedClimbs++; WrSet(WrPhase.Drop, p); return; }
+                p.controlDown = false;
+                bool hooked = p.grapCount > 0;
+                // Over the top, or hanging beside the wall just under the edge (a jump off the chain clears 2-3 rows).
+                if (p.Bottom.Y < WrSkel.LedgeRow * 16f - 2f || hooked && p.velocity.Length() < 1f && p.Bottom.Y <= (WrSkel.LedgeRow + 3.5f) * 16f
+                    && Math.Abs(p.Center.X / 16f - (WrSkel.WaitX + 0.5f)) < 0.8f)
+                {
+                    p.controlJump = hooked || p.jump > 0;
+                    p.controlRight = WrSkel.Dir > 0;
+                    p.controlLeft = WrSkel.Dir < 0;
+                    return;
+                }
+                p.controlLeft = p.controlRight = false;
+                p.controlJump = !hooked && (grounded || p.jump > 0);
+                bool still = hooked ? p.velocity.Length() < 1f : !grounded && p.velocity.Y > -2f && p.velocity.Y < 1f;
+                if (still && wrTicks - lastHook > 20)
+                {
+                    lastHook = wrTicks;
+                    // The hang in the drop column beside the edge, level with it: a platform there (passed on the jump up)
+                    // or a hard tile out on the open side; the perch itself hangs the pilot under its overhang (wh5, wh6:
+                    // s55_9's perch is 3 rows of brick over open space). Else the edge brick.
+                    Point target = new(WrSkel.LedgeX, WrSkel.LedgeRow);
+                    int c0 = WrSkel.WaitX, best = int.MaxValue;
+                    for (int k = 0; k <= 2; k++)
+                    for (int y = WrSkel.LedgeRow - 5; y <= WrSkel.LedgeRow + 1; y++)
+                    {
+                        int x = c0 - WrSkel.Dir * k;
+                        Tile t = Main.tile[x, y];
+                        bool plat = t.HasTile && TileID.Sets.Platforms[t.TileType];
+                        if (!(plat || k > 0 && Explore.Navigator.SolidTile(x, y))) continue;
+                        if (Vector2.Distance(p.Center, new Vector2(x * 16f + 8f, y * 16f + 8f)) > 290f) continue;
+                        int score = Math.Abs(y - WrSkel.LedgeRow) + 2 * k;
+                        if (score < best) { best = score; target = new Point(x, y); }
+                    }
+                    float bestD = best < int.MaxValue ? 0f : float.MaxValue;
+                    Vector2 stand = new((WrSkel.ThrowX + 0.5f) * 16f, (WrSkel.LedgeRow - 1.5f) * 16f);
+                    for (int x = WrSkel.LedgeX - 4; x <= WrSkel.LedgeX + 10; x++)
+                    for (int y = WrSkel.LedgeRow - 20; y <= WrSkel.LedgeRow - 3; y++)
+                    {
+                        if (!Explore.Navigator.SolidTile(x, y) || TileID.Sets.Platforms[Main.tile[x, y].TileType]) continue;
+                        Vector2 at = new(x * 16f + 8f, y * 16f + 8f);
+                        if (Vector2.Distance(p.Center, at) > 290f || !Collision.CanHitLine(p.position, p.width, p.height, new Vector2(x * 16f, y * 16f + 16f), 16, 1)) continue;
+                        float dd = Vector2.Distance(at, stand);
+                        if (dd < bestD) { bestD = dd; target = new Point(x, y); }
+                    }
+                    Explore.Navigator.Aim(target);
+                    p.controlHook = true;
+                    Trace.Line($"wr:   hook at {target} from {p.Center / 16f} hooked {hooked} v {p.velocity}");
+                }
+                return;
+            }
             case WrPhase.Climb:
             {
                 if (me.Y <= top && grounded) { WrSet(WrPhase.Ledge, p); return; }
@@ -497,9 +590,10 @@ public sealed class Skeletron : PilotPlan
                 return;
             }
             case WrPhase.Drop:
-                // Back off the brick onto the platforms, Down through them to the floor under the ledge.
+                // Back off the brick onto the platforms, Down through them to the floor under the ledge (off the hook
+                // first: a jump lets go).
                 p.controlDown = true;
-                p.controlJump = false;
+                p.controlJump = p.grapCount > 0;
                 p.controlLeft = p.Center.X / 16f > WrSkel.WaitX + 1f;
                 p.controlRight = p.Center.X / 16f < WrSkel.WaitX;
                 if (me.Y >= WrSkel.Floor && grounded || wrTicks > 240) WrSet(WrPhase.Wait, p);
@@ -516,7 +610,9 @@ public sealed class Skeletron : PilotPlan
                 if (wrTicks > 5400) { WrSet(WrPhase.Done, p); return; }
                 if (me.Y > WrSkel.Floor + 1 || Math.Abs(me.X - sx) > 6) return;
                 // A climb, a volley and the fuses take ~8 s: up again only early in a hover (ai[2] under WrHoverLeft).
-                if (Slot(p, ItemID.Dynamite) >= 0 && boss.ai[1] == 0f && boss.ai[2] < WrHoverLeft) WrSet(WrPhase.ToLadder, p);
+                // Two failed climbs (wh7: volley 1's blasts took the platforms the hook needed): the floor's retreat
+                // volleys (Trail) and the bow from here on.
+                if (Slot(p, ItemID.Dynamite) >= 0 && boss.ai[1] == 0f && boss.ai[2] < WrHoverLeft && failedClimbs < 2) WrSet(WrPhase.ToLadder, p);
                 else if (Slot(p, ItemID.Dynamite) < 0) WrSet(WrPhase.Done, p);
                 return;
             }
@@ -570,6 +666,10 @@ public sealed class Skeletron : PilotPlan
             foreach (Projectile pr in Main.projectile)
                 if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && (pr.timeLeft <= Planner.Horizon + 10 || Stray(pr)))
                     Planner.Hazards.Add(new Hazard { Pos = pr.Center - new Vector2(125f), Size = new Vector2(250f), Vel = Vector2.Zero, Margin = 8f, Weight = 1f, Id = -1, GravDelay = int.MaxValue });
+        // Under the surface line in the dungeon the Guardian spawns and kills in a hit (round 2 bench: 7 of 14 s55 fights
+        // dodged down the slope into it): in sk:wr, all of it below the line is a hazard to the planner.
+        if (wr is not (WrPhase.Off or WrPhase.Done) && p.Bottom.Y < Main.worldSurface * 16f)
+            Planner.Hazards.Add(new Hazard { Pos = new Vector2(p.Center.X - 4000f, (float)Main.worldSurface * 16f + 16f), Size = new Vector2(8000f, 4000f), Vel = Vector2.Zero, Margin = 0f, Weight = 1f, Id = -1, GravDelay = int.MaxValue });
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
         if (StickTest)
