@@ -294,6 +294,7 @@ public sealed class CampaignRunner
             HouseTask.Planned = resumed.Houses ?? [];
             if (resumed.House is { Length: 3 } old) HouseTask.Planned.TryAdd("house", old);
             hellRow = resumed.HellRow;
+            WofRow.Last ??= hellRow;
             HellHouseTask.RowSide = resumed.HellRowSide;
             if (resumed.LastFightAt is { Length: 2 }) lastFightAt = new Vector2(resumed.LastFightAt[0], resumed.LastFightAt[1]);
             resumed.Pilot?.Apply(p);
@@ -510,6 +511,9 @@ public sealed class CampaignRunner
         // "attempts": also after a failed attempt (long builds keep their progress for a resume).
         if (!ok && job.Checkpoints == "attempts" && !p.dead) SaveCheckpoint(segIndex, "attempt");
         int deathTo = !ok && result == "death" && cur.Spec.OnDeath != null ? job.Segments.FindIndex(batchStart, s => s.Label == cur.Spec.OnDeath) : -1;
+        // w_shaft's plan into the saved state (a reload restarts the server: WofRow.Last was lost there, the hellevator lost its
+        // column and its landing hold, and rh2_s308_6_1's hl_dig start was saved mid-fall, 4 reloads dead to the same fall).
+        if (ok && cur.Exec is WofSiteTask { ByLanding: true, Plan: not null } wsite) hellRow = wsite.Plan;
         if (ok)
         {
             bool saved = cur.Spec.Checkpoint && job.Checkpoints != "none" || job.Checkpoints is "every" or "attempts";
@@ -1192,7 +1196,7 @@ public sealed class CampaignRunner
             case "chests":
             case "life_crystal":
             case "dyn_hellevator":
-                HellevatorTask.Column = job.Flags.GetValueOrDefault("shaft_on_plan") && WofRow.Last is RowPlan hp && hp.Shaft > 0 ? hp.Shaft : -1;
+                HellevatorTask.Column = job.Flags.GetValueOrDefault("shaft_on_plan") && (hellRow ?? WofRow.Last) is RowPlan hp && hp.Shaft > 0 ? hp.Shaft : -1;
                 return TaskExec.Create(new ExploreTask
                 {
                     Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,

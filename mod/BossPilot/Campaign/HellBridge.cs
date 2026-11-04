@@ -2228,7 +2228,9 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
         {
             Tile s0 = Main.tile[start, r];
             if (s0.LiquidAmount > 0 && s0.LiquidType == LiquidID.Lava && !Navigator.SolidTile(start, r)) break;
-            float cost = r >= landing ? (r - landing) * 15f : (landing - r) * 10f;
+            // A rise is a pillar climb in the open (flag bridge_rise: 60 a row, about a second each plus the exposure: a column
+            // whose own landing fits within ~12 rows beats a 20-row climb; rh2's hl_row deaths came on climbs and the runs after them).
+            float cost = r >= landing ? (r - landing) * 15f : (landing - r) * (MaxRise > 3 ? 60f : 10f);
             for (int y = landing; y < r; y++)
             {
                 Tile t = Main.tile[start, y];

@@ -75,10 +75,10 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     public bool SealFirst;
     /// <summary>Route flag fill_on_descent: the bucket comes full (w_fill); w_guide pours, it does not fill the first.</summary>
     public bool BucketFirst;
-    private enum Phase { Wait, Fill, Seal, Pour, Done }
+    private enum Phase { Wait, Fill, Seal, Pour, Chase, Done }
     private bool sealedIn;
     private Phase phase;
-    private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick, pourWait;
+    private int phaseTicks, waits, waitLimit, shutTries, pours, pourTick, pourWait, chases;
     private bool poured, idling;
     private LavaFillTask refill;
     private Point lava = new(-1, -1);
@@ -216,6 +216,46 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
             case Phase.Seal:
                 if (Seal(p, g, r)) Set(Phase.Pour);
                 return;
+            case Phase.Chase:
+            {
+                if (g.lavaWet) { poured = true; pourTick = Tick; Set(Phase.Pour); return; }
+                // Back in the house with a full bucket: the pour from the door again.
+                if (InHouse(g)) { poured = Bag.Count(p, ItemID.LavaBucket) == 0; pourTick = Tick; Set(Phase.Pour); return; }
+                int lb = Bag.Find(p, it => it.type == ItemID.LavaBucket);
+                if (lb < 0)
+                {
+                    if (refill == null)
+                    {
+                        refill = new LavaFillTask(plan) { Combat = Combat };
+                        refill.Nav.Threats = Nav.Threats;
+                        refill.Nav.Log = Nav.Log;
+                        refill.Start(p);
+                    }
+                    if (refill.Result == null) { refill.Control(p); return; }
+                    if (refill.Result != "success") { Result = $"fail: chase bucket not refilled ({refill.Result})"; return; }
+                    refill = null;
+                    return;
+                }
+                // His feet cell (the lava takes the cell he stands in), from within the bucket's reach beside him.
+                var at = new Point((int)(g.Center.X / 16f), (int)(g.Bottom.Y / 16f) - 1);
+                if (!Navigator.InReach(p, at) || !Navigator.Grounded(p))
+                {
+                    int gx = at.X, gy = (int)Math.Round(g.Bottom.Y / 16f) - 1;
+                    if (Nav.Goal is not BoxGoal cg || Math.Abs(cg.X0 - (gx - 3)) > 2 || Nav.Failure != null)
+                        Nav.SetGoal(new BoxGoal(gx - 3, gy - 2, gx + 3, gy));
+                    Nav.Control(p);
+                    if (Nav.Failure != null && ++waits > 12) Result = $"fail: cannot get to the Guide at {g.Center / 16f}: {Nav.Failure}";
+                    return;
+                }
+                Brake(p);
+                UseAt(p, lb, at);
+                if (Bag.Count(p, ItemID.LavaBucket) == 0 || phaseTicks % 30 == 29)
+                {
+                    Nav.Log?.Invoke($"guide_lava: chase pour at {at} (Guide {g.Center / 16f} life {g.life})");
+                    if (Bag.Count(p, ItemID.LavaBucket) == 0) { poured = true; pourTick = Tick; Set(Phase.Pour); }
+                }
+                return;
+            }
             case Phase.Pour:
             {
                 // From outside the front door into the room's first cell: the lava runs over the floor to the Guide, the
@@ -304,6 +344,18 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                     poured = false;
                     lava = new(-1, -1);
                     Set(Phase.Fill);
+                    return;
+                }
+                // Out of the house alive 4 s after a pour (rh2: on 5 runs he walked out of the back door at 140-165 of 250 and
+                // healed on the row while the step waited out its 2 minutes): after him, a bucket onto his own cell, 3 at most.
+                // Only after a pour: the wall spawns only for a death with his hitbox in lava (NPC.checkDead), and a bucket on
+                // him in the open before one (gd2: from the Wait, he walked out of it and burned to death, "no Guide" on 7 of 15).
+                if (BucketFirst && poured && chases < 3 && Tick - pourTick > 240 && g.active && g.life > 0 && !InHouse(g) && !g.lavaWet
+                    && Bag.Find(p, it => it.type is ItemID.EmptyBucket or ItemID.LavaBucket) >= 0)
+                {
+                    chases++;
+                    Nav.Log?.Invoke($"guide_lava: the Guide out of the house at {g.Center / 16f} life {g.life}: after him (chase {chases})");
+                    Set(Phase.Chase);
                     return;
                 }
                 // The door shut on it (the headless right click: WorldGen.CloseDoor), then off along the row and healed.
@@ -418,7 +470,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         return best;
     }
 
-    public override bool UsesItem => phase is Phase.Fill or Phase.Seal or Phase.Pour;
+    public override bool UsesItem => phase is Phase.Fill or Phase.Seal or Phase.Pour or Phase.Chase;
     public override object Detail => new { phase = phase.ToString(), lava = new[] { lava.X, lava.Y }, note };
 }
 
@@ -431,7 +483,7 @@ internal sealed class LavaFillTask(Func<RowPlan> plan) : Step
 {
     private Point lava = new(-1, -1);
     private readonly System.Collections.Generic.HashSet<Point> passed = [];
-    private int stuck, tries;
+    private int stuck, tries, pickTick;
     private string note;
 
     public override void Start(Player p)
@@ -489,9 +541,18 @@ internal sealed class LavaFillTask(Func<RowPlan> plan) : Step
             Result = "success"; note = $"filled at {lava} in {Tick / 60f:F1} s"; Nav.Log?.Invoke("lava fill: " + note); return;
         }
         if (Tick > 5400) { Result = $"fail: no lava filled in 90 s (last {lava}, {passed.Count} passed over)"; return; }
+        // Out of reach 10 s after it was picked: the next (gd_s47_1_1: lava 23 rows under the row, the navigator neither arrived
+        // nor failed, "0 passed over" at 90 s).
+        if (lava.X >= 0 && !Navigator.InReach(p, lava) && Tick - pickTick > 600)
+        {
+            passed.Add(lava);
+            note = $"passed over {lava} (out of reach for 10 s)";
+            lava = new(-1, -1);
+        }
         if (lava.X < 0 || Main.tile[lava.X, lava.Y].LiquidAmount == 0 || Main.tile[lava.X, lava.Y].LiquidType != LiquidID.Lava)
         {
             lava = Pick(p);
+            pickTick = Tick;
             stuck = 0;
             if (lava.X < 0) { Result = "fail: no lava within 80 tiles"; return; }
             Nav.Log?.Invoke($"lava fill: the lava at {lava}, pilot {p.Center / 16f}");
