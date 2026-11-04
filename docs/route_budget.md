@@ -132,6 +132,24 @@ f32 bought 50–79 Dynamite in 16 runs and threw at most one stick per descent: 
 I killed itself: the hover needs slow fall, which the route lacks. K survives, but 70 sticks open only about 100–290 rows in 58 s, about 2–4
 rows a stick against the WR's 10, and the pick then does the rest at about 1.4 rows/s. Still far slower than the WR.
 
+### Full route on real money, 2026-11-05
+
+30 runs each on the bench, zero weapon grants, luck 1, no Copper grant. Hermes Boots, Stone, Mushroom and Sand grants remain.
+
+| Round | hl_row | hl_house | home | door | Skeletron | trip 2 | summon | Wall | Product | Cheat audit |
+|---|---|---|---|---|---|---|---|---|---|---|
+| f31, old route, Copper grant | 17/27 | 6/17 | 6/6 | 6/6 | 5/6 | 5/5 | 5/5 | 2/5 | 7.4% | 0 |
+| f32, tour F | 23/30 | 14/23 | 13/14 | 13/13 | 9/13 | 8/9 | 3/8 | 2/3 | 6.7% | 0 |
+| f33, tour H + rim feed | 19/30 | 8/19 | 7/8 | 7/7 | 7/7 | 3/7 | 3/3 | 1/3 | 3.3% | 1 |
+
+The f33 audit count is `f33_s47_2`: a reload left 1 tile cell different, in `hl_row`. That run does not count; it did not kill the Wall.
+Rim feed does not pay yet: hellevator end 2,479 s median against f32's 2,513 s, and its sticks are not there for later stages.
+
+Stage ends, median (best), WR in brackets: f33 house 298 (220) [182], shop 1,214 (764) [410], hellevator 2,479 (2,078) [539], hell
+3,027 (2,580) [621], Skeletron 5,893 (3,996) [794], Wall 8,816 [979], one kill. f32: Wall 5,184 (4,989).
+
+`x_wood` has `where: surface` and is skipped when `x_webs` ends underground. hl_house failed 8 of 14 such runs against 12 of 28 where it ran.
+
 ## Fixed bench
 
 `scripts/bench_seeds.json`, chosen from 1,368 scanned worlds, 91 with a reachable bottle. Keep it fixed. Seed 47 is the regression
