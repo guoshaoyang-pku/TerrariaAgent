@@ -963,6 +963,7 @@
   }
  ],
  "reload": true,
+ "luck": 1,
  "flags": {
   "dynamite_leg": false,
   "wof_sticks": true,

@@ -134,6 +134,17 @@ public sealed class HarnessGod : ModPlayer
     public override bool FreeDodge(Player.HurtInfo info) => On;
 }
 
+/// <summary>Run setting "luck": Player.luck held at or above <see cref="Value"/> (the game's own hook, after its sources are summed).</summary>
+public sealed class HarnessLuck : ModPlayer
+{
+    public static float Value;
+
+    public override void ModifyLuck(ref float luck)
+    {
+        if (luck < Value) luck = Value;
+    }
+}
+
 /// <summary>Harness only: the Obsidian Skin buff kept on while <see cref="On"/> (harness_kit target "lava").</summary>
 public sealed class HarnessLava : ModPlayer
 {

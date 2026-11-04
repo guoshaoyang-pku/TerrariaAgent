@@ -157,7 +157,7 @@ def report(d):
     for dd in c["death_log"]:
         print("death:", json.dumps(dd))
     a = c["cheat_audit"]
-    print(f"weapon grants: {c.get('weapon_grants', 0)}")
+    print(f"weapon grants: {c.get('weapon_grants', 0)}; luck setting: {c.get('luck', 0)}")
     print(f"cheat audit: total {a['total']} over {a['instrumented_methods']} instrumented methods / {a['call_sites']} call sites;"
           f" entry counters {sum(a['entry_counters'].values())} ({len(a['entry_counters'])} helpers)")
     for k, v in a["executed_call_sites"].items():

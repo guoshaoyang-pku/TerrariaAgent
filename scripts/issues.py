@@ -155,7 +155,6 @@ def scan_run(d):
               "trip 2": [did("w_down", lambda r: True), did("w_fight", lambda r: True)],
               "summon": [did("w_fight", lambda r: True), did("w_fight", lambda r: "no boss" not in str(r.get("result")))],
               "Wall": [did("w_fight", lambda r: "no boss" not in str(r.get("result"))), did("w_fight")]}
-    out.append({"run": run, "stages": stages})
     summary = {}
     try:
         summary = json.load(open(o / "campaign.json"))
@@ -171,6 +170,7 @@ def scan_run(d):
     for e in summary.get("timeline") or []:
         if isinstance(e, dict) and e.get("rescue"):
             emit(out, run, str(e["rescue"]), "stall", "rescue", sec=30)
+    out.append({"run": run, "stages": stages, "luck": summary.get("luck", 0), "weapon": summary.get("weapon_grants", 0)})
     if summary.get("weapon_grants"):
         emit(out, run, "run", "waste", "weapon grant", count=summary["weapon_grants"], sec=600)
     audit = (summary.get("cheat_audit") or {}).get("total") or 0
@@ -244,7 +244,9 @@ def funnel(lines):
         rate = t[n][1] / t[n][0] if t[n][0] else 0.0
         prod *= rate
         out.append(f"{n} {t[n][1]}/{t[n][0]} ({rate:.0%})")
-    return " -> ".join(out) + f"; product {prod:.1%}" if any(v[0] for v in t.values()) else "no stage data in this scan"
+    luck = sorted({r["luck"] for r in lines if "luck" in r})
+    tail = f"; product {prod:.1%}; weapon grants {sum(r.get('weapon', 0) for r in lines)}; luck {luck}"
+    return " -> ".join(out) + tail if any(v[0] for v in t.values()) else "no stage data in this scan"
 
 
 def suspected(step, kind, route):

@@ -339,6 +339,7 @@ public sealed class CampaignRunner
         NoteRoute(0);
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
+        HarnessLuck.Value = job.Luck;
         // The hell house's route flags, from the start (Bag.Keep reads KitOnSurface while the surface kit is made).
         HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
         HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
@@ -1817,6 +1818,7 @@ public sealed class CampaignRunner
             life = $"{p.statLife}/{p.statLifeMax2}",
             // Coins carried at the segment's end, in copper (the Merchant moves in at 50 silver carried: wrn9 ended under it on every seed).
             purse = Purse.Copper(p),
+            luck = Math.Round(p.luck, 3),
             defense = (int)p.statDefense,
             items_gained = gained,
             items_used = used,
@@ -1979,6 +1981,7 @@ public sealed class CampaignRunner
                 log = reloads,
             },
             cheat_audit = CheatAudit.Report(),
+            luck = job.Luck,
             weapon_grants = editorGrants.Values.SelectMany(g => g).Where(g => g.weapon).Sum(g => g.n),
             editor_grants = new
             {
