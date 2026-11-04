@@ -9,13 +9,14 @@ namespace BossPilot.Campaign;
 
 /// <summary>
 /// "chest_tour": a runner who knows the map (a fixed bench seed) opens these chests in this order, for `budgetSeconds`. A stop
-/// gets twice its travel estimate, at least 6 s; once the navigator's plan is in, 1.5x the plan + 10 s, and a plan past 60 s or
-/// the time left is let go, as in DesertLootTask. Where each stop's time went is in the detail.
+/// gets twice its travel estimate, at least 6 s, or 1.6x its price + 10 s when the stop carries one ([x, y, seconds] from
+/// price_tour.py: far legs plan by windows and never report a full cost); once the navigator's plan is in, 1.5x the plan + 10 s,
+/// and a plan past the time left, or past 60 s and twice the price, is let go. Where each stop's time went is in the detail.
 /// </summary>
 internal sealed class ChestTourTask(int[][] stops, double budgetSeconds) : Step
 {
     private ChestCrawl crawl;
-    private int next, target = -1, stopTicks, stopBudget, opened, rejected;
+    private int next, target = -1, stopTicks, stopBudget, opened, rejected, price;
     private bool probed;
     private uint start, stopStart;
     private long coins0, value0, stopCoins, stopValue;
@@ -29,7 +30,7 @@ internal sealed class ChestTourTask(int[][] stops, double budgetSeconds) : Step
     {
         start = Main.GameUpdateCount;
         coins0 = Purse.Copper(p);
-        value0 = Purse.BagValue(p) + coins0;
+        value0 = Purse.BagValue(p);
         crawl = new ChestCrawl(Nav, (i, _) => i == target ? 1f : null);
         Next(p);
     }
@@ -49,7 +50,8 @@ internal sealed class ChestTourTask(int[][] stops, double budgetSeconds) : Step
             float est = Resources.TravelEstimate(Navigator.NodeOf(p), new Point(s[0], s[1])) / 25f + 2f;
             target = i;
             stopTicks = 0;
-            stopBudget = (int)Math.Clamp(est * 2 * 60, 360, 3600);
+            price = s.Length > 2 ? s[2] : 0;
+            stopBudget = (int)Math.Clamp(Math.Max(est * 2, price * 1.6f + 10f) * 60, 360, 9000);
             stopCoins = Purse.Copper(p);
             stopValue = Purse.BagValue(p);
             stopStart = Main.GameUpdateCount;
@@ -85,7 +87,7 @@ internal sealed class ChestTourTask(int[][] stops, double budgetSeconds) : Step
             probed = true;
             float planS = Nav.PlanCost / 60f + 2f;
             stopBudget = Math.Max(stopBudget, (int)((planS * 1.5f + 10f) * 60));
-            if (planS > budgetSeconds - Seconds || planS > 60f)
+            if (planS > budgetSeconds - Seconds || planS > Math.Max(60f, price * 2f))
             {
                 rejected++;
                 Done(p, at, "rejected");
@@ -108,7 +110,7 @@ internal sealed class ChestTourTask(int[][] stops, double budgetSeconds) : Step
         {
             Player p = Main.LocalPlayer;
             return new { budget_s = budgetSeconds, listed = stops.Length, reached = next, opened, rejected, seconds = Math.Round(Seconds, 1),
-                coins_gained = Purse.Copper(p) - coins0, money_gained = Purse.Copper(p) + Purse.BagValue(p) - value0, coins = Purse.Text(Purse.Copper(p)), stops = log };
+                coins_gained = Purse.Copper(p) - coins0, money_gained = Purse.BagValue(p) - value0, coins = Purse.Text(Purse.Copper(p)), stops = log };
         }
     }
 

@@ -1636,6 +1636,9 @@ public sealed class CampaignRunner
             case "chest_tour":
                 // count = the time budget in seconds; tour = this world's stops (ChestTourTask).
                 return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245);
+            case "chest_price":
+                // count = chests nearest the spawn, x = longest straight-line leg in seconds, y = blocks the planner may place.
+                return new ChestPriceTask(s.Count > 1 ? s.Count : 60, s.X ?? 120, s.Y ?? 100);
             case "loot_audit":
                 // A test, not a route step (LootAuditTask): x = columns either side of the bottle chest.
                 return new LootAuditTask(s.X ?? 250);

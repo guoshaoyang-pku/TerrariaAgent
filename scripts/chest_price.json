@@ -1,0 +1,45 @@
+{
+ "_doc": "Prices chest legs with the pilot's own planner (chest_price); no game progress. Rows feed scripts/price_tour.py.",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "wall_of_flesh",
+ "segments": [
+  {
+   "name": "price",
+   "type": "chest_price",
+   "count": 60,
+   "x": 120,
+   "y": 100,
+   "max_seconds": 3000,
+   "optional": true,
+   "attempts": 1
+  }
+ ],
+ "reload": true,
+ "luck": 1,
+ "flags": {
+  "dynamite_leg": false,
+  "wof_sticks": true,
+  "guard": true,
+  "shaft_crystals": true,
+  "hell_kit_surface": true,
+  "box_at_landing": false,
+  "short_row": false,
+  "fill_on_descent": true,
+  "wof_doll": false,
+  "runway_center": false,
+  "fast_lay": true,
+  "thick_bridge": false,
+  "site_here": false,
+  "climb_at_landing": true,
+  "descent_20": true,
+  "bridge_rise": true,
+  "shaft_on_plan": true,
+  "hell_rush": true,
+  "hellbat_wr": true,
+  "guide_wait_inside": true,
+  "run_side": true,
+  "road_mpc": true
+ }
+}

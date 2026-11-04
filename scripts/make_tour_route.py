@@ -25,13 +25,13 @@ def main():
     before, after = {}, {}
     for line in open(a.deep):
         row = json.loads(line)
-        chests = [[x, y] for x, y, is_chest in row["tour_" + a.tour]["stops_xy"] if is_chest]
+        chests = [[x, y, *price] for x, y, is_chest, *price in row["tour_" + a.tour]["stops_xy"] if is_chest]
         bottle = [row["spawn"][0] + row["bottle_dx"]]
         i = next((n for n, c in enumerate(chests) if c[0] == bottle[0]), 0)
         before[str(row["seed"])], after[str(row["seed"])] = chests[:i], chests[i + 1:]
     by["h_house"].pop("grant", None)
     by["h_house"].pop("grant_why", None)
-    t_a = {"name": "t_before", "type": "chest_tour", "tour": before, "count": max(2, a.budget // 3), "max_seconds": a.budget, "optional": True, "attempts": 1}
+    t_a = {"name": "t_before", "type": "chest_tour", "tour": before, "count": a.budget, "max_seconds": a.budget + 120, "optional": True, "attempts": 1}
     t_b = {"name": "t_after", "type": "chest_tour", "tour": after, "count": a.budget, "max_seconds": a.budget + 120, "optional": True, "attempts": 1, "checkpoint": True}
     x_dyn = dict(by["x_dynamite"], count=a.dynamite, max_seconds=300)
     x_dyn.pop("flag", None)

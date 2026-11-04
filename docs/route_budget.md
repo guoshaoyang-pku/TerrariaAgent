@@ -82,26 +82,35 @@ Spend on paper, list prices (Grenade 75 c, Bomb 3 s, Dynamite 20 s):
 | Heals, anvil, furnace | ~1 g | ~1 g |
 | **Total** | **23 g** | **16 g** |
 
-**The money is there; the old scorer looked in too thin a slice.** It counted chests within 30 tiles of two straight walks plus
-five jungle chests. Chests above the cavern hold 120–190 g per world, about 2 g each, and they also hold the WR's odd stacks:
-Recall Potions, Rope, Throwing Knives. `scripts/seed_deep.py` scores what a runner who knows the map takes in a timed tour:
-bottle first, then the best worth per added second, sold at value/5, ending with a 小退 home. Paper only: no enemies, 11 tiles/s
-across, 6 down, 4 up.
+**Correction, 2026-11-05: the first paper tour was wrong.** `seed_deep.py` priced legs as straight lines through solid ground at
+11 tiles/s and gave 33–40 g in 245 s on the bench. The pilot took 0–4 g, and the claim that a tour explains the WR's 18–32 g does not
+hold on those numbers. Its 245 s and 400 s columns below and in `bench_seeds.json` are kept only as the old score.
 
-| Runner | Seed | Old score | 245 s tour | 400 s tour |
-|---|---|---|---|---|
-| benshapiro | 331962758 | 10.3 g | 30.8 g | 65.5 g |
-| Sh00g7 | 218692056 | 8.0 g | 30.4 g | 48.8 g |
-| PsiOnyx | 151448546 | 8.5 g | 27.5 g | 54.6 g |
-| afroman | 1500122792 | 8.6 g | 26.5 g | 41.0 g |
-| tjruk | 2039337884 | 9.4 g | 17.2 g | 61.0 g |
+`chest_price` now asks the pilot's own planner for every leg between the 60 chests nearest the spawn, and `scripts/price_tour.py`
+solves the tour on those legs, bottle last (the way out is a 小退), the bottle's legs capped at 1.5x straight + 30 s (an assumption).
+Gold is sale value without the bottle. Paper now matches the runs:
 
-That is the WR's 18–32 g, so no shop-frame download is needed. The tour also brings Recall (14–21 in 245 s), usually Hermes
-Boots, an explosive and up to 5 crystals. So the Copper and Hermes Boots grants, and the Demolitionist's explosive, can come from
-the tour. Over 91 bottle-reachable worlds: median 25.2 g, 56 worlds at 23 g or more. Both plans fit, so Dynamite stays the main
-plan and Bombs a variant.
+| Seed | Paper 400 s | Tour E gold (6 runs, median) | Paper 520 s | Tour F gold (median) | Tour F Dynamite bought |
+|---|---|---|---|---|---|
+| 2219 | 19.3 | 17.7 | 21.7 | 18.4 | 2–63 |
+| 1933 | 10.9 | 10.9 | 16.6 | 16.8 | 63–78 |
+| 2487 | 15.3 | 9.4 | 16.9 | 9.1 | 0–60 |
+| 1039 | 10.2 | 10.5 | 14.5 | 15.1 | 0–88 |
+| 47 | 7.5 | 0.0 | 12.7 | 5.9 | 0–62 |
 
-The catch is the pilot: f30's `j_chests` opens a chest in several minutes. The tour needs ~15 stops in 245 s, about one per 16 s.
+No Copper grant in these runs. Earlier tours, true gold: A 0–3.8, B 0–3.5, C 0–3.2, D 0–11.3.
+
+Over the 90 worlds priced (bottle reachable, chests in the nearest 60): median 4.8 g in 245 s, 10.8 g in 400 s, 14.9 g in 520 s. Best
+10.9, 19.8 and 32.7 g. At 400 s 12 worlds reach 16 g and none 23 g; at 520 s 42 reach 16 g and 9 reach 23 g. On the five WR seeds,
+without forcing the bottle: 7–14 g in 245 s, 12–24 g in 400 s, against the 18–32 g the runners had by about 380 s.
+
+**So the money is not free on paper.** The WR's desert and jungle take 332 s. The pilot's planner, with a Copper Pickaxe and no
+boots, needs about 520 s for the same gold on most worlds, so this stage is slower than the WR on paper and has to be redesigned, not
+tuned. Mining is 43–56% of tour time. Options: boots from an early stop, a faster pick, Bombs instead of Dynamite (16 g), and a
+screen that scores real legs.
+
+The old bench was picked on the wrong score. On real legs at 400 s, 2219 ranks 2nd of 90, 2487 18th, 1933 43rd, 1039 49th; seed 47
+has no bottle chest in the nearest 60 under this count. The best at 520 s: 1088 (32.7 g), 1266 (28.8), 1652 (28.4).
 
 ## Fixed bench
 
