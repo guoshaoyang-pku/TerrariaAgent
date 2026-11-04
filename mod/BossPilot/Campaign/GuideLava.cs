@@ -594,9 +594,10 @@ internal sealed class LavaFillTask(Func<RowPlan> plan) : Step
         if (bucket < 0) { Result = "fail: no Empty Bucket"; return; }
         if (!Navigator.InReach(p, lava))
         {
-            // Stand 1-3 rows over the lava (the bucket's reach is 4 rows from the body's bottom tile).
+            // Stand 3-4 rows over the lava (the bucket's reach is 4 rows from the body's bottom tile): from 1 row up a hit knocked
+            // the pilot in (f23: 7 of 9 w_fill deaths in lava, at the edge it filled from).
             if (Nav.Goal is not BoxGoal b || b.X0 != lava.X - 2)
-                Nav.SetGoal(new BoxGoal(lava.X - 2, lava.Y - 3, lava.X + 2, lava.Y - 1));
+                Nav.SetGoal(new BoxGoal(lava.X - 2, lava.Y - 4, lava.X + 2, lava.Y - 3));
             Nav.Control(p);
             if ((Nav.Arrived || Nav.Failure != null) && ++stuck > 120)
             {

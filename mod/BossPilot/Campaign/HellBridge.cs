@@ -2161,6 +2161,20 @@ internal sealed class StubStep(string name, string what) : Step
 internal sealed class WofSiteTask(int length, bool here = false) : Step
 {
     /// <summary>Blocks in the 2-wide shaft at column c, ground to the underworld line, the route's pickaxes do not cut.</summary>
+    /// <summary>Pressure plates and Explosives within 3 columns of the 2-wide shaft at c, ground to the underworld line: a
+    /// trap the descents set off (f23_s55_4/s55_9: 10 of 54 trip-2 deaths, "proj Explosives", falling past 2205,926).</summary>
+    public static int Traps(int c)
+    {
+        int n = 0;
+        for (int y = Landmarks.GroundY(c) - 2; y < Main.UnderworldLayer; y++)
+            for (int x = c - 3; x <= c + 4; x++)
+            {
+                Tile t = Main.tile[x, y];
+                if (t.HasTile && (t.TileType == TileID.PressurePlates || t.TileType == TileID.Explosives)) n++;
+            }
+        return n;
+    }
+
     public static int Uncut(int c)
     {
         int hard = 0;
@@ -2367,7 +2381,7 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
                 var (cost, landing, row, off) = ScoreColumn(c, length, miner);
                 if (cost == float.MaxValue) continue;
                 // The surface walk (2 a column) and the shaft's uncut blocks (the hellevator stalls on them: 300 each).
-                cost += Math.Abs(c - px) * 2f + Uncut(c) * 300f;
+                cost += Math.Abs(c - px) * 2f + Uncut(c) * 300f + Traps(c) * 3000f;
                 if ((c - px) % 30 == 0) line.Append($" {c}:{row - landing:+#;-#;0}/{off}/{cost:F0}");
                 if (cost < best) { best = cost; bc = c; bl = landing; br = row; bo = off; }
             }
@@ -2388,7 +2402,7 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
                 int sd = bc >= Main.maxTilesX / 2 ? -1 : 1, st = bc + sd * 2;
                 for (int k = 0; k <= 60; k += 5) roofOff = Math.Max(roofOff, Math.Abs(Common.Tactics.DynamiteWall.Mouth(st + sd * k - 3, br, 5, br - 16, 3) - (br - 6)));
             }
-            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), landing row {bl}, bridge row {br} ({br - bl:+#;-#;0}), mouth max {bo} rows off, cost {best:F0}; with the roof over the first 60: max {roofOff} off";
+            LandingNote = $"shaft at column {bc} ({bc - px:+#;-#;0} from the pilot), traps {Traps(bc)}, landing row {bl}, bridge row {br} ({br - bl:+#;-#;0}), mouth max {bo} rows off, cost {best:F0}; with the roof over the first 60: max {roofOff} off";
             note = LandingNote;
             Console.WriteLine($"[BossPilot] wof shaft by landing: {note}; samples (column:down/off/cost){line}");
             int g0 = Landmarks.GroundY(column);
