@@ -30,6 +30,15 @@ MAKES = {"chop", "dig", "ore", "hunt", "plants"}
 SHOT_S = 0.33
 
 
+def wanted(step):
+    """What a gathering step is there to bring (the route's own words); pickups on the way are not its product."""
+    try:
+        g = next(x for x in json.load(open("scripts/campaign_wr.json"))["segments"] if x.get("name") == step)
+    except (OSError, ValueError, StopIteration):
+        return set()
+    return {g.get("item")} | set(g.get("items") or {}) | {o.capitalize() + "Ore" for o in g.get("ores") or []}
+
+
 def rows_of(path):
     for line in open(path, errors="ignore"):
         try:
@@ -79,8 +88,13 @@ def scan_trace(run, step, path, out):
 
 
 def dedup(lines):
-    """A stuck step already counted as a stall in an older scan is not waste too."""
-    return [r for r in lines if not ("sig" in r and r["kind"] == "waste" and "stuck" in r["sig"])]
+    """Older scans: a stuck step counted as a stall is not waste too; a pickup is no product."""
+    def keep(r):
+        if "sig" not in r or r["kind"] != "waste":
+            return True
+        m = re.search(r"made, never used: (\w+)", r["sig"])
+        return "stuck" not in r["sig"] and (m is None or m.group(1) in wanted(r["step"]))
+    return [r for r in lines if keep(r)]
 
 
 def scan_run(d):
@@ -129,7 +143,7 @@ def scan_run(d):
             emit(out, run, step, "waste", "shots missed", count=missed, sec=missed * SHOT_S)
         if r.get("type") in MAKES and sec > 10 and last - r.get("index", 0) >= 10:
             for it, n in (r.get("items_gained") or {}).items():
-                if n >= 10 and used_after.get(it, -1) <= r.get("index", 0):
+                if n >= 10 and it in wanted(step) and used_after.get(it, -1) <= r.get("index", 0):
                     emit(out, run, step, "waste", "made, never used: " + it, count=n, sec=sec)
     summary = {}
     try:

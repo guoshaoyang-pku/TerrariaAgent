@@ -405,6 +405,25 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     if (Nav.Failure != null && Tick - lastGoFail > 120) { lastGoFail = Tick; if (++goFails > 6) Result = "fail: cannot get onto the row: " + Nav.Failure; else GoToRow(); }
                     break;
                 }
+                // No way made onto the row: the ledger's largest hl_row stall (f26/f27: 8 attempts at 1500 s each, "go:arrived" on a
+                // stale goal 500 rows up, "dig:idle" on a platform, "pillar:air" at one column). A stale arrival plans again; two
+                // minutes with the distance to the row's start not falling ends the attempt.
+                float goLeft = Math.Abs(p.Center.X / 16f - Plan.Start) + Math.Abs(goFeet - Plan.Row);
+                if (Tick - goSeen > 5) (goBest, goBestTick, goArrived) = (float.MaxValue, Tick, Tick);
+                goSeen = Tick;
+                if (goLeft < goBest - 2f) (goBest, goBestTick) = (goLeft, Tick);
+                if (Nav.Arrived && Navigator.Grounded(p) && Tick - goArrived > 120)
+                {
+                    goArrived = Tick;
+                    digDone = true;
+                    GoToRow();
+                    break;
+                }
+                if (Tick - goBestTick > 7200)
+                {
+                    Result = $"fail: no way made onto the row in 120 s ({goLeft:F0} tiles off, {Mode})";
+                    break;
+                }
                 if (inHell && dirt && LeaveHouse(p)) break;
                 if (inHell && dirt && UseStair && Stair(p)) break;
                 if (inHell && dirt && DigDown(p)) break;
@@ -519,8 +538,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         return false;
     }
 
-    private int digTicks;
+    private int digTicks, digFeet, digFeetTick;
     private bool digDone;
+    private float goBest = float.MaxValue;
+    private int goBestTick, goArrived, goSeen = -100;
 
     /// <summary>
     /// The row's start under the hell house (the site search prefers it so): a shaft straight down beside the house,
@@ -544,6 +565,9 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         // Down to standing on the row's own cell (the shaft's floor at the row: the row is laid out of its side wall from
         // there, OnRow). A shaft of 45 rows takes a while: 2 min.
         if (feet >= row || ++digTicks > 7200) { digDone = true; return false; }
+        // Not going down (standing on something it does not dig: f27_s55_10, "dig:idle" for the whole 2 min with 9 threats about).
+        if (feet != digFeet) (digFeet, digFeetTick) = (feet, digTicks);
+        if (digTicks - digFeetTick > 300) { digDone = true; return false; }
         int px = (int)(p.Center.X / 16f);
         if (digTicks % 600 == 1) Nav.Log?.Invoke($"dig down: pilot {p.Center.X / 16f:F1},{feet} start {sx} row {row} arrived {Nav.Arrived} grounded {Navigator.Grounded(p)} goal {Nav.Goal}");
         // Walk over to the start's column along the floor the house stands on. Arrived counts: the goal box is in nodes
