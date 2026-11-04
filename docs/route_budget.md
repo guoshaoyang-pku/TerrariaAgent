@@ -82,26 +82,61 @@ Spend on paper, list prices (Grenade 75 c, Bomb 3 s, Dynamite 20 s):
 | Heals, anvil, furnace | ~1 g | ~1 g |
 | **Total** | **23 g** | **16 g** |
 
-**Rich seeds won't fund the WR's plan with the money sources we model.** Scan so far (352 worlds, `scripts/seed_scan.py`, chest
-contents and coin piles along the route, sold at value/5): median 6.4 g, 99th percentile 15.2 g, best 17.1 g. Pyramids hold at
-most 0.8 g. Only about 1 world in 100 reaches the Bomb plan's 16 g, and none reaches 23 g.
+**The money is there; the old scorer looked in too thin a slice.** It counted chests within 30 tiles of two straight walks plus
+five jungle chests. Chests above the cavern hold 120–190 g per world, about 2 g each, and they also hold the WR's odd stacks:
+Recall Potions, Rope, Throwing Knives. `scripts/seed_deep.py` scores what a runner who knows the map takes in a timed tour:
+bottle first, then the best worth per added second, sold at value/5, ending with a 小退 home. Paper only: no enemies, 11 tiles/s
+across, 6 down, 4 up.
 
-**The WR's own worlds are not rich either.** Same scorer on the five published seeds, regenerated with our kernel:
+| Runner | Seed | Old score | 245 s tour | 400 s tour |
+|---|---|---|---|---|
+| benshapiro | 331962758 | 10.3 g | 30.8 g | 65.5 g |
+| Sh00g7 | 218692056 | 8.0 g | 30.4 g | 48.8 g |
+| PsiOnyx | 151448546 | 8.5 g | 27.5 g | 54.6 g |
+| afroman | 1500122792 | 8.6 g | 26.5 g | 41.0 g |
+| tjruk | 2039337884 | 9.4 g | 17.2 g | 61.0 g |
 
-| Runner | Seed | Route money | Pyramid |
-|---|---|---|---|
-| benshapiro | 331962758 | 10.3 g | no bottle chest found |
-| tjruk | 2039337884 | 9.4 g | 0.1 g |
-| afroman | 1500122792 | 8.6 g | 0.1 g |
-| PsiOnyx | 151448546 | 8.5 g | 1.7 g |
-| Sh00g7 | 218692056 | 8.0 g | 0.3 g |
+That is the WR's 18–32 g, so no shop-frame download is needed. The tour also brings Recall (14–21 in 245 s), usually Hermes
+Boots, an explosive and up to 5 crystals. So the Copper and Hermes Boots grants, and the Demolitionist's explosive, can come from
+the tour. Over 91 bottle-reachable worlds: median 25.2 g, 56 worlds at 23 g or more. Both plans fit, so Dynamite stays the main
+plan and Bombs a variant.
 
-benshapiro held enough for 146 Dynamite and 151 Grenades by 6:30 in a world we score at 10.3 g. So the missing ~20 g is a source
-we don't model, not seed luck, and the "30 gold pyramid" caption isn't in these worlds. Either the scorer misses what runners
-sell or open, or the worlds differ between versions. Reading benshapiro's shop at full resolution, 6:00–7:00, would settle it;
-that needs a download. His world is also a usable bench: same map, known route.
+The catch is the pilot: f30's `j_chests` opens a chest in several minutes. The tour needs ~15 stops in 245 s, about one per 16 s.
 
-Until then the plan is the Bomb plan on the top seeds, and its 175-Bomb shaft is paper only.
+## Fixed bench
+
+`scripts/bench_seeds.json`, chosen from 1,368 scanned worlds, 91 with a reachable bottle. Keep it fixed. Seed 47 is the regression
+seed; its tour turned out as good as the new ones.
+
+| Seed | 245 s tour | 400 s tour | Hermes | Explosives | Recall | Crystals | Bottle dx | Jungle dx | Dungeon dx | Shaft solid rows | Runway |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2219 | 39.5 g | 62.7 g | 1 | 4 Dynamite | 20 | 3 | 276 | 731 | −1352 | 358 | 400 |
+| 1933 | 39.6 g | 60.9 g | 0 | 16 Bomb, 2 Dynamite | 31 | 2 | 320 | 747 | −1338 | 330 | 222 |
+| 2487 | 34.0 g | 63.4 g | 0 | 4 Grenade, 1 Dynamite | 25 | 4 | −525 | −1229 | 1065 | 398 | 377 |
+| 1039 | 33.1 g | 54.4 g | 0 | 5 Grenade, 3 Dynamite | 24 | 5 | −168 | −848 | 1547 | 356 | 257 |
+| 47 | 34.5 g | 67.6 g | 1 | 14 Bomb, 2 Dynamite | 40 | 5 | 405 | 722 | −1307 | 359 | 400 |
+
+Shaft: the best column within 100 tiles of spawn, against 423–530 solid rows straight down at spawn. Runway: longest open hell
+row through that area, in tiles; the Wall run needs ~175. It stands in for the Wall's mouth fit, which isn't scored directly.
+
+## Luck
+
+Route setting `"luck": 1`, the game's cap, set through the game's `ModifyLuck` hook. It is logged in every row and summary and
+is not a grant. Smoke run: rows read luck 1, weapon grants 0, audit 0.
+
+It barely matters. It changes no chest, shop price, NPC move-in or enemy spawn. What it moves, at luck 1:
+
+| Roll | Normal | Luck 1 |
+|---|---|---|
+| Heart from a kill (1 in 6) | 16.7% | 26.1% |
+| Golden Key (1 in 65) | 1.5% | 2.2% |
+| Other drops and pot Coin Portals | p | about 1.4 p |
+| Coins from a kill | one roll | better of two, always |
+| Our damage / damage taken (±15%) | mean 0 | +5% / −5% |
+| Gold critters (1 in 400) | 0.25% | 0.35% |
+
+Bones are unaffected: they drop at 97–100% already. Hearts and the 5% damage swing are the useful part, small next to seed choice,
+which moves the 245 s tour from 17 g to 48 g.
 
 ## Grants
 
@@ -112,8 +147,8 @@ Weapon grants: 0 from now on. `weapon_grants` is in each run's summary; `run_cam
 | `h_house` | 1 explosive | **Removed** |
 | `hl_down` | Grenade 116, Bomb 14, Throwing Knife 194 | **Removed** |
 | `w_sticks_check` | Dynamite 30 | **Removed** (not in the request; it is an explosive) |
-| `h_house` | Copper to 50 silver | Stays, logged. It funds shop purchases, so it reaches weapons indirectly |
-| `hl_down` | Hermes Boots | Stays, logged |
+| `h_house` | Copper to 50 silver | Stays, logged, until the tour replaces it. It funds shop purchases, so it reaches weapons indirectly |
+| `hl_down` | Hermes Boots | Stays, logged, until the tour replaces it |
 | `x_potions` | Sand 8, Mushroom 8, Stone 20 | Stays, logged; goes with `x_potions` |
 | `k_jester` | Helmet | Stays, logged; goes with the kit |
 | `w_bucket_check` | Empty Bucket | Stays, logged |

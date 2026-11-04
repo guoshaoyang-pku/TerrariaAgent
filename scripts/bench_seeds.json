@@ -1,0 +1,1332 @@
+{
+ "_doc": "Fixed bench, chosen 2026-11-05 from 1,368 scanned worlds, 91 with a reachable bottle, by scripts/seed_deep.py. Seed 47 is the regression seed. Do not change between rounds. Tours are paper: no enemies, 11 tiles/s across, 6 down, 4 up.",
+ "seeds": [
+  2219,
+  1933,
+  2487,
+  1039,
+  47
+ ],
+ "rows": [
+  {
+   "seed": 2219,
+   "spawn": [
+    2105,
+    215
+   ],
+   "bottle_dx": 276,
+   "jungle_dx": 731,
+   "dungeon_dx": -1352,
+   "same_side": true,
+   "chests": 10,
+   "money_g": 6.8,
+   "piles_g": 0,
+   "route_money_g": 4.9,
+   "boots": {
+    "HermesBoots": 1
+   },
+   "move": {
+    "Aglet": 1,
+    "LuckyHorseshoe": 1
+   },
+   "explosives": {
+    "Grenade": 4
+   },
+   "recall": 24,
+   "knives": 636,
+   "heals": 19,
+   "rope": 482,
+   "crystals_route": 0,
+   "crystals_shaft": 3,
+   "shaft": {
+    "column_dx": -65,
+    "solid_rows": 358,
+    "at_spawn": 475
+   },
+   "runway": {
+    "len": 400,
+    "row": 1040,
+    "from_dx": -265,
+    "column_dx": -65
+   },
+   "best_blast": [
+    3,
+    3,
+    0
+   ],
+   "tour_245": {
+    "gold": 39.5,
+    "stops": 17,
+    "seconds": 242,
+    "crystals": 3,
+    "held": {
+     "SandstorminaBottle": 1,
+     "Rope": 177,
+     "LesserHealingPotion": 8,
+     "RecallPotion": 20,
+     "SandBoots": 2,
+     "Dynamite": 4,
+     "HealingPotion": 20,
+     "ThrowingKnife": 25,
+     "HermesBoots": 1
+    },
+    "path": [
+     [
+      276,
+      -62
+     ],
+     [
+      259,
+      -2
+     ],
+     [
+      290,
+      64
+     ],
+     [
+      361,
+      97
+     ],
+     [
+      390,
+      184
+     ],
+     [
+      425,
+      181
+     ],
+     [
+      401,
+      285
+     ],
+     [
+      438,
+      303
+     ],
+     [
+      516,
+      298
+     ],
+     [
+      513,
+      240
+     ],
+     [
+      519,
+      156
+     ],
+     [
+      619,
+      157
+     ],
+     [
+      701,
+      200
+     ],
+     [
+      870,
+      210
+     ],
+     [
+      880,
+      195
+     ],
+     [
+      905,
+      174
+     ],
+     [
+      909,
+      166
+     ]
+    ]
+   },
+   "tour_400": {
+    "gold": 62.7,
+    "stops": 27,
+    "seconds": 395,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "Rope": 177,
+     "LesserHealingPotion": 8,
+     "RecallPotion": 30,
+     "SandBoots": 2,
+     "Dynamite": 5,
+     "HealingPotion": 20,
+     "ThrowingKnife": 142,
+     "HermesBoots": 1,
+     "AnkletoftheWind": 1
+    },
+    "path": [
+     [
+      276,
+      -62
+     ],
+     [
+      259,
+      -2
+     ],
+     [
+      290,
+      64
+     ],
+     [
+      361,
+      97
+     ],
+     [
+      390,
+      184
+     ],
+     [
+      425,
+      181
+     ],
+     [
+      401,
+      285
+     ],
+     [
+      438,
+      303
+     ],
+     [
+      516,
+      298
+     ],
+     [
+      513,
+      240
+     ],
+     [
+      519,
+      156
+     ],
+     [
+      619,
+      157
+     ],
+     [
+      701,
+      200
+     ],
+     [
+      870,
+      210
+     ],
+     [
+      880,
+      195
+     ],
+     [
+      905,
+      174
+     ],
+     [
+      909,
+      166
+     ],
+     [
+      795,
+      172
+     ],
+     [
+      779,
+      315
+     ],
+     [
+      730,
+      321
+     ],
+     [
+      716,
+      353
+     ],
+     [
+      663,
+      356
+     ],
+     [
+      569,
+      347
+     ],
+     [
+      399,
+      380
+     ],
+     [
+      175,
+      383
+     ],
+     [
+      107,
+      408
+     ],
+     [
+      -121,
+      434
+     ]
+    ]
+   }
+  },
+  {
+   "seed": 1933,
+   "spawn": [
+    2101,
+    282
+   ],
+   "bottle_dx": 320,
+   "jungle_dx": 747,
+   "dungeon_dx": -1338,
+   "same_side": true,
+   "chests": 10,
+   "money_g": 9.0,
+   "piles_g": 0,
+   "route_money_g": 3.0,
+   "boots": {},
+   "move": {
+    "AnkletoftheWind": 1
+   },
+   "explosives": {
+    "Bomb": 19,
+    "Grenade": 3,
+    "Dynamite": 1
+   },
+   "recall": 21,
+   "knives": 589,
+   "heals": 30,
+   "rope": 219,
+   "crystals_route": 0,
+   "crystals_shaft": 0,
+   "shaft": {
+    "column_dx": -30,
+    "solid_rows": 330,
+    "at_spawn": 496
+   },
+   "runway": {
+    "len": 222,
+    "row": 1040,
+    "from_dx": -167,
+    "column_dx": -30
+   },
+   "best_blast": [
+    0,
+    0,
+    1
+   ],
+   "tour_245": {
+    "gold": 39.6,
+    "stops": 18,
+    "seconds": 244,
+    "crystals": 2,
+    "held": {
+     "SandstorminaBottle": 1,
+     "ThrowingKnife": 402,
+     "RecallPotion": 31,
+     "CloudinaBottle": 1,
+     "Bomb": 16,
+     "LesserHealingPotion": 9,
+     "HealingPotion": 31,
+     "SandBoots": 1,
+     "Rope": 72,
+     "Dynamite": 2,
+     "AnkletoftheWind": 1
+    },
+    "path": [
+     [
+      35,
+      4
+     ],
+     [
+      80,
+      0
+     ],
+     [
+      249,
+      -22
+     ],
+     [
+      320,
+      -32
+     ],
+     [
+      400,
+      105
+     ],
+     [
+      333,
+      137
+     ],
+     [
+      392,
+      198
+     ],
+     [
+      396,
+      263
+     ],
+     [
+      377,
+      274
+     ],
+     [
+      835,
+      278
+     ],
+     [
+      793,
+      289
+     ],
+     [
+      792,
+      354
+     ],
+     [
+      824,
+      352
+     ],
+     [
+      881,
+      358
+     ],
+     [
+      911,
+      345
+     ],
+     [
+      917,
+      413
+     ],
+     [
+      863,
+      420
+     ],
+     [
+      819,
+      443
+     ]
+    ]
+   },
+   "tour_400": {
+    "gold": 60.9,
+    "stops": 28,
+    "seconds": 398,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "ThrowingKnife": 438,
+     "RecallPotion": 46,
+     "CloudinaBottle": 1,
+     "Bomb": 16,
+     "LesserHealingPotion": 9,
+     "HealingPotion": 42,
+     "SandBoots": 1,
+     "Rope": 72,
+     "Dynamite": 5,
+     "AnkletoftheWind": 1
+    },
+    "path": [
+     [
+      35,
+      4
+     ],
+     [
+      80,
+      0
+     ],
+     [
+      249,
+      -22
+     ],
+     [
+      320,
+      -32
+     ],
+     [
+      400,
+      105
+     ],
+     [
+      333,
+      137
+     ],
+     [
+      472,
+      144
+     ],
+     [
+      392,
+      198
+     ],
+     [
+      396,
+      263
+     ],
+     [
+      377,
+      274
+     ],
+     [
+      881,
+      275
+     ],
+     [
+      876,
+      276
+     ],
+     [
+      871,
+      300
+     ],
+     [
+      835,
+      278
+     ],
+     [
+      793,
+      289
+     ],
+     [
+      792,
+      354
+     ],
+     [
+      881,
+      358
+     ],
+     [
+      911,
+      345
+     ],
+     [
+      917,
+      413
+     ],
+     [
+      863,
+      420
+     ],
+     [
+      819,
+      443
+     ],
+     [
+      1053,
+      443
+     ],
+     [
+      1092,
+      467
+     ],
+     [
+      1215,
+      459
+     ],
+     [
+      1487,
+      446
+     ],
+     [
+      1594,
+      422
+     ],
+     [
+      1718,
+      431
+     ],
+     [
+      1872,
+      435
+     ]
+    ]
+   }
+  },
+  {
+   "seed": 2487,
+   "spawn": [
+    2105,
+    212
+   ],
+   "bottle_dx": -525,
+   "jungle_dx": -1229,
+   "dungeon_dx": 1065,
+   "same_side": true,
+   "chests": 15,
+   "money_g": 14.1,
+   "piles_g": 0,
+   "route_money_g": 9.6,
+   "boots": {},
+   "move": {
+    "CloudinaBottle": 1
+   },
+   "explosives": {
+    "Grenade": 16,
+    "Bomb": 18
+   },
+   "recall": 42,
+   "knives": 486,
+   "heals": 37,
+   "rope": 524,
+   "crystals_route": 0,
+   "crystals_shaft": 2,
+   "shaft": {
+    "column_dx": -30,
+    "solid_rows": 398,
+    "at_spawn": 446
+   },
+   "runway": {
+    "len": 377,
+    "row": 1040,
+    "from_dx": -280,
+    "column_dx": -80
+   },
+   "best_blast": [
+    2,
+    2,
+    0
+   ],
+   "tour_245": {
+    "gold": 34.0,
+    "stops": 16,
+    "seconds": 239,
+    "crystals": 4,
+    "held": {
+     "SandstorminaBottle": 1,
+     "RecallPotion": 25,
+     "Grenade": 4,
+     "Shuriken": 98,
+     "LesserHealingPotion": 13,
+     "ThrowingKnife": 328,
+     "SandBoots": 2,
+     "HealingPotion": 7,
+     "Dynamite": 1
+    },
+    "path": [
+     [
+      -62,
+      -117
+     ],
+     [
+      -90,
+      -118
+     ],
+     [
+      -525,
+      -27
+     ],
+     [
+      -438,
+      52
+     ],
+     [
+      -397,
+      121
+     ],
+     [
+      -558,
+      175
+     ],
+     [
+      -502,
+      253
+     ],
+     [
+      -669,
+      262
+     ],
+     [
+      -695,
+      266
+     ],
+     [
+      -696,
+      204
+     ],
+     [
+      -754,
+      225
+     ],
+     [
+      -766,
+      229
+     ],
+     [
+      -755,
+      279
+     ],
+     [
+      -794,
+      316
+     ],
+     [
+      -775,
+      349
+     ],
+     [
+      -772,
+      364
+     ]
+    ]
+   },
+   "tour_400": {
+    "gold": 63.4,
+    "stops": 25,
+    "seconds": 397,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "RecallPotion": 43,
+     "Grenade": 4,
+     "Shuriken": 98,
+     "LesserHealingPotion": 13,
+     "ThrowingKnife": 433,
+     "SandBoots": 2,
+     "HealingPotion": 20,
+     "Dynamite": 2
+    },
+    "path": [
+     [
+      -62,
+      -117
+     ],
+     [
+      -90,
+      -118
+     ],
+     [
+      -525,
+      -27
+     ],
+     [
+      -438,
+      52
+     ],
+     [
+      -397,
+      121
+     ],
+     [
+      -558,
+      175
+     ],
+     [
+      -502,
+      253
+     ],
+     [
+      -669,
+      262
+     ],
+     [
+      -695,
+      266
+     ],
+     [
+      -696,
+      204
+     ],
+     [
+      -658,
+      147
+     ],
+     [
+      -709,
+      170
+     ],
+     [
+      -747,
+      187
+     ],
+     [
+      -754,
+      225
+     ],
+     [
+      -766,
+      229
+     ],
+     [
+      -755,
+      279
+     ],
+     [
+      -989,
+      279
+     ],
+     [
+      -794,
+      316
+     ],
+     [
+      -775,
+      349
+     ],
+     [
+      -772,
+      364
+     ],
+     [
+      -834,
+      434
+     ],
+     [
+      -879,
+      477
+     ],
+     [
+      -897,
+      507
+     ],
+     [
+      -989,
+      405
+     ],
+     [
+      -1070,
+      446
+     ]
+    ]
+   }
+  },
+  {
+   "seed": 1039,
+   "spawn": [
+    2100,
+    310
+   ],
+   "bottle_dx": -168,
+   "jungle_dx": -848,
+   "dungeon_dx": 1547,
+   "same_side": true,
+   "chests": 11,
+   "money_g": 5.9,
+   "piles_g": 2,
+   "route_money_g": 6.6,
+   "boots": {},
+   "move": {
+    "Aglet": 2,
+    "Umbrella": 2
+   },
+   "explosives": {
+    "Grenade": 9
+   },
+   "recall": 26,
+   "knives": 739,
+   "heals": 21,
+   "rope": 517,
+   "crystals_route": 0,
+   "crystals_shaft": 4,
+   "shaft": {
+    "column_dx": -60,
+    "solid_rows": 356,
+    "at_spawn": 423
+   },
+   "runway": {
+    "len": 257,
+    "row": 1035,
+    "from_dx": 28,
+    "column_dx": 85
+   },
+   "best_blast": [
+    2,
+    2,
+    0
+   ],
+   "tour_245": {
+    "gold": 33.1,
+    "stops": 19,
+    "seconds": 244,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "Grenade": 5,
+     "Rope": 143,
+     "RecallPotion": 24,
+     "ThrowingKnife": 258,
+     "Dynamite": 3,
+     "HealingPotion": 19,
+     "SandBoots": 1
+    },
+    "path": [
+     [
+      -123,
+      2
+     ],
+     [
+      -168,
+      39
+     ],
+     [
+      -72,
+      116
+     ],
+     [
+      -73,
+      167
+     ],
+     [
+      -70,
+      176
+     ],
+     [
+      5,
+      201
+     ],
+     [
+      35,
+      208
+     ],
+     [
+      -125,
+      228
+     ],
+     [
+      -102,
+      231
+     ],
+     [
+      -194,
+      235
+     ],
+     [
+      -221,
+      237
+     ],
+     [
+      -140,
+      269
+     ],
+     [
+      -63,
+      270
+     ],
+     [
+      -338,
+      306
+     ],
+     [
+      -260,
+      347
+     ],
+     [
+      -299,
+      386
+     ],
+     [
+      -206,
+      413
+     ],
+     [
+      -204,
+      421
+     ],
+     [
+      -292,
+      517
+     ]
+    ]
+   },
+   "tour_400": {
+    "gold": 54.4,
+    "stops": 27,
+    "seconds": 384,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "Grenade": 5,
+     "Rope": 143,
+     "RecallPotion": 34,
+     "ThrowingKnife": 299,
+     "Dynamite": 5,
+     "HealingPotion": 37,
+     "SandBoots": 1,
+     "HermesBoots": 1,
+     "MagicMirror": 2,
+     "CloudinaBottle": 1
+    },
+    "path": [
+     [
+      -123,
+      2
+     ],
+     [
+      -168,
+      39
+     ],
+     [
+      -72,
+      116
+     ],
+     [
+      -73,
+      167
+     ],
+     [
+      -70,
+      176
+     ],
+     [
+      5,
+      201
+     ],
+     [
+      35,
+      208
+     ],
+     [
+      -125,
+      228
+     ],
+     [
+      -102,
+      231
+     ],
+     [
+      -194,
+      235
+     ],
+     [
+      -221,
+      237
+     ],
+     [
+      -140,
+      269
+     ],
+     [
+      -63,
+      270
+     ],
+     [
+      -338,
+      306
+     ],
+     [
+      -260,
+      347
+     ],
+     [
+      -299,
+      386
+     ],
+     [
+      -206,
+      413
+     ],
+     [
+      -204,
+      421
+     ],
+     [
+      -201,
+      469
+     ],
+     [
+      -99,
+      411
+     ],
+     [
+      0,
+      383
+     ],
+     [
+      70,
+      451
+     ],
+     [
+      219,
+      462
+     ],
+     [
+      73,
+      534
+     ],
+     [
+      371,
+      550
+     ],
+     [
+      333,
+      569
+     ],
+     [
+      362,
+      632
+     ]
+    ]
+   }
+  },
+  {
+   "seed": 47,
+   "spawn": [
+    2098,
+    227
+   ],
+   "bottle_dx": 405,
+   "jungle_dx": 722,
+   "dungeon_dx": -1307,
+   "same_side": true,
+   "chests": 9,
+   "money_g": 6.8,
+   "piles_g": 0,
+   "route_money_g": 5.2,
+   "boots": {},
+   "move": {
+    "AnkletoftheWind": 1,
+    "CloudinaBottle": 1,
+    "MagicMirror": 1
+   },
+   "explosives": {},
+   "recall": 26,
+   "knives": 518,
+   "heals": 33,
+   "rope": 332,
+   "crystals_route": 3,
+   "crystals_shaft": 0,
+   "shaft": {
+    "column_dx": -90,
+    "solid_rows": 359,
+    "at_spawn": 530
+   },
+   "runway": {
+    "len": 400,
+    "row": 1040,
+    "from_dx": -290,
+    "column_dx": -90
+   },
+   "best_blast": [
+    0,
+    0,
+    0
+   ],
+   "tour_245": {
+    "gold": 34.5,
+    "stops": 19,
+    "seconds": 245,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "ThrowingKnife": 261,
+     "Rope": 205,
+     "LesserHealingPotion": 16,
+     "RecallPotion": 40,
+     "Bomb": 14,
+     "Dynamite": 2,
+     "HealingPotion": 21,
+     "HermesBoots": 1,
+     "MagicMirror": 1,
+     "AnkletoftheWind": 1,
+     "Shuriken": 44
+    },
+    "path": [
+     [
+      405,
+      -54
+     ],
+     [
+      575,
+      50
+     ],
+     [
+      669,
+      84
+     ],
+     [
+      735,
+      86
+     ],
+     [
+      754,
+      110
+     ],
+     [
+      796,
+      83
+     ],
+     [
+      929,
+      99
+     ],
+     [
+      911,
+      128
+     ],
+     [
+      852,
+      169
+     ],
+     [
+      846,
+      171
+     ],
+     [
+      835,
+      172
+     ],
+     [
+      815,
+      255
+     ],
+     [
+      997,
+      265
+     ],
+     [
+      1038,
+      256
+     ],
+     [
+      1083,
+      264
+     ],
+     [
+      1073,
+      279
+     ],
+     [
+      1055,
+      324
+     ],
+     [
+      1099,
+      345
+     ],
+     [
+      1128,
+      342
+     ]
+    ]
+   },
+   "tour_400": {
+    "gold": 67.6,
+    "stops": 27,
+    "seconds": 397,
+    "crystals": 5,
+    "held": {
+     "SandstorminaBottle": 1,
+     "ThrowingKnife": 333,
+     "Rope": 205,
+     "LesserHealingPotion": 16,
+     "RecallPotion": 55,
+     "Bomb": 14,
+     "Dynamite": 7,
+     "HealingPotion": 33,
+     "HermesBoots": 1,
+     "MagicMirror": 1,
+     "Shuriken": 30
+    },
+    "path": [
+     [
+      405,
+      -54
+     ],
+     [
+      575,
+      50
+     ],
+     [
+      732,
+      17
+     ],
+     [
+      669,
+      84
+     ],
+     [
+      735,
+      86
+     ],
+     [
+      754,
+      110
+     ],
+     [
+      929,
+      99
+     ],
+     [
+      911,
+      128
+     ],
+     [
+      852,
+      169
+     ],
+     [
+      846,
+      171
+     ],
+     [
+      835,
+      172
+     ],
+     [
+      815,
+      255
+     ],
+     [
+      997,
+      265
+     ],
+     [
+      1038,
+      256
+     ],
+     [
+      1185,
+      208
+     ],
+     [
+      1156,
+      158
+     ],
+     [
+      1125,
+      164
+     ],
+     [
+      1083,
+      264
+     ],
+     [
+      1073,
+      279
+     ],
+     [
+      1055,
+      324
+     ],
+     [
+      1099,
+      345
+     ],
+     [
+      1128,
+      342
+     ],
+     [
+      886,
+      353
+     ],
+     [
+      926,
+      414
+     ],
+     [
+      813,
+      434
+     ],
+     [
+      809,
+      489
+     ],
+     [
+      856,
+      486
+     ]
+    ]
+   }
+  }
+ ]
+}
