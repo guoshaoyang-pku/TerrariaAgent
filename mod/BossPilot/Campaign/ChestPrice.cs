@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.ID;
 using BossPilot.Explore;
 
 namespace BossPilot.Campaign;
@@ -26,14 +27,16 @@ internal sealed class ChestPriceTask(int maxChests, double maxLegSeconds, int bl
         JumpTemplates.Use(MoveStats.From(p));
         Point spawn = Navigator.NodeOf(p);
         at.Add(spawn);
-        chests.Add(new { x = spawn.X, y = spawn.Y, value = 0L, coins = 0L, spawn = true });
+        chests.Add(new { x = spawn.X, y = spawn.Y, value = 0L, coins = 0L, bomb = false });
         var pool = Main.chest.Where(c => c != null && Main.tile[c.x, c.y].HasTile && !Chest.IsLocked(c.x, c.y) && c.y < Main.rockLayer + 150 && c.item.Any(it => it != null && !it.IsAir))
             .OrderBy(c => Math.Abs(c.x - spawn.X) + Math.Abs(c.y - spawn.Y)).Take(maxChests);
         foreach (Chest c in pool)
         {
             at.Add(new Point(c.x, c.y));
             long value = c.item.Sum(Purse.Value);
-            chests.Add(new { x = c.x, y = c.y, value, coins = 0L, spawn = false });
+            bool bomb = c.item.Any(it => it != null && !it.IsAir && ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]);
+            long coins = c.item.Where(it => it != null && it.IsACoin).Sum(Purse.Value);
+            chests.Add(new { x = c.x, y = c.y, value, coins, bomb });
         }
     }
 

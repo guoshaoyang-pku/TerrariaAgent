@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """The best chest tour on the pilot's own plans: rows from a `chest_price` step (scripts/chest_price.json), not straight lines.
 Randomised insertion over the leg matrix, from the spawn, ending anywhere (HOME seconds of 小退 back). Gold is sale value.
+The tour opens with the stops that bring an explosive and 50 silver in coin within NEED_BY seconds: the Merchant and Demolitionist
+move in by day only, on what the bag carries, and goods do not count (tours E-G: 34 of 90 runs timed out at the shop at night, 13
+never saw the Merchant). Of the openings that fit, the one with the best tour wins.
 With `--deep` (seed_deep.py rows) the bottle's chest is a stop that sells for nothing, and its legs are capped at 1.5x a straight line
 + 30 s: d_bottle goes in from above (f30: 90-137 s from the spawn) where the planner's chest goal tunnels in (seed 2219: 396 s).
     python3 scripts/price_tour.py run_dir [run_dir ...] --budget 245 400 --deep rows.jsonl --out tours.jsonl
@@ -10,7 +13,7 @@ import json
 import random
 from pathlib import Path
 
-OPEN, HOME, TRIES = 1.0, 6.0, 400
+OPEN, HOME, TRIES, NEED_BY, COINS, OPENINGS = 1.0, 6.0, 150, 200, 5000, 8
 
 
 def load(run):
@@ -38,20 +41,37 @@ def cap_bottle(chests, legs, b):
                 legs[ab] = min(legs.get(ab, 1e9), s * 1.5 + 30)
 
 
+def openings(chests, legs, bottle):
+    """Up to OPENINGS stop lists, cheapest first, that carry an explosive and COINS by NEED_BY; [[]] if none fits."""
+    near = [i for i in range(1, len(chests)) if i != bottle and legs.get((0, i), 1e9) <= NEED_BY]
+    fits = []
+    for a in near:
+        for path in [[a]] + [[a, b] for b in range(1, len(chests)) if b not in (a, bottle)]:
+            got = [chests[i] for i in path]
+            if any(c["bomb"] for c in got) and sum(c.get("coins", 0) for c in got) >= COINS and cost([0] + path, legs) <= NEED_BY:
+                fits.append((cost([0] + path, legs), path))
+    return [p for _, p in sorted(fits)[:OPENINGS]] or [[]]
+
+
 def best_tour(chests, legs, budget, rng, bottle=None):
+    best = max((one_tour(chests, legs, budget, rng, bottle, first) for first in openings(chests, legs, bottle)), key=lambda t: t[1])
+    return best
+
+
+def one_tour(chests, legs, budget, rng, bottle, first):
     worth = [0 if i == bottle else c["value"] for i, c in enumerate(chests)]
-    start = [0] if bottle is None else [0, bottle]
+    start = [0] + first + ([] if bottle is None else [bottle])
     last = 0 if bottle is None else 1  # the bottle ends the tour: its way out is d_bottle's 小退, not a leg
     best, best_gold = start, 0
     for _ in range(TRIES):
-        path, gold, spent = list(start), 0, cost(start, legs)
+        path, gold, spent = list(start), sum(worth[i] for i in first), cost(start, legs)
         noise = {i: rng.uniform(0.6, 1.4) for i in range(len(chests))}
         while True:
             pick = None
             for n in range(1, len(chests)):
                 if n in path or worth[n] <= 0:
                     continue
-                for k in range(1, len(path) + 1 - last):
+                for k in range(1 + len(first), len(path) + 1 - last):
                     d = cost(path[:k] + [n] + path[k:], legs) - spent
                     if spent + d + HOME <= budget and (pick is None or worth[n] * noise[n] / max(d, 0.5) > pick[0]):
                         pick = (worth[n] * noise[n] / max(d, 0.5), n, k, d)

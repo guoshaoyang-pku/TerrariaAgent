@@ -30,7 +30,9 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     // `segLimit` is the throw count at which the current stretch's chain ends.
     private bool Placed => budget != int.MaxValue;
     private bool Spent => thrown >= (Placed ? segLimit : budget);
-    private bool navMode, navStarted, needGoal;
+    private bool navMode, navStarted, needGoal, slotted;
+    /// <summary>Route flag "chain_first": a stock of 20+ sticks starts its chain at the top and spends it all, as the WR does; the navigator takes over after.</summary>
+    public static bool ChainFirst;
     /// <summary>The navigator is descending (no dynamite chain live): a crystal detour may take the controls.</summary>
     public bool Navigating => navMode;
     private int segLimit;
@@ -148,6 +150,13 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             Result = "success";
             return;
         }
+        // Bought sticks land in any slot; the chain throws from the kit's (f32: 76 held, none thrown in 26 descents).
+        if (!slotted)
+        {
+            slotted = true;
+            int held = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite);
+            if (held >= 0 && held != Kit.DynamiteSlot) (p.inventory[held], p.inventory[Kit.DynamiteSlot]) = (p.inventory[Kit.DynamiteSlot], p.inventory[held]);
+        }
         // A budget of what is held (a campaign that could buy few or none): spent means the navigator goes on down.
         if (!Spent && p.inventory[Kit.DynamiteSlot].stack <= 0)
         {
@@ -196,7 +205,17 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         // a stretch where the pickaxe is slowest per stick; the chain's pilot logic is the unbudgeted one.
         if (Placed)
         {
-            if (!navStarted) { navStarted = true; navMode = true; needGoal = true; }
+            if (!navStarted)
+            {
+                navStarted = true;
+                navMode = needGoal = !ChainFirst || budget < 20;
+                if (!navMode)
+                {
+                    segLimit = budget;
+                    holeX = p.Center.X;
+                    idle = 0;
+                }
+            }
             if (!navMode && Spent && live == 0) { navMode = true; needGoal = true; }
             if (navMode)
             {
