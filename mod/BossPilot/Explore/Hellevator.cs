@@ -31,8 +31,15 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     private bool Placed => budget != int.MaxValue;
     private bool Spent => thrown >= (Placed ? segLimit : budget);
     private bool navMode, navStarted, needGoal, slotted;
-    /// <summary>Route flag "chain_first": a stock of 20+ sticks starts its chain at the top and spends it all, as the WR does; the navigator takes over after.</summary>
+    /// <summary>
+    /// Route flag "chain_first": a stock of 20+ sticks is spent from the surface before the navigator goes down. The chain's hover needs
+    /// slow fall, which the route lacks (hi runs: 65 deaths in 13 descents, the pilot back at the hole on the fuse's last ticks), so
+    /// the pilot stays up: three sticks at the feet, 12 columns off until they blow, then back to the rim to feed the shaft from there.
+    /// </summary>
     public static bool ChainFirst;
+    private enum Rim { Off, Prime, Clear, Back, Feed }
+    private Rim rim;
+    private int rimSide, rimTicks, rimMisses;
     /// <summary>The navigator is descending (no dynamite chain live): a crystal detour may take the controls.</summary>
     public bool Navigating => navMode;
     private int segLimit;
@@ -214,7 +221,14 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
                     segLimit = budget;
                     holeX = p.Center.X;
                     idle = 0;
+                    rim = Rim.Prime;
+                    rimSide = OpenSide(p);
                 }
+            }
+            if (rim != Rim.Off)
+            {
+                RimStep(p, feet, live);
+                return;
             }
             if (!navMode && Spent && live == 0) { navMode = true; needGoal = true; }
             if (navMode)
@@ -503,6 +517,86 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     /// below the feet (up to 80, ending at a cave 4+ rows tall or rock the pick cannot cut) where the
     /// pickaxe's estimated time per stick saved beats a bar that falls as the descent goes on.
     /// </summary>
+    private void RimStep(Player p, int feet, int live)
+    {
+        rimTicks++;
+        float off = (p.Center.X - holeX) / 16f;
+        p.controlLeft = p.controlRight = p.controlJump = false;
+        state = "rim:" + rim;
+        switch (rim)
+        {
+            case Rim.Prime:
+                if (thrown >= 3)
+                {
+                    rim = Rim.Clear;
+                    rimTicks = 0;
+                }
+                else if (p.itemAnimation == 0 && rimTicks % 30 == 1)
+                {
+                    p.selectedItem = Kit.DynamiteSlot;
+                    Navigator.Aim(new Point((int)(holeX / 16f), feet + 1));
+                    p.controlUseItem = true;
+                    thrown++;
+                }
+                break;
+            case Rim.Clear:
+                if (Math.Abs(off) < 12f)
+                {
+                    (rimSide > 0 ? ref p.controlRight : ref p.controlLeft) = true;
+                    if (Math.Abs(p.velocity.X) < 0.2f && Navigator.Grounded(p) && rimTicks % 20 == 0) p.controlJump = true;
+                }
+                if (live == 0 && rimTicks > 60)
+                {
+                    rim = Rim.Back;
+                    rimTicks = 0;
+                }
+                break;
+            case Rim.Back:
+                // To the crater's lip: the last floor a step short of the open column.
+                int next = (int)(p.Center.X / 16f) - rimSide * 2;
+                if (FloorAt(next, feet) - feet > 8 || Math.Abs(off) < 2.5f || rimTicks > 420)
+                {
+                    rim = Rim.Feed;
+                    rimTicks = 0;
+                    Nav.Log?.Invoke($"rim at {p.Center / 16f}, {off:F1} columns from the hole");
+                }
+                else (rimSide > 0 ? ref p.controlLeft : ref p.controlRight) = true;
+                break;
+            case Rim.Feed:
+                Brake(p);
+                if (thrown >= segLimit || rimMisses > 240 || p.inventory[Kit.DynamiteSlot].stack <= 0)
+                {
+                    if (live > 0) break;
+                    Nav.Log?.Invoke($"rim done: {thrown} thrown, {rimMisses} ticks without an aim");
+                    rim = Rim.Off;
+                    budget = segLimit = thrown;
+                    navMode = needGoal = true;
+                    break;
+                }
+                if (p.itemAnimation > 0 || Tick - lastThrow < Period) break;
+                p.selectedItem = Kit.DynamiteSlot;
+                float a = BestAim(p, holeX, out Vector2 at);
+                if (float.IsNaN(a))
+                {
+                    rimMisses++;
+                    break;
+                }
+                Vector2 aim = StickSim.AimPoint(p.Center, a);
+                Main.mouseX = (int)(aim.X - Main.screenPosition.X);
+                Main.mouseY = (int)(aim.Y - Main.screenPosition.Y);
+                p.controlUseItem = true;
+                thrown++;
+                lastThrow = Tick;
+                break;
+        }
+    }
+
+    private static void Brake(Player p)
+    {
+        if (p.velocity.X > 0.3f) p.controlLeft = true;
+        else if (p.velocity.X < -0.3f) p.controlRight = true;
+    }
+
     private int? PlanStretch(Player p, int feet)
     {
         // The chain's start is a hover jump out of the box: it needs the headroom (not a tunnel).
