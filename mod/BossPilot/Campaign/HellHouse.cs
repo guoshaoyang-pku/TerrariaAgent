@@ -37,6 +37,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     private enum Phase { Site, Shell, Craft, Unshell, Build, Spawn, Vent, Recall, Walk, Plug, Done }
     private Phase phase;
     private TaskExec sub;
+    /// <summary>w_down and w_hell walk in a sub-task: road_mpc saw no search in either (f27/f28: 233 hits, 0 searches).</summary>
+    public override Navigator WalkNav => sub is { Result: null } ? sub.WalkNav : Nav;
     private readonly List<(int item, int count)> needs = [];
     private int x0 = -1, f, phaseTicks, wallItem, walks, descents, toRow, blockTicks, doorTicks;
     private bool ventByDoor;

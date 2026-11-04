@@ -419,15 +419,37 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     GoToRow();
                     break;
                 }
-                if (Tick - goBestTick > 7200)
+                // Recovery before giving up (f28: 7 runs ended here, 6 on a pillar that would not rise): another column, then the
+                // navigator's own way with no pillar or shaft of ours, then the attempt ends. 60 s each.
+                if (Tick - goBestTick > 3600)
                 {
-                    Result = $"fail: no way made onto the row in 120 s ({goLeft:F0} tiles off, {Mode})";
+                    goBest = float.MaxValue;
+                    goBestTick = Tick;
+                    goRecoveries++;
+                    Nav.Log?.Invoke($"no way onto the row ({goLeft:F0} tiles off, {Mode}): recovery {goRecoveries}");
+                    if (goRecoveries == 1)
+                    {
+                        if (pillarX >= 0) pillarBan.Add(pillarX);
+                        pillarX = -1;
+                        digDone = true;
+                        GoToRow();
+                        break;
+                    }
+                    if (goRecoveries == 2)
+                    {
+                        pillarX = -1;
+                        digDone = true;
+                        noPillar = true;
+                        GoToRow();
+                        break;
+                    }
+                    Result = $"fail: no way made onto the row ({goLeft:F0} tiles off, {Mode})";
                     break;
                 }
                 if (inHell && dirt && LeaveHouse(p)) break;
                 if (inHell && dirt && UseStair && Stair(p)) break;
                 if (inHell && dirt && DigDown(p)) break;
-                if (inHell && dirt && PillarUp(p)) break;
+                if (inHell && dirt && !noPillar && PillarUp(p)) break;
                 Nav.Control(p);
                 if (phaseTicks > 120000) Result = "fail: cannot get onto the row: timeout";
                 else if (Nav.Failure != null && Tick - lastGoFail > 120)
@@ -541,7 +563,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int digTicks, digFeet, digFeetTick;
     private bool digDone;
     private float goBest = float.MaxValue;
-    private int goBestTick, goArrived, goSeen = -100;
+    private int goBestTick, goArrived, goSeen = -100, goRecoveries;
+    private bool noPillar;
+    private readonly List<int> pillarBan = [];
+    private bool PillarBanned(int x) => pillarBan.Exists(b => Math.Abs(b - x) <= 3);
 
     /// <summary>
     /// The row's start under the hell house (the site search prefers it so): a shaft straight down beside the house,
@@ -921,6 +946,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     foreach (int x in d == 0 ? new[] { px } : new[] { px - d, px + d })
                     {
                         if (atLanding || Math.Abs(feet0 - row) > 40 || feet0 <= row) break;
+                        if (PillarBanned(x)) continue;
                         if (!Hard(x, feet0) || !Hard(x + 1, feet0)) continue;
                         bool clear = true;
                         for (int y = row - 2; y < feet0 && clear; y++)
@@ -933,6 +959,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                     }
             for (int x = Plan.X0 + 2; x <= Plan.X1 - 3 && !atLanding; x++)
             {
+                if (PillarBanned(x)) continue;
                 int floor = -1;
                 for (int y = row; y <= row + 50; y++)
                 {

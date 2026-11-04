@@ -145,6 +145,14 @@ def scan_run(d):
             for it, n in (r.get("items_gained") or {}).items():
                 if n >= 10 and it in wanted(step) and used_after.get(it, -1) <= r.get("index", 0):
                     emit(out, run, step, "waste", "made, never used: " + it, count=n, sec=sec)
+    def did(step, ok=lambda r: str(r.get("result", "")) == "success"):
+        return any(r["segment"] == step and ok(r) for r in rows)
+    stages = {"hl_row": [did("hl_row", lambda r: True), did("hl_row")],
+              "Skeletron": [did("k_fight", lambda r: True), did("k_fight")],
+              "trip 2": [did("w_down", lambda r: True), did("w_fight", lambda r: True)],
+              "summon": [did("w_fight", lambda r: True), did("w_fight", lambda r: "no boss" not in str(r.get("result")))],
+              "Wall": [did("w_fight", lambda r: "no boss" not in str(r.get("result"))), did("w_fight")]}
+    out.append({"run": run, "stages": stages})
     summary = {}
     try:
         summary = json.load(open(o / "campaign.json"))
@@ -217,6 +225,22 @@ def fold(lines, batch, prev_median):
     return sorted(issues.values(), key=lambda i: -i["cost"]), median, len(runs)
 
 
+def funnel(lines):
+    """Reached and passed per stage, with the rate of each and their product: the stage that limits kills."""
+    names = ["hl_row", "Skeletron", "trip 2", "summon", "Wall"]
+    t = {n: [0, 0] for n in names}
+    for r in lines:
+        for n, (a, b) in (r.get("stages") or {}).items():
+            t[n][0] += a
+            t[n][1] += b
+    out, prod = [], 1.0
+    for n in names:
+        rate = t[n][1] / t[n][0] if t[n][0] else 0.0
+        prod *= rate
+        out.append(f"{n} {t[n][1]}/{t[n][0]} ({rate:.0%})")
+    return " -> ".join(out) + f"; product {prod:.1%}" if any(v[0] for v in t.values()) else "no stage data in this scan"
+
+
 def suspected(step, kind, route):
     typ = next((g.get("type") for g in route.get("segments", []) if g.get("name") == step), None)
     src = (ROOT / "mod/BossPilot/Campaign/CampaignRunner.cs").read_text(errors="ignore")
@@ -233,7 +257,7 @@ def suspected(step, kind, route):
     return f"{typ or '?'} -> {cls or '?'} ({', '.join(where) or 'not found'}); {extra}".rstrip("; ")
 
 
-def write(batch, issues, prev, runs, route, threshold):
+def write(batch, issues, prev, runs, route, threshold, line=""):
     OUT.mkdir(exist_ok=True)
     old = {i["sig"]: i for i in prev}
     for i in issues:
@@ -242,7 +266,7 @@ def write(batch, issues, prev, runs, route, threshold):
         i["was"] = o["cost"] if o else None
     fixed = [o for s, o in old.items() if s not in {i["sig"] for i in issues} and o["cost"] >= threshold]
     human = json.load(open(OUT / "human.json")) if (OUT / "human.json").exists() else []
-    w = [f"# Issues: {batch} ({runs} runs)", "", "Cost = seconds + 0.5 x life, summed over the batch. Sorted by cost.", "",
+    w = [f"# Issues: {batch} ({runs} runs)", "", "Funnel: " + line, "", "Cost = seconds + 0.5 x life, summed over the batch. Sorted by cost.", "",
          "| # | signature | cost | sec | life | count | runs | vs last |", "|---|---|---|---|---|---|---|---|"]
     top = [i for i in issues if i["cost"] >= threshold]
     for n, i in enumerate(top, 1):
@@ -293,7 +317,9 @@ def main():
         prev, _, _ = fold(load([OUT / "raw" / f"{a.prev}.jsonl"]), a.prev, prev_median)
     issues, median, runs = fold(lines, batch, prev_median)
     route = json.load(open(ROOT / "scripts/campaign_wr.json"))
-    top = write(batch, issues, prev, runs, route, a.threshold)
+    line = funnel(lines)
+    print("Funnel:", line)
+    top = write(batch, issues, prev, runs, route, a.threshold, line)
     for s, v in median.items():
         base.setdefault(s, []).append(round(v, 1))
     base_file.write_text(json.dumps(base, indent=0))

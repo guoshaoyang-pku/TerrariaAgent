@@ -33,6 +33,9 @@ internal abstract class TaskExec
     /// <summary>What the pilot is doing, for the trace: the navigator's mode unless the task works on its own.</summary>
     public virtual string Mode => Nav.Mode;
 
+    /// <summary>The navigator doing the walking now: a sub-task's when the task runs one.</summary>
+    public virtual Navigator WalkNav => Nav;
+
     public static TaskExec Create(ExploreTask t) => t.Type switch
     {
         "landmark" => new LandmarkTask(t.Target),

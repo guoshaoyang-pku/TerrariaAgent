@@ -19,6 +19,7 @@ namespace BossPilot.Campaign;
 internal sealed class DungeonBonesTask(int count, int row) : Step
 {
     private TaskExec sub;
+    public override Navigator WalkNav => sub is { Result: null } ? sub.WalkNav : Nav;
     private bool hunting;
     private int bones0, kills0, rooms, quietTicks, lastKills, lastBones, failures;
     private readonly List<object> log = [];

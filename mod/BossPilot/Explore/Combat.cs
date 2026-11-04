@@ -232,7 +232,7 @@ internal sealed class Combat
         if (Road && RoadMpc.V2 && task.Nav.Walking) return false;
         if (Road && !RoadMpc.V2)
         {
-            stillTicks = Math.Abs(p.velocity.X) < 1.2f || task.UsesItem || task.Nav.ItemBusy ? stillTicks + 1 : 0;
+            stillTicks = Math.Abs(p.velocity.X) < 1.2f || task.UsesItem || task.WalkNav.ItemBusy ? stillTicks + 1 : 0;
             if (stillTicks < 20) return false;
         }
         // Under water with half the breath gone the navigator's drown reflex has the controls (wading counts as standing:
@@ -898,7 +898,7 @@ internal sealed class Combat
         Item w = p.inventory[Kit.BowSlot];
         road.ShotDamage = p.GetWeaponDamage(w) + (Thrown(w) || p.ChooseAmmo(w) == null ? 0 : p.GetWeaponDamage(p.ChooseAmmo(w)));
         road.UseTime = Math.Max(1, w.useTime);
-        dodging = road.Apply(p, task.Nav, Threats);
+        dodging = road.Apply(p, task.WalkNav, Threats);
     }
 
     /// <summary>
