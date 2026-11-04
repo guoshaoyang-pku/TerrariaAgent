@@ -26,7 +26,7 @@ def main():
     lines = ["# Recorded runs, 2026-11-04", "",
              "Fresh full runs of the Classic WR route (scripts/campaign_wr.json, hell kit and Hermes Boots as logged grants), rendered h264 with fights at 1x and travel at 16x.",
              "**legal**: the normal rules (4 reloads a step). **debug**: BOSSPILOT_DEBUG_RELOADS=20, 20 reloads a step: a debug pass to see whether the route gets through at all, not a legal run.",
-             "Times are on the video (h:mm:ss); game time is in the picture's status line.", ""]
+             "Times are on the video (h:mm:ss). The clock in the picture's status line restarts at each reload (each reload is a new server process, a new recording part).", ""]
     for j in sorted(out.glob("*.json")):
         d = json.loads(j.read_text())
         name = j.stem
