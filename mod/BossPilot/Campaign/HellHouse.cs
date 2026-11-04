@@ -274,6 +274,17 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
 
     /// <summary>The built house's door: column and top row (a door's placement origin), and which way is out. On the
     /// row: the front door, onto the row.</summary>
+    /// <summary>
+    /// Route flag run_side: the door the fight runs out of, on the house's side away from where the Wall comes (NPC.SpawnWOF
+    /// steps from the Guide's death away from the world's center: the house right of the center, the Wall from the right).
+    /// wi s47_7/s55_2: the house over the center line, the row ran toward the Wall, the run 17-31 tiles; the front door
+    /// otherwise.
+    /// </summary>
+    public static bool RunSide;
+    public static (int x, int top, int outDir)? FightDoor => House is not Point h ? null
+        : !RunSide ? Door
+        : h.X + 4.5f >= Main.maxTilesX / 2 ? (h.X, h.Y - 3, -1) : (h.X + 9, h.Y - 3, 1);
+
     public static (int x, int top, int outDir)? Door => House is not Point h ? null
         : RowSide != 0 ? (RowSide > 0 ? h.X + 9 : h.X, h.Y - 3, RowSide)
         : (Main.spawnTileX < h.X + 5 ? h.X : h.X + 9, h.Y - 3, Main.spawnTileX < h.X + 5 ? -1 : 1);

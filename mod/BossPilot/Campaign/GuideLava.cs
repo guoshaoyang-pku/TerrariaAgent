@@ -114,7 +114,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         if (Main.wofNPCIndex >= 0)
         {
             // The fight keeps to the row in front of the house (the room behind the door holds the lava).
-            if (HellHouseTask.Door is (int fdx, _, int fout) && plan() is RowPlan fr)
+            if (HellHouseTask.FightDoor is (int fdx, _, int fout) && plan() is RowPlan fr)
             {
                 int near = fdx + fout * 2, far = fr.Start + fout * 300;
                 far = Math.Clamp(far, fr.X0, fr.X1);
@@ -283,7 +283,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 // From outside the front door into the room's first cell: the lava runs over the floor to the Guide, the
                 // door shuts on it, and the pilot steps off along the row (wm_s47_2 / wn_s47_3: poured from inside, it ran
                 // out of the open door onto the start cell, and the fight began there at 102/160 life, dead in 6-13 s).
-                if (HellHouseTask.Door is not (int dx, int top, int outDir)) { Result = "fail: no front door"; return; }
+                if (HellHouseTask.FightDoor is not (int dx, int top, int outDir)) { Result = "fail: no front door"; return; }
                 int lb = Bag.Find(p, it => it.type == ItemID.LavaBucket);
                 if (lb >= 0 && !poured)
                 {
@@ -417,7 +417,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     /// </summary>
     private bool Seal(Player p, NPC g, RowPlan r)
     {
-        if (HellHouseTask.Door is not (int dx, int top, int outDir)) return true;
+        if (HellHouseTask.FightDoor is not (int dx, int top, int outDir)) return true;
         if (phaseTicks > 3600) { Nav.Log?.Invoke("guide_lava: seal given up"); return true; }
         Point? door = null, next = null;
         for (int x = dx - 1; x <= dx + 1 && door == null; x++)

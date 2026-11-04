@@ -1573,6 +1573,40 @@ public sealed class CampaignRunner
                     return new HellBridgeTask(len, hellRow, 0, headroom: 8, dirt: true, inHell: true);
                 }
                 // The dynamite Wall of Flesh's dirt row from where the hellevator left the pilot (hellRow once laid).
+                // Flag run_side: 180 walkable cells out of the fight door (HellHouseTask.FightDoor) before the summon, else a 185-cell
+                // runway laid there at the house floor's height, the run plan from then on (wi s47_7/s55_2: 17-31 tiles of run).
+                HellHouseTask.RunSide = job.Flags.GetValueOrDefault("run_side");
+                if (HellHouseTask.RunSide && s.Target == null && HellHouseTask.FightDoor is (int rdx, int rtop, int rdir) && HellHouseTask.House is Point rh)
+                {
+                    int ry = rh.Y, walk = 0;
+                    RowPlan cur0 = hellRow ?? WofRow.Last;
+                    // The laid row's own heights where it runs (it steps off the house floor's level: rs_s47_3 "19 walkable"
+                    // along the floor's row, a kill state's row laid again, dead in w_row 3 of 3), a step of 1 either way.
+                    for (int k = 1; k <= 200; k++)
+                    {
+                        int x = rdx + rdir * k, y = cur0 != null && x >= cur0.X0 && x <= cur0.X1 ? cur0.RowAt(x) : ry;
+                        bool ok = false;
+                        for (int yy = y - 1; yy <= y + 1 && !ok; yy++)
+                            ok = (Navigator.SolidTile(x, yy) || Main.tile[x, yy].HasTile && TileID.Sets.Platforms[Main.tile[x, yy].TileType])
+                                && !Navigator.SolidTile(x, yy - 1) && !Navigator.SolidTile(x, yy - 2) && !Navigator.SolidTile(x, yy - 3);
+                        if (!ok) break;
+                        walk = k;
+                    }
+                    // The laid row reaching 150+ out of the door on that side: it stays (w_row lays its gaps); a new runway only
+                    // where the row runs the other way.
+                    int reach = cur0 == null ? 0 : rdir > 0 ? cur0.X1 - rdx : rdx - cur0.X0;
+                    if (walk < 180 && reach >= 150)
+                        Console.WriteLine($"[BossPilot] campaign: run side: {walk} walkable cells out of the fight door {rdx} toward {rdir}; the row reaches {reach}, its gaps laid");
+                    else if (walk < 180)
+                    {
+                        int st = rdx + rdir, ln = 185;
+                        hellRow = new RowPlan { Row = ry, Start = st, X0 = Math.Min(st, st + rdir * ln), X1 = Math.Max(st, st + rdir * ln), ThrowX = st + rdir * (ln + 2) };
+                        WofRow.Last = hellRow;
+                        Console.WriteLine($"[BossPilot] campaign: run side: {walk} walkable cells out of the fight door {rdx} toward {rdir} (house {rh.X}, center {Main.maxTilesX / 2}); a {ln}-cell runway from {st} at row {ry}");
+                        return new HellBridgeTask(ln, hellRow, 0, headroom: 8, dirt: true, inHell: true);
+                    }
+                    Console.WriteLine($"[BossPilot] campaign: run side: {walk} walkable cells out of the fight door {rdx} toward {rdir}");
+                }
                 return WofRow.Task(p, s.Length > 0 && s.Length < 1000 ? s.Length : 160, hellRow);
             case "doll":
                 return new DollTask(() => hellRow);
