@@ -258,12 +258,13 @@
   {
    "name": "x_wood",
    "type": "chop",
-   "count": 116,
+   "count": 250,
    "max_seconds": 600,
    "optional": true,
    "attempts": 1,
    "where": "surface",
-   "_why": "Wood the bag needs from here to the Wall of Flesh: hell house walls 8 (32 Wood Walls), Work Bench 10, Wooden Chair 4, 2 Wooden Doors 12, Torch 1, Bed 15, Sawmill 10, Loom 12 = 72; w_bench 10 and w_door 6 later = 88 in all; +20% = 106, plus the Wooden Hammer 8 for natural walls (+20%: 10) = 116"
+   "_why": "Wood the bag needs from here to the Wall of Flesh: hell house walls 8 (32 Wood Walls), Work Bench 10, Wooden Chair 4, 2 Wooden Doors 12, Torch 1, Bed 15, Sawmill 10, Loom 12 = 72; w_bench 10 and w_door 6 later = 88 in all; +20% = 106, plus the Wooden Hammer 8 for natural walls (+20%: 10) = 116",
+   "_why_count": "250 (was 116, a count held): f22 s308 held 116+ from h_wood, skipped the step, then x_kit_* and hl_house came up 102-132 Wood short (hl_house failed on 3 of 10)"
   },
   {
    "name": "x_mush",

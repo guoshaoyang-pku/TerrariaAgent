@@ -16,6 +16,12 @@ PHASES = [("opening", "o_"), ("desert", "d_"), ("house", "h_"), ("jungle", ("g_g
 WR = {"hell": 48.2 * 60 - 13 * 60 - 16.5 * 60, "skeletron": 13 * 60, "wof": 16.5 * 60}
 
 
+def Shield(r):
+    """k_dloot got the Cobalt Shield: its own "got" list (the shield is worn at once, so it is not in items_gained)."""
+    d = r.get("detail") if isinstance(r.get("detail"), dict) else {}
+    return "CobaltShield" in (r.get("items_gained") or {}) or "Cobalt Shield" in (d.get("got") or [])
+
+
 def phase(seg):
     if seg in ("k_bones", "k_home2"):
         return "bones"
@@ -151,13 +157,13 @@ def main():
             if not any(r["segment"] == "k_dloot" for r in rows):
                 continue
             dl += 1
-            has = any("CobaltShield" in (r.get("items_gained") or {}) for r in rows if r["segment"] == "k_dloot")
+            has = any(Shield(r) for r in rows if r["segment"] == "k_dloot")
             trip2 = [r for r in rows if r["segment"].startswith("w_")]
             if trip2:
                 shield[has][0] += 1
                 shield[has][1] += sum(r.get("deaths", 0) for r in trip2)
         if dl:
-            got = sum(1 for name, rows, summ, out in runs(tag) if any("CobaltShield" in (r.get("items_gained") or {}) for r in rows if r["segment"] == "k_dloot"))
+            got = sum(1 for name, rows, summ, out in runs(tag) if any(Shield(r) for r in rows if r["segment"] == "k_dloot"))
             print(f"   Cobalt Shield: {got} of {dl} runs that ran k_dloot; trip-2 deaths per run with it {shield[True][1] / max(1, shield[True][0]):.1f} ({shield[True][0]} runs), "
                   f"without {shield[False][1] / max(1, shield[False][0]):.1f} ({shield[False][0]} runs)")
         print(f"   deaths by phase: {dict(deaths)}")
