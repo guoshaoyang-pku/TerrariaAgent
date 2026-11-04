@@ -16,3 +16,11 @@ Answers:
 4. Between 944.0 and 969.7 the box differs in: the roof-cell tile (empty → filled), the door (open-looking → thin/closed). He is on the surface 946–969, so the tile must have been placed before 945.9 (during 944.2–945.5) or by something else; I cannot see the placement. The Guide stays in the left room throughout. After R4 (970.5–972) the Guide burns (lava) and the box is flooded, as in wof/reference.md.
 
 So the open-door hypothesis is **not proven**: the gap in the roof cell at the shaft base is an equal candidate (CheckRoom fails on a hole, and a Sand Block fills it). A kernel test should vary both: door open/closed, and that one roof cell present/absent.
+
+## Addendum: the roof cell up close (frames/24, 3x nearest-neighbour)
+
+- **Where it is:** one tile in the roof row, between the end of the left room's roof (tan wood-like blocks) and the start of the alcove's thin platform roof (same row, diagonal brace under it). The shaft stands on the left room's roof, immediately **left** of this cell, so the cell is not the shaft base itself.
+- **(1) Under it:** air. The left room's right wall post with the torch is one tile to the left; the bed is further right and lower. At 944.0 the player stands in the alcove below the cell, so there is no furniture, platform or banner directly under it.
+- **(2) R4 tile:** it is in the **roof row itself** (969.7, 970.0, 970.3), not one row up. It is small (about one tile, ~25 px at 3x vs 45 px for the held-item icon) with a light corner, so it looks like a thin or partial tile. Colour is sand/platform-yellow; I cannot tell Sand Block from Wood Platform. It does not fall in 970.0-970.3, which a loose Sand Block over air would do **[med]**.
+- **(3) R3:** the cursor with the yellow held-item icon is on the roof cell at 944.0 and again at 944.6; at 944.3 a small sand-coloured sprite with dust sits in the cell (just placed or landing). The item name 沙块 appears at 944.6 (slot switched to Sand Block). From 944.8 he is in the shaft with the cursor at the door/shaft top, and the square above the shaft is the cursor icon, not a tile. So the sand is aimed at the roof cell, not the shaft top; a resting tile is **not visible** after 944.3 in this crop **[low]**.
+- **(4)** Yes to both: the alcove platform is in the same row directly right of the cell, and the left room's roof ends directly left of it.
