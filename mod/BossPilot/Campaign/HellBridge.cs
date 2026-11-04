@@ -2263,13 +2263,20 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
         return (best, br, bo);
     }
 
+    /// <summary>The floor a shaft at columns c, c+1 lands on from row `from`: through the rock, then down the open air.</summary>
+    internal static int Landing(int c, int from)
+    {
+        int y = from;
+        while (y < Main.maxTilesY - 20 && Navigator.SolidTile(c, y)) y++;
+        while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
+        return y;
+    }
+
     private static (float cost, int landing, int row, int maxOff) ScoreColumn(int c, int len, Miner miner)
     {
         // Through the rock over the underworld first (the shaft's dig), then down the open air to the first floor: from a solid
         // row 980 the scan stopped at once, so most columns were scored from 980, 10-80 rows over where the pilot lands (hq).
-        int y = Main.UnderworldLayer - 20;
-        while (y < Main.maxTilesY - 20 && Navigator.SolidTile(c, y)) y++;
-        while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
+        int y = Landing(c, Main.UnderworldLayer - 20);
         if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, y, 0);
         int side = c >= Main.maxTilesX / 2 ? -1 : 1;
         var (cost, r, off) = BestBridge(c + side * 2, side, y, len, miner);
