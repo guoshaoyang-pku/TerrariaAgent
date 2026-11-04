@@ -423,7 +423,9 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
 
     private void Skip(Job job, string why)
     {
-        if (job.Requeued < 2 && job.Item != ItemID.WoodenDoor)
+        // A door once more too (f18_s47_1: the last door's walk "no path: budget", skipped, the room's doorway a hole:
+        // HoleInWallIsTooBig, no room for the Demolitionist, x_grenades timed out).
+        if (job.Requeued < (job.Item == ItemID.WoodenDoor ? 1 : 2))
         {
             // Once more at the end of the list (what blocked it may be gone by then).
             job.Requeued++;
