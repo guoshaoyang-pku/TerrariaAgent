@@ -634,6 +634,7 @@ public sealed class CampaignRunner
         Combat.Rush = job.Flags.GetValueOrDefault("hell_rush") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.NoPreempt = job.Flags.GetValueOrDefault("hell_no_preempt") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.HellbatWr = job.Flags.GetValueOrDefault("hellbat_wr") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        Combat.ShotSim = job.Flags.GetValueOrDefault("shot_sim");
         Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
@@ -959,6 +960,7 @@ public sealed class CampaignRunner
     }
 
     public void NoteHit(NPC n, int damage) => cur?.Combat.NoteHit(n, damage);
+    public void NoteStruck(Projectile proj, NPC n) => cur?.Combat.NoteStruck(proj, n);
 
     public void NoteMelee(int damage)
     {

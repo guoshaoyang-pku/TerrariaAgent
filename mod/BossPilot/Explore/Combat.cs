@@ -76,6 +76,7 @@ internal sealed class Combat
     {
         tick++;
         Threats.Build(p);
+        shotLog.Tick(p);
         if (Road) NoteRoadHit(p);
         Heal(p);
         target = Choose(p);
@@ -534,7 +535,8 @@ internal sealed class Combat
             // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.
             bool close = Math.Abs(soon.X - body.X) - soon.HW < 36f && soon.Y + soon.HH > body.Y - 50f && soon.Y - soon.HH < body.Y + 30f;
             bool useSword = sword && close && !t.Turret && p.CanHit(n);
-            bool shot = bow && (spare || n.type == NPCID.VoodooDemon || n.type == NPCID.BurningSphere);
+            // sh1: past 20 tiles 44% hit moving; the flight is long enough for the target to go where the track did not.
+            bool shot = bow && (spare || n.type == NPCID.VoodooDemon || n.type == NPCID.BurningSphere) && !(ShotSim && d > 20f * 16f && !t.Turret);
             // A Burning Sphere has 1 life: the first thing to reach it kills it, so the arrow (hb0 w_row: the weapon slot's
             // Wooden Boomerang, picked at point blank for its 30/s, hit after the sphere did; 13 of 50 deaths).
             if (n.type == NPCID.BurningSphere && shot) useSword = false;
@@ -550,14 +552,14 @@ internal sealed class Combat
                 at = Lead(p, from, t);
                 Vector2 head = n.Top + new Vector2(0f, 6f);
                 if (Collision.CanHitLine(from, 1, 1, head, 1, 1) && !Collision.CanHitLine(from, 1, 1, at, 1, 1)) at = head;
-                useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1);
+                useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1) || ShotSim && !ArcClear(p, from, at, t);
             }
             if (lob) { }
             else if (useSword) at = n.Center;
             else if (shot)
             {
                 at = Lead(p, from, t);
-                if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
+                if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1) || ShotSim && !ArcClear(p, from, at, t)) continue;
             }
             else continue;
             // A Fire Imp in line first: it teleports beside the pilot and keeps casting Burning Spheres while it lives
@@ -638,7 +640,11 @@ internal sealed class Combat
         {
             if (grenade) Grenades++;
             else if (melee) Swings++;
-            else Shots++;
+            else
+            {
+                Shots++;
+                shotLog.Pressed(p, Main.npc[target.Npc]);
+            }
         }
     }
 
@@ -738,6 +744,31 @@ internal sealed class Combat
             }
         }
         return (speed * updates, grav * updates, delay / updates);
+    }
+
+    /// <summary>Route flag shot_sim: a shot is fired only when ArcClear passes.</summary>
+    public static bool ShotSim;
+
+    /// <summary>
+    /// The shot flown tick by tick with its real box to where it meets the target's track, against the tiles. sh0 (18 runs, 1154
+    /// shots): 85% hit, and 109 of the 148 that missed went into a block: a 1 px straight line to the aim point says nothing of an
+    /// arrow's arc or its width.
+    /// </summary>
+    private static bool ArcClear(Player p, Vector2 from, Vector2 aim, Threat t)
+    {
+        (float speed, float grav, float delay) = Ballistics(p);
+        if (speed <= 0.1f) return false;
+        Vector2 v = aim - from, pos = from;
+        v = v.LengthSquared() > 1f ? Vector2.Normalize(v) * speed : new Vector2(speed, 0f);
+        for (int k = 1; k <= Threat.Horizon; k++)
+        {
+            if (k > delay) v.Y = Math.Min(v.Y + grav, 16f);
+            pos += v;
+            HitBox b = t.Track[k];
+            if (b.HW > 0f && new HitBox(pos.X, pos.Y, 5f, 5f).Overlaps(b)) return true;
+            if (Collision.SolidCollision(pos - new Vector2(5f), 10, 10)) return false;
+        }
+        return false;
     }
 
     /// <summary>Aim point so an arrow meets the target's predicted track (flight time iterated, drop compensated).</summary>
@@ -842,6 +873,8 @@ internal sealed class Combat
     public static bool Road;
     public readonly SortedDictionary<string, int> RoadHits = [];
     private readonly RoadMpc road = new();
+    private readonly ShotLog shotLog = new();
+    public void NoteStruck(Projectile proj, NPC target) => shotLog.Struck(proj, target);
     private bool dodging;
     private int stillTicks;
 
@@ -930,5 +963,5 @@ internal sealed class Combat
         return n;
     }
 
-    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, road = new { overrides = road.Overrides, searches = road.Searches, ms = Math.Round(road.Ms, 1), max_ms = Math.Round(road.MaxMs, 2), hits = RoadHits }, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
+    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, shot_log = shotLog.Stats, road = new { overrides = road.Overrides, searches = road.Searches, ms = Math.Round(road.Ms, 1), max_ms = Math.Round(road.MaxMs, 2), hits = RoadHits }, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
 }
