@@ -28,7 +28,7 @@ public sealed class StateExport : ModSystem
     public void Begin(string scenarioName)
     {
         End();
-        string dir = Headless.HeadlessSim.OutDir ?? Path.Combine(ModLoader.ModPath, "BossPilot", "runs");
+        string dir = Headless.HeadlessSim.OutDir ?? Recording.ClientJob.OutDir ?? Path.Combine(ModLoader.ModPath, "BossPilot", "runs");
         Directory.CreateDirectory(dir);
         // Serial suffix: headless attempts run faster than one per second.
         runPath = Path.Combine(dir, $"{scenarioName}-{DateTime.Now:yyyyMMdd-HHmmss}-{++serial}.jsonl");

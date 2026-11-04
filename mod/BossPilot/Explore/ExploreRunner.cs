@@ -24,6 +24,12 @@ public sealed class ExploreRunner
     public bool Done { get; private set; }
     /// <summary>Natural hostile spawns for the running task (read by the NPC.SpawnNPC hook).</summary>
     public bool SpawnsEnabled { get; private set; } = true;
+    /// <summary>Label and game ticks of the running task (null / 0 between tasks); read by the client recorder.</summary>
+    public string TaskLabel => cur?.Spec.Label;
+    public int TaskTicks => cur?.Ticks ?? 0;
+    /// <summary>Tasks recorded so far, and the last one's label, ticks and result.</summary>
+    public int TasksFinished { get; private set; }
+    public (string Label, int Ticks, string Result) LastTask { get; private set; }
 
     private readonly ExploreJob job;
     private readonly string outDir;
@@ -264,6 +270,8 @@ public sealed class ExploreRunner
     {
         Attempt a = cur;
         if (a == null) return;
+        LastTask = (a.Spec.Label, a.Ticks, result);
+        TasksFinished++;
         Player p = Main.LocalPlayer;
         Dictionary<int, int> inv = Inventory(p);
         var gained = new SortedDictionary<string, int>();

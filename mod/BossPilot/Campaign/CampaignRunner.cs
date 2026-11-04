@@ -31,6 +31,10 @@ public sealed class CampaignRunner
     public bool Started { get; private set; }
     public bool Done { get; private set; }
     public bool SpawnsEnabled { get; private set; } = true;
+    /// <summary>The running segment's label and type, and the campaign clock in ticks; read by the client recorder.</summary>
+    public string SegmentLabel => cur?.Spec.Label;
+    public string SegmentType => cur?.Spec.Type;
+    public long Ticks => ticks;
 
     private readonly CampaignJob job;
     private readonly string outDir;

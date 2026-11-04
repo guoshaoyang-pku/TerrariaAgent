@@ -101,3 +101,13 @@ agent、源码和编译都留在本机，只把无头服务器放到服务器上
 - `remote.py run HOSTS RUN -- <run_trials 参数>`：按场景分到几台机器，在那边跑 `run_trials.py`（`BOSSPILOT_TML`、`BOSSPILOT_DOTNET_ROOT`、`BOSSPILOT_BUILD` 指向那边的拷贝），跑完把结果行拉回 `.runs/RUN/<host>/`。连接建立时失败（ssh 255）会重试。
 - `run_trials.py` 在服务器数多于场景数时，把每次尝试拆成单独的任务，所以一台机器能同时开几十上百个服务器。
 - 实测：全量大师 47 场景 × 3 次（141 次）六台机器 2 分 42 秒跑完（本机每场景 2 次要 25–30 分钟）；单个服务器中位 14.3 倍速。本机到服务器 ssh 往返 0.6–1 秒，传 155 MB 约 11 秒。
+
+### 真实画面录像（pro5kvrdma3/4/5，未完成）
+
+目标：在节点上用 Xvfb + Mesa llvmpipe 跑 GUI 客户端，按步骤从检查点并行录像。
+
+- 已装：`sudo apt-get install -y xvfb ffmpeg`（3、4、5 三台，120 个包）。
+- 已拷：本机 Terraria 的 `Content`（755 MB）到 `/data/terraria_agent/Terraria/Content`（tml 的 `../Terraria/Content`）。
+- 录像 lane：`/data/terraria_agent/lanes/film`。环境：`LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa FNA3D_FORCE_DRIVER=OpenGL SDL_AUDIODRIVER=dummy LD_LIBRARY_PATH=tml/Libraries/Native/Linux`。
+- 卡点：客户端启动时 `InstallVerifier` 校验正版，Linux x64 上只认两条路：运行中且已登录的 Steam（并报告 Terraria 已安装），或旁边有哈希匹配的正版 `Terraria.exe`（md5 `ed920c5c…` GOG 或 `c3a110a8…` Steam）。`-nosteam` 不起作用，节点上报 "Please ensure Steam is logged in and running." 退出。服务器模式不校验，所以无头 harness 不受影响。绕过这个校验（改 dll、假 libsteam、模拟器）不做，要走哪条路由用户决定。
+
