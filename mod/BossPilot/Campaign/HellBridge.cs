@@ -2402,7 +2402,7 @@ internal sealed class DigToRowTask(Func<RowPlan> plan, bool toHell = false) : St
 {
     /// <summary>A fall that hurts starts past 25 tiles (Player.fallStart); 18 leaves room for a jump's height.</summary>
     private const int SafeFall = 18;
-    private int ticks, c = -1, target, driftTicks, standTicks, top, busyTicks, descendTicks;
+    private int ticks, c = -1, target, driftTicks, standTicks, top, busyTicks, descendTicks, alignTicks;
     private bool descending, realign;
     private float maxDrift;
 
@@ -2461,11 +2461,15 @@ internal sealed class DigToRowTask(Func<RowPlan> plan, bool toHell = false) : St
         driftTicks = 0;
         // Centred within a quarter column: the body (1.25 columns) then stands on the two shaft cells only (sa1_s55: 0.4 off,
         // it stood on the next column's edge over the mined cells).
-        if (Math.Abs(drift) > 0.25f)
+        // After a second of trying, 0.75 off will do (rh4_s47_1_2: 0.6 off in the hellevator's hole at row 1003, the shift
+        // blocked, "dug to row 1003 of 1052" on both tries): the cells under the body are mined below either way.
+        if (Math.Abs(drift) > (alignTicks > 60 ? 0.75f : 0.25f))
         {
+            alignTicks++;
             if (drift > 0) p.controlLeft = true; else p.controlRight = true;
             return;
         }
+        alignTicks = 0;
         Brake(p);
         // Lava the hellevator's opening let in (wrn15 seeds 15 and 34): a block into every lava cell beside or under the
         // next cells seals it (a placed tile takes the liquid's cell), then the dig goes on; after 12 seals it stops above.
