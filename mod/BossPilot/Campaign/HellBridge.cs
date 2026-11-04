@@ -2223,7 +2223,8 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     internal static (float cost, int row, int maxOff) BestBridge(int start, int side, int landing, int len, Miner miner)
     {
         float best = float.MaxValue; int br = landing, bo = 0;
-        for (int r = landing - MaxRise; r <= landing + MaxDescent; r++)
+        // Not over the Wall's ceiling clamp (UL+10): sp5 re-planned from a ledge in the rock to rows 946 and 969, 85-109 off.
+        for (int r = MaxRise > 3 ? Math.Max(landing - MaxRise, Main.UnderworldLayer + 10) : landing - 3; r <= landing + MaxDescent; r++)
         {
             Tile s0 = Main.tile[start, r];
             if (s0.LiquidAmount > 0 && s0.LiquidType == LiquidID.Lava && !Navigator.SolidTile(start, r)) break;
@@ -2280,6 +2281,14 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
         if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, y, 0);
         int side = c >= Main.maxTilesX / 2 ? -1 : 1;
         var (cost, r, off) = BestBridge(c + side * 2, side, y, len, miner);
+        // Flag bridge_rise: the open drop from the rock over the underworld to the landing past 22 rows (fall damage from 25;
+        // no Umbrella or Featherfall on the route, one double jump) at 200 a row: sp4, 14 "hl_dig (fall)" deaths, 50-70 row drops.
+        if (MaxRise > 3)
+        {
+            int top = Main.UnderworldLayer - 20;
+            while (top < y && Navigator.SolidTile(c, top)) top++;
+            cost += Math.Max(0, y - top - 22) * 200f;
+        }
         return (cost, y, r, off);
     }
 

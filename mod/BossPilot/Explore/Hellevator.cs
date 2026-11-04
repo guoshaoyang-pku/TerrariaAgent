@@ -55,6 +55,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     /// </summary>
     public static int Column = -1;
     private bool widened;
+    private int landTicks;
 
     /// <summary>Counts a tick on which no stick could be thrown (logged every 30 ticks).</summary>
     private void Block(string reason) => blocked30[reason] = blocked30.GetValueOrDefault(reason) + 1;
@@ -127,6 +128,19 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         Tick++;
         if (Tick % 60 == 0) Tally(p);
         int feet = (int)(p.Bottom.Y / 16f);
+        // Into the underworld mid-fall (the shaft opening into the cavern): landed first, with the Umbrella held when there is one
+        // (slow fall), else the navigator's fall reflex (the double jump). Done on the way in, hl_dig started at 10 px/tick
+        // from row 1004 and the landing 60 rows down did 406 (sp3: 18 deaths "hl_dig (fall)").
+        if (feet > Main.UnderworldLayer + 2 && Column > 0 && !Navigator.Grounded(p) && landTicks < 600)
+        {
+            if (landTicks++ == 0) Nav.Log?.Invoke($"hellevator falling into the underworld at {p.Center / 16f}: landing first");
+            int um = -1;
+            for (int i = 0; i < 58; i++) if (p.inventory[i].type == ItemID.Umbrella) { um = i; break; }
+            if (um >= 0) { if (p.itemAnimation == 0) p.selectedItem = um; }
+            else Nav.Control(p);
+            state = "landing";
+            return;
+        }
         if (feet > Main.UnderworldLayer + 2)
         {
             if (Column > 0) Nav.Log?.Invoke($"hellevator in the underworld at column {p.Center.X / 16f:F0}, {p.Center.X / 16f - (Column + 1):+0;-0} from the planned {Column}, row {feet}");
