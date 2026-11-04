@@ -637,6 +637,7 @@ public sealed class CampaignRunner
         RoadMpc.V2 = job.Flags.GetValueOrDefault("road_mpc2");
         Combat.FightMpc = job.Flags.GetValueOrDefault("fight_mpc") && cur.Spec.Type != "fight";
         RoadMpc.Models = RoadMpc.V2 || Combat.FightMpc;
+        Combat.ShotHold = job.Flags.GetValueOrDefault("shot_hold");
         Combat.HotMove = job.Flags.GetValueOrDefault("hot_move") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.ShotSim = job.Flags.GetValueOrDefault("shot_sim");
         Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";

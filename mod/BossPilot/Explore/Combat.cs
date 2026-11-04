@@ -651,6 +651,9 @@ internal sealed class Combat
         if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
         // Flag road_mpc2: a shot only when the plan predicts it hits.
         aimSolved = false;
+        // Flag shot_hold: the next shot waits for the last to land: its knockback throws the target off the second's track
+        // (fm: 293 of 899 misses on the surface, 229 of 795 in hell, were struck by an earlier shot in flight).
+        if (ShotHold && !melee && !grenade && shotLog.InFlight(target.Npc)) return;
         if (Road && RoadMpc.V2 && !melee && !grenade)
         {
             if (p.itemAnimation > 0) return;
@@ -954,7 +957,7 @@ internal sealed class Combat
     public readonly SortedDictionary<string, int> Split = [];
 
     private int roadLife, roadDir;
-    public static bool Road, FightMpc, HotMove;
+    public static bool Road, FightMpc, HotMove, ShotHold;
     public readonly SortedDictionary<string, int> RoadHits = [];
     private readonly RoadMpc road = new();
     public int Refused;

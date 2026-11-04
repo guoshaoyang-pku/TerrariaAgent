@@ -105,6 +105,9 @@ internal sealed class ShotLog
         }
     }
 
+    /// <summary>A shot of ours is on its way to this NPC.</summary>
+    public bool InFlight(int npc) => shots.Exists(s => s.Npc == npc) || pending?.Npc == npc;
+
     public void Struck(Projectile proj, NPC target)
     {
         foreach (Shot s in shots)
