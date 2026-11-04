@@ -652,15 +652,6 @@
    "_why_cap": "enough held, no shop walk (f25_s308_4: 600 s timeouts for 5 more with 95 held, on every regroup)"
   },
   {
-   "name": "k_dawn",
-   "type": "wait",
-   "until": "day",
-   "max_seconds": 700,
-   "optional": true,
-   "attempts": 1,
-   "_why": "walk to the dungeon in daylight and wait for night at the door (death before the fight on night walks)"
-  },
-  {
    "name": "k_go",
    "type": "goto_arena",
    "target": "old_man",
