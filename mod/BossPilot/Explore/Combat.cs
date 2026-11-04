@@ -647,7 +647,8 @@ internal sealed class Combat
         bool bat = HellbatWr && p.ZoneUnderworldHeight && n.type == NPCID.Hellbat;
         if (bat) hell = true;
         if (p.wet || t.Flyer && !worm && !hell) return false;
-        if (hell ? p.statLife < 80 || d < (bat ? 8f : 5f) * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
+        // A Hellbat from 8 tiles at any life (the WR throws at 47 of 120; the own-blast check below stays).
+        if (hell ? (!bat && p.statLife < 80) || d < (bat ? 8f : 5f) * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
         if (d > 22f * 16f) return false;
         float speed = p.inventory[grenadeSlot].shootSpeed;
         Vector2 goal = t.Track[0].Center, dir = default;
