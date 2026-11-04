@@ -642,10 +642,14 @@
    "sell": [
     "auto"
    ],
-   "max_seconds": 600,
+   "max_seconds": 180,
    "optional": true,
    "attempts": 1,
-   "_why": "the WR carried 95 Grenades from the Demolitionist into Skeletron and the dungeon (12:45); what the coins allow after the junk is sold (sk1_s34: 2 copper, 76 silver of junk). The combat layer throws them at packs and in corridors (Combat.Lob)"
+   "_why": "the WR carried 95 Grenades from the Demolitionist into Skeletron and the dungeon (12:45); what the coins allow after the junk is sold (sk1_s34: 2 copper, 76 silver of junk). The combat layer throws them at packs and in corridors (Combat.Lob)",
+   "skip_if": {
+    "Grenade": 60
+   },
+   "_why_cap": "enough held, no shop walk (f25_s308_4: 600 s timeouts for 5 more with 95 held, on every regroup)"
   },
   {
    "name": "k_dawn",
@@ -663,7 +667,8 @@
    "max_seconds": 3600,
    "attempts": 3,
    "on_death": "k_go",
-   "on_fail": "k_regroup"
+   "on_fail": "k_regroup",
+   "max_visits": 12
   },
   {
    "name": "k_wait",

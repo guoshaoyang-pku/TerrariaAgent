@@ -478,6 +478,17 @@ internal sealed class Navigator
         int fell = (int)(p.position.Y / 16f) - p.fallStart;
         // Any double jump will do (Player.Update resets fallStart while jump > 0): the WR's Sandstorm in a Bottle too
         // (f2_s55_2: 140 fall damage 39 rows down a jungle shaft with the Sandstorm unused).
+        // No jump left: the Umbrella in hand (no fall damage) before it is too late (f25_s55_5: 25 respawns at world spawn down the
+        // hellevator's mouth, dead of the fall 13 s later, "k_go started more than 30 times").
+        if (fell >= 12 && !p.AnyExtraJumpUsable() && !p.mount.Active)
+        {
+            for (int i = 0; i < 50; i++)
+                if (p.inventory[i].type == ItemID.Umbrella)
+                {
+                    Campaign.Bag.Hold(p, i);
+                    return false;
+                }
+        }
         if (fell < 19 || !p.AnyExtraJumpUsable()) return false;
         if (!p.releaseJump) return true; // release this tick so next tick's press registers
         Log?.Invoke($"fall reflex: double jump after {fell} tiles");

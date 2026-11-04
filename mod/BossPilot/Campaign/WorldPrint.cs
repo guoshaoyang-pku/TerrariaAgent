@@ -139,14 +139,24 @@ public sealed class WorldPrint
                 bool obsidian = (type == -1 || type >= 0 && (Main.tileCut[type] || Main.tileLavaDeath[type])) && now == TileID.Obsidian && Near(x, y, n => n.LiquidAmount > 0 || n.HasTile && n.TileType == TileID.Obsidian);
                 // A liquid that settles on load breaks what it kills (a pot's lower cells took lava, fr_s308_1: the whole 2x2
                 // pot gone, its dry upper cells too): a lava/water-death tile gone beside liquid.
+                // An object goes whole (f25_s55_4: lava mid-flow at save, settled by the load into the hell bed's left column, its 8
+                // cells gone, 3 of them out of Near's reach; a real save and quit does the same): the reach of its widest kind.
                 bool drowned = type >= 0 && now == -1 && (Main.tileLavaDeath[type] || Main.tileWaterDeath[type])
-                    && Near(x, y, n => n.LiquidAmount > 0);
+                    && (Near(x, y, n => n.LiquidAmount > 0) || Main.tileFrameImportant[type] && Reach(x, y, 4));
                 bool isNative = wall == t.WallType && (liquid || slopeOnly || obsidian || drowned);
                 if (isNative) native++; else foreign++;
                 if ((isNative ? native : foreign) <= max)
                     lines.Add($"{(isNative ? "native" : "FOREIGN")} {x},{y}: tile {type}->{now} wall {wall}->{t.WallType} liquid {liq}->{t.LiquidAmount} shape {bits & 15}->{shape}");
             }
         return (foreign, native, lines);
+    }
+
+    private static bool Reach(int x, int y, int r)
+    {
+        for (int i = -r; i <= r; i++)
+        for (int j = -2; j <= 2; j++)
+            if (WorldGen.InWorld(x + i, y + j, 2) && Main.tile[x + i, y + j].LiquidAmount > 0) return true;
+        return false;
     }
 
     private static bool Near(int x, int y, Func<Tile, bool> f)
