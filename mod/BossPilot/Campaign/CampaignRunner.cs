@@ -624,6 +624,7 @@ public sealed class CampaignRunner
         if (TrialRunner.Instance.Current == TrialRunner.Phase.Fighting) return;
         Navigator.ClearControls(p);
         Combat.ShaftRules = cur.Exec is HellevatorTask or DigToRowTask;
+        Combat.Rush = job.Flags.GetValueOrDefault("hell_rush") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         if (rescue != null)
         {
             rescue.Control(p);
@@ -1397,9 +1398,15 @@ public sealed class CampaignRunner
                     // re-plans from rows 1003-1018 at 29-73 rows off; the shaft goes on down through it as w_shaft planned).
                     int feet0 = (int)Math.Round(p.Bottom.Y / 16f), land = job.Flags.GetValueOrDefault("bridge_rise") ? Math.Max(feet0, WofSiteTask.Landing(col, feet0)) : feet0;
                     var (rc, rr, ro) = WofSiteTask.BestBridge(st, sd, land, ln, new Miner(p, p.inventory[Kit.PickSlot]));
+                    // No row in reach (a ledge over the underworld: every row from UL+10 is past the descent cap) keeps the plan
+                    // (rh_s55_1_2: from 962 the re-plan's default row 964, in the rock over hell, laid at for 1000+ s).
+                    if (rc < float.MaxValue)
+                    {
                     hellRow = new RowPlan { Row = rr, Start = st, X0 = Math.Min(st, st + sd * ln), X1 = Math.Max(st, st + sd * ln), ThrowX = st + sd * (ln + 2), Shaft = col };
                     WofRow.Last = hellRow;
                     Console.WriteLine($"[BossPilot] campaign: hl_dig re-planned at the landing {col}: row {rr}, mouth max {ro} off, cost {rc:F0} (w_shaft's column {dp.Shaft}; feet {feet0}, its landing {land})");
+                    }
+                    else Console.WriteLine($"[BossPilot] campaign: hl_dig kept w_shaft's plan (row {dp.Row}, column {dp.Shaft}): no row in reach from {col},{feet0}");
                 }
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
@@ -1520,6 +1527,7 @@ public sealed class CampaignRunner
                         // from the feet, on the row or under a row to pillar up to, it moved off: nr_s47_6_3 1056 to 1051).
                         var (bc, brow, boff) = job.Flags.GetValueOrDefault("bridge_rise") && (hellRow ?? WofRow.Last) is RowPlan kp && kp.Shaft > 0
                             && Math.Abs(p.Center.X / 16f - (kp.Shaft + 1)) <= 3 ? (0f, kp.Row, -1) : WofSiteTask.BestBridge(start, side, feet, len, miner);
+                        if (bc == float.MaxValue && (hellRow ?? WofRow.Last) is RowPlan kp2) (bc, brow, boff) = (0f, kp2.Row, -1);
                         for (int k = 0; k <= len; k++) rows[k] = brow;
                         Console.WriteLine($"[BossPilot] campaign: bridge height {brow} ({brow - feet:+#;-#;0} from the landing), mouth max {boff} off, cost {bc:F0}");
                     }

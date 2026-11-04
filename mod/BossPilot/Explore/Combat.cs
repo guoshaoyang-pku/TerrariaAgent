@@ -145,7 +145,7 @@ internal sealed class Combat
         bool want = p.statLife < p.statLifeMax2 * (restTicks > 0 ? 0.85f : 0.5f) && tick >= restCooldown && !NoRest && !p.ZoneDungeon
             && (p.HasBuff(BuffID.PotionSickness) || p.potionDelay > 0 || p.QuickHeal_GetItemToUse() == null)
             && Threats.Contact > 180 && target == null && evadeT < 0
-            && Navigator.Grounded(p) && !p.wet && !task.Nav.Committed && !p.HasBuff(BuffID.Poisoned) && !p.onFire
+            && Navigator.Grounded(p) && !p.wet && !task.Nav.Committed && !p.HasBuff(BuffID.Poisoned) && !p.onFire && !Rush
             && Collision.HurtTiles(p.position, p.width, p.height, p).type < 0;
         if (!want)
         {
@@ -244,6 +244,7 @@ internal sealed class Combat
                 // 22 tiles over the pilot it has flown off and started Martian Madness (NPC.AI aiStyle 80).
                 || Main.npc[target.Npc].type == NPCID.MartianProbe;
         }
+        if (Rush) engage = false;
         if (!imminent && !engage)
         {
             preemptRun = 0;
@@ -345,6 +346,13 @@ internal sealed class Combat
     /// 5 healing potions are held, so the Wall of Flesh row starts with them (pot2_s34: 10 crafted, 9 drunk on the way down).
     /// </summary>
     public static bool ShaftRules;
+
+    /// <summary>
+    /// Route flag hell_rush (set by the runner in the underworld outside the boss fight): an engaged attacker no longer stops a
+    /// standing step (only a hit within Imminent ticks does), and no rest stops. The WR's hell leg is ~82 s with 2 hits taken;
+    /// sp5's hl_row spent 225-544 s pillaring 14-27 rows, most of it fight preempts by the lava ("15 s of evading").
+    /// </summary>
+    public static bool Rush;
 
     public static bool ShaftMayHeal(Player p)
     {
