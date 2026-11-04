@@ -80,7 +80,7 @@ internal sealed class Combat
         if (Road)
         {
             road.Tick();
-            NoteRoadHit(p);
+            NoteRoadHit(p, task);
         }
         Heal(p);
         target = Choose(p);
@@ -879,22 +879,47 @@ internal sealed class Combat
         dodging = road.Apply(p, task.Nav, Threats);
     }
 
-    /// <summary>A hit taken on the road, by what, where it stood against the way the pilot was going, and on what footing.</summary>
-    private void NoteRoadHit(Player p)
+    /// <summary>
+    /// Life lost on the road: a real hit (OnHurt told NoteHurt what) by what, where it stood against the way the pilot was going and
+    /// on what footing, sorted by RoadMpc.NoteHit; with no hit behind it a debuff's tick, by the buffs on the pilot. Hits no search
+    /// covered go to Split by what the pilot was doing.
+    /// </summary>
+    private void NoteRoadHit(Player p, TaskExec task)
     {
-        if (p.statLife < roadLife - 1)
+        if (roadLife > 0 && p.statLife < roadLife)
         {
-            NPC by = null;
-            float near = 6f * 16f;
-            foreach (NPC n in Main.ActiveNPCs)
-                if (!n.friendly && Vector2.Distance(n.Center, p.Center) < near) (by, near) = (n, Vector2.Distance(n.Center, p.Center));
-            string side = roadDir == 0 ? "still" : by == null ? "-" : (by.Center.X - p.Center.X) * roadDir > 0 ? "ahead" : "behind";
-            string key = $"{(by == null ? "other" : Lang.GetNPCNameValue(by.type))}/{side}/{(dodging ? "dodge" : Navigator.Grounded(p) ? "ground" : "air")}";
-            RoadHits[key] = RoadHits.GetValueOrDefault(key) + 1;
-            road.NoteHit(by == null ? "other" : Lang.GetNPCNameValue(by.type));
+            int lost = roadLife - p.statLife;
+            if (tick - hurtTick > 2)
+            {
+                string buffs = "";
+                for (int i = 0; i < p.buffType.Length; i++)
+                    if (p.buffTime[i] > 0 && Main.debuff[p.buffType[i]]) buffs += (buffs == "" ? "" : "+") + BuffID.Search.GetName(p.buffType[i]);
+                string key = "dot|" + (buffs == "" ? "none" : buffs);
+                Split[key] = Split.GetValueOrDefault(key) + lost;
+            }
+            else if (hurtTick != noted)
+            {
+                noted = hurtTick;
+                string side = roadDir == 0 ? "still" : "moving";
+                string key = $"{hurtWhat}/{side}/{(dodging ? "dodge" : Navigator.Grounded(p) ? "ground" : "air")}";
+                RoadHits[key] = RoadHits.GetValueOrDefault(key) + 1;
+                string how = road.NoteHit(hurtWhat);
+                if (how == "no_search")
+                {
+                    string doing = (wasPreempting ? "fight" : task.Nav.Mode) + "|" + hurtWhat;
+                    Split[doing] = Split.GetValueOrDefault(doing) + 1;
+                }
+            }
         }
         roadLife = p.statLife;
     }
+
+    /// <summary>A hit as OnHurt names it.</summary>
+    public void NoteHurt(string what) => (hurtTick, hurtWhat) = (tick, what);
+
+    private int hurtTick = -100, noted = -1;
+    private string hurtWhat = "?";
+    public readonly SortedDictionary<string, int> Split = [];
 
     private int roadLife, roadDir;
     public static bool Road;
@@ -992,5 +1017,5 @@ internal sealed class Combat
         return n;
     }
 
-    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, shot_log = shotLog.Stats, road = new { overrides = road.Overrides, searches = road.Searches, ms = Math.Round(road.Ms, 1), max_ms = Math.Round(road.MaxMs, 2), hits = RoadHits, classes = road.HitClass, deep = road.DeepSearches, max_sim = road.MaxSimTicks, refused = Refused, error = road.Error }, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
+    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, shot_log = shotLog.Stats, road = new { overrides = road.Overrides, searches = road.Searches, ms = Math.Round(road.Ms, 1), max_ms = Math.Round(road.MaxMs, 2), hits = RoadHits, classes = road.HitClass, split = Split, deep = road.DeepSearches, max_sim = road.MaxSimTicks, refused = Refused, error = road.Error }, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
 }

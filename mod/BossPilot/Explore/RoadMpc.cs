@@ -80,7 +80,7 @@ internal sealed partial class RoadMpc
     }
 
     /// <summary>A real hit: sorted by what the searches of the last 45 ticks saw.</summary>
-    public void NoteHit(string by)
+    public string NoteHit(string by)
     {
         uint now = Main.GameUpdateCount;
         bool any = false, predicted = false, free = false, took = false;
@@ -94,6 +94,7 @@ internal sealed partial class RoadMpc
         }
         string how = !any ? "no_search" : !predicted ? "unseen" : took ? "took_free_hit" : free ? "free_not_taken" : "no_free";
         foreach (string key in new[] { how, by + "/" + how }) HitClass[key] = HitClass.GetValueOrDefault(key) + 1;
+        return how;
     }
 
     private void Snapshot(float own, bool free, bool took) => snaps[snapAt++ % snaps.Length] = new Snap(Main.GameUpdateCount, own, free, took);

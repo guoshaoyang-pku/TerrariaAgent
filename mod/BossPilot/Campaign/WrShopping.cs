@@ -135,6 +135,8 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick, b
     private static bool Interact(Player p, int x, int y)
     {
         if (TileUse == null) return false;
+        // Its first check (f24_s47_4/6: 2700 s standing at the chest, the call returning at once): SetControls-time flag of a real click.
+        p.tileInteractAttempted = true;
         TileUse.Invoke(p, [x, y]);
         return true;
     }
@@ -272,8 +274,9 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick, b
                 nav.Log?.Invoke($"chest {Chest} at {c.x},{c.y}: unlocked, {Bag.Count(p, ItemID.GoldenKey)} keys left");
                 openTicks = 0;
             }
-            else if (key < 0)
+            else if (key < 0 || openTicks > 300)
             {
+                if (key >= 0) Log.Add(new { chest = Chest, at = new[] { c.x, c.y }, t = Math.Round(t, 1), result = "the key would not turn" });
                 done.Add(Chest);
                 return true;
             }

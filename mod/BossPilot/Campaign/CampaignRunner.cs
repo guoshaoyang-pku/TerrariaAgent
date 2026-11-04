@@ -948,6 +948,7 @@ public sealed class CampaignRunner
     {
         lastHurt = source;
         if (cur == null) return;
+        cur.Combat.NoteHurt(source);
         // A lava touch that kills on its tick (under ~80 life) is dead before AfterTick sees lavaWet: dumped here
         // (gr/gb benches: 118 of ~200 lava deaths had no dump).
         if (source == "other 2" && !wasLava && cur.Trace != null)
