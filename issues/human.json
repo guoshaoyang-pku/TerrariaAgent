@@ -1,0 +1,11 @@
+[
+ {"sig": "d_bottle | stall | dug through the pyramid body", "what": "Runners dig from above the entrance with the fewest blocks.", "source": "user, debug_s308 0:05", "status": "partly: entry search on, helps seed 47 only"},
+ {"sig": "j_chests | harm | hits with no answer", "what": "Keep speed and dodge by moving; dodging means the move that avoids the hit and still makes the goal displacement.", "source": "user, debug_s308 1:00", "status": "road_mpc on"},
+ {"sig": "h_house | time | slow, costly build", "what": "Runners' platform and wall prison, ~45 s in the WR.", "source": "user, debug_s308", "status": "open: house_prison off"},
+ {"sig": "j_stone | stall | unexplained pit", "what": "Every detour needs a visible reason.", "source": "user, debug_s308 0:22", "status": "fixed: j_stone cut"},
+ {"sig": "shots | waste | shots miss", "what": "User expects near 100% of shots to hit.", "source": "user, debug_s308", "status": "open: ~85% on the surface, ~77% in hell"},
+ {"sig": "k_bones | waste | 30 Bones", "what": "Skeletron is there to go down the dungeon and take 30 Bones on the descent.", "source": "user, debug_s308", "status": "open: 0-26 in 180 s"},
+ {"sig": "hl_ore | stall | circling underground", "what": "Go straight to the nearest needed ore and show why.", "source": "user, debug_s308 2:02", "status": "open: 60 ore in route"},
+ {"sig": "k_loot | stall | walks left out of the dungeon", "what": "No reason for that walk.", "source": "user, debug_s308 13:05", "status": "fixed: radius 30, no blocks"},
+ {"sig": "hl_house | waste | Guide's house on the runway", "what": "Small isolated house high in the hell cavern, valid for the Guide and his lava death.", "source": "user, debug_s308", "status": "open: not started"}
+]

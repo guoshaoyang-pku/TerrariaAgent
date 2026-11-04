@@ -669,6 +669,7 @@ public sealed class CampaignRunner
         // shops (f14/f15: w_sticks 0/11 and 7/11, the Nurse before him).
         if (Main.GameUpdateCount % 60 == 0)
         {
+            (signals ??= new RunSignals(outDir)).Tick(p, cur.Spec.Label, cur.Exec.Mode ?? "?");
             var town = new System.Collections.Generic.HashSet<int>(Main.npc.Where(n => n.active && n.townNPC).Select(n => n.type));
             foreach (int t in town.Except(townSeen))
                 Console.WriteLine($"[BossPilot] campaign: town NPC in: {Lang.GetNPCNameValue(t)} at {ticks / 60.0:F0} s in {cur.Spec.Label} ({(Main.dayTime ? "day" : "night")} {Main.time:F0}), town {string.Join(",", town.Select(Lang.GetNPCNameValue))}");
@@ -953,6 +954,7 @@ public sealed class CampaignRunner
         lastHurt = source;
         if (cur == null) return;
         cur.Combat.NoteHurt(source);
+        (signals ??= new RunSignals(outDir)).Hurt(cur.Spec.Label, damage, source, Main.LocalPlayer);
         // A lava touch that kills on its tick (under ~80 life) is dead before AfterTick sees lavaWet: dumped here
         // (gr/gb benches: 118 of ~200 lava deaths had no dump).
         if (source == "other 2" && !wasLava && cur.Trace != null)
@@ -964,6 +966,8 @@ public sealed class CampaignRunner
         cur.Damage += damage;
         cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, hurt = damage, source }));
     }
+
+    private RunSignals signals;
 
     public void NoteHit(NPC n, int damage) => cur?.Combat.NoteHit(n, damage);
     public void NoteStruck(Projectile proj, NPC n) => cur?.Combat.NoteStruck(proj, n);
