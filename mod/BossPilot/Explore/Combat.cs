@@ -253,8 +253,11 @@ internal sealed class Combat
         holdStill = task.HoldStill || Hold;
         if (imminent && (target == null || target.Turret))
         {
-            if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
-            imminent = evadeT >= 0;
+            if (!FightMpc)
+            {
+                if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
+                imminent = evadeT >= 0;
+            }
         }
         bool engage = false;
         // Guarded: a rooted biter is fought too, from outside its reach (standing still), never from inside it.
@@ -318,7 +321,16 @@ internal sealed class Combat
             Attack(p);
             return;
         }
-        if (holdStill || !Evade(p))
+        if (FightMpc)
+        {
+            dodging = road.Fight(p, Threats);
+            if (!dodging)
+            {
+                if (p.velocity.X > 0.3f) p.controlLeft = true;
+                else if (p.velocity.X < -0.3f) p.controlRight = true;
+            }
+        }
+        else if (holdStill || !Evade(p))
         {
             if (p.velocity.X > 0.3f) p.controlLeft = true;
             else if (p.velocity.X < -0.3f) p.controlRight = true;
@@ -871,6 +883,13 @@ internal sealed class Combat
     /// <summary>Flag road_mpc, after the task's own controls: RoadMpc's dodge on walking stretches.</summary>
     public void Dodge(Player p, TaskExec task)
     {
+        // Flag hot_move: off a hot block whatever the step is doing, 30 life a second and half speed on it (Player.UpdateLifeRegen,
+        // burned). ds, 54 hl_row runs: Burning took 1536 life, 860 on Hellstone Brick, 465 of it standing with no walk under way.
+        if (HotMove && Math.Abs(p.velocity.X) < 1f && Collision.HurtTiles(p.position, p.width, p.height, null).type >= 0 && road.Fight(p, Threats))
+        {
+            dodging = true;
+            return;
+        }
         if (!Road) return;
         roadDir = p.controlRight ? 1 : p.controlLeft ? -1 : 0;
         Item w = p.inventory[Kit.BowSlot];
@@ -886,10 +905,21 @@ internal sealed class Combat
     /// </summary>
     private void NoteRoadHit(Player p, TaskExec task)
     {
+        bool onFire = p.HasBuff(BuffID.OnFire);
+        if (onFire && !wasOnFire) fireFrom = tick - hurtTick <= 2 ? hurtWhat : "no hit";
+        wasOnFire = onFire;
         if (roadLife > 0 && p.statLife < roadLife)
         {
             int lost = roadLife - p.statLife;
-            if (tick - hurtTick > 2)
+            if (tick - hurtTick > 2 && (onFire || p.HasBuff(BuffID.Burning)))
+            {
+                Collision.HurtTile hot = Collision.HurtTiles(p.position, p.width, p.height, p);
+                string key = p.HasBuff(BuffID.Burning)
+                    ? $"burn|{(wasPreempting ? "fight" : task.Nav.Mode)}|{(hot.type >= 0 ? TileID.Search.GetName(hot.type) : "left")}"
+                    : "fire|" + fireFrom;
+                Split[key] = Split.GetValueOrDefault(key) + lost;
+            }
+            else if (tick - hurtTick > 2)
             {
                 string buffs = "";
                 for (int i = 0; i < p.buffType.Length; i++)
@@ -918,11 +948,13 @@ internal sealed class Combat
     public void NoteHurt(string what) => (hurtTick, hurtWhat) = (tick, what);
 
     private int hurtTick = -100, noted = -1;
+    private bool wasOnFire;
+    private string fireFrom = "?";
     private string hurtWhat = "?";
     public readonly SortedDictionary<string, int> Split = [];
 
     private int roadLife, roadDir;
-    public static bool Road;
+    public static bool Road, FightMpc, HotMove;
     public readonly SortedDictionary<string, int> RoadHits = [];
     private readonly RoadMpc road = new();
     public int Refused;

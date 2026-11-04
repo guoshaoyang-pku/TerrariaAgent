@@ -23,18 +23,20 @@ internal sealed class ShotLog
         /// <summary>The solver's flight: the arrow 10 ticks out, the meeting tick, the target there. Measured against the real ones.</summary>
         public Vector2 Arrow10, Meet;
         public int MeetTick = -1, Flight;
-        public float ArrowErr = -1f, TargetErr = -1f;
+        public float ArrowErr = -1f, TargetErr = -1f, Turn;
+        public bool Struck;
+        public Vector2 V0;
     }
 
     private readonly List<Shot> shots = [];
     private Shot pending;
     public readonly SortedDictionary<string, int[]> Stats = [];
-    private static readonly string[] Outcomes = ["fired", "hit", "other", "wall", "air", "gone", "nofire", "gap_px", "wall_gap_px", "m_arrow_n", "m_arrow_px", "m_tgt_n", "m_tgt_px", "h_arrow_n", "h_arrow_px", "h_tgt_n", "h_tgt_px"];
+    private static readonly string[] Outcomes = ["fired", "hit", "other", "wall", "air", "gone", "nofire", "gap_px", "wall_gap_px", "m_arrow_n", "m_arrow_px", "m_tgt_n", "m_tgt_px", "h_arrow_n", "h_arrow_px", "h_tgt_n", "h_tgt_px", "m_struck", "m_turned", "m_steady", "dv_sum_x10"];
 
     public void Pressed(Player p, NPC n, Vector2 arrow10 = default, Vector2 meet = default, int meetTick = -1)
     {
         Close(pending, "nofire");
-        pending = new Shot { Npc = n.whoAmI, Type = n.type, Moving = Math.Abs(p.velocity.X) > 1f || p.velocity.Y != 0f, Dist = Vector2.Distance(p.Center, n.Center), Arrow10 = arrow10, Meet = meet, MeetTick = meetTick };
+        pending = new Shot { Npc = n.whoAmI, Type = n.type, Moving = Math.Abs(p.velocity.X) > 1f || p.velocity.Y != 0f, Dist = Vector2.Distance(p.Center, n.Center), V0 = n.velocity, Arrow10 = arrow10, Meet = meet, MeetTick = meetTick };
     }
 
     private void Close(Shot s, string how)
@@ -46,6 +48,12 @@ internal sealed class ShotLog
         c[Array.IndexOf(Outcomes, how)]++;
         if (how == "air") c[7] += (int)Math.Min(s.Gap, 500f);
         if (how == "wall") c[8] += (int)Math.Min(s.Gap, 500f);
+        // A miss: the target struck in flight (our earlier shot's knockback), or its velocity changed by 2+ px/tick on its own, or neither.
+        if (how is "wall" or "air")
+        {
+            c[s.Struck ? 17 : s.Turn >= 2f ? 18 : 19]++;
+            c[20] += (int)(s.Turn * 10f);
+        }
         int at = how == "hit" ? 13 : 9;
         if (s.ArrowErr >= 0f) { c[at]++; c[at + 1] += (int)s.ArrowErr; }
         if (s.TargetErr >= 0f) { c[at + 2]++; c[at + 3] += (int)s.TargetErr; }
@@ -85,6 +93,7 @@ internal sealed class ShotLog
                 s.Last = pr.Center;
                 s.LastVel = pr.velocity;
                 s.Flight++;
+                if (alive) s.Turn = Math.Max(s.Turn, Vector2.Distance(n.velocity, s.V0));
                 if (s.MeetTick >= 10 && s.Arrow10 != default && s.Flight == 10) s.ArrowErr = Vector2.Distance(pr.Center, s.Arrow10);
                 if (s.MeetTick >= 0 && s.Flight == s.MeetTick && alive) s.TargetErr = Vector2.Distance(n.Center, s.Meet);
                 if (alive) s.Gap = Math.Min(s.Gap, new HitBox(n.Center.X, n.Center.Y, n.width * 0.5f, n.height * 0.5f).Gap(new HitBox(pr.Center.X, pr.Center.Y, pr.width * 0.5f, pr.height * 0.5f)));
@@ -99,7 +108,8 @@ internal sealed class ShotLog
     public void Struck(Projectile proj, NPC target)
     {
         foreach (Shot s in shots)
-            if (s.Proj == proj.whoAmI && s.Identity == proj.identity)
+            if (s.Npc == target.whoAmI && !(s.Proj == proj.whoAmI && s.Identity == proj.identity)) s.Struck = true;
+            else if (s.Proj == proj.whoAmI && s.Identity == proj.identity)
             {
                 if (target.whoAmI == s.Npc) s.Hit = true;
                 else s.Other = true;

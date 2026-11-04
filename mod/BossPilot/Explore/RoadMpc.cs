@@ -127,6 +127,8 @@ internal sealed partial class RoadMpc
 
     /// <summary>Flag road_mpc2: the long search, attacks in the plan, work edges and fights covered (RoadPlan).</summary>
     public static bool V2;
+    /// <summary>The kernel's bat and worm models and boxes sized by measured error (flags road_mpc2, fight_mpc).</summary>
+    public static bool Models;
 
     private int lastHits;
     private uint lastDeep;
@@ -185,6 +187,63 @@ internal sealed partial class RoadMpc
 
     /// <summary>A shot on its way that will kill: out of the plan until it lands.</summary>
     public void Doom(int npc, int ticks) => doomed[npc] = Main.GameUpdateCount + (uint)ticks;
+
+    /// <summary>
+    /// Flag fight_mpc: the feet of the stop-and-fight layer from the same search (sp, 54 runs a bench: 278 of 418 and 545 of 751 hits
+    /// with no search running came in a fight): hits and hot tiles, no path to keep to, a small charge on moving so the aim stays
+    /// steady when nothing is coming. The shots stay Combat's. True while this tick's feet are the search's.
+    /// </summary>
+    public bool Fight(Player p, ThreatSet threats)
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        bool held = FightStep(p, threats);
+        double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        Ms += ms;
+        MaxMs = Math.Max(MaxMs, ms);
+        return held;
+    }
+
+    private bool FightStep(Player p, ThreatSet threats)
+    {
+        if (holdT >= 0 && holdT < Hold)
+        {
+            Use(p, run.Next(holdT++, SimState.From(p)));
+            return true;
+        }
+        holdT = -1;
+        if (p.mount.Active || ++tick % Every != 0) return false;
+        Load(p, threats);
+        bool hot = Combat.HotMove && Collision.HurtTiles(p.position, p.width, p.height, null).type >= 0;
+        if (count == 0 && !hot) return false;
+        Searches++;
+        MoveStats m = MoveStats.From(p);
+        SimState s0 = SimState.From(p);
+        int immune = p.immune ? p.immuneTime : 0;
+        var stand = new Policy { Dir = 0, DirTo = short.MaxValue, CloudDelay = Policy.Never };
+        float standCost = Rollout(stand, s0, m, null, immune, out float standHarm);
+        if (standHarm <= 0f)
+        {
+            Snapshot(0f, true, false);
+            return false;
+        }
+        float best = standCost, pickHarm = standHarm;
+        Policy pick = stand;
+        bool any = false, free = false;
+        foreach (Policy pol in Candidates)
+        {
+            float cost = Rollout(pol, s0, m, null, immune, out float harm);
+            free |= harm <= 0f;
+            if (cost < best) (best, pick, any, pickHarm) = (cost, pol, true, harm);
+        }
+        Snapshot(standHarm, free, pickHarm <= 0f);
+        Predict(pick, s0, m, null, immune);
+        if (!any) return false;
+        Overrides++;
+        run = new PolicyRun(pick);
+        holdT = 0;
+        Use(p, run.Next(holdT++, s0));
+        return true;
+    }
 
     private bool Step(Player p, Navigator nav, ThreatSet threats)
     {
@@ -256,6 +315,7 @@ internal sealed partial class RoadMpc
     {
         Array.Copy(sims, work, count);
         var r = new PolicyRun(pol);
+        Vector2 start = s.Pos;
         int vulnerable = immune, hazard = 0;
         float damage = 0f;
         for (int t = 0; t < H; t++)
@@ -282,7 +342,8 @@ internal sealed partial class RoadMpc
         }
         int pending = s.Vel.Y != 0f && !s.WasWet ? Math.Max(0, (int)(s.Pos.Y / 16f) - s.FallStart - 25) * 10 : 0;
         harm = damage + s.Damage + pending + hazard;
-        return (damage + s.Damage + pending) * HitWeight + hazard * 15f + nav.PathLeft(s.Node(m.Width, m.Height));
+        float rest = nav != null ? nav.PathLeft(s.Node(m.Width, m.Height)) : Vector2.Distance(s.Pos, start) / 16f * 0.5f;
+        return (damage + s.Damage + pending) * HitWeight + hazard * 15f + rest;
     }
 
     private static HitBox Advance(ref Sim a, Vector2 player, int k)
@@ -364,7 +425,7 @@ internal sealed partial class RoadMpc
                 return a.T.Track[Math.Min(k, Threat.Horizon)];
         }
         // V2: the box grows with the model's measured error (dg: 10-20 px at 15 ticks, 30-50 at 45).
-        float g = 2f + (V2 ? 0.4f : 0.03f) * k * a.Spread;
+        float g = 2f + (Models ? 0.4f : 0.03f) * k * a.Spread;
         return new HitBox(a.C.X, a.C.Y, a.HW + g, a.HH + g);
     }
 
@@ -409,14 +470,14 @@ internal sealed partial class RoadMpc
                 (a.Kind, a.Speed, a.Acc) = (Kind.Homing, 4f, 0.1f);
                 break;
             case NPCAIStyleID.Bat:
-                if (V2) (a.Kind, a.Speed, a.Acc, a.Ai) = (Kind.Bat, 4f, 0.1f, 0.04f);
+                if (Models) (a.Kind, a.Speed, a.Acc, a.Ai) = (Kind.Bat, 4f, 0.1f, 0.04f);
                 else (a.Kind, a.Speed, a.Acc, a.Spread) = (Kind.Homing, n.type == NPCID.Hellbat ? 6f : 4f, 0.1f, 2f);
                 break;
             case NPCAIStyleID.Spider: // Blood Crawlers on walls among them
                 (a.Kind, a.Speed, a.Acc) = (Kind.Homing, Math.Max(2f, n.velocity.Length()), 0.12f);
                 break;
             case NPCAIStyleID.Worm when n.realLife < 0 || n.realLife == n.whoAmI: // heads; the body keeps its track
-                if (V2) (a.Kind, a.Speed, a.Acc, a.Spread) = (Kind.Worm, Math.Max(n.velocity.Length(), 8f), 0.07f, 2f);
+                if (Models) (a.Kind, a.Speed, a.Acc, a.Spread) = (Kind.Worm, Math.Max(n.velocity.Length(), 8f), 0.07f, 2f);
                 else (a.Kind, a.Speed, a.Acc, a.Spread) = (Kind.Homing, Math.Max(n.velocity.Length(), 6f), 0.12f, 2f);
                 break;
             case NPCAIStyleID.Fighter: // Zombies, Face Monsters, Blood Crawlers on the ground

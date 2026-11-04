@@ -173,13 +173,14 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         for (int k = 0; k < rooms; k++)
         for (int i = 1; i <= Inner; i++)
             jobs.Add(new Job { Kind = Kind.Wall, Cell = new(x0 + k * Pitch + i, y), Item = wall, StandX = Mid(x0 + k * Pitch + i) });
+        // The ceiling first, from a cell with a wall under it; the side columns come last (below).
         if (prison)
         {
-            for (int j = 0; j <= rooms; j++)
-            for (int y = f - 1; y >= f - High; y--)
-                jobs.Add(new Job { Kind = Kind.Object, Cell = new(x0 + j * Pitch, y), Item = ItemID.WoodPlatform, StandX = Mid(x0 + j * Pitch + (j == rooms ? -2 : 2)) });
-            for (int x = x0; x < x0 + w; x++)
-                jobs.Add(new Job { Kind = Kind.Object, Cell = new(x, f - High - 1), Item = ItemID.WoodPlatform, StandX = Mid(x) });
+            for (int x = x0 + 1; x <= x0 + w; x++)
+            {
+                int cx = x == x0 + w ? x0 : x;
+                jobs.Add(new Job { Kind = Kind.Object, Cell = new(cx, f - High - 1), Item = ItemID.WoodPlatform, StandX = Mid(cx) });
+            }
         }
         else
         {
@@ -203,6 +204,13 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         // Torches make the rooms valid (RoomNeeds): last before the doors, so no NPC moves in mid-build.
         for (int k = 0; k < rooms; k++)
             jobs.Add(new Job { Kind = Kind.Object, Cell = new(x0 + k * Pitch + 4, f - 3), Item = ItemID.Torch, StandX = x0 + k * Pitch + 5 });
+        // The side columns last, left to right, each from its right: a platform at foot height steps the pilot up the stack
+        // (Collision.StepUp), so a finished column cannot be walked through (hp3: 20-40 s stalls crossing them, 1.3 s a platform
+        // against the 10 ticks one takes), and past the bench, which stands on columns 1-2 and steps the pilot up too (hp5: 10-20 s a column);
+        // the last one from outside, where the walk out starts.
+        for (int j = 0; j <= rooms && prison; j++)
+        for (int y = f - 1; y >= f - High; y--)
+            jobs.Add(new Job { Kind = Kind.Object, Cell = new(x0 + j * Pitch, y), Item = ItemID.WoodPlatform, StandX = x0 + j * Pitch + (j < rooms ? 4 : 2) });
         // Doors, left to right from the room on their right; the last one from outside.
         for (int j = 0; j <= rooms && !prison; j++)
         {
