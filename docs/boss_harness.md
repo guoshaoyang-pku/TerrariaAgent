@@ -111,4 +111,7 @@ agent、源码和编译都留在本机，只把无头服务器放到服务器上
 - 每片都是从检查点的重跑，不是一条连续的 run：结果可能和无头 run 不同，下一片仍从无头 run 的状态开始。
 - 提速：`BOSSPILOT_VIDEO_STRIDE=2` 每画一帧跑 2 个 tick（30 fps 视频，游戏时间和视频时间一比一），`Main.superFast` 关掉游戏的 60 Hz 闸门；`wait` 步骤每帧 120 tick（60 倍延时）。`BOSSPILOT_VIDEO_STOP_AT`、`BOSSPILOT_VIDEO_MAX_TICKS` 让客户端自己收尾，kill 掉 ffmpeg 的 mp4 打不开。
 - 实测（M5 Max，1280x720，h264_videotoolbox 4 Mbps，隐藏窗口，同时有别的渲染在跑）：单客户端约 95 fps，3.15 倍实时；4 / 8 / 12 个客户端合计 15 / 26 / 40 倍实时，到 12 还没饱和，但系统负载到 30 多（18 核），所以停在 12。客户端约 16 秒进世界。
+- 不抢焦点：SDL 的 Cocoa 代码每次启动都会 `makeKeyAndOrderFront:`（`SDL_MAC_BACKGROUND_APP=1` 管不到它），`BOSSPILOT_WINDOW=hidden` 要到进世界才生效，所以每个客户端启动都抢一次焦点。`scripts/quiet_client.m` 用 `DYLD_INSERT_LIBRARIES` 只注入这些客户端（`film_route.py` 自动编译到 `.runs/_kernel/quiet_client.dylib`，dotnet 的签名允许 DYLD 环境变量，构造函数里把变量清掉，ffmpeg 不继承）：策略固定为 accessory，activate 和 orderFront 一类调用变成空操作，窗口从不上屏，画面照常（录出来的帧已看过）。每次调用记在 `w0/quiet.log`。验证：3 路并发、8 次启动，`lsappinfo front` 每 0.2 秒采样 135 秒共 664 次，前台从未变成 dotnet 或 Terraria。
+- 少启动：未录的相邻步骤合到一个客户端，到 `--merge` 游戏秒（默认 600）为止；片头卡只写前四个步骤，画面角标写当前步骤。
+- 卡死的客户端：视频 `STUCK_S`（120 秒）不增长就杀掉，没有 sidecar 的最后一段用 ffprobe 收进来。Wall 死后客户端停在 “Setting hard mode” 不再往下走（两次都复现，原因未查），击杀画面在，这一片的结果是卡住而不是 reached。
 - `--out` 要绝对路径（脚本已处理）：客户端工作目录是 tML 目录，相对路径会把存档放到 tML 下面，模组也找不到。

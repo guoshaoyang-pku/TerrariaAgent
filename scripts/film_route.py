@@ -17,7 +17,8 @@ a clip can end differently from the headless run, and the next clip still starts
   python3 scripts/film_route.py film ... --hell                                     # trip 1 and trip 2 only
   python3 scripts/film_route.py join --out .runs/film/s55 --name 55 --to-dir videos/2026-11-04/full --note "..."
   python3 scripts/film_route.py index --dir videos/2026-11-04/full
-A clip with a clip.json is done and is not filmed again.
+A clip with a clip.json is done and is not filmed again. Unfilmed neighbouring steps share a client up to --merge game
+seconds. Clients run with scripts/quiet_client.m injected, so they never take the focus on this Mac.
 """
 import argparse
 import json
@@ -41,6 +42,7 @@ ENCODER = "-c:v h264_videotoolbox -b:v 4M -pix_fmt yuv420p -movflags +faststart"
 MERGE_S = 5    # a step shorter than this rides in the clip before it
 MIN_BUDGET_S, MAX_BUDGET_S, LAST_BUDGET_S = 240, 1800, 900
 MAX_PARTS = 12
+STUCK_S = 120  # a client whose video has not grown for this long is killed
 # Trip 1 (the runway) and trip 2 (the Guide and the Wall).
 HELL = {"x_hellevator", "w_site", "hl_down", "hl_dig", "hl_row", "hl_house", "hl_guide", "hl_home",
         "w_down", "w_fill", "w_hell", "w_guide_home", "w_row", "w_guide", "w_voodoo", "w_doll", "w_fight", "w_loot"}
@@ -53,6 +55,15 @@ def client_dll():
         alias.parent.mkdir(parents=True, exist_ok=True)
         alias.symlink_to(rt.TML / "tModLoader.dll")
     return alias
+
+
+def quiet_dylib():
+    """scripts/quiet_client.m built for this Mac: the client never takes the focus (SDL shows and raises the window)."""
+    src, lib = Path(__file__).with_name("quiet_client.m"), rt.RUNS / "_kernel" / "quiet_client.dylib"
+    if not lib.exists() or lib.stat().st_mtime < src.stat().st_mtime:
+        lib.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["clang", "-dynamiclib", "-fobjc-arc", "-framework", "AppKit", "-o", str(lib), str(src)], check=True)
+    return lib
 
 
 def client_config():
@@ -95,6 +106,19 @@ def plan_clips(src):
     return clips
 
 
+def merge_clips(clips, a):
+    """Unfilmed neighbours into one clip of about --merge game seconds: one client launch films them all."""
+    out = []
+    for c in clips:
+        done = (Path(a.out) / f"c{c['n']:03d}_{c['step']}" / "clip.json").exists()
+        last = out[-1] if out else None
+        if not done and last and not last["done"] and last["last_n"] + 1 == c["n"] and (last["end"] - last["ticks"]) / 60 < a.merge:
+            last.update(end=c["end"], stop_at=c["stop_at"], steps=last["steps"] + c["steps"], last_n=c["n"])
+        else:
+            out.append({**c, "done": done, "last_n": c["n"]})
+    return out
+
+
 def launcher(a, clip, budget_ticks):
     def launch(d, jf, log):
         (d / "config.json").write_text(json.dumps(client_config(), indent=1))
@@ -105,6 +129,7 @@ def launcher(a, clip, budget_ticks):
                      BOSSPILOT_VIDEO_ARGS=ENCODER, BOSSPILOT_VIDEO_STRIDE=STRIDE, BOSSPILOT_VIDEO_LIGHT=a.light,
                      BOSSPILOT_VIDEO_TAG=f"seed {a.seed}, rerun", BOSSPILOT_VIDEO_MAX_TICKS=budget_ticks,
                      BOSSPILOT_VIDEO_STOP_AT=clip["stop_at"] or "", SDL_MAC_BACKGROUND_APP=1,
+                     DYLD_INSERT_LIBRARIES=quiet_dylib(), BOSSPILOT_QUIET_LOG=d / "quiet.log",
                      DYLD_LIBRARY_PATH=natives, VK_ICD_FILENAMES=natives / "MoltenVK_icd.json")
         if a.debug_reloads:
             extra["BOSSPILOT_DEBUG_RELOADS"] = a.debug_reloads
@@ -115,10 +140,13 @@ def launcher(a, clip, budget_ticks):
 
 
 def wait_client(p, d, deadline):
-    """Waits for the client: the mod quits the game after the job; a hung exit or a stuck client is killed."""
+    """Waits for the client: the mod quits the game after the job; a hung exit or a stuck client is killed.
+    A client whose video stopped growing is stuck too (seed 47: frozen for good on "Setting hard mode" after the Wall)."""
     done = d / "out" / "client_done"
     while p.poll() is None:
-        if time.time() > deadline or done.exists() and time.time() - done.stat().st_mtime > 10:
+        videos = [v.stat().st_mtime for v in (d / "video").glob("*.mp4")]
+        stuck = videos and time.time() - max(videos) > STUCK_S
+        if time.time() > deadline or stuck or done.exists() and time.time() - done.stat().st_mtime > 10:
             p.kill()
         time.sleep(1)
 
@@ -159,6 +187,11 @@ def film_clip(a, job, clip, tmod, stagger):
     for s in sorted((d / "video").glob("*.json"), key=lambda s: s.stat().st_mtime):
         m = json.loads(s.read_text())
         parts.append({"video": str(Path(m["video"]).resolve()), "seconds": m["fight_seconds"], "frames": m["frames"], "wall": m["wall_seconds"]})
+    time.sleep(3)  # a killed client leaves its ffmpeg to finish the file
+    for v in sorted((d / "video").glob("*.mp4"), key=lambda v: v.stat().st_mtime):
+        if not v.with_suffix(".json").exists():
+            seconds = float(subprocess.check_output([FFPROBE, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", v], text=True))
+            parts.append({"video": str(v.resolve()), "seconds": seconds, "frames": round(seconds * 30), "wall": 0})
     c = c or {}
     rel = (c.get("reloads") or {}).get("log") or []
     (run_dir / "clip.json").write_text(json.dumps({
@@ -183,6 +216,7 @@ def film(a):
         lo = names.index(a.from_step) if a.from_step else 0
         hi = names.index(a.to_step) + 1 if a.to_step else len(names)
         clips = clips[lo:hi]
+    clips = merge_clips(clips, a)
     job = rc.load_route(Path(a.route))
     job["kind"] = "campaign"
     tmod = rt.BUILD / "Mods" / "BossPilot.tmod"
@@ -292,6 +326,7 @@ def main():
     f.add_argument("--debug-reloads", type=int, help="the source run's BOSSPILOT_DEBUG_RELOADS")
     f.add_argument("--limit", type=int, help="game seconds per clip (else from the headless run's step times)")
     f.add_argument("--timeout", type=int, default=3600, help="wall seconds per client")
+    f.add_argument("--merge", type=int, default=600, help="game seconds of neighbouring steps per client launch")
     f.add_argument("--only", nargs="*")
     f.add_argument("--hell", action="store_true", help="only the clips of the two hell trips")
     j = sub.add_parser("join")
