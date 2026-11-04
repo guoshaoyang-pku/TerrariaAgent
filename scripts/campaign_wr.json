@@ -120,10 +120,9 @@
    "checkpoint": true,
    "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used",
    "grant": {
-    "Dynamite|Grenade|Bomb": 1,
-    "Copper": 5000
+        "Copper": 5000
    },
-   "grant_why": "1 explosive if none held: the Demolitionist moves in only while one is held (NPC.SpawnAllowed_Demolitionist; xf_s47_3: g_gate gave none, he never came, x_grenades 'no explosive carried'); Copper to 50 silver: the Merchant moves in only while a player carries 50 silver, and he opens the Nurse/Demolitionist chain (the WR has the pyramid's ~30 gold by then, docs/kb/wr_runs/analysis.md; xf: our purse passes 50 silver at j_chests ~1400 s, the Merchant at 1341-1923 s)"
+   "grant_why": "Copper to 50 silver: the Merchant moves in only while a player carries 50 silver, and he opens the Nurse/Demolitionist chain (the WR has the pyramid's ~30 gold by then, docs/kb/wr_runs/analysis.md; xf: our purse passes 50 silver at j_chests ~1400 s, the Merchant at 1341-1923 s)"
   },
   {
    "name": "g_gate",
@@ -465,12 +464,9 @@
    "attempts": 2,
    "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing",
    "grant": {
-    "Grenade": 116,
-    "Bomb": 14,
-    "ThrowingKnife": 194,
     "HermesBoots": 1
    },
-   "grant_why": "resource plan: the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: Grenade 116, Bomb 14, Throwing Knife 194; the knives are chest loot in his seed, docs/kb/wr_runs/knives/source.md on claude/wr-video-research): x_grenades timed out on 3 of 6 f18 states (no Demolitionist yet); hk: Hellbat deaths 12-19 -> 3, kills 1 -> 2 of 18; Hermes Boots (logged until the WR's source is a route stop): the WR wears running boots in hell; bt vs bb (18 each): 3 kills vs 0, hl_row 13/65 vs 9/70 finished"
+   "grant_why": "Hermes Boots (logged until the WR's source is a route stop): the WR wears running boots in hell; bt vs bb (18 each): 3 kills vs 0, hl_row 13/65 vs 9/70 finished"
   },
   {
    "name": "hl_dig",
@@ -774,11 +770,7 @@
    "items": {
     "Dynamite": 30
    },
-   "grant": {
-    "Dynamite": 30
-   },
-   "grant_why": "the Wall's sticks when w_sticks fell short (the Demolitionist late or the purse short: f14 0/11, f15 7/11 bought); a fight without them is lost in ~15 s (wg3: dynamite 0 at the summon)",
-   "attempts": 1,
+      "attempts": 1,
    "max_seconds": 30,
    "_why": "required: the WR throws 26 at the Wall; 30 held before the second descent"
   },

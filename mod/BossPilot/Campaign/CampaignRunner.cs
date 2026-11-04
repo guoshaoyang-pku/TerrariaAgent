@@ -1979,6 +1979,7 @@ public sealed class CampaignRunner
                 log = reloads,
             },
             cheat_audit = CheatAudit.Report(),
+            weapon_grants = editorGrants.Values.SelectMany(g => g).Where(g => g.weapon).Sum(g => g.n),
             editor_grants = new
             {
                 total = editorGrants.Values.SelectMany(g => g).GroupBy(g => g.item).ToDictionary(g => g.Key, g => g.Sum(e => e.n)),

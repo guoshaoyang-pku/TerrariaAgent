@@ -10,11 +10,21 @@ namespace BossPilot.Campaign;
 /// The from-scratch route's editor grants (segment field "grant"): what the route's resource plan is still short of,
 /// given the way an editor would, logged with the step and the reason. Only the shortfall against what is held; the
 /// cheat audit is disarmed for the grant itself, which is reported apart (row and summary "editor_grants") so that the
-/// audit stays 0 for everything else and the grant total can be driven down batch by batch.
+/// audit stays 0 for everything else and the grant total can be driven down batch by batch. Weapons, ammo and explosives
+/// come from loot, the shops or crafting only: any given here is counted apart (summary "weapon_grants"), and a run with
+/// one does not count.
 /// </summary>
 internal static class EditorGrant
 {
-    public sealed record Entry(string item, int n, string step, string reason);
+    public sealed record Entry(string item, int n, string step, string reason, bool weapon = false);
+
+    /// <summary>Does damage, is shot, or is an explosive; a block that doubles as ammo (Sand) is not one.</summary>
+    public static bool IsWeapon(int type)
+    {
+        var it = new Item();
+        it.SetDefaults(type);
+        return ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[type] || it.createTile < 0 && (it.damage > 0 || it.ammo > 0);
+    }
 
     public static List<Entry> Apply(Player p, CampaignSegment s)
     {
@@ -51,7 +61,7 @@ internal static class EditorGrant
                 int n = want - held;
                 if (n <= 0) continue;
                 int given = Give(p, ids[^1], n);
-                log.Add(new Entry(alts[^1], given, s.Label, s.GrantWhy));
+                log.Add(new Entry(alts[^1], given, s.Label, s.GrantWhy, IsWeapon(ids[^1])));
             }
         }
         finally

@@ -148,6 +148,9 @@ def scan_run(d):
     def did(step, ok=lambda r: str(r.get("result", "")) == "success"):
         return any(r["segment"] == step and ok(r) for r in rows)
     stages = {"hl_row": [did("hl_row", lambda r: True), did("hl_row")],
+              "hl_house": [did("hl_house", lambda r: True), did("hl_house")],
+              "home": [did("hl_home", lambda r: True), did("hl_home")],
+              "door": [did("k_go", lambda r: True), did("k_fight", lambda r: True)],
               "Skeletron": [did("k_fight", lambda r: True), did("k_fight")],
               "trip 2": [did("w_down", lambda r: True), did("w_fight", lambda r: True)],
               "summon": [did("w_fight", lambda r: True), did("w_fight", lambda r: "no boss" not in str(r.get("result")))],
@@ -168,6 +171,8 @@ def scan_run(d):
     for e in summary.get("timeline") or []:
         if isinstance(e, dict) and e.get("rescue"):
             emit(out, run, str(e["rescue"]), "stall", "rescue", sec=30)
+    if summary.get("weapon_grants"):
+        emit(out, run, "run", "waste", "weapon grant", count=summary["weapon_grants"], sec=600)
     audit = (summary.get("cheat_audit") or {}).get("total") or 0
     if audit:
         emit(out, run, "run", "waste", "cheat audit", count=audit, sec=600)
@@ -227,10 +232,11 @@ def fold(lines, batch, prev_median):
 
 def funnel(lines):
     """Reached and passed per stage, with the rate of each and their product: the stage that limits kills."""
-    names = ["hl_row", "Skeletron", "trip 2", "summon", "Wall"]
+    names = ["hl_row", "hl_house", "home", "door", "Skeletron", "trip 2", "summon", "Wall"]
     t = {n: [0, 0] for n in names}
     for r in lines:
         for n, (a, b) in (r.get("stages") or {}).items():
+            t.setdefault(n, [0, 0])
             t[n][0] += a
             t[n][1] += b
     out, prod = [], 1.0
