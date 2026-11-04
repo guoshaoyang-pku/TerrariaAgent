@@ -995,6 +995,8 @@
   "bridge_rise": true,
   "shaft_on_plan": true,
   "hell_rush": true,
-  "hellbat_wr": true
+  "hellbat_wr": true,
+  "guide_wait_inside": true,
+  "run_side": true
  }
 }
