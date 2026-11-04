@@ -235,7 +235,12 @@ internal sealed class PyramidEntry
             bestCost = cost;
             best = new PyramidEntry { Column = c.X, Row = c.Y, Blocks = blocks, Walk = walk };
         }
-        if (best != null) best.Goal = new EntryGoal(new BoxGoal(best.Column - 6, best.Row - 1, best.Column + 6, best.Row + 16), [.. rooms.Keys], best.Column);
+        // Worth a tunnel's walk only at a third of the digging (s47: 84 -> 64 s; s55, 7 blocks: 72 -> 81 s; s308, 26 blocks: 118 -> 173 s).
+        int direct = 0;
+        for (int y = chest.Y - 1; y >= Landmarks.GroundY(chest.X); y--)
+            if (Navigator.SolidTile(chest.X, y)) direct++;
+        if (best == null || best.Blocks * 3 > direct) return null;
+        best.Goal = new EntryGoal(new BoxGoal(best.Column - 6, best.Row - 1, best.Column + 6, best.Row + 16), [.. rooms.Keys], best.Column);
         return best;
     }
 

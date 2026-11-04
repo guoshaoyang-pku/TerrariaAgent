@@ -138,20 +138,6 @@
    "_why": "carry 50 silver and an explosive early, so the Merchant and then the Demolitionist move in during the hours the route spends anyway"
   },
   {
-   "name": "j_stone",
-   "type": "dig",
-   "item": "StoneBlock",
-   "count": 60,
-   "skip_if": {
-    "WoodenArrow": 500
-   },
-   "max_seconds": 240,
-   "optional": true,
-   "attempts": 1,
-   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)",
-   "_why_count": "60: the arrows (1 stone a 5) and the 20 kept for x_potions' Furnace (f5: StoneBlock 195 of 252 grant items, x_arrows \"missing StoneBlock\" 7/10 on s308)"
-  },
-  {
    "name": "j_arrows",
    "type": "craft",
    "item": "WoodenArrow",
@@ -163,7 +149,8 @@
    "reserve": {
     "StoneBlock": 20
    },
-   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)"
+   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)",
+   "_why_stone": "no stone trip of its own (user note: the pit at 0:22 read as a detour): arrows from the stone the walks bring. ns5 vs ns2, 54 runs each: 58 s a run saved, j_chests deaths 55 vs 73, finished 47 vs 49; arrows made median 0 on s55/s308, x_flaming 240-250 of 300 and 6 of 18 short on s308, k_stone/k_arrows/k_flaming make the fight's arrows after the hellevator"
   },
   {
    "name": "j_back",
@@ -171,7 +158,7 @@
    "max_seconds": 300,
    "optional": true,
    "attempts": 1,
-   "_why": "j_stone digs under the house: the jungle leg started 50 rows down and tunnelled under seed 15's desert (Antlion Chargers, ~1 death a run)"
+   "_why": "out of the house before the crawl (ns3, no j_back: 'no reachable jungle chest' on 6 of 18 s55 runs)"
   },
   {
    "name": "j_chests",
@@ -998,6 +985,7 @@
   "hell_rush": true,
   "hellbat_wr": true,
   "guide_wait_inside": true,
-  "run_side": true
+  "run_side": true,
+  "road_mpc": true
  }
 }
