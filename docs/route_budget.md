@@ -112,6 +112,26 @@ screen that scores real legs.
 The old bench was picked on the wrong score. On real legs at 400 s, 2219 ranks 2nd of 90, 2487 18th, 1933 43rd, 1039 49th; seed 47
 has no bottle chest in the nearest 60 under this count. The best at 520 s: 1088 (32.7 g), 1266 (28.8), 1652 (28.4).
 
+### Shop, 2026-11-05
+
+Town NPCs need two things by day: 50 silver in coin for the Merchant (goods do not count) and an explosive for the Demolitionist. Tours
+now open with both within 200 s (`price_tour.py`). Tour H against tour F, 30 runs each: shop timeouts 11 to 8, runs that bought 50+
+Dynamite 14 and 14, shop end earlier on four seeds and later on 47. The shop still ends at 845–1,748 s against the WR's 410 s.
+
+### Hellevator with real sticks, 2026-11-05
+
+f32 bought 50–79 Dynamite in 16 runs and threw at most one stick per descent: bought sticks sat outside the slot the chain throws from.
+
+| Variant | Armed runs through | Deaths | Median s (through) | Best s |
+|---|---|---|---|---|
+| Pick only (J, slot fixed, old stretch rule) | 9/15 | 37 | 623 | 384 |
+| Chain from the top, hover (I) | 0/13 | 65 | - | - |
+| Rim feed from the surface (K, `chain_first`) | 16/17 | 17 | 604 | 329 |
+| WR | | | 129 | |
+
+I killed itself: the hover needs slow fall, which the route lacks. K survives, but 70 sticks open only about 100–290 rows in 58 s, about 2–4
+rows a stick against the WR's 10, and the pick then does the rest at about 1.4 rows/s. Still far slower than the WR.
+
 ## Fixed bench
 
 `scripts/bench_seeds.json`, chosen from 1,368 scanned worlds, 91 with a reachable bottle. Keep it fixed. Seed 47 is the regression
