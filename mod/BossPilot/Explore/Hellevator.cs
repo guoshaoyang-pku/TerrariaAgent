@@ -48,6 +48,13 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     private Vector2 idleFrom;
     private readonly Dictionary<int, (Vector2 at, int fuse)> predicted = new();
     private readonly Dictionary<string, int> blocked30 = new();
+    /// <summary>
+    /// Route flag shaft_on_plan: the column w_shaft planned the bridge for (WofRow.Last.Shaft), or -1. The navigator's goal and
+    /// every chain's hole stay on it (nr/nr2: the goal re-centred on the pilot's column at each arrival, so a cave's detour
+    /// moved the shaft; 12 of 18 landed 11-122 columns off the plan, on a ledge in the rock).
+    /// </summary>
+    public static int Column = -1;
+    private bool widened;
 
     /// <summary>Counts a tick on which no stick could be thrown (logged every 30 ticks).</summary>
     private void Block(string reason) => blocked30[reason] = blocked30.GetValueOrDefault(reason) + 1;
@@ -122,6 +129,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         int feet = (int)(p.Bottom.Y / 16f);
         if (feet > Main.UnderworldLayer + 2)
         {
+            if (Column > 0) Nav.Log?.Invoke($"hellevator in the underworld at column {p.Center.X / 16f:F0}, {p.Center.X / 16f - (Column + 1):+0;-0} from the planned {Column}, row {feet}");
             Tally(p);
             Result = "success";
             return;
@@ -178,18 +186,30 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             if (!navMode && Spent && live == 0) { navMode = true; needGoal = true; }
             if (navMode)
             {
-                if (Tick % 10 == 0 && Navigator.Grounded(p) && budget - thrown >= 3 && p.itemAnimation == 0 && PlanStretch(p, feet) is int quota)
+                bool onPlan = Column <= 0 || Math.Abs(p.Center.X / 16f - (Column + 1)) <= 3f;
+                if (Tick % 10 == 0 && onPlan && Navigator.Grounded(p) && budget - thrown >= 3 && p.itemAnimation == 0 && PlanStretch(p, feet) is int quota)
                 {
                     navMode = false;
                     segLimit = Math.Min(budget, thrown + quota);
-                    holeX = p.Center.X;
+                    holeX = Column > 0 ? Column * 16f + 16f : p.Center.X;
                     idle = 0;
-                    Nav.Log?.Invoke($"stretch at row {feet}: {quota} sticks (thrown {thrown}/{budget})");
+                    Nav.Log?.Invoke($"stretch at row {feet}: {quota} sticks (thrown {thrown}/{budget}){(Column > 0 ? $", column {p.Center.X / 16f:F0} ({p.Center.X / 16f - (Column + 1):+0;-0} from the plan)" : "")}");
                 }
                 else
                 {
                     int col = (int)(p.Center.X / 16f);
-                    if (needGoal || Nav.Arrived) Nav.SetGoal(new BoxGoal(col - 6, Main.UnderworldLayer + 3, col + 6, Main.UnderworldLayer + 14));
+                    // On the plan: the box under the planned columns; when the navigator finds no way into it, the old box
+                    // about the pilot (logged), so the descent still goes on.
+                    if (Column > 0 && !widened && Nav.Failure != null)
+                    {
+                        widened = true;
+                        Nav.Log?.Invoke($"hellevator: no way down the planned column {Column} from {col},{feet} ({Nav.Failure}); the goal about the pilot");
+                        needGoal = true;
+                    }
+                    if (needGoal || Nav.Arrived)
+                        Nav.SetGoal(Column > 0 && !widened ? new ShaftGoal(new BoxGoal(Column - 1, Main.UnderworldLayer + 3, Column + 2, Main.UnderworldLayer + 14), Column)
+                            : new BoxGoal(col - 6, Main.UnderworldLayer + 3, col + 6, Main.UnderworldLayer + 14));
+                    if ((needGoal || Tick % 600 == 0) && Column > 0) Nav.Log?.Invoke($"hellevator nav at {col},{feet}: {col - (Column + 1):+0;-0} from the planned column");
                     needGoal = false;
                     state = "nav:" + Nav.Mode;
                     FollowNav(p);

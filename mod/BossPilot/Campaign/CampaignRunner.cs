@@ -1191,6 +1191,7 @@ public sealed class CampaignRunner
             case "chests":
             case "life_crystal":
             case "dyn_hellevator":
+                HellevatorTask.Column = job.Flags.GetValueOrDefault("shaft_on_plan") && WofRow.Last is RowPlan hp && hp.Shaft > 0 ? hp.Shaft : -1;
                 return TaskExec.Create(new ExploreTask
                 {
                     Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,

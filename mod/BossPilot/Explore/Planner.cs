@@ -17,6 +17,8 @@ internal interface IGoal
     bool Overlaps(int x0, int y0, int x1, int y1);
     /// <summary>Goal point closest to a node (places the planning window).</summary>
     Point Nearest(Point from);
+    /// <summary>An extra cost for a path's node at (x, y) (ShaftGoal: off its column); 0 for the other goals.</summary>
+    float Step(int x, int y) => 0f;
 }
 
 /// <summary>Any node inside a rectangle of node coordinates (inclusive).</summary>
@@ -35,6 +37,23 @@ internal sealed class BoxGoal(int x0, int y0, int x1, int y1) : IGoal
     public Point Nearest(Point f) => new(Math.Clamp(f.X, X0, X1), Math.Clamp(f.Y, Y0, Y1));
     public Point Anchor => new(Math.Clamp((X0 + X1) / 2, 50, Main.maxTilesX - 50), Math.Clamp(Y0 == 0 ? Y1 : (Y0 + Y1) / 2, 50, Main.maxTilesY - 50));
     public override string ToString() => $"box[{X0},{Y0}..{X1},{Y1}]";
+}
+
+/// <summary>
+/// The box, with every column more than 3 off the shaft's `column` charged 20 more (route flag shaft_on_plan): the
+/// hellevator's way down kept on its planned column. With the box's own heuristic a column off costs a walk's step, so a
+/// cave 70 columns over beat mining straight down (sp_s47_1_1: +69 within 10 s, the shaft dug there).
+/// </summary>
+internal sealed class ShaftGoal(BoxGoal box, int column) : IGoal
+{
+    public bool Contains(int x, int y) => box.Contains(x, y);
+    public float H(int x, int y) => box.H(x, y) + Math.Max(0, Math.Abs(x - column) - 3) * 20f;
+    /// <summary>In the path's cost too, 5 a column off past 3 for every node: once the box is inside the window the plan is
+    /// A* on that cost, and a walk of 55 columns at row 832 beat mining down the column (sp2_s55_1_1).</summary>
+    public float Step(int x, int y) => Math.Max(0, Math.Abs(x - column) - 3) * 5f;
+    public Point Anchor => box.Anchor;
+    public bool Overlaps(int x0, int y0, int x1, int y1) => box.Overlaps(x0, y0, x1, y1);
+    public Point Nearest(Point f) => box.Nearest(f);
 }
 
 /// <summary>
@@ -429,7 +448,7 @@ internal sealed class Planner
         // A pressure plate in reach of the body (NavGrid prices it 100000) is never a node: a frontier plan whose
         // only way down ended on one still took it (p3_s34_1: the plate over Explosives at 2133,403, 520 damage).
         if (body >= 100000) return;
-        float ng = g[from] + cost + body;
+        float ng = g[from] + cost + body + Goal.Step(x, y);
         if (m >= Move.DigWalk) ng += 2 * Grid.Danger(x, y); // terrain work stands still next to the hostile
         if (ng >= g[idx]) return;
         g[idx] = ng;
