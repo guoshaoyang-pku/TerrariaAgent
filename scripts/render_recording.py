@@ -149,6 +149,9 @@ def main():
     ap.add_argument("--travel-speed", type=float, default=16.0)
     ap.add_argument("--from-mark")
     ap.add_argument("--to-mark")
+    ap.add_argument("--from-tick", type=int, help="start at this game tick (a clip by time, not by mark)")
+    ap.add_argument("--to-tick", type=int, help="stop at this game tick")
+    ap.add_argument("--timeline", help="write the marks as JSON lines: game seconds, video seconds, text")
     ap.add_argument("--marks", action="store_true", help="list marks and exit")
     ap.add_argument("--codec", choices=["h265", "h264"], default="h265")
     ap.add_argument("--crf", type=int, default=30)
@@ -177,6 +180,7 @@ def main():
                            "-r", str(FPS), "-i", "-", *enc, "-pix_fmt", "yuv420p", a.out], stdin=subprocess.PIPE)
 
     active = a.from_mark is None
+    timeline = open(a.timeline, "w") if a.timeline else None
     mark, day, clock = "", True, 0.0
     last_life, hurt_until = None, -1
     acc = 0.0          # game ticks owed to the next output frame
@@ -193,12 +197,19 @@ def main():
         elif kind == 5:
             text = p[4:].decode()
             mark = text
+            if timeline:
+                (mt,) = struct.unpack_from("<I", p, 0)
+                timeline.write(json.dumps({"game_s": round(mt / 60, 1), "video_s": round(frames / FPS, 2), "mark": text}) + "\n")
             if a.from_mark and text.startswith(a.from_mark):
                 active = True
             if a.to_mark and active and text.startswith(a.to_mark):
                 break
         elif kind == 4 and active:
             pl, npcs, projs = parse_frame(p)
+            if a.from_tick is not None and pl["tick"] < a.from_tick:
+                continue
+            if a.to_tick is not None and pl["tick"] > a.to_tick:
+                break
             if last_life is not None and pl["life"] < last_life:
                 hurt_until = pl["tick"] + 180
             last_life = pl["life"]
@@ -257,6 +268,8 @@ def main():
                 print(f"{frames / FPS / 60:.0f} min of video, game {t_sec / 60:.1f} min, mark: {mark}", flush=True)
     ff.stdin.close()
     ff.wait()
+    if timeline:
+        timeline.close()
     print(f"wrote {a.out}: {frames} frames ({frames / FPS:.1f} s)")
 
 
