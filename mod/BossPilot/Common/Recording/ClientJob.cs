@@ -19,6 +19,7 @@ namespace BossPilot.Common.Recording;
 /// BOSSPILOT_VIDEO_STRIDE=N the client runs N ticks per drawn frame with no 60 Hz cap, and a "wait"
 /// segment BOSSPILOT_VIDEO_IDLE ticks per drawn frame (default 120), so a video frame is one drawn
 /// frame and long waits compress. BOSSPILOT_VIDEO_TAG is drawn in the bottom corner with the segment.
+/// BOSSPILOT_VIDEO_STOP_AT=<segment> and BOSSPILOT_VIDEO_MAX_TICKS=<n> end the job, and with it the video.
 /// Launched by scripts/record_fights.py and scripts/film_route.py.
 /// </summary>
 public sealed class ClientJob : ModSystem
@@ -41,6 +42,8 @@ public sealed class ClientJob : ModSystem
     /// <summary>Ticks per drawn frame on a filmed campaign (0: one update per Game.Tick, as on any other job).</summary>
     public static int Stride { get; private set; }
     private static int idleStride = 120;
+    private static string stopAt;
+    private static int maxTicks = int.MaxValue;
     private static log4net.ILog log;
     private static string windowMode;
     private static bool windowPlaced;
@@ -70,6 +73,8 @@ public sealed class ClientJob : ModSystem
         videoTag = Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_TAG");
         if (int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_STRIDE"), out int stride)) Stride = stride;
         if (int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_IDLE"), out int idle)) idleStride = idle;
+        stopAt = Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_STOP_AT");
+        if (int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_MAX_TICKS"), out int limit)) maxTicks = limit;
         // Singleplayer pauses whenever the window is unfocused (Main.DoUpdate: !hasFocus -> gamePaused,
         // return), and a recording client normally sits behind other windows.
         On_Main.DoUpdate += KeepActive;
@@ -140,7 +145,7 @@ public sealed class ClientJob : ModSystem
         windowPlaced = true;
         // The minimap covers a quarter of a 1280x720 frame, often right where the boss is.
         Main.mapStyle = 0;
-        if (Stride > 0) Main.instance.IsFixedTimeStep = false;
+        Main.superFast = Stride > 0; // the game's own switch: no 60 Hz gate in DoUpdate, no vsync, every update drawn
         IntPtr handle = Main.instance.Window.Handle;
         if (windowMode == "minimized") SDL2.SDL.SDL_MinimizeWindow(handle);
         else if (windowMode == "hidden") SDL2.SDL.SDL_HideWindow(handle);
@@ -171,6 +176,8 @@ public sealed class ClientJob : ModSystem
         {
             campaignTicks++;
             job.AfterTick();
+            if (!job.Done && campaign.SegmentLabel == stopAt) job.Fail("film: reached " + stopAt);
+            else if (!job.Done && campaignTicks >= maxTicks) job.Fail("film: tick limit");
             if (job.Done) FightRecorder.End(campaignTicks, "done");
         }
         else if (explore == null)

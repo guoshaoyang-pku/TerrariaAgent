@@ -102,12 +102,13 @@ agent、源码和编译都留在本机，只把无头服务器放到服务器上
 - `run_trials.py` 在服务器数多于场景数时，把每次尝试拆成单独的任务，所以一台机器能同时开几十上百个服务器。
 - 实测：全量大师 47 场景 × 3 次（141 次）六台机器 2 分 42 秒跑完（本机每场景 2 次要 25–30 分钟）；单个服务器中位 14.3 倍速。本机到服务器 ssh 往返 0.6–1 秒，传 155 MB 约 11 秒。
 
-### 真实画面录像（pro5kvrdma3/4/5，未完成）
+### 真实画面录像（`scripts/film_route.py`，在本机跑）
 
-目标：在节点上用 Xvfb + Mesa llvmpipe 跑 GUI 客户端，按步骤从检查点并行录像。
+节点上录不了：tModLoader 客户端启动时 `InstallVerifier` 校验正版，Linux x64 上只认运行中且已登录的 Steam（并报告 Terraria 已安装），或旁边有哈希匹配的正版 Linux `Terraria.exe`（md5 `ed920c5c…` GOG 或 `c3a110a8…` Steam）。`-nosteam` 不起作用，节点上报 "Please ensure Steam is logged in and running." 退出；服务器模式不校验，所以无头 harness 不受影响。绕过这个校验（改 dll、假 libsteam、模拟器）不做。所以录像在登录了 Steam 的本机跑，检查点从节点拉回来。
 
-- 已装：`sudo apt-get install -y xvfb ffmpeg`（3、4、5 三台，120 个包）。
-- 已拷：本机 Terraria 的 `Content`（755 MB）到 `/data/terraria_agent/Terraria/Content`（tml 的 `../Terraria/Content`）。
-- 录像 lane：`/data/terraria_agent/lanes/film`。环境：`LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa FNA3D_FORCE_DRIVER=OpenGL SDL_AUDIODRIVER=dummy LD_LIBRARY_PATH=tml/Libraries/Native/Linux`。
-- 卡点：客户端启动时 `InstallVerifier` 校验正版，Linux x64 上只认两条路：运行中且已登录的 Steam（并报告 Terraria 已安装），或旁边有哈希匹配的正版 `Terraria.exe`（md5 `ed920c5c…` GOG 或 `c3a110a8…` Steam）。`-nosteam` 不起作用，节点上报 "Please ensure Steam is logged in and running." 退出。服务器模式不校验，所以无头 harness 不受影响。绕过这个校验（改 dll、假 libsteam、模拟器）不做，要走哪条路由用户决定。
-
+- 节点上留着的准备（3、4、5 三台，现在用不上，换成正版 exe 或节点 Steam 时才有用）：`sudo apt-get install -y xvfb ffmpeg`（120 个包）；本机 Terraria 的 `Content`（755 MB）在 `/data/terraria_agent/Terraria/Content`。
+- 流程：先在节点跑一次新角色 campaign，把 `.runs/<run>/w0/out`（检查点约 350 MB）拉到 `.runs/film_src/<run>/out`；`film_route.py film` 按步骤检查点切片（短于 5 秒的步骤并进前一片），每片开一个隐藏客户端，从检查点录到下一片的步骤开始或预算用完（原步骤时长的 2 倍，至少 240 游戏秒，最多 1800；最后一片至少 900）；死亡重载时同一片换新客户端接着录，算下一段；`join` 按路线顺序加标题卡拼接，`index` 写 `index.md`。`--hell` 只录两趟地狱。有 `clip.json` 的片不重录。
+- 每片都是从检查点的重跑，不是一条连续的 run：结果可能和无头 run 不同，下一片仍从无头 run 的状态开始。
+- 提速：`BOSSPILOT_VIDEO_STRIDE=2` 每画一帧跑 2 个 tick（30 fps 视频，游戏时间和视频时间一比一），`Main.superFast` 关掉游戏的 60 Hz 闸门；`wait` 步骤每帧 120 tick（60 倍延时）。`BOSSPILOT_VIDEO_STOP_AT`、`BOSSPILOT_VIDEO_MAX_TICKS` 让客户端自己收尾，kill 掉 ffmpeg 的 mp4 打不开。
+- 实测（M5 Max，1280x720，h264_videotoolbox 4 Mbps，隐藏窗口，同时有别的渲染在跑）：单客户端约 95 fps，3.15 倍实时；4 / 8 / 12 个客户端合计 15 / 26 / 40 倍实时，到 12 还没饱和，但系统负载到 30 多（18 核），所以停在 12。客户端约 16 秒进世界。
+- `--out` 要绝对路径（脚本已处理）：客户端工作目录是 tML 目录，相对路径会把存档放到 tML 下面，模组也找不到。

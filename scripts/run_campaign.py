@@ -80,7 +80,7 @@ def load_route(path):
     return {k: v for k, v in job.items() if not k.startswith("_")}
 
 
-def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None, patch=None):
+def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None, patch=None, launch=None):
     d = run_dir / "w0"
     if retry == 0:
         rt.stage_save_dir(d, tmod)
@@ -116,7 +116,8 @@ def stage(run_dir, job, tmod, wld, checkpoint=None, retry=0, at=None, patch=None
     jf = d / "job.json"
     jf.write_text(json.dumps(job, ensure_ascii=False, indent=1))
     log = open(d / ("server.log" if retry == 0 else f"server.retry{retry}.log"), "w")
-    p = subprocess.Popen(rt.server_cmd(d, ["-world", str(d / "Worlds" / "world.wld")]),
+    # launch(d, job file, log): film_route.py starts a GUI client on the staged folder instead.
+    p = launch(d, jf, log) if launch else subprocess.Popen(rt.server_cmd(d, ["-world", str(d / "Worlds" / "world.wld")]),
                          cwd=rt.TML, env=rt.env(BOSSPILOT_JOB=jf, BOSSPILOT_OUT=d / "out"),
                          stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     return p, log, d
