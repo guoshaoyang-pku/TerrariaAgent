@@ -194,6 +194,8 @@ public sealed class CampaignSegment
     /// does not touch: EditorGrant disarms it for the grant).
     /// </summary>
     [JsonPropertyName("grant")] public Dictionary<string, int> Grant { get; init; } = [];
+    /// <summary>Step chest_tour: the chests' tiles in order, by world seed (scripts/make_tour_route.py, from a full map).</summary>
+    [JsonPropertyName("tour")] public Dictionary<string, int[][]> Tour { get; init; } = [];
     [JsonPropertyName("grant_why")] public string GrantWhy { get; init; }
     /// <summary>
     /// A death here reloads the last checkpoint as usual but goes on from this segment, not the one that died (k_fight:

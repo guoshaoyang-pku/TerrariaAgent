@@ -82,6 +82,7 @@ def tour(h, walls, chests, names, budget, first=None):
         v, kept = worth(names, c)
         pool.append({"at": (c["x"], c["y"]), "v": v, "kept": kept, "crystal": 0})
     pool += [{"at": tuple(p), "v": 0, "kept": {}, "crystal": 1} for p in h.get("crystals", ()) if p[1] < my - 200]
+    chest_at = {n["at"] for n in pool if not n["crystal"]} | ({(first["x"], first["y"])} if first else set())
     path = [start] + ([(first["x"], first["y"])] if first else [])
     used = {path[-1]} if first else set()
     gold, held, crystals = 0, {}, 0
@@ -127,7 +128,7 @@ def tour(h, walls, chests, names, budget, first=None):
         for k, c in n["kept"].items():
             held[k] = held.get(k, 0) + c
     return {"gold": round(gold / 1e4, 1), "stops": len(path) - 1, "seconds": round(spent + HOME), "crystals": crystals, "held": held,
-            "path": [[x - start[0], y - int(h["surface"])] for x, y in path[1:]]}
+            "path": [[x - start[0], y - int(h["surface"])] for x, y in path[1:]], "stops_xy": [[x, y, int((x, y) in chest_at)] for x, y in path[1:]]}
 
 
 def deep(wld, seed):

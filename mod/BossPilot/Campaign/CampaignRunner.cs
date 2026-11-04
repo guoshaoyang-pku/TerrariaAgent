@@ -1633,6 +1633,9 @@ public sealed class CampaignRunner
             case "desert_loot":
                 // count = the time budget in seconds, x = columns either side of the start (DesertLootTask).
                 return new DesertLootTask(s.Count > 1 ? s.Count : 90, s.X ?? 250);
+            case "chest_tour":
+                // count = the time budget in seconds; tour = this world's stops (ChestTourTask).
+                return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245);
             case "loot_audit":
                 // A test, not a route step (LootAuditTask): x = columns either side of the bottle chest.
                 return new LootAuditTask(s.X ?? 250);
