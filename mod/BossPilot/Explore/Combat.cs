@@ -78,6 +78,13 @@ internal sealed class Combat
         Threats.Build(p);
         Heal(p);
         target = Choose(p);
+        if (NoPreempt)
+        {
+            if (wasPreempting) Log?.Invoke("fight over (no preempts in hell)");
+            wasPreempting = false;
+            evadeT = -1;
+            return false;
+        }
         if (Rest(p, task))
         {
             if (!wasPreempting) Log?.Invoke($"rest at {p.statLife}/{p.statLifeMax2}: no heal held, nothing coming");
@@ -353,6 +360,13 @@ internal sealed class Combat
     /// sp5's hl_row spent 225-544 s pillaring 14-27 rows, most of it fight preempts by the lava ("15 s of evading").
     /// </summary>
     public static bool Rush;
+
+    /// <summary>
+    /// Route flag hell_no_preempt (set by the runner in the underworld outside the boss fight): the step is never stopped for
+    /// a fight, an evade or a rest; shots ride along while it moves, healing and the guard's lava/edge veto stay. rh6: the
+    /// preempts in hell took 4-9 hits a minute (the WR ~1.5 overall), 48-273 breaks of 1-2 s per 6 runs.
+    /// </summary>
+    public static bool NoPreempt;
 
     public static bool ShaftMayHeal(Player p)
     {

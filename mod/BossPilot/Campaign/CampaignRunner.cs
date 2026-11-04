@@ -629,6 +629,8 @@ public sealed class CampaignRunner
         Navigator.ClearControls(p);
         Combat.ShaftRules = cur.Exec is HellevatorTask or DigToRowTask;
         Combat.Rush = job.Flags.GetValueOrDefault("hell_rush") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        Combat.NoPreempt = job.Flags.GetValueOrDefault("hell_no_preempt") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         if (rescue != null)
         {
             rescue.Control(p);
@@ -687,7 +689,7 @@ public sealed class CampaignRunner
             return;
         }
         // Guarded: a walker closing from one side is kited (backing off at a run while the bow fires on the free channel).
-        if (cur.Guard != null && cur.Guard.Kite(p))
+        if (cur.Guard != null && !Combat.NoPreempt && cur.Guard.Kite(p))
         {
             cur.Combat.Overlay(p, cur.Exec);
             cur.Combat.Drink(p, slot => Bag.Hold(p, slot));

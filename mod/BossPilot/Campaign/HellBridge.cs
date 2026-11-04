@@ -696,6 +696,8 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     }
 
     private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks, exitTries;
+    /// <summary>Route flag climb_at_landing (set by the runner): PillarUp straight up from the pilot's feet (within 2 columns).</summary>
+    public static bool ClimbAtLanding;
     private bool left0;
 
     /// <summary>
@@ -881,7 +883,27 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             // The row grows both ways from its pillar, so any column of the span will do: the one nearest the pilot
             // with the shortest pillar (wrn13_s47 wandered the cavern toward one picked beside the run's start).
             int px = (int)(p.Center.X / 16f), bestCost = int.MaxValue;
-            for (int x = Plan.X0 + 2; x <= Plan.X1 - 3; x++)
+            int feet0 = (int)Math.Round((p.position.Y + p.height) / 16f);
+            // Flag climb_at_landing: straight up from where the pilot stands, the columns within 2 on its own floor first
+            // (rh6: the pillar phase was mostly the walk, dig and bridge to a floor along the span, 1.8-5.7 hits a minute,
+            // most lava deaths); none there, the span's choice as before.
+            bool atLanding = false;
+            if (ClimbAtLanding && Navigator.Grounded(p))
+                for (int d = 0; d <= 2 && !atLanding; d++)
+                    foreach (int x in d == 0 ? new[] { px } : new[] { px - d, px + d })
+                    {
+                        if (atLanding || Math.Abs(feet0 - row) > 40 || feet0 <= row) break;
+                        if (!Hard(x, feet0) || !Hard(x + 1, feet0)) continue;
+                        bool clear = true;
+                        for (int y = row - 2; y < feet0 && clear; y++)
+                            if (Main.tile[x, y].HasTile && Main.tileSolid[Main.tile[x, y].TileType] || Main.tile[x + 1, y].HasTile && Main.tileSolid[Main.tile[x + 1, y].TileType]
+                                || Main.tile[x, y].LiquidAmount > 0 || Main.tile[x + 1, y].LiquidAmount > 0) clear = false;
+                        if (!clear) continue;
+                        pillarX = x;
+                        pillarFloor = feet0;
+                        atLanding = true;
+                    }
+            for (int x = Plan.X0 + 2; x <= Plan.X1 - 3 && !atLanding; x++)
             {
                 int floor = -1;
                 for (int y = row; y <= row + 50; y++)
@@ -899,6 +921,13 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 pillarFloor = floor;
             }
             if (pillarX < 0) return false;
+            if (atLanding)
+            {
+                Nav.Log?.Invoke($"pillar at the landing: column {pillarX} from row {pillarFloor} ({pillarFloor - row} rows)");
+                // The landing a column or two off the span's end: the span takes it in (the row grows both ways from the pillar).
+                Plan.X0 = Math.Min(Plan.X0, pillarX - 1);
+                Plan.X1 = Math.Max(Plan.X1, pillarX + 2);
+            }
             Plan.Start = pillarX;
             note = $"pillar up at {pillarX} from row {pillarFloor} to the row {row}";
             Nav.SetGoal(new BoxGoal(pillarX - 1, pillarFloor - 1, pillarX + 1, pillarFloor - 1));
