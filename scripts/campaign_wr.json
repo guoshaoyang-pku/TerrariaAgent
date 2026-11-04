@@ -325,7 +325,7 @@
     "iron",
     "lead"
    ],
-   "count": 109,
+   "count": 60,
    "items": {
     "IronOre": 1,
     "LeadOre": 1,
@@ -335,7 +335,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 2,
-   "_why": "the route's one iron/lead bar budget, all crafted at the hell house's anvil and furnace: anvil 5, Sawmill 2 + Chain 1, ore bow 7, Empty Bucket 3, helmet 15 = 33 bars = 99 ore, +10% = 109; hellevator pickups count toward it; before the site walk (wg2: a top-up climb out of the underworld came back down off the shaft)"
+   "_why": "the bars the route spends before Skeletron: anvil 5, Sawmill 2 + Chain 1 (the hell bed), ore bow 7, Empty Bucket 3 (the Guide's lava) = 18 bars = 54 ore, +10% = 60; hellevator pickups count. Not the helmet's 15 bars (45 ore; vid_debug_s308: 109 Iron took 424 s across 7 veins, the WR carries no armor to hell): k_helmet still makes one from what is left over"
   },
   {
    "name": "hl_webs",
@@ -726,10 +726,11 @@
   {
    "name": "k_loot",
    "type": "loot",
-   "radius": 80,
-   "max_seconds": 240,
+   "radius": 30,
+   "max_seconds": 45,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "_why": "Skeletron's own drop only (user note: it walked left out of the dungeon; the radius of 80 sent it after every Torch and brick in the arena, up to 129 s): ~6 gold and ~10 Healing Potions lie within 30 tiles"
   },
   {
    "name": "k_dloot",
@@ -739,6 +740,15 @@
    "on_death": "k_dloot",
    "optional": true,
    "_why": "the WR's dungeon run after Skeletron (docs/kb/wr_runs/dungeon_loot/reference.md, research e18719c): Golden Keys, then the locked Gold Chests for the Cobalt Shield (knockback immunity: most hell lava entries were knockback), Muramasa, Recall Potions; in place of k_bones (nothing in the route used Bone)"
+  },
+  {
+   "name": "k_bones",
+   "type": "dungeon_bones",
+   "count": 30,
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "30 Bones for the Mechanical Skull after the Wall (user note): the WR takes 31 from what it kills on its 128 s dungeon descent; k_dloot alone brings 0-12 (0 on seeds with no key chest), so what is missing comes from the first room's spawns, 180 s at most, not the old farm"
   },
   {
    "name": "k_home2",

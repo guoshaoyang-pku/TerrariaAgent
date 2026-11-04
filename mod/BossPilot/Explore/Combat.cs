@@ -228,8 +228,9 @@ internal sealed class Combat
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
         // Flag road_mpc: a pilot on the move stays on the move (RoadMpc); only 20 ticks at a standstill (a chest, a block
         // being mined, a wall) let a fight start.
-        if (Road && RoadMpc.V2) return false;
-        if (Road)
+        // Work edges keep the stop and fight (v2/v3 without it: hl_dig deaths 16 -> 42-61, hl_row 150 -> 177-180).
+        if (Road && RoadMpc.V2 && task.Nav.Walking) return false;
+        if (Road && !RoadMpc.V2)
         {
             stillTicks = Math.Abs(p.velocity.X) < 1.2f || task.UsesItem || task.Nav.ItemBusy ? stillTicks + 1 : 0;
             if (stillTicks < 20) return false;
@@ -328,10 +329,7 @@ internal sealed class Combat
     /// <summary>After the task's own controls: shoot on the free item channel.</summary>
     public void Overlay(Player p, TaskExec task)
     {
-        // Flag road_mpc2: a threat near takes the item channel from a work edge (v2 first without this: shots in hell 5905 -> 2214, deaths up).
-        bool urgent = Road && RoadMpc.V2 && target != null && (target.Contact <= 90 || Dist(p, target) < 14f * 16f) && !task.UsesItem;
-        if (urgent) p.controlUseItem = false;
-        if (target == null || !urgent && (p.controlUseItem || p.controlUseTile || task.Nav.ItemBusy || task.UsesItem)) return;
+        if (target == null || p.controlUseItem || p.controlUseTile || task.Nav.ItemBusy || task.UsesItem) return;
         if (p.itemAnimation > 0 && p.selectedItem != Kit.WeaponSlot && p.selectedItem != Kit.BowSlot && p.selectedItem != grenadeSlot) return;
         if (target.Contact > Threat.Horizon && Dist(p, target) > 18f * 16f && !(Guarded && target.Turret)) return; // not coming at us yet
         Attack(p);
@@ -640,6 +638,7 @@ internal sealed class Combat
         int slot = grenade ? grenadeSlot : melee ? Kit.WeaponSlot : Kit.BowSlot;
         if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
         // Flag road_mpc2: a shot only when the plan predicts it hits.
+        aimSolved = false;
         if (Road && RoadMpc.V2 && !melee && !grenade)
         {
             if (p.itemAnimation > 0) return;
@@ -650,6 +649,7 @@ internal sealed class Combat
                 return;
             }
             aim = solved;
+            aimSolved = true;
             NPC tn = Main.npc[target.Npc];
             if (Life(tn) <= road.ShotDamage - tn.defense / 2) road.Doom(target.Npc, (int)(Vector2.Distance(p.Center, tn.Center) / speed) + 2);
         }
@@ -665,7 +665,7 @@ internal sealed class Combat
             else
             {
                 Shots++;
-                if (Road && RoadMpc.V2) shotLog.Pressed(p, Main.npc[target.Npc], RoadMpc.SolvedArrow10, RoadMpc.SolvedMeet, RoadMpc.SolvedTick);
+                if (Road && RoadMpc.V2 && aimSolved) shotLog.Pressed(p, Main.npc[target.Npc], RoadMpc.SolvedArrow10, RoadMpc.SolvedMeet, RoadMpc.SolvedTick);
                 else shotLog.Pressed(p, Main.npc[target.Npc]);
             }
         }
@@ -901,6 +901,7 @@ internal sealed class Combat
     public readonly SortedDictionary<string, int> RoadHits = [];
     private readonly RoadMpc road = new();
     public int Refused;
+    private bool aimSolved;
     private readonly ShotLog shotLog = new();
     public void NoteStruck(Projectile proj, NPC target) => shotLog.Struck(proj, target);
     private bool dodging;

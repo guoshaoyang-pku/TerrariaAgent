@@ -204,7 +204,7 @@ internal sealed partial class RoadMpc
         for (int i = 0; i < count && !found; i++)
             if (sims[i].T == target) (a, found) = (sims[i], true);
         if (!found) a = Build(target, p);
-        int horizon = Math.Min(60, Threat.Horizon);
+        int horizon = MaxFlight;
         Span<Vector2> at = stackalloc Vector2[horizon + 1];
         at[0] = Main.npc[target.Npc].Center;
         float hw = Main.npc[target.Npc].width * 0.5f, hh = Main.npc[target.Npc].height * 0.5f;
@@ -233,6 +233,12 @@ internal sealed partial class RoadMpc
     public static Vector2 SolvedArrow10, SolvedMeet;
     public static int SolvedTick;
 
+    /// <summary>
+    /// The longest flight fired: v3's misses met the target 34-40 px from where it was predicted (hits 18), past its half width,
+    /// and the error is 10-20 px at 15 ticks and doubles by 30 (dg): past this the shot is a guess, whatever the solver says.
+    /// </summary>
+    private const int MaxFlight = 16;
+
     private static readonly float[] High = [0.35f, 0f, 0.65f];
 
     private static bool Fly(Vector2 from, Vector2 aim, float speed, float grav, float delay, Span<Vector2> at, float hw, float hh, int horizon)
@@ -249,12 +255,13 @@ internal sealed partial class RoadMpc
                 if (thrown) v.X *= 0.97f;
             }
             pos += v;
-            if (k == 10) SolvedArrow10 = pos;
+            SolvedArrow10 = k == 10 ? pos : SolvedArrow10;
             Vector2 c = at[k];
             // The target's box less 2 px: a graze of the model is no hit.
             if (Math.Abs(pos.X - c.X) < hw + 3f && Math.Abs(pos.Y - c.Y) < hh + 3f)
             {
                 (SolvedMeet, SolvedTick) = (c, k);
+                if (k < 10) SolvedArrow10 = default;
                 return true;
             }
             if (Collision.SolidCollision(pos - new Vector2(5f), 10, 10)) return false;

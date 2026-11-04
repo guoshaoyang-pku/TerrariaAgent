@@ -85,7 +85,7 @@ internal sealed class ShotLog
                 s.Last = pr.Center;
                 s.LastVel = pr.velocity;
                 s.Flight++;
-                if (s.MeetTick >= 0 && s.Flight == 10) s.ArrowErr = Vector2.Distance(pr.Center, s.Arrow10);
+                if (s.MeetTick >= 10 && s.Arrow10 != default && s.Flight == 10) s.ArrowErr = Vector2.Distance(pr.Center, s.Arrow10);
                 if (s.MeetTick >= 0 && s.Flight == s.MeetTick && alive) s.TargetErr = Vector2.Distance(n.Center, s.Meet);
                 if (alive) s.Gap = Math.Min(s.Gap, new HitBox(n.Center.X, n.Center.Y, n.width * 0.5f, n.height * 0.5f).Gap(new HitBox(pr.Center.X, pr.Center.Y, pr.width * 0.5f, pr.height * 0.5f)));
                 continue;

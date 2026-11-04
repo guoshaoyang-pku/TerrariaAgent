@@ -134,7 +134,7 @@ internal sealed partial class RoadMpc
     private bool StepDeep(Player p, Navigator nav, ThreatSet threats)
     {
         Load(p, threats);
-        if (count == 0)
+        if (count == 0 || !nav.Walking)
         {
             lineLen = 0;
             planCount = 0;
