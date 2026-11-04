@@ -632,6 +632,7 @@ public sealed class CampaignRunner
         Combat.NoPreempt = job.Flags.GetValueOrDefault("hell_no_preempt") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.HellbatWr = job.Flags.GetValueOrDefault("hellbat_wr") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
+        HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
         if (rescue != null)
         {
             rescue.Control(p);

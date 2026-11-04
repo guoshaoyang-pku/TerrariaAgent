@@ -698,6 +698,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks, exitTries;
     /// <summary>Route flag climb_at_landing (set by the runner): PillarUp straight up from the pilot's feet (within 2 columns).</summary>
     public static bool ClimbAtLanding;
+    /// <summary>Route flag pillar_apron (set by the runner): the lava at the pillar's foot covered before the climb.</summary>
+    public static bool PillarApron;
+    private bool apronDone;
+    private int apronTicks, apronCells;
     private bool left0;
 
     /// <summary>
@@ -961,6 +965,27 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
         }
         // Jump, and at the jump's top put a block where the feet were.
         Brake(p);
+        // Flag pillar_apron: at the pillar's foot first, a block into every lava cell in reach within 5 columns of it at the
+        // floor's top rows, so a knock off the pillar lands on blocks (hk: ~5 of 19 lava deaths off the landing's pillar into a
+        // pool at its foot, 3-50 rows down, and ~4 fighting on the lava edge there). 8 s at most.
+        if (PillarApron && !apronDone && Navigator.Grounded(p) && feet == pillarFloor)
+        {
+            Point? pool = null;
+            for (int y = pillarFloor - 1; y <= pillarFloor + 3 && pool == null; y++)
+                for (int x = pillarX - 5; x <= pillarX + 6 && pool == null; x++)
+                {
+                    Tile t = Main.tile[x, y];
+                    if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava && !Navigator.SolidTile(x, y) && Navigator.InReach(p, new Point(x, y))) pool = new Point(x, y);
+                }
+            if (pool is Point lc && apronTicks++ < 480)
+            {
+                if (p.itemAnimation == 0 || p.selectedItem == slot) UseAt(p, slot, lc);
+                if (apronTicks % 20 == 1) apronCells++;
+                return true;
+            }
+            apronDone = true;
+            Nav.Log?.Invoke($"pillar apron at {pillarX},{pillarFloor}: {apronCells} lava cells covered in {apronTicks / 60f:F1} s");
+        }
         if (Navigator.Grounded(p))
         {
             if (UnderFire(p)) return true;

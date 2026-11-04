@@ -912,7 +912,12 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         // and walks in: chasing him across the surface got the pilot stuck (cg6a_s47: 80 tiles after a fresh Demolitionist,
         // rescued). He is walked to only when near (12 tiles, 18 once on the way); otherwise the pilot waits where it is,
         // outside by day, in the shut house at night (he comes home by dusk: the resting-spot rule).
-        bool near = dx < (chasing ? 18 : 12) && dy < 8;
+        // After 20 s of waiting by day, up to 30 tiles (f18_s55_1: the Demolitionist moved in 132 s into x_grenades and roamed
+        // 45-65 tiles off until its 240 s ran out; walking up to 70 got stuck at 44, xg_s55_1_2); a failed walk waits again.
+        if (Main.dayTime && !chasing) dayWait++;
+        if (Nav.Failure != null && chasing && dx >= 12) chaseFailed = true;
+        bool near = dx < (chasing ? 18 : 12) && dy < 8 || Main.dayTime && dayWait > 1200 && !chaseFailed && dx < 30 && dy < 10;
+        if (near && !chasing && dx >= 12) Nav.Log?.Invoke($"shop: after {Lang.GetNPCNameValue(type)}, {dx:F0} tiles off after {dayWait / 60} s of waiting");
         chasing = near && Main.dayTime;
         if (chasing) return HouseDoor.Inside(p) ? door.To(p, Nav, n.Center.X / 16f < hx ? -1 : rooms) : true;
         if (!Main.dayTime) Shelter(p);
@@ -924,8 +929,8 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         return false;
     }
 
-    private bool chasing;
-    private int diagTicks;
+    private bool chasing, chaseFailed;
+    private int diagTicks, dayWait;
 
     /// <summary>The game's own room check per room of the house (read-only), and who calls it home.</summary>
     private static object[] RoomChecks()

@@ -427,10 +427,11 @@
    "sell": [
     "auto"
    ],
-   "max_seconds": 240,
+   "max_seconds": 480,
    "optional": true,
    "attempts": 1,
-   "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing."
+   "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing.",
+   "_why_seconds": "480 (was 240): f18_s55_1 the Demolitionist moved in 132 s into the step (one move-in try every 2 minutes, the Nurse first) and roamed 45-65 tiles off by day"
   },
   {
    "name": "w_shaft",
@@ -468,7 +469,13 @@
    "target": "down",
    "max_seconds": 900,
    "attempts": 2,
-   "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing"
+   "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing",
+   "grant": {
+    "Grenade": 116,
+    "Bomb": 14,
+    "ThrowingKnife": 194
+   },
+   "grant_why": "resource plan: the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: Grenade 116, Bomb 14, Throwing Knife 194; the knives are chest loot in his seed, docs/kb/wr_runs/knives/source.md on claude/wr-video-research): x_grenades timed out on 3 of 6 f18 states (no Demolitionist yet); hk: Hellbat deaths 12-19 -> 3, kills 1 -> 2 of 18"
   },
   {
    "name": "hl_dig",
