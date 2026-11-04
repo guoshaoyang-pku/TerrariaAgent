@@ -1389,7 +1389,7 @@ public sealed class CampaignRunner
                 return new GuideHomeTask();
             case "guide_lava":
                 // The Guide killed with lava in the hell house: the WR's way to spawn the wall (NPC.checkDead, type 22).
-                return new GuideLavaTask(() => hellRow ?? WofRow.Last) { ShutFirst = job.Flags.GetValueOrDefault("pour_shut"), SealFirst = job.Flags.GetValueOrDefault("guide_seal"), BucketFirst = job.Flags.GetValueOrDefault("fill_on_descent") };
+                return new GuideLavaTask(() => hellRow ?? WofRow.Last) { ShutFirst = job.Flags.GetValueOrDefault("pour_shut"), SealFirst = job.Flags.GetValueOrDefault("guide_seal"), BucketFirst = job.Flags.GetValueOrDefault("fill_on_descent"), WaitInside = job.Flags.GetValueOrDefault("guide_wait_inside") };
             case "lava_fill":
                 // The Lava Bucket filled before the pour (the WR's bucket comes full: one pour on the Guide in the box).
                 return new LavaFillTask(() => hellRow ?? WofRow.Last);

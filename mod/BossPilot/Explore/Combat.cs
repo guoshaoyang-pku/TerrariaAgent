@@ -656,6 +656,9 @@ internal sealed class Combat
         bool bat = HellbatWr && p.ZoneUnderworldHeight && n.type == NPCID.Hellbat;
         if (bat) hell = true;
         if (p.wet || t.Flyer && !worm && !hell) return false;
+        // Not in or by the hell house: its walls throw a grenade back at the thrower (wi, w_guide waiting in the house:
+        // 3 of 6 deaths on s47_8/9 to its own grenades).
+        if (Campaign.HellHouseTask.House is Point hh && p.Center.X / 16f > hh.X - 6 && p.Center.X / 16f < hh.X + 16 && p.Center.Y / 16f > hh.Y - 12 && p.Center.Y / 16f < hh.Y + 4) return false;
         // A Hellbat from 8 tiles at any life (the WR throws at 47 of 120; the own-blast check below stays).
         if (hell ? (!bat && p.statLife < 80) || d < (bat ? 8f : 5f) * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
         if (d > 22f * 16f) return false;

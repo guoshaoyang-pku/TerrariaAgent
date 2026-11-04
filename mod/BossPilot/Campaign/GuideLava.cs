@@ -75,6 +75,15 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
     public bool SealFirst;
     /// <summary>Route flag fill_on_descent: the bucket comes full (w_fill); w_guide pours, it does not fill the first.</summary>
     public bool BucketFirst;
+    /// <summary>
+    /// Route flag guide_wait_inside: the waits in the hell house with the Guide, not outside its front door, and out of that
+    /// door only once he stands within the pour's reach of it (the WR is in the box with him: docs/kb/wr_runs/wof/reference.md;
+    /// wg, f22's w_guide states x3: 15 of 21 tries without a wall dead outside the door, 8 waiting for him to come home and 10
+    /// waiting for him to come within reach, 40-270 s in, to Demon Sickles, Burning Spheres and Bone Serpents).
+    /// </summary>
+    public bool WaitInside;
+    private static bool PilotIn(Player p) => HellHouseTask.House is Point h && p.Center.X / 16f > h.X + 0.5f && p.Center.X / 16f < h.X + 9.5f
+        && p.Bottom.Y / 16f > h.Y - 4.5f && p.Bottom.Y / 16f < h.Y + 0.5f;
     private enum Phase { Wait, Fill, Seal, Pour, Chase, Done }
     private bool sealedIn;
     private Phase phase;
@@ -151,6 +160,19 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 // the door, the Guide at the surface spawn).
                 bool far = g == null || Vector2.Distance(g.Center, new Vector2(h.X * 16 + 80, h.Y * 16)) > 100 * 16;
                 int away = BucketFirst && !far ? r.Start : r.Start + side * 80;
+                // Flag guide_wait_inside: in the house (he comes home with the pilot there only if he is already near: far
+                // off, the 80 along as before, off his home's screen).
+                if (WaitInside && BucketFirst && !far)
+                {
+                    if (PilotIn(p)) { Brake(p); idling = true; }
+                    else
+                    {
+                        if (Nav.Goal is not BoxGoal ib || ib.X0 != h.X + 3) Nav.SetGoal(new BoxGoal(h.X + 3, h.Y - 1, h.X + 6, h.Y - 1));
+                        Nav.Control(p);
+                    }
+                    if (phaseTicks > waitLimit) Result = g == null ? "fail: the Guide did not respawn" : $"fail: the Guide did not come home ({g.Center / 16f}, home {g.homeTileX},{g.homeTileY})";
+                    return;
+                }
                 // Arrived, a guarded run waits in the guard's box there (Guard.Idle) instead of in the open.
                 if (idling && Guard != null) Guard.Idle(p, this);
                 else
@@ -290,6 +312,14 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                             && (!rowAtDoor || Math.Abs(p.Bottom.Y / 16f - r.RowAt((int)(p.Center.X / 16f))) < 0.6f);
                     }
                     while (there && !Navigator.InReach(p, cell) && cell.X != dx - outDir) cell.X += outDir;
+                    // Flag guide_wait_inside: inside with him until he stands within 4 of the front door (the reach of a bucket
+                    // from one cell outside it), 30 s at most, then out of the door to pour.
+                    if (WaitInside && BucketFirst && PilotIn(p) && InHouse(g) && Math.Abs(g.Center.X / 16f - (dx + 0.5f)) > 4.5f && pourWait < 1800)
+                    {
+                        Brake(p);
+                        if (pourWait++ % 300 == 0) Nav.Log?.Invoke($"pour: inside with the Guide ({g.Center / 16f}) until he is by the front door {dx}");
+                        return;
+                    }
                     if (!there || !Navigator.InReach(p, cell))
                     {
                         if (BucketFirst)
