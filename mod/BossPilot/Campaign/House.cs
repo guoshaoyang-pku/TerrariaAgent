@@ -20,8 +20,12 @@ namespace BossPilot.Campaign;
 /// set from inside too, walking left to right; then the pilot opens the right door and walks out.
 /// The hell house (HellHouseTask) is one such room at a given site with walls of its own kind, a bed in
 /// the middle and no walk out.
+/// prison (flag house_prison, the runners' build; user note on debug_s308: ours is slow and costs too much): Wood Platforms for
+/// the ceiling and the side columns, no blocks, no doors. CheckRoom stops at a platform (tileSolid) and RoomNeeds counts one as
+/// the door (Sets.RoomNeeds.CountsAsDoor), so the same 8x4 room stays valid with 60 cells; the ground stays the floor,
+/// because ScoreRoom's home spot takes no solid-top tile. The background walls stay: SpawnTownNPC starts on a house wall cell.
 /// </summary>
-internal sealed class HouseTask(int rooms, string label = "house", Point? at = null, int wall = ItemID.WoodWall, bool bed = false, bool chairLeft = false) : Step
+internal sealed class HouseTask(int rooms, string label = "house", Point? at = null, int wall = ItemID.WoodWall, bool bed = false, bool chairLeft = false, bool prison = false) : Step
 {
     private const int Inner = 8, High = 4, Pitch = 9;
     private int x0, f;
@@ -34,6 +38,8 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
     private readonly HashSet<Point> watched = [];
     private string note;
     private readonly List<object> checks = [];
+    /// <summary>Controlled ticks by job kind (the ticks the combat layer took are not here).</summary>
+    private readonly SortedDictionary<string, int> kindTicks = [];
 
     private enum Kind { Mine, Block, Wall, Object }
 
@@ -167,10 +173,21 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         for (int k = 0; k < rooms; k++)
         for (int i = 1; i <= Inner; i++)
             jobs.Add(new Job { Kind = Kind.Wall, Cell = new(x0 + k * Pitch + i, y), Item = wall, StandX = Mid(x0 + k * Pitch + i) });
-        for (int j = 0; j <= rooms; j++)
-            jobs.Add(new Job { Kind = Kind.Block, Cell = new(x0 + j * Pitch, f - High), StandX = Mid(x0 + j * Pitch + (j == rooms ? -2 : 2)) });
-        for (int x = x0; x < x0 + w; x++)
-            jobs.Add(new Job { Kind = Kind.Block, Cell = new(x, f - High - 1), StandX = Mid(x) });
+        if (prison)
+        {
+            for (int j = 0; j <= rooms; j++)
+            for (int y = f - 1; y >= f - High; y--)
+                jobs.Add(new Job { Kind = Kind.Object, Cell = new(x0 + j * Pitch, y), Item = ItemID.WoodPlatform, StandX = Mid(x0 + j * Pitch + (j == rooms ? -2 : 2)) });
+            for (int x = x0; x < x0 + w; x++)
+                jobs.Add(new Job { Kind = Kind.Object, Cell = new(x, f - High - 1), Item = ItemID.WoodPlatform, StandX = Mid(x) });
+        }
+        else
+        {
+            for (int j = 0; j <= rooms; j++)
+                jobs.Add(new Job { Kind = Kind.Block, Cell = new(x0 + j * Pitch, f - High), StandX = Mid(x0 + j * Pitch + (j == rooms ? -2 : 2)) });
+            for (int x = x0; x < x0 + w; x++)
+                jobs.Add(new Job { Kind = Kind.Block, Cell = new(x, f - High - 1), StandX = Mid(x) });
+        }
         // Furniture per room: work bench (2x1, origin left), chair (1x2, origin bottom), torch on the wall.
         for (int k = 0; k < rooms; k++)
         {
@@ -187,7 +204,7 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         for (int k = 0; k < rooms; k++)
             jobs.Add(new Job { Kind = Kind.Object, Cell = new(x0 + k * Pitch + 4, f - 3), Item = ItemID.Torch, StandX = x0 + k * Pitch + 5 });
         // Doors, left to right from the room on their right; the last one from outside.
-        for (int j = 0; j <= rooms; j++)
+        for (int j = 0; j <= rooms && !prison; j++)
         {
             int xc = x0 + j * Pitch;
             jobs.Add(new Job { Kind = Kind.Object, Cell = new(xc, f - 3), Item = ItemID.WoodenDoor, StandX = j < rooms ? xc + 3 : xc - 3 });
@@ -244,7 +261,9 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
     }
 
     /// <summary>Wall tops and ceiling blocks are this house's own, not obstacles.</summary>
-    private bool IsOurs(Point c) => c.Y == f - High - 1 || c.Y == f - High && (c.X - x0) % Pitch == 0;
+    private bool IsOurs(Point c) => prison
+        ? Main.tile[c.X, c.Y].TileType == TileID.Platforms && (c.Y == f - High - 1 || c.Y < f && (c.X - x0) % Pitch == 0)
+        : c.Y == f - High - 1 || c.Y == f - High && (c.X - x0) % Pitch == 0;
 
     public override void Control(Player p)
     {
@@ -274,6 +293,8 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         }
         Job job = jobs[jobIndex];
         jobTicks++;
+        string spent = job.Kind == Kind.Object ? Bag.Name(job.Item) : job.Kind.ToString();
+        kindTicks[spent] = kindTicks.GetValueOrDefault(spent) + 1;
         // Diagnostics: a furniture cell of a later job taken by something else.
         foreach (Job o in jobs.Skip(jobIndex + 1))
             if (o.Kind == Kind.Object && o.Item == ItemID.WoodenChair && !watched.Contains(o.Cell) && Main.tile[o.Cell.X, o.Cell.Y].HasTile)
@@ -333,7 +354,7 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         bool there = Navigator.Grounded(p) && Navigator.InReach(p, job.Cell, boost)
             && (Math.Abs(p.Center.X - (standX * 16 + 8)) < 3 * 16f || job.Kind != Kind.Mine && jobTicks < 1200 && SameRoom(p, standX));
         // Blocks and doors never go where the body is: step aside first.
-        bool solidJob = job.Kind == Kind.Block || job.Kind == Kind.Object && job.Item == ItemID.WoodenDoor;
+        bool solidJob = job.Kind == Kind.Block || job.Kind == Kind.Object && job.Item is ItemID.WoodenDoor or ItemID.WoodPlatform;
         var cellBox = new Rectangle(job.Cell.X * 16 - 2, job.Cell.Y * 16, 20, job.Item == ItemID.WoodenDoor ? 48 : 16);
         if (solidJob && there && p.Hitbox.Intersects(cellBox))
         {
@@ -549,7 +570,7 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         typeof(WorldGen).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null) is true;
 
     public override bool UsesItem => true;
-    public override object Detail => new { note, jobs = jobs.Count, done = jobIndex, skipped, checks };
+    public override object Detail => new { note, jobs = jobs.Count, done = jobIndex, skipped, ticks = kindTicks, checks };
 }
 
 /// <summary>

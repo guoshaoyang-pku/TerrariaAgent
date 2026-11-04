@@ -634,6 +634,7 @@ public sealed class CampaignRunner
         Combat.Rush = job.Flags.GetValueOrDefault("hell_rush") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.NoPreempt = job.Flags.GetValueOrDefault("hell_no_preempt") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.HellbatWr = job.Flags.GetValueOrDefault("hellbat_wr") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
         if (rescue != null)
@@ -711,6 +712,7 @@ public sealed class CampaignRunner
         if (CrystalDetour(p) || ChestDetour(p)) { }
         else if (cur.Exec.UsesItem && cur.Combat.ThrowNow(p)) { }
         else cur.Exec.Control(p);
+        cur.Combat.Dodge(p, cur.Exec);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
         cur.Combat.KeepBuffs(p, cur.Exec, slot => Bag.Hold(p, slot));
@@ -1657,7 +1659,7 @@ public sealed class CampaignRunner
                 return new ShopTask(NPCID.Search.TryGetId(s.Target, out int seller) ? seller : throw new ArgumentException($"unknown NPC {s.Target}"),
                     s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Sell.Select(Bag.Id).ToHashSet());
             case "house":
-                return new HouseTask(s.Count, s.Label);
+                return new HouseTask(s.Count, s.Label, prison: job.Flags.GetValueOrDefault("house_prison"));
             // WrShopping.cs. jungle_accessories: max_seconds is the budget (the step ends itself 15 s short of it: a fight may hold the controls past the end),
             // count the most chests (1 = no limit), items the targets that end it early, row the deepest chest in rows under rockLayer (default 40), target "any": every biome (the money crawl), until "gate": stop at 80 silver carried + an explosive, "value:N": stop once coins + Purse.Sellable reach N silver.
             case "jungle_accessories":

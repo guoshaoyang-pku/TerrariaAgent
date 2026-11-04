@@ -34,6 +34,20 @@ internal sealed class Navigator
         && path[idx + 1].Move is Planner.Move.DigWalk or Planner.Move.DigStepUp or Planner.Move.DigDown or Planner.Move.DigUp
             or Planner.Move.Pillar or Planner.Move.Bridge;
 
+    /// <summary>On a walking stretch of a path: no work edge and not arrived (RoadMpc may take the feet).</summary>
+    public bool Walking => path != null && act == Act.None && !Arrived && Failure == null && !ItemBusy;
+
+    /// <summary>The ticks of path left from a rollout's end node: the nearest of the next nodes, what lies past it, and the way back onto it.</summary>
+    public float PathLeft(Point end)
+    {
+        if (path == null) return 0f;
+        int from = Math.Max(0, idx), last = Math.Min(from + 60, path.Count - 1);
+        float best = float.MaxValue;
+        for (int j = from; j <= last; j++)
+            best = Math.Min(best, (last - j + (Math.Abs(path[j].X - end.X) + Math.Abs(path[j].Y - end.Y)) * 1.5f) * Planner.WalkCost);
+        return best;
+    }
+
     // Metrics.
     public int Replans, Searches, Deviations, Placed, PlanFails;
     public double PlanMs, SearchMs;

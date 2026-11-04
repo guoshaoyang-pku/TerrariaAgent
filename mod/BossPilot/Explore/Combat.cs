@@ -76,6 +76,7 @@ internal sealed class Combat
     {
         tick++;
         Threats.Build(p);
+        if (Road) NoteRoadHit(p);
         Heal(p);
         target = Choose(p);
         if (NoPreempt)
@@ -220,6 +221,13 @@ internal sealed class Combat
     private bool Preempt(Player p, TaskExec task)
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
+        // Flag road_mpc: a pilot on the move stays on the move (RoadMpc); only 20 ticks at a standstill (a chest, a block
+        // being mined, a wall) let a fight start.
+        if (Road)
+        {
+            stillTicks = Math.Abs(p.velocity.X) < 1.2f || task.UsesItem || task.Nav.ItemBusy ? stillTicks + 1 : 0;
+            if (stillTicks < 20) return false;
+        }
         // Under water with half the breath gone the navigator's drown reflex has the controls (wading counts as standing:
         // f7_s55_1 fought a slime 16 rows up while drowning).
         if (p.wet && !p.lavaWet && p.breath <= p.breathMax / 2) return false;
@@ -255,6 +263,7 @@ internal sealed class Combat
                 || Main.npc[target.Npc].type == NPCID.MartianProbe;
         }
         if (Rush) engage = false;
+        if (Road) engage = engage && target.Contact <= Imminent;
         if (!imminent && !engage)
         {
             preemptRun = 0;
@@ -805,6 +814,37 @@ internal sealed class Combat
         return true;
     }
 
+    /// <summary>Flag road_mpc, after the task's own controls: RoadMpc's dodge on walking stretches.</summary>
+    public void Dodge(Player p, TaskExec task)
+    {
+        if (!Road) return;
+        roadDir = p.controlRight ? 1 : p.controlLeft ? -1 : 0;
+        dodging = road.Apply(p, task.Nav, Threats);
+    }
+
+    /// <summary>A hit taken on the road, by what, where it stood against the way the pilot was going, and on what footing.</summary>
+    private void NoteRoadHit(Player p)
+    {
+        if (p.statLife < roadLife - 1)
+        {
+            NPC by = null;
+            float near = 6f * 16f;
+            foreach (NPC n in Main.ActiveNPCs)
+                if (!n.friendly && Vector2.Distance(n.Center, p.Center) < near) (by, near) = (n, Vector2.Distance(n.Center, p.Center));
+            string side = roadDir == 0 ? "still" : by == null ? "-" : (by.Center.X - p.Center.X) * roadDir > 0 ? "ahead" : "behind";
+            string key = $"{(by == null ? "other" : Lang.GetNPCNameValue(by.type))}/{side}/{(dodging ? "dodge" : Navigator.Grounded(p) ? "ground" : "air")}";
+            RoadHits[key] = RoadHits.GetValueOrDefault(key) + 1;
+        }
+        roadLife = p.statLife;
+    }
+
+    private int roadLife, roadDir;
+    public static bool Road;
+    public readonly SortedDictionary<string, int> RoadHits = [];
+    private readonly RoadMpc road = new();
+    private bool dodging;
+    private int stillTicks;
+
     private void Apply(Player p)
     {
         Input c = evadeRun.Next(evadeT++, SimState.From(p));
@@ -873,7 +913,7 @@ internal sealed class Combat
         return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f) + drop;
     }
 
-    private static bool OnPlate(Vector2 pos, int w, int h)
+    public static bool OnPlate(Vector2 pos, int w, int h)
     {
         int x0 = (int)(pos.X / 16f), x1 = (int)((pos.X + w - 1) / 16f), y0 = (int)(pos.Y / 16f), y1 = (int)((pos.Y + h + 1) / 16f);
         for (int x = x0; x <= x1; x++)
@@ -890,5 +930,5 @@ internal sealed class Combat
         return n;
     }
 
-    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
+    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, road = new { overrides = road.Overrides, searches = road.Searches, ms = Math.Round(road.Ms, 1), max_ms = Math.Round(road.MaxMs, 2), hits = RoadHits }, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
 }
