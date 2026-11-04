@@ -2147,11 +2147,83 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     internal static int MaxDescent = 60;
     /// <summary>Route flag bridge_roof: the bridge's height scored for its roofed first 60 cells.</summary>
     internal static bool Roof;
+    /// <summary>Route flag bridge_rise: rows up to 25 over the landing too (hl_row pillars up to them), the mouth scored on the
+    /// fight's first 60 cells (30 a row off past 4; past them 10). The natural fit (hq, f18 surface states, the landing found
+    /// through the rock): s47 4 rows off 11 over the landing, s55 7 off 9 over it, where w_shaft's descents of 30 left 26-31.</summary>
+    internal static int MaxRise = 3;
+    /// <summary>Route flag hell_profile (bench only): w_shaft dumps, per column across the world, the landing row and the
+    /// bridge rows (thin, and 5 thick) the Wall's natural mouth fits best, for siting offline.</summary>
+    internal static bool Profile;
+
+    private static void DumpProfile()
+    {
+        var line = new System.Text.StringBuilder();
+        for (int c = 60; c <= Main.maxTilesX - 60; c += 2)
+        {
+            int y = Main.UnderworldLayer - 20;
+            while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
+            bool lava = Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava;
+            int b1 = 0, o1 = 999, b5 = 0, o5 = 999;
+            for (int d = -15; d <= 60; d++)
+            {
+                int r = y + d;
+                if (r >= Main.maxTilesY - 12) break;
+                int f1 = Math.Abs(Common.Tactics.DynamiteWall.Mouth(c - 3, r) - (r - 6));
+                int f5 = Math.Abs(Common.Tactics.DynamiteWall.Mouth(c - 3, r, 5) - (r - 6));
+                if (f1 < o1 || f1 == o1 && Math.Abs(d) < Math.Abs(b1)) (o1, b1) = (f1, d);
+                if (f5 < o5 || f5 == o5 && Math.Abs(d) < Math.Abs(b5)) (o5, b5) = (f5, d);
+            }
+            int f0 = Math.Abs(Common.Tactics.DynamiteWall.Mouth(c - 3, y) - (y - 6)), f05 = Math.Abs(Common.Tactics.DynamiteWall.Mouth(c - 3, y, 5) - (y - 6));
+            line.Append($" {c},{y},{(lava ? 1 : 0)},{f0},{f05},{b1},{o1},{b5},{o5}");
+            if (line.Length > 3000) { Console.WriteLine("[BossPilot] hellprof" + line); line.Clear(); }
+        }
+        if (line.Length > 0) Console.WriteLine("[BossPilot] hellprof" + line);
+        // Sites: per column (every 3 within 900 of spawn), the landing under it (through the rock, then the first floor) and the
+        // flat 180-cell runway toward the center at the row (UL+10..UL+60) fitting best over its first 60 cells, thin (the
+        // row alone) and thick (rows r+2..r+4 solid too): row, max off, cells to lay, body cells to mine (r-3..r-1), lava.
+        line.Clear();
+        for (int c = Math.Max(60, Main.spawnTileX - 900); c <= Math.Min(Main.maxTilesX - 240, Main.spawnTileX + 900); c += 3)
+        {
+            int y = Main.UnderworldLayer - 20;
+            while (y < Main.maxTilesY - 20 && Navigator.SolidTile(c, y)) y++;
+            while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
+            int side = c >= Main.maxTilesX / 2 ? -1 : 1, st = c + side * 2;
+            line.Append($" {c},{y}");
+            for (int thick = 1; thick <= 5; thick += 4)
+            {
+                int br = 0, bo = 999, bl = 0, bm = 0, bv = 0;
+                for (int r = Main.UnderworldLayer + 10; r <= Main.UnderworldLayer + 60; r++)
+                {
+                    int mo = 0;
+                    for (int k = 0; k <= 60 && mo <= bo; k += 5)
+                        mo = Math.Max(mo, Math.Abs(Common.Tactics.DynamiteWall.Mouth(st + side * k - 3, r, thick) - (r - 6)));
+                    if (mo > bo || mo == bo && Math.Abs(r - y) >= Math.Abs(br - y)) continue;
+                    int lay = 0, mine = 0, lava = 0;
+                    for (int k = 0; k <= 180; k++)
+                    {
+                        int x = st + side * k;
+                        if (!Navigator.SolidTile(x, r)) lay++;
+                        for (int yy = r - 3; yy <= r; yy++)
+                        {
+                            Tile t = Main.tile[x, yy];
+                            if (t.LiquidAmount > 0 && t.LiquidType == LiquidID.Lava) lava++;
+                            if (yy < r && Navigator.SolidTile(x, yy)) mine++;
+                        }
+                    }
+                    (br, bo, bl, bm, bv) = (r, mo, lay, mine, lava);
+                }
+                line.Append($",{br},{bo},{bl},{bm},{bv}");
+            }
+            if (line.Length > 3000) { Console.WriteLine("[BossPilot] hellsite" + line); line.Clear(); }
+        }
+        if (line.Length > 0) Console.WriteLine("[BossPilot] hellsite" + line);
+        Console.WriteLine($"[BossPilot] hellprof end underworld {Main.UnderworldLayer} maxY {Main.maxTilesY} spawn {Main.spawnTileX} dungeon {Main.dungeonX}");
+    }
 
     internal static (float cost, int row, int maxOff) BestBridge(int start, int side, int landing, int len, Miner miner)
     {
         float best = float.MaxValue; int br = landing, bo = 0;
-        for (int r = landing - 3; r <= landing + MaxDescent; r++)
+        for (int r = landing - MaxRise; r <= landing + MaxDescent; r++)
         {
             Tile s0 = Main.tile[start, r];
             if (s0.LiquidAmount > 0 && s0.LiquidType == LiquidID.Lava && !Navigator.SolidTile(start, r)) break;
@@ -2180,10 +2252,10 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
                 {
                     // Flag bridge_roof: the fight's first 60 cells with the bridge 5 thick and a 3-row roof at r-16..r-14
                     // (built by hl_thick and hl_roof); past them the bridge as it is, at a third of the weight.
-                    bool roofed = Roof && k <= 60;
+                    bool roofed = Roof && k <= 60, fight = (Roof || MaxRise > 3) ? k <= 60 : true;
                     int off = Math.Abs((roofed ? Common.Tactics.DynamiteWall.Mouth(x - 3, r, 5, r - 16, 3) : Common.Tactics.DynamiteWall.Mouth(x - 3, r)) - (r - 6));
-                    if (!Roof || roofed) maxOff = Math.Max(maxOff, off);
-                    cost += Math.Max(0, off - 4) * (Roof && !roofed ? 10f : 30f);
+                    if (fight) maxOff = Math.Max(maxOff, off);
+                    cost += Math.Max(0, off - 4) * (fight ? 30f : 10f);
                 }
             }
             if (cost < best) { best = cost; br = r; bo = maxOff; }
@@ -2193,7 +2265,10 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
 
     private static (float cost, int landing, int row, int maxOff) ScoreColumn(int c, int len, Miner miner)
     {
+        // Through the rock over the underworld first (the shaft's dig), then down the open air to the first floor: from a solid
+        // row 980 the scan stopped at once, so most columns were scored from 980, 10-80 rows over where the pilot lands (hq).
         int y = Main.UnderworldLayer - 20;
+        while (y < Main.maxTilesY - 20 && Navigator.SolidTile(c, y)) y++;
         while (y < Main.maxTilesY - 20 && !Navigator.SolidTile(c, y) && !Navigator.SolidTile(c + 1, y) && Main.tile[c, y].LiquidAmount == 0) y++;
         if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, y, 0);
         int side = c >= Main.maxTilesX / 2 ? -1 : 1;
@@ -2205,6 +2280,7 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
     {
         if (ByLanding)
         {
+            if (Profile) DumpProfile();
             var miner = new Miner(p, p.inventory[Kit.PickSlot]);
             int px = (int)(p.Center.X / 16f);
             float best = float.MaxValue; int bc = px, bl = 0, br = 0, bo = 0;
