@@ -92,6 +92,9 @@ internal sealed class Combat
             return true;
         }
         bool pre = Preempt(p, task);
+        // Flag hellbat_wr: a Hellbat stops nothing (the WR walks on and throws).
+        if (HellbatWr && pre && evadeT < 0 && target != null && Main.npc[target.Npc].type == NPCID.Hellbat) pre = false;
+        TrackBats(p, pre);
         // The whole streak, evasive jumps included (an evade that keeps restarting on landing returns before
         // Preempt's own count): 15 s that cost no life and hit nothing give the task 30 s (mfh: 30 min of
         // jumping at a Giant Bat behind the rock). Gaps under 2 s do not end it (pl2c: 40 min of 10-tick fights
@@ -368,6 +371,56 @@ internal sealed class Combat
     /// </summary>
     public static bool NoPreempt;
 
+    /// <summary>
+    /// Route flag hellbat_wr (set by the runner in the underworld outside the boss fight): Hellbats the WR's way
+    /// (docs/kb/wr_runs/hell_house/reference.md on claude/wr-video-research: he keeps walking and laying, an explosive at
+    /// anything within ~10 tiles, a Hellbat dead to one Grenade, the hits taken): no stop or evade for a Hellbat, a Grenade at
+    /// it from 8+ tiles (gr0 from 5: 10 deaths to its own blasts), thrown between the step's blocks (ThrowNow), the bow without
+    /// Grenades. Every Hellbat hit logged with when it was seen, targeted and preempted.
+    /// </summary>
+    public static bool HellbatWr;
+
+    private readonly Dictionary<int, (int seen, float seenD, int targeted, int preempted, float preD, int throws)> bats = [];
+    private bool wasImmune;
+
+    /// <summary>Hellbat bookkeeping and the hit log (HellbatWr or not: the same numbers for the baseline).</summary>
+    private void TrackBats(Player p, bool pre)
+    {
+        foreach (Threat t in Threats.All)
+        {
+            if (t.Npc < 0 || Main.npc[t.Npc].type != NPCID.Hellbat) continue;
+            float d = Dist(p, t) / 16f;
+            if (!bats.TryGetValue(t.Npc, out var b) || b.seen == 0) b = (tick, d, 0, 0, 0f, 0);
+            if (target == t && b.targeted == 0) b.targeted = tick;
+            if (pre && target == t && b.preempted == 0) { b.preempted = tick; b.preD = d; }
+            bats[t.Npc] = b;
+        }
+        bool hit = p.immune && !wasImmune;
+        wasImmune = p.immune;
+        if (!hit) return;
+        foreach (var (id, b) in bats)
+        {
+            NPC n = Main.npc[id];
+            if (!n.active || n.type != NPCID.Hellbat || Vector2.Distance(n.Center, p.Center) > 4f * 16f) continue;
+            Log?.Invoke($"hellbat hit: #{id} seen {(tick - b.seen) / 60f:F1} s ago at {b.seenD:F0} tiles, targeted {(b.targeted > 0 ? $"{(tick - b.targeted) / 60f:F1} s ago" : "never")}, "
+                + $"preempt {(b.preempted > 0 ? $"{(tick - b.preempted) / 60f:F1} s ago at {b.preD:F0} tiles" : "never")}, throws {b.throws}, pilot {(pre ? "preempting" : "on the step")} life {p.statLife}");
+            bats.Remove(id);
+            break;
+        }
+    }
+
+    /// <summary>Flag hellbat_wr: a throw at a Hellbat target now, between the step's own item uses (true: this tick is the throw's).</summary>
+    public bool ThrowNow(Player p)
+    {
+        if (!HellbatWr || target == null || Main.npc[target.Npc].type != NPCID.Hellbat) return false;
+        int slot = grenade ? grenadeSlot : melee ? -1 : Kit.BowSlot;
+        if (slot < 0) return false;
+        if (p.itemAnimation > 0 && p.selectedItem != slot) return false;
+        if (bats.TryGetValue(target.Npc, out var b) && p.itemAnimation == 0 && p.releaseUseItem) { b.throws++; bats[target.Npc] = b; }
+        Attack(p);
+        return true;
+    }
+
     public static bool ShaftMayHeal(Player p)
     {
         int n = 0;
@@ -591,8 +644,10 @@ internal sealed class Combat
         // ~10 tiles, a Hellbat among them, at 120 life and no armor): its slower flyers too (not Hellbats: gr0, 10 deaths to its own grenades, Hellbats 19 -> 27), from 5 tiles and 80 life (a blast of its own is 50-66; wk0/lf0, the
         // WR's kit in hl_house: 1 grenade an attempt against 56 knives, Demon Sickles and Bone Serpents ~50 of the deaths).
         bool hell = Guarded && p.ZoneUnderworldHeight && n.type is NPCID.Demon or NPCID.VoodooDemon or NPCID.FireImp or NPCID.LavaSlime;
+        bool bat = HellbatWr && p.ZoneUnderworldHeight && n.type == NPCID.Hellbat;
+        if (bat) hell = true;
         if (p.wet || t.Flyer && !worm && !hell) return false;
-        if (hell ? p.statLife < 80 || d < 5f * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
+        if (hell ? p.statLife < 80 || d < (bat ? 8f : 5f) * 16f : p.statLife < 80 || p.statLife < p.statLifeMax2 * 7 / 10 || d < 7f * 16f) return false;
         if (d > 22f * 16f) return false;
         float speed = p.inventory[grenadeSlot].shootSpeed;
         Vector2 goal = t.Track[0].Center, dir = default;

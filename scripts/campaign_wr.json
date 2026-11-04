@@ -976,6 +976,7 @@
   "runway_center": false,
   "fast_lay": true,
   "thick_bridge": false,
-  "site_here": false
+  "site_here": false,
+  "climb_at_landing": true
  }
 }

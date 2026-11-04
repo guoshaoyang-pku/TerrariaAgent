@@ -630,6 +630,7 @@ public sealed class CampaignRunner
         Combat.ShaftRules = cur.Exec is HellevatorTask or DigToRowTask;
         Combat.Rush = job.Flags.GetValueOrDefault("hell_rush") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.NoPreempt = job.Flags.GetValueOrDefault("hell_no_preempt") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        Combat.HellbatWr = job.Flags.GetValueOrDefault("hellbat_wr") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         if (rescue != null)
         {
@@ -704,6 +705,7 @@ public sealed class CampaignRunner
             return;
         }
         if (CrystalDetour(p) || ChestDetour(p)) { }
+        else if (cur.Exec.UsesItem && cur.Combat.ThrowNow(p)) { }
         else cur.Exec.Control(p);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
