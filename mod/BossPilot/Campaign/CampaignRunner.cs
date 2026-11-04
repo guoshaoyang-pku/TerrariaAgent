@@ -1721,6 +1721,9 @@ public sealed class CampaignRunner
                 return new CrystalCensusTask(s.X ?? 0);
             case "dungeon_census":
                 return new DungeonCensusTask();
+            case "sand_reseal_test":
+                // Harness only: the kernel test of the WR's sand reseal (SandResealTest; count = the shaft's height).
+                return new SandResealTest(s.Count != 0 ? s.Count : 10);
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":
