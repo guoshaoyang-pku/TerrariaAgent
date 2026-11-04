@@ -118,7 +118,12 @@
    "attempts": 2,
    "optional": true,
    "checkpoint": true,
-   "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
+   "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used",
+   "grant": {
+    "Dynamite|Grenade|Bomb": 1,
+    "Copper": 5000
+   },
+   "grant_why": "1 explosive if none held: the Demolitionist moves in only while one is held (NPC.SpawnAllowed_Demolitionist; xf_s47_3: g_gate gave none, he never came, x_grenades 'no explosive carried'); Copper to 50 silver: the Merchant moves in only while a player carries 50 silver, and he opens the Nurse/Demolitionist chain (the WR has the pyramid's ~30 gold by then, docs/kb/wr_runs/analysis.md; xf: our purse passes 50 silver at j_chests ~1400 s, the Merchant at 1341-1923 s)"
   },
   {
    "name": "g_gate",

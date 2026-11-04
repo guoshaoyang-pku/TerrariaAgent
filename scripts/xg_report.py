@@ -1,5 +1,5 @@
 import json,sys,re,glob
-for d in sorted(glob.glob("xf_s*_[0-9]")):
+for d in sorted(glob.glob(sys.argv[1]+"_s*_[0-9]")):
     try: res=open(f"{d}.out").read()
     except: continue
     m=re.search(r"^result: (.*)$",res,re.M); r=m.group(1)[:50] if m else "?"

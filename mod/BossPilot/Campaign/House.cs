@@ -28,6 +28,8 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
     private bool sited;
     private readonly List<Job> jobs = [];
     private int jobIndex, jobTicks, tries, skipped, switchTicks;
+    private bool repaired;
+    private readonly List<Job> skippedJobs = [];
     private readonly Dictionary<int, int> standOffset = [];
     private readonly HashSet<Point> watched = [];
     private string note;
@@ -255,6 +257,17 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         }
         if (jobIndex >= jobs.Count)
         {
+            // A room invalid at the end with jobs skipped: those jobs once more, in their order (xf_s47_3/4: floor blocks over the
+            // site's pit skipped for "no path: budget" or an NPC on the cell, the doors over them "did not take", 2-3 of 4 rooms).
+            if (!repaired && skippedJobs.Count > 0 && Enumerable.Range(0, rooms).Any(k => !WorldGen.StartRoomCheck(x0 + k * Pitch + 4, f - 2) || !WorldGen.RoomNeeds(NPCID.Merchant)))
+            {
+                repaired = true;
+                checks.Add(new { repair = skippedJobs.Count });
+                foreach (Job j in skippedJobs) { j.Requeued = 2; jobs.Add(j); }
+                skippedJobs.Clear();
+                jobTicks = tries = 0;
+                return;
+            }
             if (at == null && !Leave(p)) return;
             Finish();
             return;
@@ -435,6 +448,7 @@ internal sealed class HouseTask(int rooms, string label = "house", Point? at = n
         }
         skipped++;
         checks.Add(new { skipped = job.ToString(), why });
+        if (!repaired) skippedJobs.Add(job);
         // Missing walls or furniture make the room invalid; the check at the end says which.
         jobIndex++;
         jobTicks = tries = 0;

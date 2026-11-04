@@ -496,6 +496,15 @@ internal sealed class Combat
         grenadeSlot = -1;
         for (int i = 0; i < 50 && grenadeSlot < 0; i++)
             if (p.inventory[i].type == ItemID.Grenade && p.inventory[i].stack > 0) grenadeSlot = i;
+        // The last explosive held while no Demolitionist lives is his ticket in (NPC.SpawnAllowed_Demolitionist): not thrown
+        // (xf_s308_3: g_gate's 5 Grenades thrown at j_chests, "no explosive carried" at x_grenades, he never came).
+        if (grenadeSlot >= 0 && !NPC.AnyNPCs(NPCID.Demolitionist))
+        {
+            int bombs = 0;
+            for (int i = 0; i < 58; i++)
+                if (!p.inventory[i].IsAir && ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[p.inventory[i].type]) bombs += p.inventory[i].stack;
+            if (bombs <= 1) grenadeSlot = -1;
+        }
         if (!bow && !sword && grenadeSlot < 0) return null;
         Vector2 from = p.RotatedRelativePoint(p.MountedCenter);
         HitBox body = HitBox.Of(p.position, p.width, p.height);

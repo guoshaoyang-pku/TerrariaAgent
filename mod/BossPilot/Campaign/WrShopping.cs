@@ -832,6 +832,7 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
                     Result = $"fail: the Merchant needs 50 silver carried, have {Purse.Text(Purse.Copper(p))}";
                     return;
                 }
+                if (!NPC.AnyNPCs(NPCID.Demolitionist)) absentSeen = true;
                 if (NPC.AnyNPCs(NPCID.Demolitionist))
                 {
                     phase = Phase.Buy;
@@ -888,6 +889,8 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
     private bool ToShopRoom(Player p, int type)
     {
         NPC n = Main.npc.FirstOrDefault(x => x.active && x.type == type);
+        if (n == null) absentSeen = true;
+        else if (absentSeen && arrivedAt == 0) { arrivedAt = diagTicks + 1; Nav.Log?.Invoke($"shop: {Lang.GetNPCNameValue(type)} moved in during the step at {n.Center / 16f}: to him at once"); }
         if (n == null || !HouseDoor.Find(out int x0, out int f, out int rooms)) return true;
         float dx = Math.Abs(n.Center.X - p.Center.X) / 16f, dy = Math.Abs(n.Center.Y - p.Center.Y) / 16f;
         if (++diagTicks % 600 == 0)
@@ -916,9 +919,11 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         // 45-65 tiles off until its 240 s ran out; walking up to 70 got stuck at 44, xg_s55_1_2); a failed walk waits again.
         if (Main.dayTime && !chasing) dayWait++;
         if (Nav.Failure != null && chasing && dx >= 12) chaseFailed = true;
-        bool near = dx < (chasing ? 18 : 12) && dy < 8 || Main.dayTime && dayWait > 1200 && !chaseFailed && dx < 30 && dy < 10;
+        // Moved in during the step (xf: 4 of 8 failures, 87-208 s into it, then roaming by day): to him at once, 60 s, 70 tiles.
+        bool fresh = arrivedAt > 0 && diagTicks - arrivedAt < 3600 && !chaseFailed && dx < 70 && dy < 15;
+        bool near = dx < (chasing ? 18 : 12) && dy < 8 || fresh || Main.dayTime && dayWait > 1200 && !chaseFailed && dx < 30 && dy < 10;
         if (near && !chasing && dx >= 12) Nav.Log?.Invoke($"shop: after {Lang.GetNPCNameValue(type)}, {dx:F0} tiles off after {dayWait / 60} s of waiting");
-        chasing = near && Main.dayTime;
+        chasing = near && (Main.dayTime || fresh);
         if (chasing) return HouseDoor.Inside(p) ? door.To(p, Nav, n.Center.X / 16f < hx ? -1 : rooms) : true;
         if (!Main.dayTime) Shelter(p);
         else
@@ -929,8 +934,8 @@ internal sealed class BuyDynamiteTask(int count, HashSet<int> sell, double explo
         return false;
     }
 
-    private bool chasing, chaseFailed;
-    private int diagTicks, dayWait;
+    private bool chasing, chaseFailed, absentSeen;
+    private int diagTicks, dayWait, arrivedAt;
 
     /// <summary>The game's own room check per room of the house (read-only), and who calls it home.</summary>
     private static object[] RoomChecks()
