@@ -132,6 +132,9 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         NPC g = GuideHomeTask.Guide;
         // Dead: he comes back by day in his last room (WorldGen.SpawnTownNPC tries TownManager's room first; under the
         // surface it does not move him for a player near), so the pilot keeps off along the row, out of the room's range.
+        // The Guide gone with the Wall in the world (his death spawned it: Main.wofNPCIndex is set on the Wall's first AI tick,
+        // after the tick he died; rs2: 6 runs logged "no Guide" with the Wall up): the summon, a success.
+        if (g == null && NPC.AnyNPCs(NPCID.WallofFlesh)) { note = "the wall is up (the Guide gone)"; Result = "success"; return; }
         if (g == null && phase != Phase.Wait) { Result = "fail: no Guide"; return; }
         if (phase != Phase.Wait && phaseTicks > 7200) { Result = $"fail: {phase} took 2 minutes"; return; }
         Point h = HellHouseTask.House.Value;

@@ -2337,6 +2337,11 @@ internal sealed class WofSiteTask(int length, bool here = false) : Step
         if (Main.tile[c, y].LiquidAmount > 0 && Main.tile[c, y].LiquidType == LiquidID.Lava) return (float.MaxValue, y, y, 0);
         int side = c >= Main.maxTilesX / 2 ? -1 : 1;
         var (cost, r, off) = BestBridge(c + side * 2, side, y, len, miner);
+        // The hell house (on the row's start, its behind side: start - side*1..10) 12+ columns off the world's center, so the
+        // Wall's side is the planned one (NPC.SpawnWOF steps from the Guide's death away from the center; rs: houses over the
+        // center line had the Wall come from the row's own side).
+        float houseMid = c + side * 2 - side * 5.5f;
+        if (MaxRise > 3 && Math.Abs(houseMid - Main.maxTilesX / 2f) < 12) cost += 100000f;
         // Flag bridge_rise: the open drop from the rock over the underworld to the landing past 22 rows (fall damage from 25;
         // no Umbrella or Featherfall on the route, one double jump) at 200 a row: sp4, 14 "hl_dig (fall)" deaths, 50-70 row drops.
         if (MaxRise > 3)
