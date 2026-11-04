@@ -198,12 +198,15 @@ public sealed class CampaignRunner
     }
 
     private const long ReloadCost = 600, RollingTicks = 3600;
-    private const int MaxReloads = 4;
+    /// <summary>Env BOSSPILOT_DEBUG_RELOADS=N (a debug pass, not a legal run): N reloads a step, the row's stalls N too.</summary>
+    private static readonly int DebugReloads = int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_DEBUG_RELOADS"), out int dr) ? dr : 0;
+    private static readonly int MaxReloads = DebugReloads > 0 ? DebugReloads : 4;
     /// <summary>
     /// The dirt row keeps what it lays (a rolling save every RowSection cells): reloaded up to MaxRowReloads times while
     /// the attempts lay at least RowProgress new cells; two attempts under that, and the respawn takes over as elsewhere.
     /// </summary>
-    private const int MaxRowReloads = 12, RowProgress = 20, RowSection = 30, MaxRowStalls = 2;
+    private const int RowProgress = 20, RowSection = 30;
+    private static readonly int MaxRowReloads = Math.Max(12, DebugReloads), MaxRowStalls = DebugReloads > 0 ? DebugReloads : 2;
     /// <summary>Row cells when this attempt loaded (or the row was planned), and at the last save.</summary>
     private int rowAtLoad = -1, rowAtSave = -1;
     private RowPlan rowCounted;

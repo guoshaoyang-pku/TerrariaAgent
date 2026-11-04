@@ -479,9 +479,10 @@
    "grant": {
     "Grenade": 116,
     "Bomb": 14,
-    "ThrowingKnife": 194
+    "ThrowingKnife": 194,
+    "HermesBoots": 1
    },
-   "grant_why": "resource plan: the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: Grenade 116, Bomb 14, Throwing Knife 194; the knives are chest loot in his seed, docs/kb/wr_runs/knives/source.md on claude/wr-video-research): x_grenades timed out on 3 of 6 f18 states (no Demolitionist yet); hk: Hellbat deaths 12-19 -> 3, kills 1 -> 2 of 18"
+   "grant_why": "resource plan: the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: Grenade 116, Bomb 14, Throwing Knife 194; the knives are chest loot in his seed, docs/kb/wr_runs/knives/source.md on claude/wr-video-research): x_grenades timed out on 3 of 6 f18 states (no Demolitionist yet); hk: Hellbat deaths 12-19 -> 3, kills 1 -> 2 of 18; Hermes Boots (logged until the WR's source is a route stop): the WR wears running boots in hell; bt vs bb (18 each): 3 kills vs 0, hl_row 13/65 vs 9/70 finished"
   },
   {
    "name": "hl_dig",
