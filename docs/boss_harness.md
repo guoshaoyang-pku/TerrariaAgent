@@ -114,4 +114,5 @@ agent、源码和编译都留在本机，只把无头服务器放到服务器上
 - 不抢焦点：SDL 的 Cocoa 代码每次启动都会 `makeKeyAndOrderFront:`（`SDL_MAC_BACKGROUND_APP=1` 管不到它），`BOSSPILOT_WINDOW=hidden` 要到进世界才生效，所以每个客户端启动都抢一次焦点。`scripts/quiet_client.m` 用 `DYLD_INSERT_LIBRARIES` 只注入这些客户端（`film_route.py` 自动编译到 `.runs/_kernel/quiet_client.dylib`，dotnet 的签名允许 DYLD 环境变量，构造函数里把变量清掉，ffmpeg 不继承）：策略固定为 accessory，activate 和 orderFront 一类调用变成空操作，窗口从不上屏，画面照常（录出来的帧已看过）。每次调用记在 `w0/quiet.log`。验证：3 路并发、8 次启动，`lsappinfo front` 每 0.2 秒采样 135 秒共 664 次，前台从未变成 dotnet 或 Terraria。
 - 少启动：未录的相邻步骤合到一个客户端，到 `--merge` 游戏秒（默认 600）为止；片头卡只写前四个步骤，画面角标写当前步骤。
 - 卡死的客户端：视频 `STUCK_S`（120 秒）不增长就杀掉，没有 sidecar 的最后一段用 ffprobe 收进来。Wall 死后客户端停在 “Setting hard mode” 不再往下走（两次都复现，原因未查），击杀画面在，这一片的结果是卡住而不是 reached。
+- 2026-11-04 三个种子全程：地狱批 12 路约 450 秒（另有一路卡死等到 3600 秒超时，现在 120 秒就杀），其余步骤约 600 秒，第 55 号余下 7 次启动 296 秒；成片 `videos/2026-11-04/full/` 约 8 GB，三条各约 1.5 到 1.7 小时。最后这批全程采样前台 1457 次，同样没有 dotnet 或 Terraria。
 - `--out` 要绝对路径（脚本已处理）：客户端工作目录是 tML 目录，相对路径会把存档放到 tML 下面，模组也找不到。
