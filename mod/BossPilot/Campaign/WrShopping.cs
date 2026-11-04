@@ -128,6 +128,17 @@ internal static class Purse
 /// </summary>
 internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick, bool unlock = false)
 {
+    private static readonly System.Reflection.MethodInfo TileUse = typeof(Player).GetMethod("TileInteractionsUse",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, [typeof(int), typeof(int)], null);
+
+    /// <summary>The right click on a tile as the game runs it (headless the click does not reach TileInteractionsUse).</summary>
+    private static bool Interact(Player p, int x, int y)
+    {
+        if (TileUse == null) return false;
+        TileUse.Invoke(p, [x, y]);
+        return true;
+    }
+
     /// <summary>A locked Gold Chest the bag holds a Golden Key for (dungeon_loot): unlocked as the right click does.</summary>
     public static bool KeyOpens(Player p, int x, int y) =>
         Main.tile[x, y].TileType == TileID.Containers && Main.tile[x, y].TileFrameX / 36 == 2 && Bag.Count(p, ItemID.GoldenKey) > 0;
@@ -254,9 +265,10 @@ internal sealed class ChestCrawl(Navigator nav, Func<int, Chest, float?> pick, b
         {
             Navigator.Aim(new Point(c.x, c.y));
             int key = Bag.Find(p, it => it.type == ItemID.GoldenKey);
-            if (openTicks > 20 && key >= 0 && Terraria.Chest.Unlock(c.x, c.y))
+            // The game's own right click (Player.TileInteractionsUse: Chest.Unlock, then the key consumed by the game: f23_s47_9's
+            // cheat audit counted the key spent here by hand, "Item.stack @ ChestCrawl.Step").
+            if (openTicks > 20 && key >= 0 && Interact(p, c.x, c.y) && !Terraria.Chest.IsLocked(c.x, c.y))
             {
-                if (--p.inventory[key].stack <= 0) p.inventory[key].TurnToAir();
                 nav.Log?.Invoke($"chest {Chest} at {c.x},{c.y}: unlocked, {Bag.Count(p, ItemID.GoldenKey)} keys left");
                 openTicks = 0;
             }
