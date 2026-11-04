@@ -442,7 +442,7 @@
    "name": "w_shaft",
    "type": "wof_site",
    "target": "landing",
-   "length": 180,
+   "length": 170,
    "max_seconds": 240,
    "optional": true,
    "attempts": 1,
@@ -460,7 +460,7 @@
   {
    "name": "w_site",
    "type": "wof_site",
-   "length": 180,
+   "length": 170,
    "max_seconds": 60,
    "optional": true,
    "attempts": 1,
@@ -493,7 +493,7 @@
   {
    "name": "hl_row",
    "type": "wof_row",
-   "length": 180,
+   "length": 170,
    "max_seconds": 1500,
    "attempts": 2,
    "checkpoint": true,
@@ -893,7 +893,7 @@
   {
    "name": "w_row",
    "type": "wof_row",
-   "length": 180,
+   "length": 170,
    "max_seconds": 1800,
    "attempts": 2,
    "checkpoint": true,
@@ -989,6 +989,11 @@
   "fast_lay": true,
   "thick_bridge": false,
   "site_here": false,
-  "climb_at_landing": true
+  "climb_at_landing": true,
+  "descent_20": true,
+  "bridge_rise": true,
+  "shaft_on_plan": true,
+  "hell_rush": true,
+  "hellbat_wr": true
  }
 }
