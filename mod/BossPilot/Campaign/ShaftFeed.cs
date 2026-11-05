@@ -154,20 +154,26 @@ internal sealed class ShaftFeedTask(int item, int stage, int period = 0) : Step
                     return;
                 }
                 if (t > 900) { Restart(p); return; }
-                int next = (int)((p.Center.X + dir * 22f) / 16f);
                 // On the ground the row follows the ground, and a step up is a hop (s1: 8 of 20 "bridge took 15 s").
                 if (grounded && Solid(px, feet)) row = feet;
                 if (grounded && Math.Abs(p.velocity.X) < 0.3f && t % 30 == 29) p.controlJump = true;
-                if (!Main.tile[next, row].HasTile)
+                // The first gap toward the middle, cell by cell: a platform needs a neighbour, and a cell picked ahead of the pilot's speed left a
+                // hole it could not fill (s3: the second perch's "no perch").
+                int gapAt = -1;
+                for (int c = px + dir; c != hx + dir && Math.Abs(c - px) <= 4; c += dir)
+                    if (!Main.tile[c, row].HasTile) { gapAt = c; break; }
+                if (gapAt >= 0)
                 {
                     int plat = Bag.Find(p, it => it.type == ItemID.WoodPlatform);
                     if (plat < 0) { Result = "fail: no platforms"; return; }
-                    Brake(p);
-                    UseAt(p, plat, new Point(next, row));
-                    return;
+                    UseAt(p, plat, new Point(gapAt, row));
                 }
-                p.controlRight = dir > 0;
-                p.controlLeft = dir < 0;
+                if (gapAt < 0 || Math.Abs(gapAt - px) >= 3)
+                {
+                    p.controlRight = dir > 0;
+                    p.controlLeft = dir < 0;
+                }
+                else Brake(p);
                 return;
             }
             case Ph.Feed:

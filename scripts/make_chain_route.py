@@ -49,7 +49,7 @@ def main():
             if a.pit:
                 seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "max_seconds": 360, "optional": True, "attempts": 1,
                             "_why": "the shaft Skeletron's volleys drop into (Bosses.SkeletronPit): the WR's ledge turned upside down"})
-        if s["name"] == "k_home":
+        if s["name"] == "k_home" and a.skeletron:
             seg.append({"name": "k_sticks", "type": "buy_dynamite", "count": a.skeletron, "sell": ["auto"], "max_seconds": 240, "optional": True, "attempts": 1,
                         "_why": "the WR's second purchase, home from hell (~72 sticks): what the first shop left in coins, before Skeletron"})
     r["segments"] = seg

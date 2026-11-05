@@ -30,14 +30,14 @@ public static class StickSim
         Run(from, new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Speed, ticks, slopes: slopes, blasts: blasts);
 
     /// <summary>
-    /// The tiles a stick's blast at `at` (its center) destroys (Projectile.Kill, type 29): the projectile is resized to
-    /// 200 x 200 about its center and ExplodeTiles takes its `position`, so the circle (radius 7 tiles) is centred
-    /// 100 px up and left of the stick; dungeon bricks, chests and Projectile.CanExplodeTile's list survive. They are
-    /// cleared in the world for the length of a simulation and restored by Restore.
+    /// The tiles a stick's blast at `at` (its center) destroys (Projectile.Kill, type 29): the 200 x 200 box is for the dust, the projectile goes
+    /// back to 10 x 10 about its center before ExplodeTiles takes its `position`, so the circle (radius 7 tiles) sits on the stick, 5 px up and
+    /// left (shaft_feed: sticks sink ~6 rows a blast; the circle 100 px off would leave the floor under them). Dungeon bricks, chests and
+    /// Projectile.CanExplodeTile's list survive. They are cleared in the world for the length of a simulation and restored by Restore.
     /// </summary>
     public static void Crater(Vector2 at, System.Collections.Generic.List<Point> undo)
     {
-        Vector2 c = at - new Vector2(100f);
+        Vector2 c = at - new Vector2(5f);
         int i0 = Math.Max(0, (int)(c.X / 16f - 7)), i1 = Math.Min(Main.maxTilesX - 1, (int)(c.X / 16f + 7));
         int j0 = Math.Max(0, (int)(c.Y / 16f - 7)), j1 = Math.Min(Main.maxTilesY - 1, (int)(c.Y / 16f + 7));
         for (int i = i0; i <= i1; i++)

@@ -468,6 +468,8 @@ public sealed class CampaignRunner
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
             && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !HostileNear(p, 12)
+            // Not with the bucket poured: every reload then walks out to fill it again (g2: 13 of 31 w_guide deaths in Fill).
+            && !(cur.Exec is GuideLavaTask && Bag.Count(p, ItemID.LavaBucket) == 0)
             && Collision.HurtTiles(p.position - new Vector2(16f), p.width + 32, p.height + 32, p).type < 0)
             SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();

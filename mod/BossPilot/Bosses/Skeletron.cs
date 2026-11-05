@@ -195,9 +195,14 @@ public sealed class Skeletron : PilotPlan
         string pitOpt = opts.FirstOrDefault(o => o.StartsWith("pit"));
         pit = pitOpt != null ? new SkeletronPit(int.TryParse(pitOpt[3..], out int n) ? n : 4) : null;
         spinGrenades = opts.Contains("gspin");
+        string finish = opts.FirstOrDefault(o => o.StartsWith("gfin"));
+        grenadeFinish = finish != null && int.TryParse(finish[4..], out int pct) ? pct / 100f : 0f;
+        string lineOpt = opts.FirstOrDefault(o => o.StartsWith("line"));
+        line = lineOpt != null ? new SkeletronLine(int.TryParse(lineOpt[4..], out int ln) ? ln : 3) : null;
     }
 
     private SkeletronPit pit;
+    private SkeletronLine line;
 
     /// <summary>
     /// "sk:gspin": the bow fight's motion with Grenades in hand during the spin and under 15% of the head's life. In the spin the head
@@ -205,11 +210,42 @@ public sealed class Skeletron : PilotPlan
     /// </summary>
     private bool spinGrenades;
 
+    /// <summary>
+    /// "sk:gfin<percent>": the bow's fight, moves and all, down to that share of the head's life, then Grenades only, so the kill is explosive
+    /// (l4: Grenades did 11,000 damage where Dynamite lines did 3,600; the whole-fight Grenade modes win 4/16 against the bow's 11/16).
+    /// </summary>
+    private float grenadeFinish;
+
+    /// <summary>
+    /// The finish's throw at a hovering head: from 6-14 columns off, a jump and the bottle (~22 rows) up beside it, a Grenade at it from under 200 px
+    /// once level with its lower edge. The standing throw's arc tops out ~130 px short of it (gfin: 1-12 Grenades in 300 s of the finish).
+    /// </summary>
+    private void Hop(Player p, NPC head)
+    {
+        hopClock++;
+        if (head.ai[1] != 0f) return;
+        bool grounded = Explore.Navigator.Grounded(p);
+        float dx = Math.Abs(p.Center.X - head.Center.X);
+        if (grounded && dx is > 90f and < 230f && hopClock - hopAt > 25) hopAt = hopClock;
+        if (hopClock - hopAt < 70)
+            p.controlJump = Common.Movement.Bottles.Climb(grounded, p.jump, (hopClock - hopAt) % 3 == 0, Common.Movement.Bottles.Used(p), Common.Movement.Bottles.Of(p).Length);
+        p.controlUseItem = false;
+        float d = Vector2.Distance(p.Center, head.Center);
+        if (!grounded && p.Center.Y < head.Center.Y + 170f && d > 96f && d < 230f && p.itemAnimation == 0 && p.releaseUseItem)
+        {
+            FightContext.Aim(head.Center + head.velocity * 12f + new Vector2(0f, -24f));
+            p.controlUseItem = true;
+        }
+    }
+
+    private int hopClock, hopAt = -1000;
+
     private void PickGrenades(Player p, NPC head)
     {
         if (p.itemAnimation != 0) return;
         int g = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Grenade && it.stack > 0);
-        if (g >= 0 && (head.ai[1] == 1f || head.life < head.lifeMax * 0.15f)) p.selectedItem = g;
+        bool want = grenadeFinish > 0f ? head.life < head.lifeMax * grenadeFinish : head.ai[1] == 1f || head.life < head.lifeMax * 0.15f;
+        if (g >= 0 && want) p.selectedItem = g;
         else if (p.HeldItem.type == ItemID.Grenade) p.selectedItem = bowSlot;
     }
 
@@ -217,6 +253,10 @@ public sealed class Skeletron : PilotPlan
     {
         bool r = base.Control(p, boss, ctx);
         pit?.After(p, boss);
+        line?.After(p, boss);
+        if (grenadeFinish > 0f && boss is { type: NPCID.SkeletronHead } && p.HeldItem.type == ItemID.Grenade) Hop(p, boss);
+        // The kill is the explosives': under the line's mark the bow holds fire (the plan keeps moving).
+        if (line != null && boss != null && boss.type == NPCID.SkeletronHead && SkeletronLine.Holds(boss) && p.HeldItem.useAmmo == AmmoID.Arrow) p.controlUseItem = false;
         return r;
     }
 
@@ -263,7 +303,22 @@ public sealed class Skeletron : PilotPlan
         AddGenericHazards(p, n => head && (n.whoAmI == boss.whoAmI || n.type == NPCID.SkeletronHand && (int)n.ai[1] == boss.whoAmI));
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
-        if (spinGrenades) PickGrenades(p, boss);
+        if (spinGrenades || grenadeFinish > 0f) PickGrenades(p, boss);
+        if (line != null)
+        {
+            foreach (Projectile pr in Main.projectile)
+                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 120) Planner.AddProjectile(pr, 125f);
+            if (line.GoalX is float lx)
+            {
+                goal.X = lx;
+                goal.Tol = 8f;
+                goal.WX = 1f;
+                goal.MinX = Math.Min(goal.MinX, lx - 160f);
+                goal.MaxX = Math.Max(goal.MaxX, lx + 160f);
+                aim = LeadAt(p, boss);
+                return goal;
+            }
+        }
         if (pit != null)
         {
             // Sticks on the ground with little fuse left: their box, whatever the plan is doing (the spin may take over mid-volley).
@@ -318,8 +373,8 @@ public sealed class Skeletron : PilotPlan
             {
                 float side = p.Center.X >= boss.Center.X ? 1f : -1f;
                 if (Math.Abs(boss.Center.X + side * 40f - cx) > halfWidth - 3 * 16) side = -side;
-                goal.X = boss.Center.X + side * 40f;
-                goal.Tol = 2 * 16;
+                goal.X = boss.Center.X + side * (grenadeFinish > 0f ? 144f : 40f);
+                goal.Tol = (grenadeFinish > 0f ? 3 : 2) * 16;
                 goal.WX = 1f;
                 goal.PreferY = boss.Center.Y + 130f;
                 goal.WY = 0.6f;

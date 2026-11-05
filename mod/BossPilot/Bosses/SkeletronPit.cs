@@ -153,3 +153,130 @@ internal sealed class SkeletronPit(int volley)
         p.controlUseItem = false;
     }
 }
+
+
+/// <summary>
+/// Skeletron by sticks with no terrain (tactic "sk:...,line<n>"). The hover head's center is 220 px over the pilot's and a stick's box reaches it
+/// from 176 px, so a stick on the ground misses the hovering head by 44 px. At the spin (hover clock 800) the head comes down at the pilot, so a
+/// stick thrown at clock 530-640 goes off with the head 30-140 ticks into its dive. The line is n sticks straight down, 8 columns apart (a blast
+/// breaks the ground within 7 and would drop its neighbour 6 rows). The pilot walks back to its middle and holds, so the head hovers over it, and
+/// runs past the far end as the spin starts: the spinning head moves 1.5 px/tick, the first version left it trailing the pilot past the sticks.
+/// The plan's bow chips in between, down to HoldFire of the head's life; the rest is left to the sticks and the Grenades (the WR opens with 3).
+/// </summary>
+internal sealed class SkeletronLine(int count)
+{
+    private enum State { Free, Lay, Hold, Clear }
+
+    private const int FirstClock = 520, LastClock = 600, Spacing = 8, Away = 10;
+    public const float HoldFire = 0.12f;
+
+    private State state;
+    private int dir = 1, laid, slot = -1, before, held, t;
+    private float nextX;
+
+    public int Lines { get; private set; }
+
+    public static bool Holds(NPC head) => head.life < head.lifeMax * HoldFire;
+
+    private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
+
+    /// <summary>Where the plan walks while the line goes down. Null: its own goal.</summary>
+    public float? GoalX => state == State.Free ? null : nextX;
+
+    private static bool Open(int col, int row) => !Navigator.SolidTile(col, row - 1) && !Navigator.SolidTile(col, row - 2);
+
+    private static int Room(int col, int row, int d)
+    {
+        int n = 0, y = row;
+        for (int k = 1; k <= 40; k++)
+        {
+            int c = col + k * d, up = y;
+            // Steps of up to 2 rows either way count as walkable.
+            while (Navigator.SolidTile(c, up - 1) && y - up < 3) up--;
+            while (!Navigator.SolidTile(c, up) && up - y < 3) up++;
+            if (Math.Abs(up - y) > 2 || !Open(c, up)) break;
+            y = up;
+            n++;
+        }
+        return n;
+    }
+
+    public void After(Player p, NPC head)
+    {
+        if (head == null || head.type != NPCID.SkeletronHead) return;
+        t++;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
+                Trace.Line($"line blast {state} clock {head.ai[1]}/{head.ai[2]} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} hp {head.life} life {p.statLife}");
+        bool spin = head.ai[1] != 0f;
+        if (state != State.Lay && p.HeldItem.type == ItemID.Dynamite)
+        {
+            p.controlUseItem = false;
+            if (p.itemAnimation == 0) p.selectedItem = before;
+        }
+        switch (state)
+        {
+            case State.Free:
+                if (spin || head.ai[2] < FirstClock || head.ai[2] > LastClock || Sticks(p) < 1 || !Navigator.Grounded(p) || Math.Abs(head.Center.X - p.Center.X) > 200f
+                    || p.statLife < p.statLifeMax2 * 0.5f) return;
+                int col = (int)(p.Center.X / 16f), feet = (int)((p.Bottom.Y + 1f) / 16f);
+                int r = Room(col, feet, 1), l = Room(col, feet, -1);
+                int need = (count - 1) * Spacing + Away;
+                if (Math.Max(l, r) < need) return;
+                dir = r >= l ? 1 : -1;
+                before = p.selectedItem;
+                held = Sticks(p);
+                laid = 0;
+                nextX = p.Center.X;
+                t = 0;
+                state = State.Lay;
+                Trace.Line($"line {Lines + 1}: at {p.Center / 16f} room {l}/{r} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} life {p.statLife}");
+                return;
+            case State.Lay:
+                laid = held - Sticks(p);
+                if (laid >= count || Sticks(p) == 0 || spin || t > 240)
+                {
+                    Lines++;
+                    // Back to the line's middle: the head hovers over the pilot, so it is over the sticks when the spin starts.
+                    nextX = lastAt - dir * (laid - 1) * Spacing * 8f;
+                    t = 0;
+                    state = State.Hold;
+                    return;
+                }
+                nextX = p.Center.X + dir * 48f;
+                if (slot < 0 || p.inventory[slot].type != ItemID.Dynamite) slot = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite && it.stack > 0);
+                if (slot < 0) return;
+                // Stick by stick: the next one 8 columns on from the last.
+                float gone = Math.Abs(p.Center.X - lastAt);
+                if (laid == 0 || gone >= Spacing * 16f)
+                {
+                    if (p.itemAnimation == 0) p.selectedItem = slot;
+                    if (p.selectedItem == slot)
+                    {
+                        FightContext.Aim(StickSim.AimPoint(p.Center, MathHelper.PiOver2));
+                        p.controlUseItem = p.itemAnimation == 0 && p.releaseUseItem;
+                        if (p.controlUseItem) lastAt = p.Center.X;
+                    }
+                }
+                else
+                {
+                    p.controlUseItem = false;
+                    if (p.HeldItem.type == ItemID.Dynamite && p.itemAnimation == 0) p.selectedItem = before;
+                }
+                return;
+            case State.Hold:
+                if (spin || head.ai[2] >= 775f)
+                {
+                    nextX = lastAt + dir * (Away + 2) * 16f;
+                    t = 0;
+                    state = State.Clear;
+                }
+                return;
+            case State.Clear:
+                if (t > 160) state = State.Free;
+                return;
+        }
+    }
+
+    private float lastAt;
+}
