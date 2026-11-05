@@ -178,20 +178,49 @@ What was broken:
 - Summon (f32 3/8): `w_hell` trashed the full Lava Bucket for room on 3 of the 5 losses. Buckets now stay in the bag. In g2 summon is still
   6/15, from deaths in hell while waiting and pouring (27 in `w_guide`), not from one bug.
 
-## Skeletron by explosives: not passed
+## First complete explosive runs (g3)
 
-Bench: 8 pre-summon states, 2 runs each, harness kit of 40 sticks. The bow is the same route's `sk:count1,walk`, 11/16.
+`scripts/chain_c.json`: `chain_b` with `sk:count1,walk,gfin15`, no `k_sticks`, no rolling save with the bucket poured. 30 fresh runs.
+
+| Round | hl_row | hl_house | home | door | Skeletron | trip 2 | summon | Wall | Product |
+|---|---|---|---|---|---|---|---|---|---|
+| g3 | 19/26 | 19/19 | 19/19 | 19/19 | 14/19 | 10/12 | 7/10 | 5/7 | 22.4% |
+
+**Complete runs: 5/30**, weapon grants 0, audit 0, luck 1. All five: Skeletron's killing blow by Grenade, Wall by Dynamite.
+
+| Run | Wall dead s | Deaths |
+|---|---|---|
+| g3_s1088_2 | 4,730 | 7 |
+| g3_s2345_6 | 5,795 | 10 |
+| g3_s1088_3 | 5,838 | 16 |
+| g3_s1266_5 | 5,866 | 20 |
+| g3_s1266_1 | 7,265 | 13 |
+
+Stage ends, median (best): house 284 (214), tour 1462 (856), hellevator 2426 (1884), hl_row 2766 (2092), Skeletron 4598 (2746), trip 2's row
+5646 (4106), Wall 5838 (4730). Skeletron kills: Grenade 12, arrow 2, Falling Star 1. The explosive share of Skeletron is small: arrows deal ~85% (3,500
+of 4,400), Grenades the last ~650. Every run used 5 reloads on some step, so these runs are not clean.
+
+## Skeletron by explosives: what was tried
+
+Bench: 8 pre-summon states, 2 runs each, harness kit of 40–60 sticks for the Dynamite rows. The bow's `sk:count1,walk` is the baseline.
 
 | Variant | Won | Explosive damage | Killed by explosive |
 |---|---|---|---|
 | Bow | 11/16 | 0 | 0 |
-| `gspin`: Grenades in the spin | 4/16 | 7,500 over all fights | 1 |
+| `gspin`: Grenades in every spin | 4/16 | 7,500 | 1 |
 | Pit, one pile 9 columns out (p6) | 8/16 | under 1,100 | 0 |
 | Pit, two piles 5 columns out (p7, 12 runs) | 7/12 | 1,533 | 0 |
+| `line3`, stick line before the spin (l3) | 0/16 | 5,504 | 0 |
+| `line3` + `gspin` (l4) | 3/16 | 3,632 + 11,291 Grenade | 2 |
+| `gfin15` standing throws (r1) | 5/16 | 7,219 | 2 |
+| **`gfin15` with the bottle hop (r3)** | **7/16** | **7,103** | **5** |
 
-The pit idea turns the WR's ledge upside down: throw on the ground beside a shaft dug before the summon, drop in, so the head comes down into
-the pile. A blast can land (257 from one stick), but most shafts fail first: sand, "digging took two minutes", or no way out.
-Measured from blast logs: a stick thrown across rolls 13–45 tiles, and each blast drops the next stick ~6 rows.
+`gfin15`: the bow's fight down to 15% of the head's life, then Grenades only. Standing throws can't reach the hover head, so the pilot jumps with the
+bottle from 6–14 columns off and throws from under 200 px: 16–20 Grenades, wins at 122–167 s.
+
+Dynamite is not the tool here, on this evidence: only 33 of ~400 line blasts had the head in the box (median 13 columns and 13 rows off). Wood
+Platforms can't make the WR's ledge: sticks fall through them (AI_016; `shaft_feed` depends on it). Solid blocks break at the first blast. So the
+platform stand was not built. The WR's 18-stick kill is not cloned.
 
 ## Shaft: Bomb against Dynamite
 
@@ -203,8 +232,8 @@ Kernel: `Projectile.PrepareBombToBlow`, `Kill`, `ExplodeTiles`, `Item.SetDefault
 | Bomb | 4 | 180 ticks | 25 ticks | 3 s | 5 rows | 2–3 | 0.8 rows |
 | Grenade | none: not in the tile list | 180 ticks | 45 ticks | 75 c | – | 0 | dropped |
 
-`StickSim.Crater` is wrong: Kill sets the projectile back to 10 x 10 before ExplodeTiles, so the circle sits on the stick, not 100 px up
-and left. Not changed yet, because the Wall and hellevator planners read it.
+`StickSim.Crater` was wrong: Kill sets the projectile back to 10 x 10 before ExplodeTiles, so the circle sits on the stick, not 100 px up
+and left. Fixed. The Wall and hellevator planners call `StickSim.Throw` with no blasts, so neither reads it; their plans don't change.
 
 `shaft_feed` is new: a Wood Platform over the hole, sticks straight down through it, the bottle's jump before the floor. Measured stage: 40
 sticks open 110–210 rows in ~30 s, against 1.4 rows/s by pick. 83 sticks reached 395 rows in 98 s on s1088. Measured to the hell landing,
@@ -218,8 +247,10 @@ sticks open 110–210 rows in ~30 s, against 1.4 rows/s by pick. 83 sticks reach
 | Bomb | 9/10 | 683 | 396 | 5 | 84 bombs |
 
 Same state, feed that ran against pick: s1266_1 450 against 627, s1088_1 519 against 635, s1088_5 588 against 790. On 4–5 of 10 states
-the feed never starts ("no room to prime"), and the second perch nearly always fails, so the pick does the rest. Not in the chain route:
-it saves 116–202 s when it runs but loses reach (6/10 against 9/10). WR 129 s; f33's rim feed 604 s.
+the feed never starts ("no room to prime"), and the second perch nearly always fails, so the pick does the rest. WR 129 s; f33's rim feed 604 s.
+
+With the platform bridge laid cell by cell (s4d, 240-row stages): reached 9/10, median 536 s, deaths 6, against pick's 9/10, 635 s, 2 deaths. Reach
+now matches pick. Not in the chain route yet: deaths are 3x, and it costs 8–17 g the first shop must find.
 
 Paper Pareto at measured rates, `scripts/shaft_search.py` on real tiles, best column within 100 of the pilot. **It assumes every stage works,
 which has not happened yet**, and its pick-only column is 351–443 s against 635 s measured.
