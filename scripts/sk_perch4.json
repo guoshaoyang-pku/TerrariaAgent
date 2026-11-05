@@ -755,7 +755,7 @@
   {
    "name": "k_hkit",
    "type": "harness_kit",
-   "target": "dyn40",
+   "target": "dyn40pot15",
    "count": 0
   },
   {

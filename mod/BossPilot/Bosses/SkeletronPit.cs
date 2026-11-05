@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -300,12 +301,14 @@ internal sealed class SkeletronPerch(int volley)
 {
     private enum State { Walk, Up, Throw, Off, Wait }
 
+    /// <summary>Hover clock (ai[2], 0..800) after which no volley starts. Volleys in the spin too cost the fight: pg4 lasted 107 s, ph4 and pi4 20-46 s.</summary>
     private const int LastStart = 640;
 
     private State state;
     private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys;
     private int perchX = -1, perchY, column, floor;
     private bool looked;
+    private readonly List<(int X, int Y, int Column, int Floor)> perches = [];
 
     private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
 
@@ -321,31 +324,41 @@ internal sealed class SkeletronPerch(int volley)
 
     private static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
 
-    /// <summary>The nearest brick top to `from` with a free two-wide column beside it down to a floor on the pilot's level 3-18 rows below, above the world's surface line.</summary>
+    /// <summary>Brick tops within 60 columns of `from`, each with a free two-wide column beside it down to a floor 3-18 rows below, above the world's surface line; high ones first, then the nearest.</summary>
     private void Find(Point from)
     {
         looked = true;
-        for (int d = 0; d <= 60; d++)
-            foreach (int sgn in new[] { 1, -1 })
+        var found = new List<(int Rank, int X, int Y, int Column, int Floor)>();
+        for (int x = from.X - 60; x <= from.X + 60; x++)
+            for (int y = from.Y - 40; y < from.Y + 12; y++)
             {
-                int x = from.X + sgn * d;
-                for (int y = from.Y - 22; y < from.Y; y++)
+                if (!Main.tile[x, y].HasTile || !Main.tileDungeon[Main.tile[x, y].TileType] || !Main.tile[x + 1, y].HasTile || !Main.tileDungeon[Main.tile[x + 1, y].TileType]) continue;
+                if (!Air(x, y - 1) || !Air(x, y - 2) || !Air(x, y - 3) || !Air(x + 1, y - 1) || !Air(x + 1, y - 2) || !Air(x + 1, y - 3)) continue;
+                foreach (int c in new[] { x - 2, x + 2 })
                 {
-                    if (!Main.tile[x, y].HasTile || !Main.tileDungeon[Main.tile[x, y].TileType] || !Main.tile[x + 1, y].HasTile || !Main.tileDungeon[Main.tile[x + 1, y].TileType]) continue;
-                    if (!Air(x, y - 1) || !Air(x, y - 2) || !Air(x, y - 3) || !Air(x + 1, y - 1) || !Air(x + 1, y - 2) || !Air(x + 1, y - 3)) continue;
-                    foreach (int c in new[] { x - 2, x + 2 })
-                    {
-                        int f = y - 3;
-                        while (f < y + 20 && Air(c, f) && Air(c + 1, f)) f++;
-                        // On the pilot's own level (pe4: 91 of 110 climbs started under a floor, the column's foot 15 rows overhead).
-                        if (f - y is < 3 or > 18 || Math.Abs(f - from.Y) > 4 || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
-                        (perchX, perchY, column, floor) = (x, y, c, f);
-                        Trace.Line($"perch at {x},{y} column {c} floor {f} ({f - y} rows), {d} columns from {from}");
-                        return;
-                    }
+                    int f = y - 3;
+                    while (f < y + 20 && Air(c, f) && Air(c + 1, f)) f++;
+                    // On the pilot's level: the plan walks there dodging (pj, by navigator to any level: fights of 30-60 s against pg4's 107 s). Over 16 rows a missed perch is a fall that hurts.
+                    if (f - y is < 3 or > 16 || Math.Abs(f - from.Y) > 4 || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
+                    found.Add(((f - y < 10 ? 1000 : 0) + Math.Abs(c - from.X) + Math.Abs(f - from.Y), x, y, c, f));
                 }
             }
-        Trace.Line($"perch: none near {from}");
+        found.Sort();
+        foreach (var q in found) perches.Add((q.X, q.Y, q.Column, q.Floor));
+        Trace.Line($"perch: {perches.Count} near {from}");
+        NextPerch();
+    }
+
+    private void NextPerch()
+    {
+        if (perches.Count == 0)
+        {
+            perchX = -1;
+            return;
+        }
+        (perchX, perchY, column, floor) = perches[0];
+        perches.RemoveAt(0);
+        Trace.Line($"perch at {perchX},{perchY} column {column} floor {floor} ({floor - perchY} rows)");
     }
 
     public void After(Player p, NPC head)
@@ -359,6 +372,8 @@ internal sealed class SkeletronPerch(int volley)
             if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
                 Trace.Line($"hole blast at {pr.Center / 16f} {state} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} head hp {head.life} was {head.life} clock {head.ai[2]} spin {head.ai[1]} fight {clock}");
         bool spin = head.ai[1] != 0f, grounded = Navigator.Grounded(p);
+        // The WR drinks at ~20; a volley's climb can cost 40.
+        if (p.statLife <= 40 && p.potionDelay == 0 && !p.HasBuff(BuffID.PotionSickness)) p.QuickHeal();
         if (state != State.Throw && p.HeldItem.type == ItemID.Dynamite)
         {
             p.controlUseItem = false;
@@ -368,7 +383,9 @@ internal sealed class SkeletronPerch(int volley)
         switch (state)
         {
             case State.Walk:
-                if (!spin && head.ai[2] <= LastStart && Sticks(p) > 0 && grounded && Math.Abs(toCol) < 24f && Math.Abs(head.Center.X - p.Center.X) < 160f)
+                if (Sticks(p) == 0 || spin) return;
+                if (!(grounded && Math.Abs(toCol) < 24f && Math.Abs(p.Bottom.Y / 16f - floor) <= 2f)) return;
+                if (head.ai[2] <= LastStart && Math.Abs(head.Center.X - p.Center.X) < 200f)
                 {
                     before = p.selectedItem;
                     Trace.Line($"hole volley {volleys + 1}: pilot {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} fight {clock} life {p.statLife}");
@@ -417,6 +434,192 @@ internal sealed class SkeletronPerch(int volley)
                 return;
             case State.Wait:
                 if (clock > fuseEnd + volley * 40 + 12 || spin) Set(State.Walk);
+                return;
+        }
+    }
+
+    private void Set(State s)
+    {
+        Trace.Line($"hole {state} -> {s} after {t} ticks, fight {clock}, thrown {thrown}, pilot {Main.LocalPlayer.Center / 16f} life {Main.LocalPlayer.statLife}");
+        state = s;
+        t = 0;
+    }
+
+    private static void Stop(Player p)
+    {
+        p.controlLeft = p.controlRight = p.controlJump = p.controlDown = false;
+        p.controlUseItem = false;
+    }
+}
+
+/// <summary>
+/// The 46:32 run's niche on brick (tactic "sk:...,niche<n>"; multi_run.md section 8). A pile resting 4 rows over the pilot's center is in the box of a head hovering right over
+/// the pilot (13.75 rows up, reach 11), so the pilot never has to go under it: no climb back through the parked head (perch: half the climbs failed, 25 a touch). A notch of
+/// two bricks in a dungeon wall, its floor 5 rows over the pilot's, mined in the head's approach (above the surface line any pick cuts brick, at half rate). Against the wall,
+/// n sticks up into it, 10 columns out (pilot's reach 8.5, the head's 10.3) until the last has gone off, and back. The notch's brick floor does not break.
+/// </summary>
+internal sealed class SkeletronNiche(int volley)
+{
+    private enum State { Walk, Mine, Throw, Away }
+
+    private const int Base = 5, Out = 11;
+
+    private State state;
+    private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys, side;
+    private int column = -1, floor;
+    private bool looked, going;
+    private readonly Navigator nav = new();
+    private readonly List<(int Column, int Floor, int Side)> sites = [];
+
+    private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
+
+    public bool Holds(Player p) => column >= 0 && Sticks(p) > 0;
+
+    public float? GoalX(Player p, NPC head) => column >= 0 && state == State.Away ? (column - side * Out + 0.5f) * 16f : null;
+
+    private static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
+
+    private static bool Brick(int x, int y) => Main.tile[x, y].HasTile && Main.tileDungeon[Main.tile[x, y].TileType];
+
+    /// <summary>Floor cells with a brick wall beside them and 12 columns of clear floor out the other way, above the surface line, nearest first.</summary>
+    private void Find(Point from)
+    {
+        looked = true;
+        var found = new List<(int Rank, int Column, int Floor, int Side)>();
+        for (int c = from.X - 60; c <= from.X + 60; c++)
+            for (int f = from.Y - 24; f < from.Y + 14; f++)
+            {
+                if (!Navigator.SolidTile(c, f) || !Air(c, f - 1) || !Air(c, f - 2) || !Air(c, f - 3) || f >= Main.worldSurface) continue;
+                foreach (int s in new[] { -1, 1 })
+                {
+                    int x = c + s;
+                    if (!Brick(x, f - Base) || !Brick(x, f - Base - 3) || !Brick(x + s, f - Base - 1) || !Brick(x + s, f - Base - 2)) continue;
+                    if (!Air(c, f - Base - 1) || !Air(c, f - Base - 2)) continue;
+                    bool clear = true;
+                    for (int d = 1; d <= 12 && clear; d++) clear = Air(c - s * d, f - 1) && Air(c - s * d, f - 2) && (Navigator.SolidTile(c - s * d, f) || Navigator.SolidTile(c - s * d, f + 1));
+                    if (clear) found.Add((Math.Abs(c - from.X) + 2 * Math.Abs(f - from.Y), c, f, s));
+                }
+            }
+        found.Sort();
+        foreach (var q in found) sites.Add((q.Column, q.Floor, q.Side));
+        Trace.Line($"niche: {sites.Count} near {from}");
+        NextSite();
+    }
+
+    private void NextSite()
+    {
+        going = false;
+        if (sites.Count == 0)
+        {
+            column = -1;
+            return;
+        }
+        (column, floor, side) = sites[0];
+        sites.RemoveAt(0);
+        Trace.Line($"niche at column {column} floor {floor} side {side}");
+    }
+
+    public void After(Player p, NPC head)
+    {
+        clock++;
+        if (head == null || head.type != NPCID.SkeletronHead) return;
+        if (!looked) Find(new Point((int)(p.Center.X / 16f), (int)(p.Bottom.Y / 16f)));
+        if (column < 0) return;
+        t++;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
+                Trace.Line($"hole blast at {pr.Center / 16f} {state} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} head hp {head.life} was {head.life} clock {head.ai[2]} spin {head.ai[1]} fight {clock}");
+        bool grounded = Navigator.Grounded(p);
+        if (p.statLife <= 40 && p.potionDelay == 0 && !p.HasBuff(BuffID.PotionSickness)) p.QuickHeal();
+        if (state != State.Throw && state != State.Mine && p.HeldItem.type == ItemID.Dynamite)
+        {
+            p.controlUseItem = false;
+            if (p.itemAnimation == 0) p.selectedItem = before;
+        }
+        int nx = column + side;
+        Point low = new(nx, floor - Base - 1), high = new(nx, floor - Base - 2);
+        float toCol = (column + 0.5f) * 16f - p.Center.X;
+        switch (state)
+        {
+            case State.Walk:
+                if (Sticks(p) == 0) return;
+                if (!(grounded && Math.Abs(toCol) < 14f && Math.Abs(p.Bottom.Y / 16f - floor) <= 1.5f))
+                {
+                    if (!going) nav.SetGoal(new BoxGoal(column, floor - 1, column, floor - 1));
+                    going = true;
+                    nav.Control(p);
+                    if (nav.Failure != null)
+                    {
+                        Trace.Line($"niche: no way to column {column} floor {floor}: {nav.Failure}");
+                        NextSite();
+                    }
+                    return;
+                }
+                going = false;
+                before = p.selectedItem;
+                Trace.Line($"hole volley {volleys + 1}: pilot {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} fight {clock} life {p.statLife}");
+                Set(Main.tile[low.X, low.Y].HasTile || Main.tile[high.X, high.Y].HasTile ? State.Mine : State.Throw);
+                thrown = 0;
+                held = Sticks(p);
+                return;
+            case State.Mine:
+                // Reach is 4 rows: the notch is cut on the hop (nk: 107 of 116 stood under it, "would not cut"), held to the wall against the hands' knocks.
+                Stop(p);
+                p.controlRight = side > 0 ? true : toCol > 8f;
+                p.controlLeft = side < 0 ? true : toCol < -8f;
+                p.controlJump = grounded || p.jump > 0;
+                Point cell = Main.tile[low.X, low.Y].HasTile ? low : high;
+                if (!Main.tile[cell.X, cell.Y].HasTile)
+                {
+                    Set(State.Throw);
+                    return;
+                }
+                if (t > 600)
+                {
+                    Trace.Line($"niche: brick at {cell} would not cut");
+                    NextSite();
+                    Set(State.Walk);
+                    return;
+                }
+                int pick = Array.FindIndex(p.inventory, 0, 50, it => it.pick > 0);
+                if (pick < 0)
+                {
+                    Set(State.Throw);
+                    return;
+                }
+                if (p.itemAnimation == 0) p.selectedItem = pick;
+                if (p.selectedItem != pick) return;
+                Navigator.Aim(cell);
+                p.controlUseItem = true;
+                return;
+            case State.Throw:
+                if (p.HeldItem.pick > 0 && p.itemAnimation != 0) return;
+                Stop(p);
+                p.controlRight = side > 0;
+                p.controlLeft = side < 0;
+                thrown = held - Sticks(p);
+                if (thrown >= volley || Sticks(p) == 0 || t > volley * 60 + 30)
+                {
+                    fuseEnd = clock + StickSim.Fuse - (thrown - 1) * 40;
+                    volleys++;
+                    Set(State.Away);
+                    return;
+                }
+                if (slot < 0 || p.inventory[slot].type != ItemID.Dynamite) slot = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite && it.stack > 0);
+                if (p.itemAnimation == 0 && slot >= 0) p.selectedItem = slot;
+                if (p.selectedItem != slot) return;
+                FightContext.Aim(StickSim.AimPoint(p.Center, -MathHelper.PiOver2 + side * 0.2f));
+                p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
+                return;
+            case State.Away:
+                // Out at a run first; once clear, the plan holds the spot and dodges.
+                if (t < 60)
+                {
+                    Stop(p);
+                    p.controlRight = side < 0;
+                    p.controlLeft = side > 0;
+                }
+                if (clock > fuseEnd + volley * 40 + 12) Set(State.Walk);
                 return;
         }
     }

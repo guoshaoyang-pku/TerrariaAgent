@@ -36,7 +36,7 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                     break;
                 }
         // "bomb<n>", "plat<n>": the shaft bench's stock.
-        foreach (var (key, id) in new[] { ("bomb", ItemID.Bomb), ("plat", ItemID.WoodPlatform) })
+        foreach (var (key, id) in new[] { ("bomb", ItemID.Bomb), ("plat", ItemID.WoodPlatform), ("pot", ItemID.LesserHealingPotion) })
         {
             int at = armor.IndexOf(key);
             if (at < 0 || !int.TryParse(new string(armor[(at + key.Length)..].TakeWhile(char.IsDigit).ToArray()), out int n)) continue;
