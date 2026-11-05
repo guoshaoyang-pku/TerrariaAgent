@@ -136,7 +136,7 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
         // after the tick he died; rs2: 6 runs logged "no Guide" with the Wall up): the summon, a success.
         if (g == null && NPC.AnyNPCs(NPCID.WallofFlesh)) { note = "the wall is up (the Guide gone)"; Result = "success"; return; }
         if (g == null && phase != Phase.Wait) { Result = "fail: no Guide"; return; }
-        if (phase != Phase.Wait && phaseTicks > 7200) { Result = $"fail: {phase} took 2 minutes"; return; }
+        if (phase != Phase.Wait && phaseTicks > 14400) { Result = $"fail: {phase} took 4 minutes"; return; }
         Point h = HellHouseTask.House.Value;
         RowPlan r = plan();
         int side = HellHouseTask.RowSide != 0 ? HellHouseTask.RowSide : HellHouseTask.LongSide(r);
@@ -153,7 +153,8 @@ internal sealed class GuideLavaTask(Func<RowPlan> plan) : Step
                 // By day he does not go home (AI_007: night, rain, an eclipse or a slime rain only): off along the row
                 // until dusk, then 90 s more (wg_s47_2: assigned at noon, the step gave up and the doll hunt died). A
                 // route that assigns him at the hell house's build has him home long before.
-                if (waitLimit == 0) waitLimit = (Main.dayTime ? (int)(54000 - Main.time) : 0) + 5400;
+                // Dead at night he has all of the next day to come back in: g3-g5, 4 of 13 failed summons gave up after 90 s of a night.
+                if (waitLimit == 0) waitLimit = (Main.dayTime ? (int)(54000 - Main.time) : g == null ? (int)(32400 - Main.time) + 18000 : 0) + 5400;
                 if (waitLimit > 54000 + 5400) { Result = $"fail: the Guide is not in the hell house (at {g?.Center / 16f})"; return; }
                 // Off along the row, out of his and the home's screen, until he is home.
                 // Flag fill_on_descent: at the row's start by the front door, where the pour is (wg1_f14_s55_6: 80 along a

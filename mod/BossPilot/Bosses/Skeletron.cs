@@ -203,6 +203,8 @@ public sealed class Skeletron : PilotPlan
         perch = perchOpt != null ? new SkeletronPerch(int.TryParse(perchOpt[5..], out int pn) ? pn : 6) : null;
         string nicheOpt = opts.FirstOrDefault(o => o.StartsWith("niche"));
         niche = nicheOpt != null ? new SkeletronNiche(int.TryParse(nicheOpt[5..], out int nn) ? nn : 5) : null;
+        string floorOpt = opts.FirstOrDefault(o => o.StartsWith("floor"));
+        brick = floorOpt != null ? new SkeletronFloor(int.TryParse(floorOpt[5..], out int fn) ? fn : 7) : null;
         string lineOpt = opts.FirstOrDefault(o => o.StartsWith("line"));
         line = lineOpt != null ? new SkeletronLine(int.TryParse(lineOpt[4..], out int ln) ? ln : 3) : null;
     }
@@ -211,6 +213,7 @@ public sealed class Skeletron : PilotPlan
     private SkeletronHoles holes;
     private SkeletronPerch perch;
     private SkeletronNiche niche;
+    private SkeletronFloor brick;
     private SkeletronLine line;
 
     /// <summary>
@@ -274,9 +277,10 @@ public sealed class Skeletron : PilotPlan
         holes?.After(p, boss);
         perch?.After(p, boss);
         niche?.After(p, boss);
+        brick?.After(p, boss);
         line?.After(p, boss);
         if (grenadeFinish > 0f && boss is { type: NPCID.SkeletronHead } && p.HeldItem.type == ItemID.Grenade) Hop(p, boss);
-        if (boss != null && (holes?.Holds(p) == true || perch?.Holds(p) == true || niche?.Holds(p) == true) && p.HeldItem.useAmmo == AmmoID.Arrow) p.controlUseItem = false;
+        if (boss != null && (holes?.Holds(p) == true || perch?.Holds(p) == true || niche?.Holds(p) == true || brick?.Holds(p) == true) && p.HeldItem.useAmmo == AmmoID.Arrow) p.controlUseItem = false;
         // The kill is the explosives': under the line's mark the bow holds fire (the plan keeps moving).
         if (line != null && boss != null && boss.type == NPCID.SkeletronHead && SkeletronLine.Holds(boss) && p.HeldItem.useAmmo == AmmoID.Arrow) p.controlUseItem = false;
         return r;
@@ -341,10 +345,10 @@ public sealed class Skeletron : PilotPlan
                 return goal;
             }
         }
-        if (perch != null || niche != null)
+        if (perch != null || niche != null || brick != null)
             foreach (Projectile pr in Main.projectile)
                 if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 150) Planner.AddProjectile(pr, 125f);
-        if ((perch?.GoalX(p, boss) ?? niche?.GoalX(p, boss)) is float qx)
+        if ((perch?.GoalX(p, boss) ?? niche?.GoalX(p, boss) ?? brick?.GoalX(p, boss)) is float qx)
         {
             goal.X = qx;
             goal.Tol = 8f;
