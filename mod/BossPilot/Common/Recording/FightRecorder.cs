@@ -26,6 +26,7 @@ public sealed class FightRecorder : ModSystem
     private const int PoolSize = 4;
 
     public static bool Recording => scenario != null;
+    public static string VideoPath => videoPath;
 
     private static string videoDir, ffmpegPath, encoderArgs;
     private static log4net.ILog log;

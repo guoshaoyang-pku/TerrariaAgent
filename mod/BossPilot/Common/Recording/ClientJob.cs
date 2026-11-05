@@ -71,6 +71,7 @@ public sealed class ClientJob : ModSystem
         HeadlessSim.SuppressErrorDialogs();
         if (HeadlessSim.JobKind(jobPath) == "campaign") Campaign.CheatAudit.Install(Mod);
         videoTag = Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_TAG");
+        marksOn = Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_MARKS") == "1";
         if (int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_STRIDE"), out int stride)) Stride = stride;
         if (int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_IDLE"), out int idle)) idleStride = idle;
         stopAt = Environment.GetEnvironmentVariable("BOSSPILOT_VIDEO_STOP_AT");
@@ -84,6 +85,10 @@ public sealed class ClientJob : ModSystem
         if (OperatingSystem.IsMacOS()) DisableAppNap();
         Active = true;
     }
+
+    private static bool marksOn;
+    private static StreamWriter marks;
+    private static int marksWritten;
 
     private const string ObjC = "/usr/lib/libobjc.A.dylib";
     [DllImport(ObjC)] private static extern IntPtr objc_getClass(string name);
@@ -204,6 +209,7 @@ public sealed class ClientJob : ModSystem
 
     private static void Quit()
     {
+        marks?.Dispose();
         File.WriteAllText(Path.Combine(OutDir, "client_done"),
             $"unfocused_ticks={UnfocusedTicks} minimized_ticks={MinimizedTicks} hidden_ticks={HiddenTicks}\n");
         Main.instance.Exit();
@@ -213,6 +219,14 @@ public sealed class ClientJob : ModSystem
     public override void PostDrawInterface(Microsoft.Xna.Framework.Graphics.SpriteBatch spriteBatch)
     {
         if (campaign == null || !FightRecorder.Recording || campaign.SegmentLabel == null) return;
+        if (marksOn)
+        {
+            // The run clock and step of every frame: film_route.py cuts and captions the video from these afterwards.
+            marks ??= new StreamWriter(Path.ChangeExtension(FightRecorder.VideoPath, ".marks"));
+            marks.WriteLine($"{campaign.Ticks}\t{campaign.SegmentLabel}\t{campaign.SegmentType}");
+            if (++marksWritten % 30 == 0) marks.Flush();
+            return;
+        }
         long s = campaign.Ticks / 60;
         string speed = campaign.SegmentType == "wait" && Stride > 0 ? $"  time-lapse x{idleStride / Stride}" : "";
         Utils.DrawBorderString(spriteBatch, $"{videoTag}  {campaign.SegmentLabel}  {s / 3600}:{s / 60 % 60:D2}:{s % 60:D2}{speed}",

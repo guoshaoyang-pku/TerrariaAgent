@@ -42,6 +42,7 @@ ENCODER = "-c:v h264_videotoolbox -b:v 4M -pix_fmt yuv420p -movflags +faststart"
 MERGE_S = 5    # a step shorter than this rides in the clip before it
 MIN_BUDGET_S, MAX_BUDGET_S, LAST_BUDGET_S = 240, 1800, 900
 MAX_PARTS = 12
+RUN_LIMIT_S, RUN_PARTS = 4 * 3600, 80  # a whole filmed run
 STUCK_S = 120  # a client whose video has not grown for this long is killed
 # Trip 1 (the runway) and trip 2 (the Guide and the Wall).
 HELL = {"x_hellevator", "w_site", "hl_down", "hl_dig", "hl_row", "hl_house", "hl_guide", "hl_home",
@@ -133,6 +134,8 @@ def launcher(a, clip, budget_ticks):
                      DYLD_LIBRARY_PATH=natives, VK_ICD_FILENAMES=natives / "MoltenVK_icd.json")
         if a.debug_reloads:
             extra["BOSSPILOT_DEBUG_RELOADS"] = a.debug_reloads
+        if a.cmd == "run":
+            extra["BOSSPILOT_VIDEO_MARKS"] = 1
         # cwd = the tML install: it resolves Libraries/ and tModLoader-Logs/ relative to it, like the servers.
         return subprocess.Popen([str(rt.DOTNET), str(client_dll()), "-tmlsavedirectory", str(d)], cwd=rt.TML, env=rt.env(**extra),
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
@@ -162,12 +165,13 @@ def film_clip(a, job, clip, tmod, stagger):
     left = int(budget * 60)
     t0 = time.time()
     d = run_dir / "w0"
-    parts, cp, patch, retry, result = [], clip["cp"], None, 0, None
+    parts, cp, patch, retry, result, reload_log, crashes = [], clip["cp"], None, 0, None, [], 0
     with stagger:  # tML picks its log file name at startup
         time.sleep(3)
-    for part in range(MAX_PARTS):
+    for part in range(a.max_parts):
         for f in ("client_done", "campaign.json", "reload_request.json"):
             (d / "out" / f).unlink(missing_ok=True)
+        made = len(list((d / "video").glob("*.mp4")))
         p, log, d = rc.stage(run_dir, job, tmod, None, cp, retry, at=clip["step"] if retry == 0 else None, patch=patch,
                              launch=launcher(a, clip, left))
         wait_client(p, d, time.time() + a.timeout)
@@ -175,12 +179,17 @@ def film_clip(a, job, clip, tmod, stagger):
         f = d / "out" / "campaign.json"
         c = json.loads(f.read_text()) if f.exists() else None
         result = c["result"].replace("crash: film: ", "") if c else f"client exit {p.returncode}"
+        if not c and len(list((d / "video").glob("*.mp4"))) == made and crashes < 3:
+            crashes += 1  # the runtime fell over before the first frame (seen once: SIGBUS in a dispatch stub)
+            retry = 2000 + part
+            continue
         req = d / "out" / "reload_request.json"
         sides = sorted((d / "video").glob("*.json"), key=lambda s: s.stat().st_mtime)
         left -= json.loads(sides[-1].read_text())["fight_ticks"] if sides else 0
         if not (c and result == "reload" and req.exists()) or left <= 0:
             break
         r = json.loads(req.read_text())
+        reload_log = r["reloads"]
         retry = 1000 + part
         cp = r["checkpoint"]
         patch = {"Ticks": r["ticks"], "Reloads": r["reloads"], "ReloadFrom": r["checkpoint"], **({"SegmentName": r["segment"]} if r.get("segment") else {})}
@@ -195,7 +204,7 @@ def film_clip(a, job, clip, tmod, stagger):
     c = c or {}
     rel = (c.get("reloads") or {}).get("log") or []
     (run_dir / "clip.json").write_text(json.dumps({
-        **clip, "budget_s": budget, "result": result, "parts": parts, "wall_s": round(time.time() - t0, 1),
+        **clip, "budget_s": budget, "result": result, "parts": parts, "wall_s": round(time.time() - t0, 1), "reload_log": reload_log,
         "game_s": round(sum(q["seconds"] for q in parts), 1),
         "deaths": (c.get("death_log") or [])[clip["deaths"]:],
         "reloads": [{"segment": x.get("Segment"), "cause": x.get("Cause") or "unknown"} for x in rel[len(json.loads((Path(clip["cp"]) / "resume_state.json").read_text()).get("Reloads") or []):]],
@@ -205,7 +214,128 @@ def film_clip(a, job, clip, tmod, stagger):
         shutil.rmtree(junk, ignore_errors=True)
 
 
+def film_run(a):
+    """--attempts fresh runs of the route from the run's start checkpoint, each one client chain from start to finish.
+    A run that does not kill the Wall loses its videos. Reruns are not replays: this is a new run, never the source run."""
+    src = Path(a.src)
+    job = {k: v for k, v in json.loads((src / "job.json").read_text()).items() if k != "resume"}
+    start = src / "out" / "checkpoints" / a.cp
+    tmod = rt.BUILD / "Mods" / "BossPilot.tmod"
+    stagger = threading.Lock()
+    a.limit, a.max_parts = a.limit or RUN_LIMIT_S, RUN_PARTS
+
+    def attempt(i):
+        out = Path(a.out) / f"film_s{a.seed}_{i}"
+        one = argparse.Namespace(**{**vars(a), "out": str(out)})
+        clip = {"cp": str(start.resolve()), "step": json.loads((start / "resume_state.json").read_text())["SegmentName"], "ticks": 0, "deaths": 0, "end": 0, "steps": ["o_wood"], "n": 0, "stop_at": None}
+        film_clip(one, job, clip, tmod, stagger)
+        d = next(out.glob("c000_*"))
+        won = any("campaign_wall_of_flesh: victory" in f.read_text(errors="replace") for f in (d / "w0").glob("server*.log"))
+        c = json.loads((d / "clip.json").read_text())
+        c["wall_dead"] = won
+        (d / "clip.json").write_text(json.dumps(c, indent=1))
+        print(f"{out.name}: {'WALL DEAD' if won else 'lost'}, {c['result']}, {len(c['parts'])} parts, {c['wall_s']:.0f} s", flush=True)
+        if not won and a.cp == "00":
+            for v in (d / "w0" / "video").glob("*.mp4"):
+                v.unlink()
+
+    threads = [threading.Thread(target=attempt, args=(i,)) for i in range(a.first, a.first + a.attempts)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+def frames_of(part):
+    """[(run clock ticks, step, step type)] per frame of a part, from its .marks file."""
+    rows = [l.split("\t") for l in Path(part["video"]).with_suffix(".marks").read_text().splitlines()]
+    return [(int(r[0]), r[1], r[2]) for r in rows if len(r) == 3]
+
+
+def ass_time(s):
+    return f"{int(s // 3600)}:{int(s // 60 % 60):02d}:{s % 60:05.2f}"
+
+
+ASS_HEAD = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,Arial,24,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,1,12,12,8,1
+Style: Ban,Arial,30,&H006060FF,&H00FFFFFF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,2,0,8,12,12,110,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def cut_version(c, name, legal, label, to, tmp):
+    """One version of a filmed run: the parts in order, captioned afterwards; legal drops what the reloads took back.
+    The run clock never rewinds, so a reload's lost time is one interval of it: (checkpoint, death + load]."""
+    cuts = [(r["CheckpointTicks"], r["DeathTicks"] + 600, r) for r in c["reload_log"] if not r.get("Fallback")][1 - len(c["parts"]):] if len(c["parts"]) > 1 else []
+    lst, ass, t = [], [ASS_HEAD], 0.0
+    spans, n_reload = {}, 0
+    for i, part in enumerate(c["parts"]):
+        marks = frames_of(part)
+        scale = part["frames"] / max(1, len(marks))  # the first and last frames can miss a mark
+        cut = cuts[i] if i < len(cuts) else None
+        keep = next((k for k, m in enumerate(marks) if m[0] > cut[0]), len(marks)) if legal and cut else len(marks)
+        if i and not legal:
+            r = cuts[i - 1][2]
+            ass.append(f"Dialogue: 1,{ass_time(t)},{ass_time(t + 4)},Ban,,0,0,0,,RELOAD {i}: death in {r['Segment']} ({r['Cause'] or 'unknown'}), {r['Lost'] / 60:.0f} s lost\n")
+        done = [x for x in cuts[:i]]
+        lost = sum(x[2]["Lost"] for x in done)
+        for k in range(0, keep, FPS):
+            tick, step, kind = marks[k]
+            clock_s = (tick - lost if legal else tick) / 60
+            at = t + k * scale / FPS
+            speed = "  time-lapse" if kind == "wait" else ""
+            text = (f"{label}  {step}  legal clock {clock(clock_s)}{speed}" if legal else f"{label}  {step}  run clock {clock(clock_s)}  reloads {i}{speed}")
+            ass.append(f"Dialogue: 0,{ass_time(at)},{ass_time(at + FPS * scale / FPS)},Cap,,0,0,0,,{text}\n")
+            spans.setdefault(step, [at, at])[1] = at + 1
+        if keep:
+            lst.append(f"file '{part['video']}'\n" + (f"outpoint {keep * scale / FPS:.3f}\n" if keep < len(marks) else ""))
+            t += (keep * scale if keep < len(marks) else part["frames"]) / FPS
+    title = tmp / f"{name}_title.mp4"
+    card(title, [label, "debug: every death and reload" if not legal else "legal cut: reloaded-away time removed"])
+    (tmp / f"{name}.ass").write_text("".join(ass))
+    (tmp / f"{name}.txt").write_text("".join(lst))
+    body = tmp / f"{name}_body.mp4"
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(tmp / f"{name}.txt"), "-vf", f"subtitles={tmp / (name + '.ass')}",
+                    "-r", str(FPS), *ENCODER.split(), str(body)], check=True)
+    seq = tmp / f"{name}_seq.txt"
+    seq.write_text(f"file '{title}'\nfile '{body}'\n")
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(seq), "-c", "copy", "-movflags", "+faststart", str(to / f"{name}.mp4")], check=True)
+    body.unlink()
+    return {"seconds": probe(to / f"{name}.mp4"), "steps": {k: [v[0] + 1.5, v[1] + 1.5] for k, v in spans.items()}}
+
+
+def cut(a):
+    """debug_<name>.mp4 and legal_<name>.mp4 from a filmed run, plus Skeletron and Wall clips of the legal cut."""
+    d = next(Path(a.run).glob("c000_*"))
+    c = json.loads((d / "clip.json").read_text())
+    to = Path(a.to_dir)
+    to.mkdir(parents=True, exist_ok=True)
+    tmp = (d / "_cut").resolve()
+    tmp.mkdir(exist_ok=True)
+    meta = {"name": a.name, "note": a.note, "result": c["result"], "wall_dead": c.get("wall_dead"), "reloads": c["reload_log"], "render_s": c["wall_s"], "parts": len(c["parts"])}
+    meta["debug"] = cut_version(c, f"debug_{a.name}", False, a.label, to, tmp)
+    meta["legal"] = cut_version(c, f"legal_{a.name}", True, a.label, to, tmp)
+    last = frames_of(c["parts"][-1])[-1][0]
+    meta["run_clock_s"] = last / 60
+    meta["legal_clock_s"] = (last - sum(r["Lost"] for r in c["reload_log"] if not r.get("Fallback"))) / 60
+    for step, tag in (("k_fight", "skeletron"), ("w_fight", "wall")):
+        span = meta["legal"]["steps"].get(step)
+        if span:
+            subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", str(max(0, span[0] - 3)), "-to", str(span[1] + 2), "-i", str(to / f"legal_{a.name}.mp4"), *ENCODER.split(), str(to / f"{tag}_{a.name}.mp4")], check=True)
+    (to / f"{a.name}.json").write_text(json.dumps(meta, indent=1))
+    print(f"{a.name}: debug {clock(meta['debug']['seconds'])}, legal {clock(meta['legal']['seconds'])}, run clock {clock(meta['run_clock_s'])}, legal clock {clock(meta['legal_clock_s'])}")
+
+
 def film(a):
+    a.max_parts = MAX_PARTS
     clips = plan_clips(a.src)
     names = [c["step"] for c in clips]
     if a.only:
@@ -338,13 +468,32 @@ def main():
         p.add_argument("--out", required=True)
     f.add_argument("--from", dest="from_step")
     f.add_argument("--to", dest="to_step")
+    r = sub.add_parser("run", help="fresh filmed runs of a route from start to finish")
+    r.add_argument("--src", required=True, help="run holding job.json and out/checkpoints/00")
+    r.add_argument("--seed", type=int, required=True)
+    r.add_argument("--out", required=True)
+    r.add_argument("--attempts", type=int, default=4)
+    r.add_argument("--first", type=int, default=1, help="number of the first attempt")
+    r.add_argument("--cp", default="00", help="start checkpoint (00 = the fresh character; others for a test)")
+    r.add_argument("--limit", type=int, help="game seconds (test)")
+    r.add_argument("--light", type=float, default=0.3)
+    r.add_argument("--timeout", type=int, default=7200)
+    r.add_argument("--debug-reloads", type=int)
+    q = sub.add_parser("cut", help="debug_<name>.mp4 and legal_<name>.mp4 from a filmed run")
+    q.add_argument("--run", required=True)
+    q.add_argument("--name", required=True)
+    q.add_argument("--label", required=True, help="caption: what this run is")
+    q.add_argument("--note", default="")
+    q.add_argument("--to-dir", required=True)
     x = sub.add_parser("index")
     x.add_argument("--dir", required=True)
     a = ap.parse_args()
     if a.cmd == "index":
         return index(a)
+    if a.cmd == "cut":
+        return cut(a)
     a.out = str(Path(a.out).resolve())  # clients run in the tML folder
-    film(a) if a.cmd == "film" else join(a)
+    {"film": film, "run": film_run, "join": join}[a.cmd](a)
 
 
 if __name__ == "__main__":
