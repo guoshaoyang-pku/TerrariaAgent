@@ -338,8 +338,8 @@ internal sealed class SkeletronPerch(int volley)
                 {
                     int f = y - 3;
                     while (f < y + 20 && Air(c, f) && Air(c + 1, f)) f++;
-                    // On the pilot's level: the plan walks there dodging (pj, by navigator to any level: fights of 30-60 s against pg4's 107 s). Over 16 rows a missed perch is a fall that hurts.
-                    if (f - y is < 3 or > 16 || Math.Abs(f - from.Y) > 4 || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
+                    // On the pilot's level: the plan walks there dodging (pj, by navigator to any level: fights of 30-60 s against pg4's 107 s).
+                    if (f - y is < 3 or > 18 || Math.Abs(f - from.Y) > 4 || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
                     found.Add(((f - y < 10 ? 1000 : 0) + Math.Abs(c - from.X) + Math.Abs(f - from.Y), x, y, c, f));
                 }
             }

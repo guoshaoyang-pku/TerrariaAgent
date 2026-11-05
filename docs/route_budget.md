@@ -216,6 +216,21 @@ Every blast with the head parked on the pile takes ~250, so 18 sticks is the WR'
 pilot, at 7 life, died; no potion was used. Open: no perch found in 41 of 66 fights (floor must be on the pilot's level), 25 of 56 climbs fail, one volley per hover is
 ~20 s a volley against the WR's 28 s total, heal in the wait.
 
+**First script kill (pl5, seed 1039, state f32_s1039_1):** 5 volleys of 5 from one 17-row perch, one volley per hover, Dynamite 4,530 of 4,542 damage, killing blow Dynamite, 90 s from summon, life 160/160 at the end.
+It is 1 win in 85 fights of pl4 and pl5; the other 12 wins are the bow plus Grenade fallback, mostly on states with no perch in reach. Bench Dynamite and potions (`dyn40pot15`), so not yet a route result.
+
+| Later rounds, 16 runs each | Change | Head in box | Script kills |
+|---|---|---|---|
+| ph4/5 | any level by navigator, volleys in the spin | 63/193 | 0, fights of 20-40 s |
+| pi4/5 | + feint, potions | 78/166 | 0 |
+| pj4/5 | hover only again | 70/211 | 0 |
+| nk, nl | notch in a brick wall (46:32) | 1/18 | 0: sticks fall back to the floor, notch takes 8 s or more to cut |
+| pk4/5 | own level, 16-row limit (lost seed 1039's perch) | 29/55 | 0 |
+| pl4/5 | own level, 18-row limit, Planner walks, heal at 40 | 78/155 | 1 |
+
+What separates them: walking by the Planner, which dodges, and hover-only volleys. g5, g3's exact build and route again, 30 runs: 1/30 complete, product 3.7% (hl_row 17/27, Skeletron 9/14, summon 1/7).
+So g3's 5/30 was a lucky round, and g4 was not a regression. Pooled over 90 runs: 7 complete, 8%.
+
 Metrics from now on: explosive last hit, explosive majority (80% of Skeletron's damage), summon to kill. Complete runs: g3 5/30 last hit, 0 majority, 160 s median kill;
 g4 1/30 last hit, 0 majority, 174 s. WR ~28 s. g4 funnel: hl_row 13/24, hl_house 13/13, home 13/13, door 13/13, Skeletron 8/13, trip 2 8/8, summon 4/8, Wall 1/4, product 4.2%.
 g4 is down on g3 from hl_row on, a step the g4 changes barely touch; cause not established.
