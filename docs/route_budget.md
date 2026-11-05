@@ -200,6 +200,26 @@ Stage ends, median (best): house 284 (214), tour 1462 (856), hellevator 2426 (18
 5646 (4106), Wall 5838 (4730). Skeletron kills: Grenade 12, arrow 2, Falling Star 1. The explosive share of Skeletron is small: arrows deal ~85% (3,500
 of 4,400), Grenades the last ~650. All five died 7–20 times along the way and were reloaded, so they are not clean runs.
 
+## Skeletron on brick (holes, then perch)
+
+Dungeon tiles cannot be blown up (`Projectile.CanExplodeTile`), so a pile on brick stays put and goes off whole. In dirt the first crater moves the rest.
+The WR clips clear enough to judge (48:12, 51:45) lay sticks on brick and put none in holes (`docs/kb/wr_runs/skeletron_trace/multi_run.md`); 46:32 is unchecked.
+All rows: 8 states x 2, Dynamite from `harness_kit dyn40` (a bench grant, not a route result).
+
+| Test | Blasts with head in box | Most Dynamite in one fight | Fights won by the script |
+|---|---|---|---|
+| `holes4/6`: 2x2 holes in dirt | 4/99 | under 1,000 | 0 |
+| `perch4` first pass | 30/37 | 2,024 | 0 |
+| `perch4` with blast hazards, low perches (pg4) | 58/101 | 4,107 of 4,400 in 107 s | 0 |
+
+Every blast with the head parked on the pile takes ~250, so 18 sticks is the WR's number. pg4's best fight: 5 volleys of 4, one per hover, head at 293 when the
+pilot, at 7 life, died; no potion was used. Open: no perch found in 41 of 66 fights (floor must be on the pilot's level), 25 of 56 climbs fail, one volley per hover is
+~20 s a volley against the WR's 28 s total, heal in the wait.
+
+Metrics from now on: explosive last hit, explosive majority (80% of Skeletron's damage), summon to kill. Complete runs: g3 5/30 last hit, 0 majority, 160 s median kill;
+g4 1/30 last hit, 0 majority, 174 s. WR ~28 s. g4 funnel: hl_row 13/24, hl_house 13/13, home 13/13, door 13/13, Skeletron 8/13, trip 2 8/8, summon 4/8, Wall 1/4, product 4.2%.
+g4 is down on g3 from hl_row on, a step the g4 changes barely touch; cause not established.
+
 ## Skeletron by explosives: what was tried
 
 Bench: 8 pre-summon states, 2 runs each, harness kit of 40–60 sticks for the Dynamite rows. The bow's `sk:count1,walk` is the baseline.
