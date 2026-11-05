@@ -99,6 +99,7 @@ internal sealed class SurfaceFirst(IGoal inner, int x0, int x1) : IGoal
         return h;
     }
 
+    public float Step(int x, int y) => inner.Step(x, y);
     public Point Anchor => inner.Anchor;
     public bool Overlaps(int ax0, int ay0, int ax1, int ay1) => inner.Overlaps(ax0, ay0, ax1, ay1);
     public Point Nearest(Point from) => inner.Nearest(from);

@@ -35,6 +35,19 @@ internal sealed class HarnessKitTask(int life, string armor) : Step
                     p.inventory[i].stack = sticks;
                     break;
                 }
+        // "bomb<n>", "plat<n>": the shaft bench's stock.
+        foreach (var (key, id) in new[] { ("bomb", ItemID.Bomb), ("plat", ItemID.WoodPlatform) })
+        {
+            int at = armor.IndexOf(key);
+            if (at < 0 || !int.TryParse(new string(armor[(at + key.Length)..].TakeWhile(char.IsDigit).ToArray()), out int n)) continue;
+            for (int i = 10; i < 50; i++)
+                if (p.inventory[i].IsAir)
+                {
+                    p.inventory[i].SetDefaults(id);
+                    p.inventory[i].stack = n;
+                    break;
+                }
+        }
         // "god": no damage from anything for the rest of the run (HarnessGod), to measure what a step needs besides
         // survival (the w_row bench: does an unkillable pilot finish the row?).
         HarnessGod.On = armor.Contains("god");
@@ -132,6 +145,17 @@ public sealed class HarnessGod : ModPlayer
     public static bool On;
 
     public override bool FreeDodge(Player.HurtInfo info) => On;
+}
+
+/// <summary>Run setting "luck": Player.luck held at or above <see cref="Value"/> (the game's own hook, after its sources are summed).</summary>
+public sealed class HarnessLuck : ModPlayer
+{
+    public static float Value;
+
+    public override void ModifyLuck(ref float luck)
+    {
+        if (luck < Value) luck = Value;
+    }
 }
 
 /// <summary>Harness only: the Obsidian Skin buff kept on while <see cref="On"/> (harness_kit target "lava").</summary>

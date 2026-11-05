@@ -34,6 +34,20 @@ internal sealed class Navigator
         && path[idx + 1].Move is Planner.Move.DigWalk or Planner.Move.DigStepUp or Planner.Move.DigDown or Planner.Move.DigUp
             or Planner.Move.Pillar or Planner.Move.Bridge;
 
+    /// <summary>On a walking stretch of a path: no work edge and not arrived (RoadMpc may take the feet).</summary>
+    public bool Walking => path != null && act == Act.None && !Arrived && Failure == null && !ItemBusy;
+
+    /// <summary>The ticks of path left from a rollout's end node: the nearest of the next nodes, what lies past it, and the way back onto it.</summary>
+    public float PathLeft(Point end)
+    {
+        if (path == null) return 0f;
+        int from = Math.Max(0, idx), last = Math.Min(from + 60, path.Count - 1);
+        float best = float.MaxValue;
+        for (int j = from; j <= last; j++)
+            best = Math.Min(best, (last - j + (Math.Abs(path[j].X - end.X) + Math.Abs(path[j].Y - end.Y)) * 1.5f) * Planner.WalkCost);
+        return best;
+    }
+
     // Metrics.
     public int Replans, Searches, Deviations, Placed, PlanFails;
     public double PlanMs, SearchMs;
@@ -464,6 +478,17 @@ internal sealed class Navigator
         int fell = (int)(p.position.Y / 16f) - p.fallStart;
         // Any double jump will do (Player.Update resets fallStart while jump > 0): the WR's Sandstorm in a Bottle too
         // (f2_s55_2: 140 fall damage 39 rows down a jungle shaft with the Sandstorm unused).
+        // No jump left: the Umbrella in hand (no fall damage) before it is too late (f25_s55_5: 25 respawns at world spawn down the
+        // hellevator's mouth, dead of the fall 13 s later, "k_go started more than 30 times").
+        if (fell >= 12 && !p.AnyExtraJumpUsable() && !p.mount.Active)
+        {
+            for (int i = 0; i < 50; i++)
+                if (p.inventory[i].type == ItemID.Umbrella)
+                {
+                    Campaign.Bag.Hold(p, i);
+                    return false;
+                }
+        }
         if (fell < 19 || !p.AnyExtraJumpUsable()) return false;
         if (!p.releaseJump) return true; // release this tick so next tick's press registers
         Log?.Invoke($"fall reflex: double jump after {fell} tiles");

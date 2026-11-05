@@ -37,6 +37,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     private enum Phase { Site, Shell, Craft, Unshell, Build, Spawn, Vent, Recall, Walk, Plug, Done }
     private Phase phase;
     private TaskExec sub;
+    /// <summary>w_down and w_hell walk in a sub-task: road_mpc saw no search in either (f27/f28: 233 hits, 0 searches).</summary>
+    public override Navigator WalkNav => sub is { Result: null } ? sub.WalkNav : Nav;
     private readonly List<(int item, int count)> needs = [];
     private int x0 = -1, f, phaseTicks, wallItem, walks, descents, toRow, blockTicks, doorTicks;
     private bool ventByDoor;
@@ -53,6 +55,12 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
     /// checkpoints (ResumeState.HellRowSide).
     /// </summary>
     public static int RowSide;
+
+    /// <summary>
+    /// Route flag no_bed (route budget, stage 9 option B): the house is the Guide's room only. No Bed, no spawn point here:
+    /// "home" is the recall alone (with no stored spawn it lands at the world spawn, so nothing is vented), "back" a walk in.
+    /// </summary>
+    public static bool NoBed;
 
     /// <summary>The door column on the hellevator's side (the shaft is dug from the spawn column): the way in and out.
     /// On the row: the back door.</summary>
@@ -104,7 +112,8 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 break;
             case "home":
                 if (x0 < 0) { Result = "fail: no hell house"; return; }
-                Set(Phase.Vent);
+                recallFrom = p.Center;
+                Set(NoBed ? Phase.Recall : Phase.Vent);
                 break;
             case "back":
             case "arm":
@@ -161,7 +170,9 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                         Result = "fail: not in the underworld";
                         return;
                     }
-                    if (sub == null) Begin(new HellevatorTask(Bag.Count(p, ItemID.Dynamite)), p);
+                    // No budget: the sticks in the bag are Skeletron's and the Wall's, and a second feed in a dug shaft blew the pilot up
+                    // (f33: 4 of 7 trips ended in w_down, 219-229 from its own stick, six tries each).
+                    if (sub == null) Begin(new HellevatorTask(0), p);
                     if (!RunSub(p)) return;
                     log.Add(new { descent = sub.Result });
                     descents++;
@@ -234,7 +245,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 if (Unshell(p)) Set(Phase.Build);
                 return;
             case Phase.Build:
-                if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: true, chairLeft: RowSide < 0), p);
+                if (sub == null) Begin(new HouseTask(1, Label, new Point(x0, f), wallItem, bed: !NoBed, chairLeft: RowSide < 0), p);
                 if (!RunSub(p)) return;
                 log.Add(new { house = sub.Result, detail = sub.Detail });
                 // Skipped jobs (a door an NPC or the pilot stood in) are usually done on a second pass (wrn12 seed 34:
@@ -247,6 +258,12 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 if (sub.Result != "success")
                 {
                     Result = "fail: house: " + sub.Result;
+                    return;
+                }
+                if (NoBed)
+                {
+                    Result = "success";
+                    note = $"house {x0},{f}, no bed";
                     return;
                 }
                 Set(Phase.Spawn);
@@ -264,7 +281,9 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
                 return;
             case Phase.Walk:
                 if (!InHouse(p) && !BackDoorOpen(p)) return;
-                if (InHouse(p) || Enter(p, "walking back")) Set(Phase.Plug);
+                if (!InHouse(p) && !Enter(p, "walking back")) return;
+                if (NoBed) Result = "success";
+                else Set(Phase.Plug);
                 return;
             case Phase.Plug:
                 Plug(p);
@@ -562,7 +581,7 @@ internal sealed class HellHouseTask(string mode, Func<RowPlan> row = null) : Ste
             needs.Add((ItemID.WoodenChair, 1));
             needs.Add((ItemID.WoodenDoor, 2));
             needs.Add((ItemID.Torch, 1));
-            needs.Add((ItemID.Bed, 1));
+            if (!NoBed) needs.Add((ItemID.Bed, 1));
             if (NaturalWalls(x0, f) > 0 && Bag.Find(p, it => it.hammer > 0) < 0) needs.Add((ItemID.WoodenHammer, 1));
         }
         // CraftTask makes room by trashing the cheapest stack: Dirt Walls, Cobweb and Dirt are worth nothing (wrn12

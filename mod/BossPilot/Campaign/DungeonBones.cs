@@ -19,6 +19,7 @@ namespace BossPilot.Campaign;
 internal sealed class DungeonBonesTask(int count, int row) : Step
 {
     private TaskExec sub;
+    public override Navigator WalkNav => sub is { Result: null } ? sub.WalkNav : Nav;
     private bool hunting;
     private int bones0, kills0, rooms, quietTicks, lastKills, lastBones, failures;
     private readonly List<object> log = [];
@@ -68,6 +69,9 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
     }
 
     private Point? room;
+
+    /// <summary>A quiet room is left after 25 s: new ground is what brings the packs (kb: 90 s idle at one spot, 0-12 Bones in 180 s).</summary>
+    private const int QuietTicks = 1500;
 
     private readonly HashSet<Point> tried = [];
     private bool atDoor;
@@ -301,7 +305,7 @@ internal sealed class DungeonBonesTask(int count, int row) : Step
         quietTicks = kills != lastKills || bones != lastBones ? 0 : quietTicks + 1;
         lastKills = kills;
         lastBones = bones;
-        if (sub.Result == null && quietTicks < 5400) return;
+        if (sub.Result == null && quietTicks < QuietTicks) return;
         log.Add(new { room = new[] { room.Value.X, room.Value.Y }, hunt = sub.Result ?? "quiet", kills, bones = bones - bones0, at_s = Math.Round(Tick / 60.0, 1) });
         // A spot quiet twice without a Bone: the next one 10 rows further down the walk in (rooms deeper in had
         // the traps and the pits).

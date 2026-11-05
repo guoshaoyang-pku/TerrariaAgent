@@ -343,9 +343,11 @@ public sealed class CampaignRunner
         NoteRoute(0);
         // From here on every harness shortcut is counted.
         CheatAudit.Armed = true;
+        HarnessLuck.Value = job.Luck;
         // The hell house's route flags, from the start (Bag.Keep reads KitOnSurface while the surface kit is made).
         HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
         HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
+        HellHouseTask.NoBed = job.Flags.GetValueOrDefault("no_bed");
         HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
         wallStart = DateTime.UtcNow;
         if (job.Director)
@@ -470,6 +472,8 @@ public sealed class CampaignRunner
         if (job.Reload && !p.dead && ticks - lastCheckpointTicks >= RollingTicks && cur.Ticks > 60 && p.velocity.Y == 0f && !p.wet
             && p.statLife >= p.statLifeMax2 * 0.6f && Risky(cur.Spec) && !cur.Spec.Label.StartsWith("return_") && cur.Exec is not FightTask && TrialRunner.Instance.Current != TrialRunner.Phase.Fighting
             && Main.wofNPCIndex < 0 && !Main.npc.Any(n => n.active && n.boss) && SpawnHolds(p) && !HostileNear(p, 12)
+            // Not with the bucket poured: every reload then walks out to fill it again (g2: 13 of 31 w_guide deaths in Fill).
+            && !(cur.Exec is GuideLavaTask && Bag.Count(p, ItemID.LavaBucket) == 0)
             && Collision.HurtTiles(p.position - new Vector2(16f), p.width + 32, p.height + 32, p).type < 0)
             SaveCheckpoint(segIndex, "rolling");
         if (cur.Exec is FightTask fight) fight.Poll();
@@ -638,6 +642,13 @@ public sealed class CampaignRunner
         Combat.Rush = job.Flags.GetValueOrDefault("hell_rush") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.NoPreempt = job.Flags.GetValueOrDefault("hell_no_preempt") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
         Combat.HellbatWr = job.Flags.GetValueOrDefault("hellbat_wr") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        RoadMpc.V2 = job.Flags.GetValueOrDefault("road_mpc2");
+        Combat.FightMpc = job.Flags.GetValueOrDefault("fight_mpc") && cur.Spec.Type != "fight";
+        RoadMpc.Models = RoadMpc.V2 || Combat.FightMpc;
+        Combat.ShotHold = job.Flags.GetValueOrDefault("shot_hold");
+        Combat.HotMove = job.Flags.GetValueOrDefault("hot_move") && p.ZoneUnderworldHeight && cur.Spec.Type != "fight";
+        Combat.ShotSim = job.Flags.GetValueOrDefault("shot_sim");
+        Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
         if (rescue != null)
@@ -666,6 +677,7 @@ public sealed class CampaignRunner
         // shops (f14/f15: w_sticks 0/11 and 7/11, the Nurse before him).
         if (Main.GameUpdateCount % 60 == 0)
         {
+            (signals ??= new RunSignals(outDir)).Tick(p, cur.Spec.Label, cur.Exec.Mode ?? "?");
             var town = new System.Collections.Generic.HashSet<int>(Main.npc.Where(n => n.active && n.townNPC).Select(n => n.type));
             foreach (int t in town.Except(townSeen))
                 Console.WriteLine($"[BossPilot] campaign: town NPC in: {Lang.GetNPCNameValue(t)} at {ticks / 60.0:F0} s in {cur.Spec.Label} ({(Main.dayTime ? "day" : "night")} {Main.time:F0}), town {string.Join(",", town.Select(Lang.GetNPCNameValue))}");
@@ -715,6 +727,7 @@ public sealed class CampaignRunner
         if (CrystalDetour(p) || ChestDetour(p)) { }
         else if (cur.Exec.UsesItem && cur.Combat.ThrowNow(p)) { }
         else cur.Exec.Control(p);
+        cur.Combat.Dodge(p, cur.Exec);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));
         cur.Combat.KeepBuffs(p, cur.Exec, slot => Bag.Hold(p, slot));
@@ -948,6 +961,8 @@ public sealed class CampaignRunner
     {
         lastHurt = source;
         if (cur == null) return;
+        cur.Combat.NoteHurt(source);
+        (signals ??= new RunSignals(outDir)).Hurt(cur.Spec.Label, damage, source, Main.LocalPlayer);
         // A lava touch that kills on its tick (under ~80 life) is dead before AfterTick sees lavaWet: dumped here
         // (gr/gb benches: 118 of ~200 lava deaths had no dump).
         if (source == "other 2" && !wasLava && cur.Trace != null)
@@ -960,7 +975,10 @@ public sealed class CampaignRunner
         cur.Trace?.WriteLine(JsonSerializer.Serialize(new { t = cur.Ticks, hurt = damage, source }));
     }
 
+    private RunSignals signals;
+
     public void NoteHit(NPC n, int damage) => cur?.Combat.NoteHit(n, damage);
+    public void NoteStruck(Projectile proj, NPC n) => cur?.Combat.NoteStruck(proj, n);
 
     public void NoteMelee(int damage)
     {
@@ -1208,13 +1226,14 @@ public sealed class CampaignRunner
             case "chests":
             case "life_crystal":
             case "dyn_hellevator":
+                HellevatorTask.ChainFirst = job.Flags.GetValueOrDefault("chain_first");
                 HellevatorTask.Column = job.Flags.GetValueOrDefault("shaft_on_plan") && (hellRow ?? WofRow.Last) is RowPlan hp && hp.Shaft > 0 ? hp.Shaft : -1;
                 return TaskExec.Create(new ExploreTask
                 {
                     Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,
                     MaxSeconds = s.MaxSeconds, Start = "continue",
                     // The hellevator plans for the sticks it has (what buy_dynamite could pay for), not a full kit.
-                    Budget = s.Type == "dyn_hellevator" ? Bag.Count(p, ItemID.Dynamite) : null,
+                    Budget = s.Type == "dyn_hellevator" ? job.Flags.GetValueOrDefault("pick_shaft") ? 0 : Bag.Count(p, ItemID.Dynamite) : null,
                 });
             case "home":
                 return new HomeTask();
@@ -1622,6 +1641,12 @@ public sealed class CampaignRunner
             case "desert_loot":
                 // count = the time budget in seconds, x = columns either side of the start (DesertLootTask).
                 return new DesertLootTask(s.Count > 1 ? s.Count : 90, s.X ?? 250);
+            case "chest_tour":
+                // count = the time budget in seconds; tour = this world's stops (ChestTourTask).
+                return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245);
+            case "chest_price":
+                // count = chests nearest the spawn, x = longest straight-line leg in seconds, y = blocks the planner may place.
+                return new ChestPriceTask(s.Count > 1 ? s.Count : 60, s.X ?? 120, s.Y ?? 100);
             case "loot_audit":
                 // A test, not a route step (LootAuditTask): x = columns either side of the bottle chest.
                 return new LootAuditTask(s.X ?? 250);
@@ -1661,7 +1686,7 @@ public sealed class CampaignRunner
                 return new ShopTask(NPCID.Search.TryGetId(s.Target, out int seller) ? seller : throw new ArgumentException($"unknown NPC {s.Target}"),
                     s.Items.ToDictionary(kv => Bag.Id(kv.Key), kv => kv.Value), s.Sell.Select(Bag.Id).ToHashSet());
             case "house":
-                return new HouseTask(s.Count, s.Label);
+                return new HouseTask(s.Count, s.Label, prison: job.Flags.GetValueOrDefault("house_prison"));
             // WrShopping.cs. jungle_accessories: max_seconds is the budget (the step ends itself 15 s short of it: a fight may hold the controls past the end),
             // count the most chests (1 = no limit), items the targets that end it early, row the deepest chest in rows under rockLayer (default 40), target "any": every biome (the money crawl), until "gate": stop at 80 silver carried + an explosive, "value:N": stop once coins + Purse.Sellable reach N silver.
             case "jungle_accessories":
@@ -1731,6 +1756,10 @@ public sealed class CampaignRunner
             case "sand_reseal_test":
                 // Harness only: the kernel test of the WR's sand reseal (SandResealTest; count = the shaft's height).
                 return new SandResealTest(s.Count != 0 ? s.Count : 10);
+            case "shaft_feed":
+                return new ShaftFeedTask(s.Item != null ? Bag.Id(s.Item) : ItemID.Dynamite, s.Count > 1 ? s.Count : 240, (int)(s.X ?? 0));
+            case "sk_pit":
+                return new SkPitTask(s.Count > 1 ? s.Count : 14);
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":
@@ -1807,6 +1836,7 @@ public sealed class CampaignRunner
             life = $"{p.statLife}/{p.statLifeMax2}",
             // Coins carried at the segment's end, in copper (the Merchant moves in at 50 silver carried: wrn9 ended under it on every seed).
             purse = Purse.Copper(p),
+            luck = Math.Round(p.luck, 3),
             defense = (int)p.statDefense,
             items_gained = gained,
             items_used = used,
@@ -1969,6 +1999,8 @@ public sealed class CampaignRunner
                 log = reloads,
             },
             cheat_audit = CheatAudit.Report(),
+            luck = job.Luck,
+            weapon_grants = editorGrants.Values.SelectMany(g => g).Where(g => g.weapon).Sum(g => g.n),
             editor_grants = new
             {
                 total = editorGrants.Values.SelectMany(g => g).GroupBy(g => g.item).ToDictionary(g => g.Key, g => g.Sum(e => e.n)),

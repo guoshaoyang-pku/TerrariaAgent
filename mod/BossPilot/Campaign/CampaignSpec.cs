@@ -38,6 +38,8 @@ public sealed class CampaignJob
     [JsonPropertyName("stop_after")] public string StopAfter { get; init; }
     /// <summary>Arrows the pilot's own fights (not boss fights) leave alone, for the boss.</summary>
     [JsonPropertyName("arrow_reserve")] public int ArrowReserve { get; init; }
+    /// <summary>The player's Luck stat, a logged run setting (HarnessLuck): at least this, up to the game's cap of 1. Not an item grant.</summary>
+    [JsonPropertyName("luck")] public float Luck { get; init; }
     [JsonPropertyName("trace")] public bool Trace { get; init; } = true;
     /// <summary>
     /// World difficulty the route is meant for ("classic", "expert", "master"). The world is generated with it
@@ -192,6 +194,8 @@ public sealed class CampaignSegment
     /// does not touch: EditorGrant disarms it for the grant).
     /// </summary>
     [JsonPropertyName("grant")] public Dictionary<string, int> Grant { get; init; } = [];
+    /// <summary>Step chest_tour: the chests' tiles in order, by world seed (scripts/make_tour_route.py, from a full map).</summary>
+    [JsonPropertyName("tour")] public Dictionary<string, int[][]> Tour { get; init; } = [];
     [JsonPropertyName("grant_why")] public string GrantWhy { get; init; }
     /// <summary>
     /// A death here reloads the last checkpoint as usual but goes on from this segment, not the one that died (k_fight:

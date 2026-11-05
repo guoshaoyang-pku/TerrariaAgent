@@ -1,0 +1,334 @@
+# Classic route budget against the WR
+
+Target: Wall of Flesh dead at 15:47 (947 s), Sn0wMak3r's 46:32. No weapon, ammo or explosive grants.
+
+WR times are run-timer seconds from the 48:12 run, the only run traced stage by stage (docs/kb/wr_runs on
+claude/wr-video-research-b5af36; timer = video − 20.7 s). The 46:32 run gives only two checkpoints: Skeletron dead 13:03
+(783 s) and Wall dead 15:47 (947 s). "f30" is the last batch: 30 fresh runs on seeds 47, 55, 308, medians over the runs that
+passed the stage. Best is the fastest run in the batch.
+
+## Budget per stage
+
+| # | Stage | WR 48:12 s | WR ends | Old design, best case s | New design, best case s | Ends | f30 median s | f30 best s | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | House, near spawn | 48 (after desert) | 182 | 175 | 105 (wood 43, build 62) | 105 | 308 | 175 | Redesigned: house first |
+| 2 | Desert, pyramid, jungle in one sweep | 134 + ~198 | 380 | 90 + 371 | 245 | 350 | 137 + 583 | 90 + 371 | Redesigned: one sweep |
+| 3 | Shop | ~30 | 410 | 576 | 30 | 380 | 1035 | 576 | Redesigned: bow chain gone |
+| 4 | Hellevator | 129 | 539 | 505 | 129 | 509 | 719 | 505 | Redesigned: blast the shaft |
+| 5 | Hell: bridge, box, leave | 82 | 621 | 295 | 82 | 591 | 493 | 295 | Same design as the WR |
+| 6 | Home, crystals, shop, to the door | 144 | 765 | 452 | 144 | 735 | 357 + 867 | 172 + 280 | Redesigned: no kit, no wait |
+| 7 | Skeletron | 29 | 794 | 142 | 29 | 764 | 704 | 142 | Redesigned: dynamite |
+| 8 | Dungeon loot and 30 Bones | 128 | 921 | 183 | 128 | 892 | 222 | 183 | Design equal, pace not shown |
+| 9 | Back to hell | 28 | 949 | 208 | 5 to 65 | 897 to 957 | 34 + 383 | 4 + 204 | Open: see below |
+| 10 | Wall | 31 | 979 | 179 | 31 | 928 to 988 | 267 | 179 | Redesigned: run the bridge |
+| | **Wall dead** | | **979** | ~3,180 | **928 to 988** | | **7,068** | **6,020** | Target 947 |
+
+Skeletron dead: new design 764 s against 783 s (46:32) and 794 s (48:12). Night falls at 675 s on a new world, so the door at
+735 s is in the first night. f30's `k_wait` (542 s) exists only because the route arrives on a later day.
+
+The old design is each stage's fastest f30 run, so tuning can't do much better than its ~3,180 s. That is why eight of the ten
+stages are redesigned rather than tuned.
+
+## What each redesign removes or changes
+
+1. **House first.** afroman's order: house at 0:24, then "Pyramid and Jungle" from 2:10, hellevator at 6:08, 42 s before
+   Sn0wMak3r's 48:12. NPCs then move in during the sweep, which should remove the Demolitionist wait in `x_grenades`.
+   Three rooms, not four: Merchant, Demolitionist, spare. Wood 200 at f30's 4.7 wood/s. Build 62 s is the measured
+   `house_prison` time; the WR's 45 s is not yet reproduced.
+2. **One sweep.** Seed filter: desert and jungle on the same side of spawn. afroman's sweep and return is 238 s.
+3. **Shop.** Gone with the bow: `o_bow`, `j_arrows`, `x_arrows`, `x_flaming`, `k_bow_ore`, `k_bow`, `k_arrows`, `k_flaming`.
+   Gone with bought heals (Merchant, 3 s each): `x_gel` (258 s), `x_mush`, `x_sand`, `x_potions`. Iron Anvil and Furnace are
+   bought too, so `hl_ore` (291 s) shrinks to 3 bars for the bucket. `k_helmet` and `k_kit` (275 s) go.
+4. **Hellevator.** WR: 59 Dynamite and 15 Bombs in 129 s. `x_hellevator` is the same step on a real stock; f30 digs by pick
+   (670 s). Variant to test: Bombs instead of Dynamite, a quarter of the cost per row (see Money).
+5. **Hell.** `hl_house` lost 4 of 17 runs: 2 had no bed materials, 2 had no bed. This is the 17 → 13 gap.
+6. **To the door.** Dungeon distance becomes a seed filter. Boots at 22 tiles/s make ~1,300 tiles about 60 s.
+7. **Skeletron.** 3 Grenades, then 18 Dynamite in volleys, fuse-timed, in 28 s at 180 life. This is the riskiest stage: no explosive
+   fight of ours comes close yet. Minefield (2c62e7b) won 0/12. The WR clone `sk:wr` on claude/wr-survive won at best 3/20 on
+   s55 and 1/20 on s47, in 129 s or more. The bow stopgap wins 20/20 on s55 and 4/20 on s47 on that bench, and 12/13 in f30.
+8. **Dungeon.** Kept. Bones on the way down, as the WR does.
+9. **Back to hell.** See the next section.
+10. **Wall.** Stick every 0.73 s while running the trip-1 bridge away from the Wall, 26 sticks, 0 damage in the WR.
+
+## Stage 9: three ways back to hell
+
+The WR leaves the box by Recall with the room open, then returns to it by 小退 with the room closed. Who closes it is the
+parked question (`wr_hell_box_reseal_open_question.md`).
+
+| Option | Time | Needs | State |
+|---|---|---|---|
+| A. Side-gap sand seal | 5 s | One Recall Potion; all sticks bought before Skeletron | Kernel test next |
+| B. No bed: 小退 to the world spawn, shop, fall the shaft | 65 s | Safe landing at the shaft's base | Buildable now |
+| C. Walk down (f30) | 383 median | Nothing new | Current; 54 deaths in f30 |
+
+Option A is my proposal, not WR-proven. Sand that lands in a roof hole falls through (babc1b9), but a gap in the box's side wall
+has floor under it, so the sand should stay and close the room. Thrown from high enough, it lands after the Recall's check at
+tick 10. It must be a Recall: 小退 saves the world first, so a falling block never reaches the save.
+
+Option B also drops the bed: no Bed, so no `x_webs` (161 s) or `hl_webs` (99 s), and the bed failures in stage 5 go. It is 37 s
+slower than the WR on this stage, more than the 30 s lead from stages 1–3, so the Wall dies at 988 s and misses the target. By
+rule 3 it is a stopgap until A is tested.
+
+## Money
+
+Spend on paper, list prices (Grenade 75 c, Bomb 3 s, Dynamite 20 s):
+
+| Item | Dynamite plan | Bomb plan |
+|---|---|---|
+| Hellevator | 59 Dynamite + 15 Bombs: 12.3 g | 175 Bombs: 5.3 g |
+| Grenades, 60 | 0.5 g | 0.5 g |
+| Skeletron, 20 sticks | 4 g | 4 g |
+| Wall, 26 sticks | 5.2 g | 5.2 g |
+| Heals, anvil, furnace | ~1 g | ~1 g |
+| **Total** | **23 g** | **16 g** |
+
+**Correction, 2026-11-05: the first paper tour was wrong.** `seed_deep.py` priced legs as straight lines through solid ground at
+11 tiles/s and gave 33–40 g in 245 s on the bench. The pilot took 0–4 g, and the claim that a tour explains the WR's 18–32 g does not
+hold on those numbers. Its 245 s and 400 s columns below and in `bench_seeds.json` are kept only as the old score.
+
+`chest_price` now asks the pilot's own planner for every leg between the 60 chests nearest the spawn, and `scripts/price_tour.py`
+solves the tour on those legs, bottle last (the way out is a 小退), the bottle's legs capped at 1.5x straight + 30 s (an assumption).
+Gold is sale value without the bottle. Paper now matches the runs:
+
+| Seed | Paper 400 s | Tour E gold (6 runs, median) | Paper 520 s | Tour F gold (median) | Tour F Dynamite bought |
+|---|---|---|---|---|---|
+| 2219 | 19.3 | 17.7 | 21.7 | 18.4 | 2–63 |
+| 1933 | 10.9 | 10.9 | 16.6 | 16.8 | 63–78 |
+| 2487 | 15.3 | 9.4 | 16.9 | 9.1 | 0–60 |
+| 1039 | 10.2 | 10.5 | 14.5 | 15.1 | 0–88 |
+| 47 | 7.5 | 0.0 | 12.7 | 5.9 | 0–62 |
+
+No Copper grant in these runs. Earlier tours, true gold: A 0–3.8, B 0–3.5, C 0–3.2, D 0–11.3.
+
+Over the 90 worlds priced (bottle reachable, chests in the nearest 60): median 4.8 g in 245 s, 10.8 g in 400 s, 14.9 g in 520 s. Best
+10.9, 19.8 and 32.7 g. At 400 s 12 worlds reach 16 g and none 23 g; at 520 s 42 reach 16 g and 9 reach 23 g. On the five WR seeds,
+without forcing the bottle: 7–14 g in 245 s, 12–24 g in 400 s, against the 18–32 g the runners had by about 380 s.
+
+**So the money is not free on paper.** The WR's desert and jungle take 332 s. The pilot's planner, with a Copper Pickaxe and no
+boots, needs about 520 s for the same gold on most worlds, so this stage is slower than the WR on paper and has to be redesigned, not
+tuned. Mining is 43–56% of tour time. Options: boots from an early stop, a faster pick, Bombs instead of Dynamite (16 g), and a
+screen that scores real legs.
+
+The old bench was picked on the wrong score. On real legs at 400 s, 2219 ranks 2nd of 90, 2487 18th, 1933 43rd, 1039 49th; seed 47
+has no bottle chest in the nearest 60 under this count. The best at 520 s: 1088 (32.7 g), 1266 (28.8), 1652 (28.4).
+
+### Shop, 2026-11-05
+
+Town NPCs need two things by day: 50 silver in coin for the Merchant (goods do not count) and an explosive for the Demolitionist. Tours
+now open with both within 200 s (`price_tour.py`). Tour H against tour F, 30 runs each: shop timeouts 11 to 8, runs that bought 50+
+Dynamite 14 and 14, shop end earlier on four seeds and later on 47. The shop still ends at 845–1,748 s against the WR's 410 s.
+
+### Hellevator with real sticks, 2026-11-05
+
+f32 bought 50–79 Dynamite in 16 runs and threw at most one stick per descent: bought sticks sat outside the slot the chain throws from.
+
+| Variant | Armed runs through | Deaths | Median s (through) | Best s |
+|---|---|---|---|---|
+| Pick only (J, slot fixed, old stretch rule) | 9/15 | 37 | 623 | 384 |
+| Chain from the top, hover (I) | 0/13 | 65 | - | - |
+| Rim feed from the surface (K, `chain_first`) | 16/17 | 17 | 604 | 329 |
+| WR | | | 129 | |
+
+I killed itself: the hover needs slow fall, which the route lacks. K survives, but 70 sticks open only about 100–290 rows in 58 s, about 2–4
+rows a stick against the WR's 10, and the pick then does the rest at about 1.4 rows/s. Still far slower than the WR.
+
+### Full route on real money, 2026-11-05
+
+30 runs each on the bench, zero weapon grants, luck 1, no Copper grant. Hermes Boots, Stone, Mushroom and Sand grants remain.
+
+| Round | hl_row | hl_house | home | door | Skeletron | trip 2 | summon | Wall | Product | Cheat audit |
+|---|---|---|---|---|---|---|---|---|---|---|
+| f31, old route, Copper grant | 17/27 | 6/17 | 6/6 | 6/6 | 5/6 | 5/5 | 5/5 | 2/5 | 7.4% | 0 |
+| f32, tour F | 23/30 | 14/23 | 13/14 | 13/13 | 9/13 | 8/9 | 3/8 | 2/3 | 6.7% | 0 |
+| f33, tour H + rim feed | 19/30 | 8/19 | 7/8 | 7/7 | 7/7 | 3/7 | 3/3 | 1/3 | 3.3% | 1 |
+
+The f33 audit count is `f33_s47_2`: a reload left 1 tile cell different, in `hl_row`. That run does not count; it did not kill the Wall.
+Rim feed does not pay yet: hellevator end 2,479 s median against f32's 2,513 s, and its sticks are not there for later stages.
+
+Stage ends, median (best), WR in brackets: f33 house 298 (220) [182], shop 1,214 (764) [410], hellevator 2,479 (2,078) [539], hell
+3,027 (2,580) [621], Skeletron 5,893 (3,996) [794], Wall 8,816 [979], one kill. f32: Wall 5,184 (4,989).
+
+`x_wood` has `where: surface` and is skipped when `x_webs` ends underground. hl_house failed 8 of 14 such runs against 12 of 28 where it ran.
+
+## Chain first (user ruling, 2026-11-05)
+
+Headline until done: complete runs where explosives killed both Skeletron and the Wall, weapon grants 0, audit 0. A slow run counts.
+Money stays at the 520 s tour and is marked slower than the WR for a later round. Luck 1.
+
+Route `scripts/chain_b.json` (`make_chain_route.py`): no bed in hell (stage 9 option B without 小退 yet: a Recall Potion takes it home),
+heals bought after the junk sale, shopping split (`x_dynamite` 1, `k_sticks` 30 home from hell, `w_sticks` 40 after the dungeon), shaft
+by pick (`pick_shaft`), no crystal detour. The Merchant sells no Empty Bucket. Option A still works with the split: `k_sticks` comes before
+Skeletron.
+
+| Round, 30 runs on the new bench unless noted | hl_row | hl_house | home | door | Skeletron | trip 2 | summon | Wall | Product |
+|---|---|---|---|---|---|---|---|---|---|
+| g1a rim feed, 15 runs | 7/13 | 7/7 | 6/7 | 6/6 | 5/6 | 1/5 | 0/1 | 0/0 | 0% |
+| g1b pick, 15 runs | 11/14 | 11/11 | 11/11 | 11/11 | 11/11 | 3/11 | 2/3 | 1/2 | 7.1% |
+| g2 pick, `w_down` fixed | 17/26 | 17/17 | 17/17 | 17/17 | 16/17 | 15/16 | 6/15 | 4/6 | 15.4% |
+
+g2: weapon grants 0, audit 0, luck 1. Stage ends, median (best): house 304 (230), tour 1302, hellevator 2408 (1164), hl_row 2972 (2485),
+Skeletron 4218 (3895), Wall 5818 (5549). All 4 Walls fell to Dynamite (~8000 damage, 0–45 by arrow). All 16 Skeletrons fell to arrows.
+**Complete explosive runs: 0.**
+
+What was broken:
+- `f33_s47_2` audit: a 2-tall stalactite with lava in its lower cell at save. The game's own load settled the lava to obsidian and the upper
+  cell went with the object. The world file was exact; `WorldPrint.Classify` now counts that as the load's. 0 audit hits in the 60 runs since.
+- Trip 2 (f33 3/7): `w_down` passed the bag's sticks to a new hellevator, which threw them in the dug shaft: 4 of 7 runs died there, 219–229
+  from the pilot's own stick. It now takes no budget.
+- Summon (f32 3/8): `w_hell` trashed the full Lava Bucket for room on 3 of the 5 losses. Buckets now stay in the bag. In g2 summon is still
+  6/15, from deaths in hell while waiting and pouring (27 in `w_guide`), not from one bug.
+
+## First complete explosive runs (g3)
+
+`scripts/chain_c.json`: `chain_b` with `sk:count1,walk,gfin15`, no `k_sticks`, no rolling save with the bucket poured. 30 fresh runs.
+
+| Round | hl_row | hl_house | home | door | Skeletron | trip 2 | summon | Wall | Product |
+|---|---|---|---|---|---|---|---|---|---|
+| g3 | 19/26 | 19/19 | 19/19 | 19/19 | 14/19 | 10/12 | 7/10 | 5/7 | 22.4% |
+
+**Complete runs: 5/30**, weapon grants 0, audit 0, luck 1. All five: Skeletron's killing blow by Grenade, Wall by Dynamite.
+
+| Run | Wall dead s | Deaths |
+|---|---|---|
+| g3_s1088_2 | 4,730 | 7 |
+| g3_s2345_6 | 5,795 | 10 |
+| g3_s1088_3 | 5,838 | 16 |
+| g3_s1266_5 | 5,866 | 20 |
+| g3_s1266_1 | 7,265 | 13 |
+
+Stage ends, median (best): house 284 (214), tour 1462 (856), hellevator 2426 (1884), hl_row 2766 (2092), Skeletron 4598 (2746), trip 2's row
+5646 (4106), Wall 5838 (4730). Skeletron kills: Grenade 12, arrow 2, Falling Star 1. The explosive share of Skeletron is small: arrows deal ~85% (3,500
+of 4,400), Grenades the last ~650. All five died 7–20 times along the way and were reloaded, so they are not clean runs.
+
+## Skeletron by explosives: what was tried
+
+Bench: 8 pre-summon states, 2 runs each, harness kit of 40–60 sticks for the Dynamite rows. The bow's `sk:count1,walk` is the baseline.
+
+| Variant | Won | Explosive damage | Killed by explosive |
+|---|---|---|---|
+| Bow | 11/16 | 0 | 0 |
+| `gspin`: Grenades in every spin | 4/16 | 7,500 | 1 |
+| Pit, one pile 9 columns out (p6) | 8/16 | under 1,100 | 0 |
+| Pit, two piles 5 columns out (p7, 12 runs) | 7/12 | 1,533 | 0 |
+| `line3`, stick line before the spin (l3) | 0/16 | 5,504 | 0 |
+| `line3` + `gspin` (l4) | 3/16 | 3,632 + 11,291 Grenade | 2 |
+| `gfin15` standing throws (r1) | 5/16 | 7,219 | 2 |
+| **`gfin15` with the bottle hop (r3)** | **7/16** | **7,103** | **5** |
+
+`gfin15`: the bow's fight down to 15% of the head's life, then Grenades only. Standing throws can't reach the hover head, so the pilot jumps with the
+bottle from 6–14 columns off and throws from under 200 px: 16–20 Grenades, wins at 122–167 s.
+
+Dynamite is not the tool here, on this evidence: only 33 of ~400 line blasts had the head in the box (median 13 columns and 13 rows off). Wood
+Platforms can't make the WR's ledge: sticks fall through them (AI_016; `shaft_feed` depends on it). Solid blocks break at the first blast. So the
+platform stand was not built. The WR's 18-stick kill is not cloned.
+
+## Shaft: Bomb against Dynamite
+
+Kernel: `Projectile.PrepareBombToBlow`, `Kill`, `ExplodeTiles`, `Item.SetDefaults`.
+
+| Item | Blast radius | Fuse | Throw | Price | Box reaches pilot | Rows per throw, paper | Measured |
+|---|---|---|---|---|---|---|---|
+| Dynamite | 7 | 300 ticks | 40 ticks | 20 s | 9 rows | 6 | 2.7–5.2 rows (open rows included) |
+| Bomb | 4 | 180 ticks | 25 ticks | 3 s | 5 rows | 2–3 | 0.8 rows |
+| Grenade | none: not in the tile list | 180 ticks | 45 ticks | 75 c | – | 0 | dropped |
+
+`StickSim.Crater` was wrong: Kill sets the projectile back to 10 x 10 before ExplodeTiles, so the circle sits on the stick, not 100 px up
+and left. Fixed. The Wall and hellevator planners call `StickSim.Throw` with no blasts, so neither reads it; their plans don't change.
+
+`shaft_feed` is new: a Wood Platform over the hole, sticks straight down through it, the bottle's jump before the floor. Measured stage: 40
+sticks open 110–210 rows in ~30 s, against 1.4 rows/s by pick. 83 sticks reached 395 rows in 98 s on s1088. Measured to the hell landing,
+10 states per plan, 7 of the 40 still unfinished when counted:
+
+| Plan | Reached hell | Median s | Best s | Deaths | Stock used in a full stage |
+|---|---|---|---|---|---|
+| Pick only | 9/10 | 635 | 456 | 2 | 0 |
+| Dynamite stages of 120 rows | 6/10 | 620 | 393 | 8 | 23–43 sticks |
+| Dynamite stages of 240 rows | 6/10 | 588 | 450 | 9 | 42–83 sticks |
+| Bomb | 9/10 | 683 | 396 | 5 | 84 bombs |
+
+Same state, feed that ran against pick: s1266_1 450 against 627, s1088_1 519 against 635, s1088_5 588 against 790. On 4–5 of 10 states
+the feed never starts ("no room to prime"), and the second perch nearly always fails, so the pick does the rest. WR 129 s; f33's rim feed 604 s.
+
+With the platform bridge laid cell by cell (s4d, 240-row stages): reached 9/10, median 536 s, deaths 6, against pick's 9/10, 635 s, 2 deaths. Reach
+now matches pick. Not in the chain route yet: deaths are 3x, and it costs 8–17 g the first shop must find.
+
+Paper Pareto at measured rates, `scripts/shaft_search.py` on real tiles, best column within 100 of the pilot. **It assumes every stage works,
+which has not happened yet**, and its pick-only column is 351–443 s against 635 s measured.
+
+| Seed | Solid / open rows | All Dynamite | 50% | 25% | 25% Bomb | Pick only |
+|---|---|---|---|---|---|---|
+| 1088 | 554 / 304 | 126 s, 23.6 g | 270 s, 11.8 g | 338 s, 5.9 g | 388 s, 4.9 g | 406 s, 0 g |
+| 1266 | 607 / 287 | 143 s, 25.8 g | 293 s, 12.9 g | 368 s, 6.4 g | 423 s, 5.3 g | 443 s, 0 g |
+| 1836 | 473 / 393 | 116 s, 20.1 g | 238 s, 10.0 g | 294 s, 5.0 g | 337 s, 4.2 g | 351 s, 0 g |
+| 2345 | 479 / 361 | 116 s, 20.4 g | 239 s, 10.2 g | 297 s, 5.1 g | 340 s, 4.2 g | 354 s, 0 g |
+| 47 | 501 / 496 | 124 s, 21.3 g | 253 s, 10.6 g | 314 s, 5.3 g | 359 s, 4.4 g | 374 s, 0 g |
+
+Bombs save 17% of the gold per row (3.5 s/row against 4.2 s/row, measured) at under a third of the speed. No Bomb plan matches a Dynamite
+plan. The 3 s price looked like a quarter of the cost only because the paper rows were 3.5x too high. Why Bombs make 0.8 rows is not known yet.
+
+Rows per stick: the WR's ~10 counts open rows. These lines are 35–50% open, so ~59 sticks and 15 Bombs over ~850 rows fits ~6 solid rows a
+stick. Rim feed's 2–4 came from angled throws hitting crater walls and a fuse that reaches ~290 rows. This is inferred from counts; the WR
+frames were not re-read. His hotbar carries Wood Platform 116 and Rope 505.
+
+Detours (`--detours`, second layer, kept apart): 1–3 chests sit within 10 columns of the best line on each seed and pay at ~1.5 g for ~5 s,
+at the tour's 0.05 g/s bar. The value is a flat guess, not priced per chest. Crystals are skipped.
+
+## Fixed bench
+
+`scripts/bench_seeds.json`, re-picked 2026-11-05 at the user's ruling, because the first pick used paper tours. Rule: the 520 s tour on
+the pilot's own plans at 23 g or more (9 of 90 screened worlds), a reachable bottle, a runway of 175+ tiles, a usable shaft, boots if
+the choice is close. Keep it fixed from here. Seed 47 stays as the regression seed and does not meet the rule. 1652 failed on its
+114-tile runway; 2219 on 21.7 g.
+
+| Seed | 400 s tour | 520 s tour | Hermes in reach | Explosives in reach | Bottle dx | Jungle dx | Dungeon dx | Shaft solid rows | Runway |
+|---|---|---|---|---|---|---|---|---|---|
+| 1088 | 16.8 g | 32.7 g | 1 | 9 Grenade, 13 Bomb | −453 | −612 | 1392 | 382 | 400 |
+| 1266 | 17.0 g | 28.8 g | 1 | 3 Grenade, 38 Bomb | 295 | 492 | −1499 | 318 | 332 |
+| 1836 | 16.0 g | 25.9 g | 0 | 14 Grenade | −390 | −596 | 1422 | 398 | 374 |
+| 2345 | 16.3 g | 26.6 g | 0 | 8 Grenade, 11 Bomb | 205 | 641 | −1541 | 422 | 226 |
+| 47 | 7.1 g | 16.7 g | 1 | 14 Bomb, 2 Dynamite | 405 | 722 | −1307 | 359 | 400 |
+
+Shaft: the best column within 100 tiles of spawn. Runway: longest open hell row through that area, in tiles; the Wall run needs ~175.
+It stands in for the Wall's mouth fit, which isn't scored directly.
+
+## Luck
+
+Route setting `"luck": 1`, the game's cap, set through the game's `ModifyLuck` hook. It is logged in every row and summary and
+is not a grant. Smoke run: rows read luck 1, weapon grants 0, audit 0.
+
+It barely matters. It changes no chest, shop price, NPC move-in or enemy spawn. What it moves, at luck 1:
+
+| Roll | Normal | Luck 1 |
+|---|---|---|
+| Heart from a kill (1 in 6) | 16.7% | 26.1% |
+| Golden Key (1 in 65) | 1.5% | 2.2% |
+| Other drops and pot Coin Portals | p | about 1.4 p |
+| Coins from a kill | one roll | better of two, always |
+| Our damage / damage taken (±15%) | mean 0 | +5% / −5% |
+| Gold critters (1 in 400) | 0.25% | 0.35% |
+
+Bones are unaffected: they drop at 97–100% already. Hearts and the 5% damage swing are the useful part, small next to seed choice,
+which moves the 245 s tour from 17 g to 48 g.
+
+## Grants
+
+Weapon grants: 0 from now on. `weapon_grants` is in each run's summary; `run_campaign.py` fails a run with any.
+
+| Step | Grant | Status |
+|---|---|---|
+| `h_house` | 1 explosive | **Removed** |
+| `hl_down` | Grenade 116, Bomb 14, Throwing Knife 194 | **Removed** |
+| `w_sticks_check` | Dynamite 30 | **Removed** (not in the request; it is an explosive) |
+| `h_house` | Copper to 50 silver | Stays, logged, until the tour replaces it. It funds shop purchases, so it reaches weapons indirectly |
+| `hl_down` | Hermes Boots | Stays, logged, until the tour replaces it |
+| `x_potions` | Sand 8, Mushroom 8, Stone 20 | Stays, logged; goes with `x_potions` |
+| `k_jester` | Helmet | Stays, logged; goes with the kit |
+| `w_bucket_check` | Empty Bucket | Stays, logged |
+
+Other paths checked: the starting kit is the game's own (Copper Shortsword, Pickaxe, Axe). `Kit.Grant`, `HarnessKit` and
+`GuardBench` give items but are harness-only, and the campaign route uses none of them. The bow and arrows are crafted.
+
+## Funnel, f30, with hand-offs
+
+hl_row 17/29 (59%) → hl_house 13/17 (76%) → home 13/13 → door 13/13 → Skeletron 12/13 (92%) → trip 2 11/12 (92%) →
+summon 6/11 (55%) → Wall 3/6 (50%). Product 10.3%, equal to 3 kills from 29 runs.

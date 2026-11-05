@@ -1,0 +1,209 @@
+{
+ "_doc": "Fixed bench, re-picked 2026-11-05 on real legs (the old pick used paper tours): the 520 s tour on the pilot's own plans (scripts/price_tour.py) at 23 g or more, a reachable bottle, a runway of 175+ tiles, a usable shaft, boots if close. Seed 47 stays as the regression seed. Do not change between rounds.",
+ "seeds": [
+  1088,
+  1266,
+  1836,
+  2345,
+  47
+ ],
+ "rows": [
+  {
+   "seed": 1088,
+   "spawn": [
+    2096,
+    241
+   ],
+   "bottle_dx": -453,
+   "jungle_dx": -612,
+   "dungeon_dx": 1392,
+   "boots": {
+    "HermesBoots": 1
+   },
+   "move": {
+    "Umbrella": 1,
+    "CloudinaBottle": 1
+   },
+   "explosives": {
+    "Grenade": 9,
+    "Bomb": 13
+   },
+   "shaft": {
+    "column_dx": 10,
+    "solid_rows": 382,
+    "at_spawn": 407
+   },
+   "runway": {
+    "len": 400,
+    "row": 1036,
+    "from_dx": -190,
+    "column_dx": 10
+   },
+   "tour_520": {
+    "gold": 32.7,
+    "stops": 13,
+    "seconds": 511
+   },
+   "tour_400": {
+    "gold": 16.8,
+    "stops": 8,
+    "seconds": 384
+   }
+  },
+  {
+   "seed": 1266,
+   "spawn": [
+    2096,
+    208
+   ],
+   "bottle_dx": 295,
+   "jungle_dx": 492,
+   "dungeon_dx": -1499,
+   "boots": {
+    "HermesBoots": 1
+   },
+   "move": {},
+   "explosives": {
+    "Grenade": 3,
+    "Bomb": 38
+   },
+   "shaft": {
+    "column_dx": 80,
+    "solid_rows": 318,
+    "at_spawn": 447
+   },
+   "runway": {
+    "len": 332,
+    "row": 1040,
+    "from_dx": -160,
+    "column_dx": 40
+   },
+   "tour_520": {
+    "gold": 28.8,
+    "stops": 11,
+    "seconds": 503
+   },
+   "tour_400": {
+    "gold": 17.0,
+    "stops": 7,
+    "seconds": 399
+   }
+  },
+  {
+   "seed": 1836,
+   "spawn": [
+    2104,
+    241
+   ],
+   "bottle_dx": -390,
+   "jungle_dx": -596,
+   "dungeon_dx": 1422,
+   "boots": {},
+   "move": {
+    "Extractinator": 1
+   },
+   "explosives": {
+    "Grenade": 14
+   },
+   "shaft": {
+    "column_dx": 100,
+    "solid_rows": 398,
+    "at_spawn": 437
+   },
+   "runway": {
+    "len": 374,
+    "row": 1039,
+    "from_dx": -200,
+    "column_dx": -20
+   },
+   "tour_520": {
+    "gold": 25.9,
+    "stops": 10,
+    "seconds": 518
+   },
+   "tour_400": {
+    "gold": 16.0,
+    "stops": 7,
+    "seconds": 391
+   }
+  },
+  {
+   "seed": 2345,
+   "spawn": [
+    2103,
+    261
+   ],
+   "bottle_dx": 205,
+   "jungle_dx": 641,
+   "dungeon_dx": -1541,
+   "boots": {},
+   "move": {
+    "Umbrella": 2,
+    "ShinyRedBalloon": 1
+   },
+   "explosives": {
+    "Grenade": 8,
+    "Bomb": 11
+   },
+   "shaft": {
+    "column_dx": 10,
+    "solid_rows": 422,
+    "at_spawn": 475
+   },
+   "runway": {
+    "len": 226,
+    "row": 1040,
+    "from_dx": -32,
+    "column_dx": 10
+   },
+   "tour_520": {
+    "gold": 26.6,
+    "stops": 10,
+    "seconds": 495
+   },
+   "tour_400": {
+    "gold": 16.3,
+    "stops": 7,
+    "seconds": 394
+   }
+  },
+  {
+   "seed": 47,
+   "spawn": [
+    2098,
+    227
+   ],
+   "bottle_dx": 405,
+   "jungle_dx": 722,
+   "dungeon_dx": -1307,
+   "boots": {},
+   "move": {
+    "AnkletoftheWind": 1,
+    "CloudinaBottle": 1,
+    "MagicMirror": 1
+   },
+   "explosives": {},
+   "shaft": {
+    "column_dx": -90,
+    "solid_rows": 359,
+    "at_spawn": 530
+   },
+   "runway": {
+    "len": 400,
+    "row": 1040,
+    "from_dx": -290,
+    "column_dx": -90
+   },
+   "tour_520": {
+    "gold": 16.7,
+    "stops": 8,
+    "seconds": 497
+   },
+   "tour_400": {
+    "gold": 7.1,
+    "stops": 3,
+    "seconds": 388
+   }
+  }
+ ]
+}

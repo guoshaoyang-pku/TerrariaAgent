@@ -120,10 +120,9 @@
    "checkpoint": true,
    "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used",
    "grant": {
-    "Dynamite|Grenade|Bomb": 1,
-    "Copper": 5000
+        "Copper": 5000
    },
-   "grant_why": "1 explosive if none held: the Demolitionist moves in only while one is held (NPC.SpawnAllowed_Demolitionist; xf_s47_3: g_gate gave none, he never came, x_grenades 'no explosive carried'); Copper to 50 silver: the Merchant moves in only while a player carries 50 silver, and he opens the Nurse/Demolitionist chain (the WR has the pyramid's ~30 gold by then, docs/kb/wr_runs/analysis.md; xf: our purse passes 50 silver at j_chests ~1400 s, the Merchant at 1341-1923 s)"
+   "grant_why": "Copper to 50 silver: the Merchant moves in only while a player carries 50 silver, and he opens the Nurse/Demolitionist chain (the WR has the pyramid's ~30 gold by then, docs/kb/wr_runs/analysis.md; xf: our purse passes 50 silver at j_chests ~1400 s, the Merchant at 1341-1923 s)"
   },
   {
    "name": "g_gate",
@@ -138,20 +137,6 @@
    "_why": "carry 50 silver and an explosive early, so the Merchant and then the Demolitionist move in during the hours the route spends anyway"
   },
   {
-   "name": "j_stone",
-   "type": "dig",
-   "item": "StoneBlock",
-   "count": 60,
-   "skip_if": {
-    "WoodenArrow": 500
-   },
-   "max_seconds": 240,
-   "optional": true,
-   "attempts": 1,
-   "_why": "the bow's arrows for the walks (wrn5: 0 shots on 3 of 4 seeds, the Wooden Sword lost every night trade with Zombies)",
-   "_why_count": "60: the arrows (1 stone a 5) and the 20 kept for x_potions' Furnace (f5: StoneBlock 195 of 252 grant items, x_arrows \"missing StoneBlock\" 7/10 on s308)"
-  },
-  {
    "name": "j_arrows",
    "type": "craft",
    "item": "WoodenArrow",
@@ -163,7 +148,8 @@
    "reserve": {
     "StoneBlock": 20
    },
-   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)"
+   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)",
+   "_why_stone": "no stone trip of its own (user note: the pit at 0:22 read as a detour): arrows from the stone the walks bring. ns5 vs ns2, 54 runs each: 58 s a run saved, j_chests deaths 55 vs 73, finished 47 vs 49; arrows made median 0 on s55/s308, x_flaming 240-250 of 300 and 6 of 18 short on s308, k_stone/k_arrows/k_flaming make the fight's arrows after the hellevator"
   },
   {
    "name": "j_back",
@@ -171,7 +157,7 @@
    "max_seconds": 300,
    "optional": true,
    "attempts": 1,
-   "_why": "j_stone digs under the house: the jungle leg started 50 rows down and tunnelled under seed 15's desert (Antlion Chargers, ~1 death a run)"
+   "_why": "out of the house before the crawl (ns3, no j_back: 'no reachable jungle chest' on 6 of 18 s55 runs)"
   },
   {
    "name": "j_chests",
@@ -338,7 +324,7 @@
     "iron",
     "lead"
    ],
-   "count": 109,
+   "count": 60,
    "items": {
     "IronOre": 1,
     "LeadOre": 1,
@@ -348,7 +334,7 @@
    "max_seconds": 900,
    "optional": true,
    "attempts": 2,
-   "_why": "the route's one iron/lead bar budget, all crafted at the hell house's anvil and furnace: anvil 5, Sawmill 2 + Chain 1, ore bow 7, Empty Bucket 3, helmet 15 = 33 bars = 99 ore, +10% = 109; hellevator pickups count toward it; before the site walk (wg2: a top-up climb out of the underworld came back down off the shaft)"
+   "_why": "the bars the route spends before Skeletron: anvil 5, Sawmill 2 + Chain 1 (the hell bed), ore bow 7, Empty Bucket 3 (the Guide's lava) = 18 bars = 54 ore, +10% = 60; hellevator pickups count. Not the helmet's 15 bars (45 ore; vid_debug_s308: 109 Iron took 424 s across 7 veins, the WR carries no armor to hell): k_helmet still makes one from what is left over"
   },
   {
    "name": "hl_webs",
@@ -433,11 +419,12 @@
    "sell": [
     "auto"
    ],
-   "max_seconds": 480,
+   "max_seconds": 240,
    "optional": true,
    "attempts": 1,
    "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing.",
-   "_why_seconds": "480 (was 240): f18_s55_1 the Demolitionist moved in 132 s into the step (one move-in try every 2 minutes, the Nurse first) and roamed 45-65 tiles off by day"
+   "_why_seconds": "480 (was 240): f18_s55_1 the Demolitionist moved in 132 s into the step (one move-in try every 2 minutes, the Nurse first) and roamed 45-65 tiles off by day",
+   "_max_seconds_was": 480
   },
   {
    "name": "w_shaft",
@@ -477,12 +464,9 @@
    "attempts": 2,
    "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing",
    "grant": {
-    "Grenade": 116,
-    "Bomb": 14,
-    "ThrowingKnife": 194,
     "HermesBoots": 1
    },
-   "grant_why": "resource plan: the WR's hell kit (docs/kb/wr_runs/hell_house/reference.md: Grenade 116, Bomb 14, Throwing Knife 194; the knives are chest loot in his seed, docs/kb/wr_runs/knives/source.md on claude/wr-video-research): x_grenades timed out on 3 of 6 f18 states (no Demolitionist yet); hk: Hellbat deaths 12-19 -> 3, kills 1 -> 2 of 18; Hermes Boots (logged until the WR's source is a route stop): the WR wears running boots in hell; bt vs bb (18 each): 3 kills vs 0, hl_row 13/65 vs 9/70 finished"
+   "grant_why": "Hermes Boots (logged until the WR's source is a route stop): the WR wears running boots in hell; bt vs bb (18 each): 3 kills vs 0, hl_row 13/65 vs 9/70 finished"
   },
   {
    "name": "hl_dig",
@@ -655,19 +639,14 @@
    "sell": [
     "auto"
    ],
-   "max_seconds": 600,
+   "max_seconds": 180,
    "optional": true,
    "attempts": 1,
-   "_why": "the WR carried 95 Grenades from the Demolitionist into Skeletron and the dungeon (12:45); what the coins allow after the junk is sold (sk1_s34: 2 copper, 76 silver of junk). The combat layer throws them at packs and in corridors (Combat.Lob)"
-  },
-  {
-   "name": "k_dawn",
-   "type": "wait",
-   "until": "day",
-   "max_seconds": 700,
-   "optional": true,
-   "attempts": 1,
-   "_why": "walk to the dungeon in daylight and wait for night at the door (death before the fight on night walks)"
+   "_why": "the WR carried 95 Grenades from the Demolitionist into Skeletron and the dungeon (12:45); what the coins allow after the junk is sold (sk1_s34: 2 copper, 76 silver of junk). The combat layer throws them at packs and in corridors (Combat.Lob)",
+   "skip_if": {
+    "Grenade": 60
+   },
+   "_why_cap": "enough held, no shop walk (f25_s308_4: 600 s timeouts for 5 more with 95 held, on every regroup)"
   },
   {
    "name": "k_go",
@@ -676,7 +655,8 @@
    "max_seconds": 3600,
    "attempts": 3,
    "on_death": "k_go",
-   "on_fail": "k_regroup"
+   "on_fail": "k_regroup",
+   "max_visits": 12
   },
   {
    "name": "k_wait",
@@ -739,19 +719,29 @@
   {
    "name": "k_loot",
    "type": "loot",
-   "radius": 80,
-   "max_seconds": 240,
+   "radius": 30,
+   "max_seconds": 45,
    "optional": true,
-   "attempts": 1
+   "attempts": 1,
+   "_why": "Skeletron's own drop only (user note: it walked left out of the dungeon; the radius of 80 sent it after every Torch and brick in the arena, up to 129 s): ~6 gold and ~10 Healing Potions lie within 30 tiles"
   },
   {
    "name": "k_dloot",
    "type": "dungeon_loot",
-   "max_seconds": 900,
-   "attempts": 3,
-   "on_death": "k_dloot",
+   "max_seconds": 300,
+   "attempts": 2,
    "optional": true,
-   "_why": "the WR's dungeon run after Skeletron (docs/kb/wr_runs/dungeon_loot/reference.md, research e18719c): Golden Keys, then the locked Gold Chests for the Cobalt Shield (knockback immunity: most hell lava entries were knockback), Muramasa, Recall Potions; in place of k_bones (nothing in the route used Bone)"
+   "_why": "the WR's dungeon run after Skeletron (docs/kb/wr_runs/dungeon_loot/reference.md, research e18719c): Golden Keys, then the locked Gold Chests for the Cobalt Shield (knockback immunity: most hell lava entries were knockback), Muramasa, Recall Potions; in place of k_bones (nothing in the route used Bone)",
+   "_why_cap": "300 s, 2 attempts, no restart on death: the WR's run is 128 s (f24 s47: 2800-6900 s and 32 deaths with on_death and 900 s)"
+  },
+  {
+   "name": "k_bones",
+   "type": "dungeon_bones",
+   "count": 30,
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "30 Bones for the Mechanical Skull after the Wall (user note): the WR takes 31 from what it kills on its 128 s dungeon descent; k_dloot alone brings 0-12 (0 on seeds with no key chest), so what is missing comes from the first room's spawns, 180 s at most, not the old farm"
   },
   {
    "name": "k_home2",
@@ -780,11 +770,7 @@
    "items": {
     "Dynamite": 30
    },
-   "grant": {
-    "Dynamite": 30
-   },
-   "grant_why": "the Wall's sticks when w_sticks fell short (the Demolitionist late or the purse short: f14 0/11, f15 7/11 bought); a fight without them is lost in ~15 s (wg3: dynamite 0 at the summon)",
-   "attempts": 1,
+      "attempts": 1,
    "max_seconds": 30,
    "_why": "required: the WR throws 26 at the Wall; 30 held before the second descent"
   },
@@ -977,6 +963,7 @@
   }
  ],
  "reload": true,
+ "luck": 1,
  "flags": {
   "dynamite_leg": false,
   "wof_sticks": true,
@@ -998,6 +985,7 @@
   "hell_rush": true,
   "hellbat_wr": true,
   "guide_wait_inside": true,
-  "run_side": true
+  "run_side": true,
+  "road_mpc": true
  }
 }

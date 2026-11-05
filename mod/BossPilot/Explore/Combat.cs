@@ -76,6 +76,12 @@ internal sealed class Combat
     {
         tick++;
         Threats.Build(p);
+        shotLog.Tick(p);
+        if (Road)
+        {
+            road.Tick();
+            NoteRoadHit(p, task);
+        }
         Heal(p);
         target = Choose(p);
         if (NoPreempt)
@@ -220,6 +226,15 @@ internal sealed class Combat
     private bool Preempt(Player p, TaskExec task)
     {
         if (evadeT >= 0) return true; // an evasive jump runs to its landing
+        // Flag road_mpc: a pilot on the move stays on the move (RoadMpc); only 20 ticks at a standstill (a chest, a block
+        // being mined, a wall) let a fight start.
+        // Work edges keep the stop and fight (v2/v3 without it: hl_dig deaths 16 -> 42-61, hl_row 150 -> 177-180).
+        if (Road && RoadMpc.V2 && task.Nav.Walking) return false;
+        if (Road && !RoadMpc.V2)
+        {
+            stillTicks = Math.Abs(p.velocity.X) < 1.2f || task.UsesItem || task.WalkNav.ItemBusy ? stillTicks + 1 : 0;
+            if (stillTicks < 20) return false;
+        }
         // Under water with half the breath gone the navigator's drown reflex has the controls (wading counts as standing:
         // f7_s55_1 fought a slime 16 rows up while drowning).
         if (p.wet && !p.lavaWet && p.breath <= p.breathMax / 2) return false;
@@ -238,8 +253,11 @@ internal sealed class Combat
         holdStill = task.HoldStill || Hold;
         if (imminent && (target == null || target.Turret))
         {
-            if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
-            imminent = evadeT >= 0;
+            if (!FightMpc)
+            {
+                if (!holdStill) Search(p, p.immune ? p.immuneTime : 0);
+                imminent = evadeT >= 0;
+            }
         }
         bool engage = false;
         // Guarded: a rooted biter is fought too, from outside its reach (standing still), never from inside it.
@@ -255,6 +273,7 @@ internal sealed class Combat
                 || Main.npc[target.Npc].type == NPCID.MartianProbe;
         }
         if (Rush) engage = false;
+        if (Road) engage = engage && target.Contact <= Imminent;
         if (!imminent && !engage)
         {
             preemptRun = 0;
@@ -302,7 +321,16 @@ internal sealed class Combat
             Attack(p);
             return;
         }
-        if (holdStill || !Evade(p))
+        if (FightMpc)
+        {
+            dodging = road.Fight(p, Threats);
+            if (!dodging)
+            {
+                if (p.velocity.X > 0.3f) p.controlLeft = true;
+                else if (p.velocity.X < -0.3f) p.controlRight = true;
+            }
+        }
+        else if (holdStill || !Evade(p))
         {
             if (p.velocity.X > 0.3f) p.controlLeft = true;
             else if (p.velocity.X < -0.3f) p.controlRight = true;
@@ -525,7 +553,8 @@ internal sealed class Combat
             // Swing reach (Player.ItemCheck_GetMeleeHitbox): ~34 px ahead of the center, head to feet.
             bool close = Math.Abs(soon.X - body.X) - soon.HW < 36f && soon.Y + soon.HH > body.Y - 50f && soon.Y - soon.HH < body.Y + 30f;
             bool useSword = sword && close && !t.Turret && p.CanHit(n);
-            bool shot = bow && (spare || n.type == NPCID.VoodooDemon || n.type == NPCID.BurningSphere);
+            // sh1: past 20 tiles 44% hit moving; the flight is long enough for the target to go where the track did not.
+            bool shot = bow && (spare || n.type == NPCID.VoodooDemon || n.type == NPCID.BurningSphere) && !(ShotSim && d > 20f * 16f && !t.Turret);
             // A Burning Sphere has 1 life: the first thing to reach it kills it, so the arrow (hb0 w_row: the weapon slot's
             // Wooden Boomerang, picked at point blank for its 30/s, hit after the sphere did; 13 of 50 deaths).
             if (n.type == NPCID.BurningSphere && shot) useSword = false;
@@ -541,14 +570,14 @@ internal sealed class Combat
                 at = Lead(p, from, t);
                 Vector2 head = n.Top + new Vector2(0f, 6f);
                 if (Collision.CanHitLine(from, 1, 1, head, 1, 1) && !Collision.CanHitLine(from, 1, 1, at, 1, 1)) at = head;
-                useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1);
+                useSword = !Collision.CanHitLine(from, 1, 1, at, 1, 1) || ShotSim && !ArcClear(p, from, at, t);
             }
             if (lob) { }
             else if (useSword) at = n.Center;
             else if (shot)
             {
                 at = Lead(p, from, t);
-                if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1)) continue;
+                if (!Collision.CanHitLine(from, 1, 1, at, 1, 1) || !Collision.CanHitLine(from, 1, 1, n.Center, 1, 1) || ShotSim && !ArcClear(p, from, at, t)) continue;
             }
             else continue;
             // A Fire Imp in line first: it teleports beside the pilot and keeps casting Burning Spheres while it lives
@@ -620,6 +649,25 @@ internal sealed class Combat
         if (target == null) return;
         int slot = grenade ? grenadeSlot : melee ? Kit.WeaponSlot : Kit.BowSlot;
         if (p.itemAnimation > 0 && p.selectedItem != slot) return; // finish the current swing first
+        // Flag road_mpc2: a shot only when the plan predicts it hits.
+        aimSolved = false;
+        // Flag shot_hold: the next shot waits for the last to land: its knockback throws the target off the second's track
+        // (fm: 293 of 899 misses on the surface, 229 of 795 in hell, were struck by an earlier shot in flight).
+        if (ShotHold && !melee && !grenade && shotLog.InFlight(target.Npc)) return;
+        if (Road && RoadMpc.V2 && !melee && !grenade)
+        {
+            if (p.itemAnimation > 0) return;
+            (float speed, float grav, float delay) = Ballistics(p);
+            if (!road.Solve(p, target, speed, grav, delay, out Vector2 solved))
+            {
+                Refused++;
+                return;
+            }
+            aim = solved;
+            aimSolved = true;
+            NPC tn = Main.npc[target.Npc];
+            if (Life(tn) <= road.ShotDamage - tn.defense / 2) road.Doom(target.Npc, (int)(Vector2.Distance(p.Center, tn.Center) / speed) + 2);
+        }
         p.selectedItem = slot;
         Navigator.AimWorld(aim);
         // Neither weapon auto-reuses: press on the first free tick after a release.
@@ -629,7 +677,12 @@ internal sealed class Combat
         {
             if (grenade) Grenades++;
             else if (melee) Swings++;
-            else Shots++;
+            else
+            {
+                Shots++;
+                if (Road && RoadMpc.V2 && aimSolved) shotLog.Pressed(p, Main.npc[target.Npc], RoadMpc.SolvedArrow10, RoadMpc.SolvedMeet, RoadMpc.SolvedTick);
+                else shotLog.Pressed(p, Main.npc[target.Npc]);
+            }
         }
     }
 
@@ -731,6 +784,31 @@ internal sealed class Combat
         return (speed * updates, grav * updates, delay / updates);
     }
 
+    /// <summary>Route flag shot_sim: a shot is fired only when ArcClear passes.</summary>
+    public static bool ShotSim;
+
+    /// <summary>
+    /// The shot flown tick by tick with its real box to where it meets the target's track, against the tiles. sh0 (18 runs, 1154
+    /// shots): 85% hit, and 109 of the 148 that missed went into a block: a 1 px straight line to the aim point says nothing of an
+    /// arrow's arc or its width.
+    /// </summary>
+    private static bool ArcClear(Player p, Vector2 from, Vector2 aim, Threat t)
+    {
+        (float speed, float grav, float delay) = Ballistics(p);
+        if (speed <= 0.1f) return false;
+        Vector2 v = aim - from, pos = from;
+        v = v.LengthSquared() > 1f ? Vector2.Normalize(v) * speed : new Vector2(speed, 0f);
+        for (int k = 1; k <= Threat.Horizon; k++)
+        {
+            if (k > delay) v.Y = Math.Min(v.Y + grav, 16f);
+            pos += v;
+            HitBox b = t.Track[k];
+            if (b.HW > 0f && new HitBox(pos.X, pos.Y, 5f, 5f).Overlaps(b)) return true;
+            if (Collision.SolidCollision(pos - new Vector2(5f), 10, 10)) return false;
+        }
+        return false;
+    }
+
     /// <summary>Aim point so an arrow meets the target's predicted track (flight time iterated, drop compensated).</summary>
     private static Vector2 Lead(Player p, Vector2 from, Threat t)
     {
@@ -805,6 +883,90 @@ internal sealed class Combat
         return true;
     }
 
+    /// <summary>Flag road_mpc, after the task's own controls: RoadMpc's dodge on walking stretches.</summary>
+    public void Dodge(Player p, TaskExec task)
+    {
+        // Flag hot_move: off a hot block whatever the step is doing, 30 life a second and half speed on it (Player.UpdateLifeRegen,
+        // burned). ds, 54 hl_row runs: Burning took 1536 life, 860 on Hellstone Brick, 465 of it standing with no walk under way.
+        if (HotMove && Math.Abs(p.velocity.X) < 1f && Collision.HurtTiles(p.position, p.width, p.height, null).type >= 0 && road.Fight(p, Threats))
+        {
+            dodging = true;
+            return;
+        }
+        if (!Road) return;
+        roadDir = p.controlRight ? 1 : p.controlLeft ? -1 : 0;
+        Item w = p.inventory[Kit.BowSlot];
+        road.ShotDamage = p.GetWeaponDamage(w) + (Thrown(w) || p.ChooseAmmo(w) == null ? 0 : p.GetWeaponDamage(p.ChooseAmmo(w)));
+        road.UseTime = Math.Max(1, w.useTime);
+        dodging = road.Apply(p, task.WalkNav, Threats);
+    }
+
+    /// <summary>
+    /// Life lost on the road: a real hit (OnHurt told NoteHurt what) by what, where it stood against the way the pilot was going and
+    /// on what footing, sorted by RoadMpc.NoteHit; with no hit behind it a debuff's tick, by the buffs on the pilot. Hits no search
+    /// covered go to Split by what the pilot was doing.
+    /// </summary>
+    private void NoteRoadHit(Player p, TaskExec task)
+    {
+        bool onFire = p.HasBuff(BuffID.OnFire);
+        if (onFire && !wasOnFire) fireFrom = tick - hurtTick <= 2 ? hurtWhat : "no hit";
+        wasOnFire = onFire;
+        if (roadLife > 0 && p.statLife < roadLife)
+        {
+            int lost = roadLife - p.statLife;
+            if (tick - hurtTick > 2 && (onFire || p.HasBuff(BuffID.Burning)))
+            {
+                Collision.HurtTile hot = Collision.HurtTiles(p.position, p.width, p.height, p);
+                string key = p.HasBuff(BuffID.Burning)
+                    ? $"burn|{(wasPreempting ? "fight" : task.Nav.Mode)}|{(hot.type >= 0 ? TileID.Search.GetName(hot.type) : "left")}"
+                    : "fire|" + fireFrom;
+                Split[key] = Split.GetValueOrDefault(key) + lost;
+            }
+            else if (tick - hurtTick > 2)
+            {
+                string buffs = "";
+                for (int i = 0; i < p.buffType.Length; i++)
+                    if (p.buffTime[i] > 0 && Main.debuff[p.buffType[i]]) buffs += (buffs == "" ? "" : "+") + BuffID.Search.GetName(p.buffType[i]);
+                string key = "dot|" + (buffs == "" ? "none" : buffs);
+                Split[key] = Split.GetValueOrDefault(key) + lost;
+            }
+            else if (hurtTick != noted)
+            {
+                noted = hurtTick;
+                string side = roadDir == 0 ? "still" : "moving";
+                string key = $"{hurtWhat}/{side}/{(dodging ? "dodge" : Navigator.Grounded(p) ? "ground" : "air")}";
+                RoadHits[key] = RoadHits.GetValueOrDefault(key) + 1;
+                string how = road.NoteHit(hurtWhat);
+                if (how == "no_search")
+                {
+                    string doing = (wasPreempting ? "fight" : task.Nav.Mode) + "|" + hurtWhat;
+                    Split[doing] = Split.GetValueOrDefault(doing) + 1;
+                }
+            }
+        }
+        roadLife = p.statLife;
+    }
+
+    /// <summary>A hit as OnHurt names it.</summary>
+    public void NoteHurt(string what) => (hurtTick, hurtWhat) = (tick, what);
+
+    private int hurtTick = -100, noted = -1;
+    private bool wasOnFire;
+    private string fireFrom = "?";
+    private string hurtWhat = "?";
+    public readonly SortedDictionary<string, int> Split = [];
+
+    private int roadLife, roadDir;
+    public static bool Road, FightMpc, HotMove, ShotHold;
+    public readonly SortedDictionary<string, int> RoadHits = [];
+    private readonly RoadMpc road = new();
+    public int Refused;
+    private bool aimSolved;
+    private readonly ShotLog shotLog = new();
+    public void NoteStruck(Projectile proj, NPC target) => shotLog.Struck(proj, target);
+    private bool dodging;
+    private int stillTicks;
+
     private void Apply(Player p)
     {
         Input c = evadeRun.Next(evadeT++, SimState.From(p));
@@ -873,7 +1035,7 @@ internal sealed class Combat
         return (damage + s.Damage + pending) * 10f + hazard * 15f + moved * 0.5f + (s.WasWet ? 20f : 0f) + (s.Vel.Y != 0f ? 5f : 0f) + drop;
     }
 
-    private static bool OnPlate(Vector2 pos, int w, int h)
+    public static bool OnPlate(Vector2 pos, int w, int h)
     {
         int x0 = (int)(pos.X / 16f), x1 = (int)((pos.X + w - 1) / 16f), y0 = (int)(pos.Y / 16f), y1 = (int)((pos.Y + h + 1) / 16f);
         for (int x = x0; x <= x1; x++)
@@ -890,5 +1052,5 @@ internal sealed class Combat
         return n;
     }
 
-    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
+    public object Detail => new { shots = Shots, swings = Swings, grenades = Grenades, heals = Heals, kills = Kills, evades = Evades, shot_log = shotLog.Stats, road = new { overrides = road.Overrides, searches = road.Searches, ms = Math.Round(road.Ms, 1), max_ms = Math.Round(road.MaxMs, 2), hits = RoadHits, classes = road.HitClass, split = Split, deep = road.DeepSearches, max_sim = road.MaxSimTicks, refused = Refused, error = road.Error }, preempt_ticks = PreemptTicks, dealt = Dealt, melee_dealt = MeleeDealt };
 }

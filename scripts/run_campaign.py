@@ -158,6 +158,7 @@ def report(d):
     for dd in c["death_log"]:
         print("death:", json.dumps(dd))
     a = c["cheat_audit"]
+    print(f"weapon grants: {c.get('weapon_grants', 0)}; luck setting: {c.get('luck', 0)}")
     print(f"cheat audit: total {a['total']} over {a['instrumented_methods']} instrumented methods / {a['call_sites']} call sites;"
           f" entry counters {sum(a['entry_counters'].values())} ({len(a['entry_counters'])} helpers)")
     for k, v in a["executed_call_sites"].items():
@@ -190,7 +191,7 @@ def main():
 
     if a.report:
         c = report(Path(a.report) / "w0")
-        sys.exit(0 if c and c["boss_defeated"] and c["cheat_audit"]["total"] == 0 else 1)
+        sys.exit(0 if c and c["boss_defeated"] and c["cheat_audit"]["total"] == 0 and not c.get("weapon_grants") else 1)
 
     job = load_route(Path(a.route))
     job["kind"] = "campaign"
@@ -265,7 +266,7 @@ def main():
     print(f"\nwall time (server start to exit): {time.time() - t0:.0f} s")
     print(f"results: {d / 'out'}")
     reached = c and (c["boss_defeated"] or str(c["result"]).startswith("stopped after"))
-    sys.exit(0 if reached and c["cheat_audit"]["total"] == 0 else 1)
+    sys.exit(0 if reached and c["cheat_audit"]["total"] == 0 and not c.get("weapon_grants") else 1)
 
 
 if __name__ == "__main__":

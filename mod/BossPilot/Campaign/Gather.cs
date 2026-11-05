@@ -30,7 +30,8 @@ internal sealed class LootTask(Vector2 around, float radius) : Step
         for (int i = 0; i < Main.maxItems; i++)
         {
             Item it = Main.item[i];
-            if (it.active && !it.IsAir && Vector2.Distance(it.Center, around) < radius * 16f) types.Add(it.type);
+            // No blocks or torches left about the arena: not worth a walk (vid_debug_s308 k_loot: 129 s of pillars after them).
+            if (it.active && !it.IsAir && it.createTile < 0 && Vector2.Distance(it.Center, around) < radius * 16f) types.Add(it.type);
         }
         if (types.Count == 0 || !Collect(p, types, around, radius)) Result = "success";
     }

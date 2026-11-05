@@ -141,6 +141,8 @@ public sealed class TrialRunner : ModSystem
         Result = null;
         Hits = DamageTaken = Kills = 0;
         BossHpFraction = 1f;
+        TrialMetricsNPC.BossDamageBy.Clear();
+        TrialMetricsNPC.KilledBy = null;
         bossSeen = bossDefeated = false;
         bossIndex = -1;
         trackedTypes = [entry.NpcId, .. entry.ExtraPartIds];
@@ -684,12 +686,32 @@ public sealed class TrialMetricsNPC : GlobalNPC
 
     public override void OnHitByProjectile(NPC npc, Projectile projectile, NPC.HitInfo hit, int damageDone)
     {
-        if (projectile.owner == Main.myPlayer && !projectile.npcProj) { Note(npc, damageDone); TrialRunner.Instance.NoteShotHit(projectile, npc); }
+        if (projectile.owner == Main.myPlayer && !projectile.npcProj)
+        {
+            Note(npc, damageDone);
+            TrialRunner.Instance.NoteShotHit(projectile, npc);
+            Source(npc, Terraria.ID.ProjectileID.Search.GetName(projectile.type), damageDone);
+        }
     }
 
     public override void OnHitByItem(NPC npc, Player player, Item item, NPC.HitInfo hit, int damageDone)
     {
-        if (player.whoAmI == Main.myPlayer) Note(npc, damageDone);
+        if (player.whoAmI == Main.myPlayer)
+        {
+            Note(npc, damageDone);
+            Source(npc, Terraria.ID.ItemID.Search.GetName(item.type), damageDone);
+        }
+    }
+
+    /// <summary>The boss's damage by what dealt it, and the killing blow (the route's "which weapon killed it").</summary>
+    public static readonly System.Collections.Generic.Dictionary<string, int> BossDamageBy = [];
+    public static string KilledBy;
+
+    private static void Source(NPC npc, string name, int damage)
+    {
+        if (!npc.boss && npc.realLife < 0) return;
+        BossDamageBy[name] = BossDamageBy.GetValueOrDefault(name) + damage;
+        if (npc.life <= 0) KilledBy = name;
     }
 
     private static void Note(NPC npc, int damage)

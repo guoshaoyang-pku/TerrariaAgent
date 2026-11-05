@@ -31,6 +31,11 @@ public sealed class ExplorePilot : ModPlayer
         Campaign.CampaignRunner.Current?.NoteHit(target, damageDone);
     }
 
+    public override void OnHitNPCWithProj(Projectile proj, NPC target, NPC.HitInfo hit, int damageDone)
+    {
+        if (Player.whoAmI == Main.myPlayer) Campaign.CampaignRunner.Current?.NoteStruck(proj, target);
+    }
+
     public override void OnHitNPCWithItem(Item item, NPC target, NPC.HitInfo hit, int damageDone)
     {
         if (Player.whoAmI != Main.myPlayer) return;

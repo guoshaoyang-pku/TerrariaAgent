@@ -335,7 +335,7 @@ internal sealed class ThreatSet
         }
     }
 
-    private static void Accel(ref Vector2 v, Vector2 want, float acc, bool doubled)
+    public static void Accel(ref Vector2 v, Vector2 want, float acc, bool doubled)
     {
         if (v.X < want.X) { v.X += acc; if (doubled && v.X < 0f && want.X > 0f) v.X += acc; }
         else if (v.X > want.X) { v.X -= acc; if (doubled && v.X > 0f && want.X < 0f) v.X -= acc; }
