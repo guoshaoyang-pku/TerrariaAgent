@@ -25,6 +25,8 @@ def main():
     r = json.load(open(a.src))
     r["flags"]["no_bed"] = True
     r["flags"]["chain_first"] = a.rim
+    # No rim: the pick digs and every stick stays for Skeletron and the Wall (g1: 11/14 hl_row by pick against 7/13 by rim feed).
+    r["flags"]["pick_shaft"] = not a.rim
     seg = []
     for s in r["segments"]:
         if s["name"] in DROP:
@@ -36,9 +38,9 @@ def main():
         if a.tactic and s["name"] == "k_fight":
             s["tactic"] = a.tactic
         seg.append(s)
-        if s["name"] == "x_dynamite":
-            seg.append({"name": "x_shop", "type": "shop", "target": "Merchant", "items": {"LesserHealingPotion": 15, "EmptyBucket": 1}, "max_seconds": 180,
-                        "optional": True, "attempts": 1, "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3); the bucket in place of hl_ore's bars"})
+        if s["name"] == "x_grenades":
+            seg.append({"name": "x_shop", "type": "shop", "target": "Merchant", "items": {"LesserHealingPotion": 15}, "max_seconds": 180,
+                        "optional": True, "attempts": 1, "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3), after x_grenades has sold the junk (g1: 39 copper to 6 silver at the old spot); no Empty Bucket in his stock"})
         if s["name"] == "k_go":
             if a.kit:
                 seg.append({"name": "k_hkit", "type": "harness_kit", "target": a.kit, "count": 0})

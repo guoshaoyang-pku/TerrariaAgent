@@ -194,9 +194,24 @@ public sealed class Skeletron : PilotPlan
         fallCost = opts.Contains("fall");
         string pitOpt = opts.FirstOrDefault(o => o.StartsWith("pit"));
         pit = pitOpt != null ? new SkeletronPit(int.TryParse(pitOpt[3..], out int n) ? n : 4) : null;
+        spinGrenades = opts.Contains("gspin");
     }
 
     private SkeletronPit pit;
+
+    /// <summary>
+    /// "sk:gspin": the bow fight's motion with Grenades in hand during the spin and under 15% of the head's life. In the spin the head
+    /// comes at the pilot's level, inside a throw's reach, at defense 0; the hover head is out of it, so the hover stays the bow's.
+    /// </summary>
+    private bool spinGrenades;
+
+    private void PickGrenades(Player p, NPC head)
+    {
+        if (p.itemAnimation != 0) return;
+        int g = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Grenade && it.stack > 0);
+        if (g >= 0 && (head.ai[1] == 1f || head.life < head.lifeMax * 0.15f)) p.selectedItem = g;
+        else if (p.HeldItem.type == ItemID.Grenade) p.selectedItem = bowSlot;
+    }
 
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
@@ -248,6 +263,7 @@ public sealed class Skeletron : PilotPlan
         AddGenericHazards(p, n => head && (n.whoAmI == boss.whoAmI || n.type == NPCID.SkeletronHand && (int)n.ai[1] == boss.whoAmI));
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
+        if (spinGrenades) PickGrenades(p, boss);
         if (pit != null)
         {
             // Sticks on the ground with little fuse left: their box, whatever the plan is doing (the spin may take over mid-volley).

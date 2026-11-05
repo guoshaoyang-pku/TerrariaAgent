@@ -397,19 +397,6 @@
    ]
   },
   {
-   "name": "x_shop",
-   "type": "shop",
-   "target": "Merchant",
-   "items": {
-    "LesserHealingPotion": 15,
-    "EmptyBucket": 1
-   },
-   "max_seconds": 180,
-   "optional": true,
-   "attempts": 1,
-   "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3); the bucket in place of hl_ore's bars"
-  },
-  {
    "name": "x_arrows",
    "type": "craft",
    "item": "WoodenArrow",
@@ -523,6 +510,18 @@
    "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing.",
    "_why_seconds": "480 (was 240): f18_s55_1 the Demolitionist moved in 132 s into the step (one move-in try every 2 minutes, the Nurse first) and roamed 45-65 tiles off by day",
    "_max_seconds_was": 480
+  },
+  {
+   "name": "x_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 15
+   },
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3), after x_grenades has sold the junk (g1: 39 copper to 6 silver at the old spot); no Empty Bucket in his stock"
   },
   {
    "name": "w_shaft",
@@ -1095,6 +1094,7 @@
   "run_side": true,
   "road_mpc": true,
   "no_bed": true,
-  "chain_first": false
+  "chain_first": false,
+  "pick_shaft": true
  }
 }

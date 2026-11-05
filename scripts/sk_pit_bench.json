@@ -774,7 +774,7 @@
   {
    "name": "k_pit",
    "type": "sk_pit",
-   "count": 14,
+   "count": 21,
    "max_seconds": 180,
    "optional": true,
    "attempts": 1,
@@ -835,7 +835,7 @@
    "on_death": "k_regroup",
    "reload_to": "k_regroup",
    "_why_reload_to": "a reload replays the same losing fight (abA_s55: rrrr then k_regroup on 15 of 19 runs); the reload keeps the coins, k_regroup gives a new night",
-   "tactic": "sk:count1,walk,fall,pit4",
+   "tactic": "sk:count1,walk,fall,pit3",
    "_why_tactic": "claude/wr-survive 5461960, unbiased bench (20 first-visit pre-summon states per seed): s55 20/20 against 1/20 plain, s47 4/20 against 5/20; stopgap until the WR routine clone lands"
   },
   {

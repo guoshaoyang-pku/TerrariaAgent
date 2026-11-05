@@ -16,8 +16,9 @@ namespace BossPilot.Bosses;
 /// to the floor, so the head, which hovers with its center ~220 px over the pilot's, sits in the pile when the 5 s fuses end. The
 /// climb was what failed (claude/wr-survive rounds 1-4: 0-4/20). Here the ground is the ledge: the pilot throws on the surface beside
 /// a shaft dug before the summon (SkPitTask) and drops in. Numbers: a stick's 250 px box reaches the head's center from 176 px and the
-/// pilot's from 146 px, so 10+ rows of shaft keep the pilot out of the box while the head comes down into it (0.02 px/tick², ~130
-/// ticks for 224 px). A blast's tile circle sits 100 px up and left of the stick (StickSim.Crater), so the ground under the pile stays.
+/// pilot's from 146 px down or 135 px across, while the head comes down after the pilot at 0.02 px/tick² (~130 ticks for 224 px). Each
+/// blast drops the next stick ~6 rows (p2), so a pile of 3 goes off at 0, 6 and 12 rows: 7 columns from a shaft of 21 rows the head (center
+/// ~8 rows down, over the shaft) is in all three boxes and the pilot in none. 10 columns out the head stayed out of reach (p3).
 /// Out again on a jump and the bottle (~22 rows). One volley a hover; the spin belongs to the plan (kite, bow).
 /// </summary>
 internal sealed class SkeletronPit(int volley)
@@ -25,10 +26,10 @@ internal sealed class SkeletronPit(int volley)
     private enum State { Free, Throw, Drop, Wait, Climb }
 
     /// <summary>Hover clock (ai[2], 0..800) after which no volley starts: throws, drop and fuse must end before the spin.</summary>
-    private const int LastStart = 400, Stand = 5;
+    private const int LastStart = 400, Stand = 7;
 
     private State state;
-    private int side = 1, t, thrown, slot = -1, held, fuseEnd, volleys, clock;
+    private int side = 1, t, thrown, slot = -1, held, before, fuseEnd, volleys, clock;
     public int Volleys => volleys;
 
     private static Point? Pit => Campaign.SkPitTask.Pit;
@@ -49,17 +50,27 @@ internal sealed class SkeletronPit(int volley)
         clock++;
         if (Pit is not Point pit || head == null || head.type != NPCID.SkeletronHead) return;
         t++;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
+                Trace.Line($"pit blast at {pr.Center / 16f} {state} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} head hp {head.life} life {p.statLife}");
         bool spin = head.ai[1] != 0f;
+        // Off the sticks once the volley is out: the plan's Gun fires what is held (p3: a fifth stick at the shaft's foot, 240).
+        if (state != State.Throw && p.HeldItem.type == ItemID.Dynamite)
+        {
+            p.controlUseItem = false;
+            if (p.itemAnimation == 0) p.selectedItem = before;
+        }
         float dx = p.Center.X - CenterX(pit);
         bool inShaft = Math.Abs(dx) < 40f && p.Bottom.Y / 16f > pit.Y + 3f;
         switch (state)
         {
             case State.Free:
                 if (inShaft) Set(State.Climb);
-                else if (!spin && head.ai[2] <= LastStart && Sticks(p) > 0 && Navigator.Grounded(p) && Math.Abs(p.Center.X - (CenterX(pit) + side * Stand * 16f)) < 20f)
+                else if (!spin && head.ai[2] <= LastStart && Math.Abs(head.Center.X - p.Center.X) < 112f && Sticks(p) > 0 && Navigator.Grounded(p) && Math.Abs(p.Center.X - (CenterX(pit) + side * Stand * 16f)) < 20f)
                 {
                     thrown = 0;
                     held = Sticks(p);
+                    before = p.selectedItem;
                     Set(State.Throw);
                     Trace.Line($"pit volley {volleys + 1}: at {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]}");
                 }
@@ -71,14 +82,15 @@ internal sealed class SkeletronPit(int volley)
                 {
                     fuseEnd = clock + StickSim.Fuse - (thrown > 0 ? 0 : StickSim.Fuse);
                     volleys++;
+                    side = -side;
                     Set(State.Drop);
                     return;
                 }
                 if (slot < 0 || p.inventory[slot].type != ItemID.Dynamite) slot = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite && it.stack > 0);
                 if (p.itemAnimation == 0 && slot >= 0) p.selectedItem = slot;
                 if (p.selectedItem != slot) return;
-                // Low and outward: the sticks lie 3-6 columns further from the shaft than the pilot.
-                FightContext.Aim(StickSim.AimPoint(p.Center, side > 0 ? 0.3f : MathHelper.Pi - 0.3f));
+                // Straight down: a stick thrown across rolls on for 13-45 tiles (p2: every one of a volley ended at one low spot).
+                FightContext.Aim(StickSim.AimPoint(p.Center, MathHelper.PiOver2));
                 p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
                 return;
             case State.Drop:
@@ -87,16 +99,12 @@ internal sealed class SkeletronPit(int volley)
                 p.controlLeft = dx > 6f;
                 p.controlRight = dx < -6f;
                 if (inShaft && Navigator.Grounded(p)) Set(State.Wait);
-                else if (t > 180) Set(State.Free);
+                else if (t > 300) Set(State.Free);
                 return;
             case State.Wait:
                 // Still at the foot; the plan's bow may go on shooting up at the head.
                 p.controlLeft = p.controlRight = p.controlJump = false;
-                if (clock > fuseEnd + 12 || spin)
-                {
-                    side = -side;
-                    Set(State.Climb);
-                }
+                if (clock > fuseEnd + 12 + volley * 40 || spin) Set(State.Climb);
                 return;
             case State.Climb:
                 bool grounded = Navigator.Grounded(p);
@@ -111,6 +119,7 @@ internal sealed class SkeletronPit(int volley)
 
     private void Set(State s)
     {
+        Trace.Line($"pit {state} -> {s} after {t} ticks, clock {clock}, thrown {thrown}, pilot {Main.LocalPlayer.Center / 16f} life {Main.LocalPlayer.statLife}");
         state = s;
         t = 0;
     }

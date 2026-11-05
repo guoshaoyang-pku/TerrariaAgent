@@ -34,6 +34,8 @@ internal sealed class SkPitTask(int depth) : Step
     {
         Tile t = Main.tile[c, y];
         if (t.LiquidAmount > 0) return false;
+        // Falling sand fills the shaft as fast as it is dug (p4: "digging took a minute" on 7 of 10 runs, near the beach).
+        if (t.HasTile && TileID.Sets.Falling[t.TileType]) return false;
         return !t.HasTile || !Main.tileDungeon[t.TileType] && t.TileType is not (TileID.Obsidian or TileID.Hellstone or TileID.Ebonstone or TileID.Crimstone or TileID.LihzahrdBrick);
     }
 
@@ -47,9 +49,9 @@ internal sealed class SkPitTask(int depth) : Step
             if (s < 0) continue;
             bool ok = true;
             for (int k = -9; k <= 10 && ok; k++)
-                ok = Surface(c + k) is int e && e >= 0 && Math.Abs(e - s) <= 2;
+                ok = Surface(c + k) is int e && e >= 0 && Math.Abs(e - s) <= 3;
             for (int y = s; y < s + depth + 1 && ok; y++)
-                ok = Diggable(c, y) && Diggable(c + 1, y);
+                ok = Diggable(c - 1, y) && Diggable(c, y) && Diggable(c + 1, y) && Diggable(c + 2, y);
             if (!ok || !Navigator.SolidTile(c, s + depth) && !Navigator.SolidTile(c + 1, s + depth)) continue;
             (x, rim) = (c, s);
             return true;
@@ -104,7 +106,7 @@ internal sealed class SkPitTask(int depth) : Step
                         if (Navigator.SolidTile(c, y))
                         {
                             UseAt(p, Kit.PickSlot, new Point(c, y));
-                            if (phaseTicks > 3600) Result = "fail: digging took a minute";
+                            if (phaseTicks > 7200) Result = $"fail: digging took two minutes, at {c},{y} tile {Main.tile[c, y].TileType}, pilot {p.Center / 16f}";
                             return;
                         }
                 HouseTask.Planned[Key] = [x, rim, depth];
@@ -114,8 +116,8 @@ internal sealed class SkPitTask(int depth) : Step
                 bool grounded = Navigator.Grounded(p);
                 p.controlJump = Common.Movement.Bottles.Climb(grounded, p.jump, phaseTicks % 3 == 0, Common.Movement.Bottles.Used(p), Common.Movement.Bottles.Of(p).Length);
                 bool above = p.Bottom.Y / 16f < rim + 0.5f;
-                p.controlRight = above;
-                if (above && grounded && p.Center.X / 16f > x + 3)
+                p.controlRight = above || p.Center.X / 16f > x + 3;
+                if (grounded && p.Center.X / 16f > x + 3)
                 {
                     Result = "success";
                     note += $", dug in {Tick / 60} s, out in {phaseTicks} ticks";

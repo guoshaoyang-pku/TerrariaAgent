@@ -1227,7 +1227,7 @@ public sealed class CampaignRunner
                     Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,
                     MaxSeconds = s.MaxSeconds, Start = "continue",
                     // The hellevator plans for the sticks it has (what buy_dynamite could pay for), not a full kit.
-                    Budget = s.Type == "dyn_hellevator" ? Bag.Count(p, ItemID.Dynamite) : null,
+                    Budget = s.Type == "dyn_hellevator" ? job.Flags.GetValueOrDefault("pick_shaft") ? 0 : Bag.Count(p, ItemID.Dynamite) : null,
                 });
             case "home":
                 return new HomeTask();
