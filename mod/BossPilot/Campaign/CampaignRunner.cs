@@ -343,6 +343,7 @@ public sealed class CampaignRunner
         // The hell house's route flags, from the start (Bag.Keep reads KitOnSurface while the surface kit is made).
         HellHouseTask.ShellFirst = job.Flags.GetValueOrDefault("house_shell");
         HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
+        HellHouseTask.NoBed = job.Flags.GetValueOrDefault("no_bed");
         HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
         wallStart = DateTime.UtcNow;
         if (job.Director)
@@ -1749,6 +1750,8 @@ public sealed class CampaignRunner
             case "sand_reseal_test":
                 // Harness only: the kernel test of the WR's sand reseal (SandResealTest; count = the shaft's height).
                 return new SandResealTest(s.Count != 0 ? s.Count : 10);
+            case "sk_pit":
+                return new SkPitTask(s.Count > 1 ? s.Count : 14);
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":

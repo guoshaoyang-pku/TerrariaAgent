@@ -152,19 +152,21 @@ Stage ends, median (best), WR in brackets: f33 house 298 (220) [182], shop 1,214
 
 ## Fixed bench
 
-`scripts/bench_seeds.json`, chosen from 1,368 scanned worlds, 91 with a reachable bottle. Keep it fixed. Seed 47 is the regression
-seed; its tour turned out as good as the new ones.
+`scripts/bench_seeds.json`, re-picked 2026-11-05 at the user's ruling, because the first pick used paper tours. Rule: the 520 s tour on
+the pilot's own plans at 23 g or more (9 of 90 screened worlds), a reachable bottle, a runway of 175+ tiles, a usable shaft, boots if
+the choice is close. Keep it fixed from here. Seed 47 stays as the regression seed and does not meet the rule. 1652 failed on its
+114-tile runway; 2219 on 21.7 g.
 
-| Seed | 245 s tour | 400 s tour | Hermes | Explosives | Recall | Crystals | Bottle dx | Jungle dx | Dungeon dx | Shaft solid rows | Runway |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2219 | 39.5 g | 62.7 g | 1 | 4 Dynamite | 20 | 3 | 276 | 731 | −1352 | 358 | 400 |
-| 1933 | 39.6 g | 60.9 g | 0 | 16 Bomb, 2 Dynamite | 31 | 2 | 320 | 747 | −1338 | 330 | 222 |
-| 2487 | 34.0 g | 63.4 g | 0 | 4 Grenade, 1 Dynamite | 25 | 4 | −525 | −1229 | 1065 | 398 | 377 |
-| 1039 | 33.1 g | 54.4 g | 0 | 5 Grenade, 3 Dynamite | 24 | 5 | −168 | −848 | 1547 | 356 | 257 |
-| 47 | 34.5 g | 67.6 g | 1 | 14 Bomb, 2 Dynamite | 40 | 5 | 405 | 722 | −1307 | 359 | 400 |
+| Seed | 400 s tour | 520 s tour | Hermes in reach | Explosives in reach | Bottle dx | Jungle dx | Dungeon dx | Shaft solid rows | Runway |
+|---|---|---|---|---|---|---|---|---|---|
+| 1088 | 16.8 g | 32.7 g | 1 | 9 Grenade, 13 Bomb | −453 | −612 | 1392 | 382 | 400 |
+| 1266 | 17.0 g | 28.8 g | 1 | 3 Grenade, 38 Bomb | 295 | 492 | −1499 | 318 | 332 |
+| 1836 | 16.0 g | 25.9 g | 0 | 14 Grenade | −390 | −596 | 1422 | 398 | 374 |
+| 2345 | 16.3 g | 26.6 g | 0 | 8 Grenade, 11 Bomb | 205 | 641 | −1541 | 422 | 226 |
+| 47 | 7.1 g | 16.7 g | 1 | 14 Bomb, 2 Dynamite | 405 | 722 | −1307 | 359 | 400 |
 
-Shaft: the best column within 100 tiles of spawn, against 423–530 solid rows straight down at spawn. Runway: longest open hell
-row through that area, in tiles; the Wall run needs ~175. It stands in for the Wall's mouth fit, which isn't scored directly.
+Shaft: the best column within 100 tiles of spawn. Runway: longest open hell row through that area, in tiles; the Wall run needs ~175.
+It stands in for the Wall's mouth fit, which isn't scored directly.
 
 ## Luck
 

@@ -1676,7 +1676,7 @@ internal sealed class FightTask(string boss, Func<Point> site, double maxSeconds
     public int Hits, Damage;
     public double Seconds;
     public float BossHp;
-    public override object Detail => new { boss, outcome = Outcome, seconds = Math.Round(Seconds, 1), hits = Hits, damage = Damage, boss_hp_frac = Math.Round(BossHp, 3), plan = TrialRunner.Instance.Plan?.GetType().Name, wings };
+    public override object Detail => new { boss, outcome = Outcome, killed_by = TrialMetricsNPC.KilledBy, damage_by = new Dictionary<string, int>(TrialMetricsNPC.BossDamageBy), seconds = Math.Round(Seconds, 1), hits = Hits, damage = Damage, boss_hp_frac = Math.Round(BossHp, 3), plan = TrialRunner.Instance.Plan?.GetType().Name, wings };
 }
 
 /// <summary>Terrain queries for siting arenas and crafting spots.</summary>

@@ -143,6 +143,9 @@ public sealed class WorldPrint
                 // cells gone, 3 of them out of Near's reach; a real save and quit does the same): the reach of its widest kind.
                 bool drowned = type >= 0 && now == -1 && (Main.tileLavaDeath[type] || Main.tileWaterDeath[type])
                     && (Near(x, y, n => n.LiquidAmount > 0) || Main.tileFrameImportant[type] && Reach(x, y, 4));
+                // The dry half of an object whose other half the load turned to obsidian (f33_s47_2: a 2-tall stalactite at
+                // 2230,869-870, lava 41 in its lower cell at save, obsidian there after the settle, the top cell gone with it).
+                drowned |= type >= 0 && now == -1 && Main.tileFrameImportant[type] && Near(x, y, n => n.HasTile && n.TileType == TileID.Obsidian);
                 bool isNative = wall == t.WallType && (liquid || slopeOnly || obsidian || drowned);
                 if (isNative) native++; else foreign++;
                 if ((isNative ? native : foreign) <= max)

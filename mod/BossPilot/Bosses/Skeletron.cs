@@ -192,6 +192,17 @@ public sealed class Skeletron : PilotPlan
         string[] opts = t.StartsWith("sk:") ? t[3..].Split(',') : [];
         countMode = opts.Contains("count1") ? 1 : opts.Contains("count2") ? 2 : CountHitsMode;
         fallCost = opts.Contains("fall");
+        string pitOpt = opts.FirstOrDefault(o => o.StartsWith("pit"));
+        pit = pitOpt != null ? new SkeletronPit(int.TryParse(pitOpt[3..], out int n) ? n : 4) : null;
+    }
+
+    private SkeletronPit pit;
+
+    public override bool Control(Player p, NPC boss, FightContext ctx)
+    {
+        bool r = base.Control(p, boss, ctx);
+        pit?.After(p, boss);
+        return r;
     }
 
     private bool campaign, fallCost;
@@ -237,6 +248,22 @@ public sealed class Skeletron : PilotPlan
         AddGenericHazards(p, n => head && (n.whoAmI == boss.whoAmI || n.type == NPCID.SkeletronHand && (int)n.ai[1] == boss.whoAmI));
         if (!head) return goal;
         Planner.AddSkeletron(boss, 6f);
+        if (pit != null)
+        {
+            // Sticks on the ground with little fuse left: their box, whatever the plan is doing (the spin may take over mid-volley).
+            foreach (Projectile pr in Main.projectile)
+                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 150) Planner.AddProjectile(pr, 125f);
+            if (pit.GoalX(p, boss) is float gx)
+            {
+                goal.X = gx;
+                goal.Tol = 8f;
+                goal.WX = 1f;
+                goal.MinX = Math.Min(goal.MinX, gx - 160f);
+                goal.MaxX = Math.Max(goal.MaxX, gx + 160f);
+                aim = LeadAt(p, boss);
+                return goal;
+            }
+        }
 
         // Expert/Master on the long runway: wait out the hover near the end the pilot is on, and set
         // off for the far end ~1.5 s before the spin (hover clock 700 of 800), so the head starts
