@@ -386,7 +386,7 @@
   {
    "name": "x_dynamite",
    "type": "buy_dynamite",
-   "count": 30,
+   "count": 1,
    "max_seconds": 300,
    "optional": true,
    "attempts": 1,
@@ -395,19 +395,6 @@
    "sell": [
     "auto"
    ]
-  },
-  {
-   "name": "x_shop",
-   "type": "shop",
-   "target": "Merchant",
-   "items": {
-    "LesserHealingPotion": 15,
-    "EmptyBucket": 1
-   },
-   "max_seconds": 180,
-   "optional": true,
-   "attempts": 1,
-   "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3); the bucket in place of hl_ore's bars"
   },
   {
    "name": "x_arrows",
@@ -523,6 +510,18 @@
    "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing.",
    "_why_seconds": "480 (was 240): f18_s55_1 the Demolitionist moved in 132 s into the step (one move-in try every 2 minutes, the Nurse first) and roamed 45-65 tiles off by day",
    "_max_seconds_was": 480
+  },
+  {
+   "name": "x_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 15
+   },
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3), after x_grenades has sold the junk (g1: 39 copper to 6 silver at the old spot); no Empty Bucket in his stock"
   },
   {
    "name": "w_shaft",
@@ -774,8 +773,8 @@
   {
    "name": "k_pit",
    "type": "sk_pit",
-   "count": 21,
-   "max_seconds": 180,
+   "count": 16,
+   "max_seconds": 360,
    "optional": true,
    "attempts": 1,
    "_why": "the shaft Skeletron's volleys drop into (Bosses.SkeletronPit): the WR's ledge turned upside down"
@@ -835,7 +834,7 @@
    "on_death": "k_regroup",
    "reload_to": "k_regroup",
    "_why_reload_to": "a reload replays the same losing fight (abA_s55: rrrr then k_regroup on 15 of 19 runs); the reload keeps the coins, k_regroup gives a new night",
-   "tactic": "sk:count1,walk,fall,pit3",
+   "tactic": "sk:count1,walk,fall,pit4",
    "_why_tactic": "claude/wr-survive 5461960, unbiased bench (20 first-visit pre-summon states per seed): s55 20/20 against 1/20 plain, s47 4/20 against 5/20; stopgap until the WR routine clone lands"
   },
   {
@@ -1110,6 +1109,7 @@
   "run_side": true,
   "road_mpc": true,
   "no_bed": true,
-  "chain_first": true
+  "chain_first": false,
+  "pick_shaft": true
  }
 }

@@ -172,7 +172,7 @@ Skeletron 4218 (3895), Wall 5818 (5549). All 4 Walls fell to Dynamite (~8000 dam
 
 What was broken:
 - `f33_s47_2` audit: a 2-tall stalactite with lava in its lower cell at save. The game's own load settled the lava to obsidian and the upper
-  cell went with the object. The world file was exact; `WorldPrint.Classify` now counts that as the load's. 0 audit hits in 75 runs since.
+  cell went with the object. The world file was exact; `WorldPrint.Classify` now counts that as the load's. 0 audit hits in the 60 runs since.
 - Trip 2 (f33 3/7): `w_down` passed the bag's sticks to a new hellevator, which threw them in the dug shaft: 4 of 7 runs died there, 219–229
   from the pilot's own stick. It now takes no budget.
 - Summon (f32 3/8): `w_hell` trashed the full Lava Bucket for room on 3 of the 5 losses. Buckets now stay in the bag. In g2 summon is still
@@ -185,12 +185,12 @@ Bench: 8 pre-summon states, 2 runs each, harness kit of 40 sticks. The bow is th
 | Variant | Won | Explosive damage | Killed by explosive |
 |---|---|---|---|
 | Bow | 11/16 | 0 | 0 |
-| `gspin`: Grenades in the spin | 4/16 | 6,700 over all fights | 1 |
-| Pit, one pile 9 columns out (p6) | 8/16 | under 300 | 0 |
+| `gspin`: Grenades in the spin | 4/16 | 7,500 over all fights | 1 |
+| Pit, one pile 9 columns out (p6) | 8/16 | under 1,100 | 0 |
 | Pit, two piles 5 columns out (p7, 12 runs) | 7/12 | 1,533 | 0 |
 
 The pit idea turns the WR's ledge upside down: throw on the ground beside a shaft dug before the summon, drop in, so the head comes down into
-the pile. A volley can land (257 and 384 in single blasts), but most shafts fail first: sand, "digging took two minutes", or no way out.
+the pile. A blast can land (257 from one stick), but most shafts fail first: sand, "digging took two minutes", or no way out.
 Measured from blast logs: a stick thrown across rolls 13–45 tiles, and each blast drops the next stick ~6 rows.
 
 ## Shaft: Bomb against Dynamite
