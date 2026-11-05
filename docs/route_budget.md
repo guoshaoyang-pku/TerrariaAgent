@@ -208,7 +208,7 @@ All rows: 8 states x 2, Dynamite from `harness_kit dyn40` (a bench grant, not a 
 
 | Test | Blasts with head in box | Most Dynamite in one fight | Fights won by the script |
 |---|---|---|---|
-| `holes4/6`: 2x2 holes in dirt | 4/99 | under 1,000 | 0 |
+| `holes4/6`: 2x2 holes in dirt | 4/99 | 288 | 0 |
 | `perch4` first pass | 30/37 | 2,024 | 0 |
 | `perch4` with blast hazards, low perches (pg4) | 58/101 | 4,107 of 4,400 in 107 s | 0 |
 
