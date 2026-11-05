@@ -347,11 +347,12 @@ public sealed class Skeletron : PilotPlan
         }
         if (perch != null || niche != null || brick != null)
             foreach (Projectile pr in Main.projectile)
-                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 150) Planner.AddProjectile(pr, 125f);
+                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 150) Planner.AddProjectile(pr, 140f);
         if ((perch?.GoalX(p, boss) ?? niche?.GoalX(p, boss) ?? brick?.GoalX(p, boss)) is float qx)
         {
             goal.X = qx;
-            goal.Tol = 8f;
+            // The spin's head moves 1.5 px/tick: a band to sidestep it in, not a point it walks into (fn: 123 touches' deaths on the floor).
+            goal.Tol = brick != null && boss.ai[1] != 0f ? 80f : 8f;
             goal.WX = 1f;
             goal.MinX = Math.Min(goal.MinX, qx - 240f);
             goal.MaxX = Math.Max(goal.MaxX, qx + 240f);

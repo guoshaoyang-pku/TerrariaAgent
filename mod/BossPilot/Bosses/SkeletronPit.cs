@@ -647,7 +647,7 @@ internal sealed class SkeletronFloor(int volley)
 {
     private enum State { Walk, Throw, Away }
 
-    private const int FirstClock = 560, LastClock = 680, Aside = 9, Leash = 14;
+    private const int FirstClock = 560, LastClock = 680, Aside = 11, Leash = 15;
 
     private State state;
     private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys;
@@ -662,7 +662,8 @@ internal sealed class SkeletronFloor(int volley)
     {
         if (column < 0 || Sticks(p) == 0 && state == State.Walk) return null;
         if (state == State.Away) return (column + 0.5f + dir * Aside) * 16f;
-        return state == State.Walk && head.ai[1] == 0f ? (column + 0.5f) * 16f : null;
+        // The spin too: the plan's own kite ran the pilot off cliffs 45-100 columns out (fm: 80 of 87 falls in this state).
+        return state == State.Walk ? (column + 0.5f + (head.ai[1] != 0f ? dir * Aside : 0)) * 16f : null;
     }
 
     private static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
@@ -709,6 +710,12 @@ internal sealed class SkeletronFloor(int volley)
         {
             p.controlUseItem = false;
             if (p.itemAnimation == 0) p.selectedItem = before;
+        }
+        if (state == State.Walk && Math.Abs(p.Center.X - (column + 0.5f) * 16f) > 24 * 16f)
+        {
+            bool east = p.Center.X > (column + 0.5f) * 16f;
+            p.controlLeft = east;
+            p.controlRight = !east;
         }
         switch (state)
         {

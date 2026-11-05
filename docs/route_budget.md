@@ -231,6 +231,19 @@ It is 1 win in 85 fights of pl4 and pl5; the other 12 wins are the bow plus Gren
 What separates them: walking by the Planner, which dodges, and hover-only volleys. g5, g3's exact build and route again, 30 runs: 1/30 complete, product 3.7% (hl_row 17/27, Skeletron 9/14, summon 1/7).
 So g3's 5/30 was a lucky round, and g4 was not a regression. Pooled over 90 runs: 7 complete, 8%.
 
+**Brick floor (`sk:floor<n>`).** A hovering head is ~60 px out of a floor stick's box, so floor sticks only reach it in the spin. An AI_011 rollout picked a pile of 7 at the feet from hover
+clock 560-680, then 9-10 columns aside: 7/7 in box, none on the pilot. No climb, and a brick floor was found near the door in almost every fight. Bench sticks and potions, 8 states x 2 x 2 stick counts.
+
+| Round | Change | Head in box | Pilot in box | Most Dynamite | Script kills |
+|---|---|---|---|---|---|
+| fl5/7 | first pass | 159/528 (30%) | 57 | 3,681 | 0 |
+| fm6/7 | leash 14 columns in the wait | 161/287 (56%) | 65 | 3,372 | 0 |
+| fn5/6 | site held through the spin, 11 columns aside | 94/233 (40%) | 17 | 2,364 | 0 |
+| fo6/7 | 80 px band in the spin | 116/203 (57%) | 31 | 2,385 | 0 |
+
+Falls (55 to 17) and own blasts (31 to 14) came down; the head now does the killing (132 deaths in fo). Holding the pilot near the pile keeps the head in the box and on the pilot: that is the trade-off still open.
+Each hit ~260, as in the spin at defense 0. g6 (`chain_c`, gfin15, Guide wait spanning the next day), 29 of 30 runs read: 3/30 complete, product 11.8%; hl_row 18/28, summon 5/9, Wall 3/5. Within noise of 7/90.
+
 Metrics from now on: explosive last hit, explosive majority (80% of Skeletron's damage), summon to kill. Complete runs: g3 5/30 last hit, 0 majority, 160 s median kill;
 g4 1/30 last hit, 0 majority, 174 s. WR ~28 s. g4 funnel: hl_row 13/24, hl_house 13/13, home 13/13, door 13/13, Skeletron 8/13, trip 2 8/8, summon 4/8, Wall 1/4, product 4.2%.
 g4 is down on g3 from hl_row on, a step the g4 changes barely touch; cause not established.
