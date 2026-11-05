@@ -69,3 +69,28 @@ Sent in chat: 46:32 (nQH2wRw3Mds, 750-850 s, ~41 MB), 51:46 (nshgRFlluOQ, 770-85
 | Stick lines | After the crater, fight is at the dungeon roof edge and then the dungeon floor: sticks lie in a line of flames along the corridor floor at 85-88, head chases from the left and is hit at 80-84 (277, 268, 251/220) | med |
 | HP | boss bar 4293/4400 at clip 79 (first hit 107), 4400 -> 0 by ~clip 124 (timer 13:01.8), about 52 s from summon at 71 | med |
 Not confirmed: stick count in the crater and any hole shape; the head overlaps it for only 1 s.
+
+## 8. Sn0wMak3r 46:32 (v1.4.5.8, 1080p60, full video downloaded; video s, timer 13:03 = video ~803.5)
+Source: `videos/reference/classic_ml_sn0wmak3r_4632/video_1080.mp4` (not in git). Boss bar full width = 422 px at y=1022-1029, x=778..1200 = 4400 HP.
+
+### Holes question (answered first)
+**No dirt hole is dug or blasted, and no stick is put into a hole.** What he does instead [med, from 0.5 s zooms in `multi_run_frames/4632_zoom_*`]:
+| What | Where / when | Conf |
+|---|---|---|
+| Summon at the Old Man at the dungeon's outer face (a green dungeon with a big skull facade, night) | video 773-774; bar visible from 776 | high |
+| Climbs the facade to a window sill (about 6-8 tiles up) with the pickaxe, mining Green Brick on the way (`绿砖` pickups at 778-779 and 795) and placing a torch (flame left of the player 779-782) | 775-782 | med |
+| Stands on the sill at the bottom of a pair of stained-glass windows; throws sticks upward at the head | 782.5-787 | med |
+| First blasts land on the glass windows above him: the glass breaks and drops `红花窗玻璃 (5)` at 785, `(12)` at 786.5 (glass is a wall type, so blasts do remove it) | 783-787 | med |
+| Moves along the dungeon face to the right (new window pair), throws from the floor/brick ledge with flames lying on the bricks (788-790), climbs again 797-800 | 788-803 | med |
+| Last blasts at the far-right window; kill at 803.5; afterwards pickups `绿板墙 (10)`, `粉砖墙 (22)`, `红花窗玻璃 (10)` as he mines out wall/glass on the way in (805) | 800-805 | med |
+So the "hole" is a **window niche in the brick facade with the sticks resting on brick**, not a dug hole in dirt. A mined notch of a few Green Bricks at 776-782 is the only excavation I can see (no exact tile count; one `绿砖` pickup each time, i.e. 1-2 tiles). Sticks rest on **brick/sill**, not dirt. The wall-glass windows are the only things the blasts remove.
+
+### Fight numbers [high bar, med interpretation]
+Bar width by second: 783:422, 784:368, 785:352, 786:300, 787-789:281, 790:252, 791:171, 792:156, 793:162, 794-800:110, 801:60, 802:32, 803:6, 804:0.
+- First damage 783.5 (about -570 HP = 2 sticks at 263 and 230), then hits of 263, 248, 241, 240, 263, 227, 233, 273, 230 (damage numbers read on the frames).
+- Plateau 794-800 (110 px, ~2860 HP) while he repositions; final three blasts 800.5-803.5.
+- Summon 773.5 -> kill 803.5 = **30 s**; first big damage 10 s after the summon, so the first 9 s are Grenades/pre-throws and the approach.
+- Life lost: small, bites of 17-29 (29 at 795, 17 at 800).
+
+### Compare with the common script
+Same shape as 48:12 and 43:01: grenades first, then Dynamite thrown continuously from a position over a stone/brick surface, the head parked above the pile, a reposition, then the last blasts. Differences: 46:32 uses **window-sill and ledge positions on the facade** (no hook/minecart), 180 -> 320 life, and ends in 30 s. The "blasts do not break dungeon bricks" point holds: the only things removed are glass walls; the bricks and the sill stay.
