@@ -198,7 +198,7 @@ What was broken:
 
 Stage ends, median (best): house 284 (214), tour 1462 (856), hellevator 2426 (1884), hl_row 2766 (2092), Skeletron 4598 (2746), trip 2's row
 5646 (4106), Wall 5838 (4730). Skeletron kills: Grenade 12, arrow 2, Falling Star 1. The explosive share of Skeletron is small: arrows deal ~85% (3,500
-of 4,400), Grenades the last ~650. Every run used 5 reloads on some step, so these runs are not clean.
+of 4,400), Grenades the last ~650. All five died 7–20 times along the way and were reloaded, so they are not clean runs.
 
 ## Skeletron by explosives: what was tried
 
