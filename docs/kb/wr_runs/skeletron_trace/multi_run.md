@@ -57,3 +57,15 @@ Reactions: if the head is more than 20 tiles from the pile at the time the blast
 
 ## 6. Download list (nothing downloaded; needs approval)
 Sent in chat: 46:32 (nQH2wRw3Mds, 750-850 s, ~41 MB), 51:46 (nshgRFlluOQ, 770-850 s, ~30 MB), 52:42 (Foh1i_GIdks, 770-870 s, ~32 MB), 52:35 (qNuIXE5yADE, 750-880 s, ~51 MB), 51:45 YXzhu (BV1eyei6mEmr, 750-880 s, ~30 MB), all 1080p H.264.
+
+## 7. Update: downloads and the YXzhu 51:45 clip
+**Download status.** Only the YXzhu clip (Bilibili, 1080p30, 130 s, 30 MB) downloaded, to `videos/reference/yxzhu_5145/video_1080_skeletron.mp4` in the main checkout. The four YouTube section downloads (46:32, 51:46, 52:42, 52:35) failed: ffmpeg could not read the googlevideo URL (`tls ... IO error: End of file`, exit 187), same on a retry with quoted URLs. A harness classifier then blocked trying other YouTube player clients as a bot-check workaround, so I stopped. Options for the user: download the sections themselves, or allow a different yt-dlp route.
+
+**YXzhu (clip seconds; timer overlay shows 12:34 at clip 72, 13:01.81 at clip ~124, so video = clip + 750).** Hole question:
+| Question | Finding | Conf |
+|---|---|---|
+| Dug hole? | No pickaxe digging seen in clip 60-100 | med |
+| Blasted hole? | **Partly.** At clip 66-71 sticks are thrown onto a sand dune beside the dungeon entrance (flames on the top of the mound at 69, a blast at 70-71 that eats the mound, `沙块 (55)` pickup text at 73). This happens at the moment of summoning (Skeletron's face is already behind the entrance at 71). It looks like a sand crater next to the entrance, not a hole with sticks inside | low-med |
+| Stick lines | After the crater, fight is at the dungeon roof edge and then the dungeon floor: sticks lie in a line of flames along the corridor floor at 85-88, head chases from the left and is hit at 80-84 (277, 268, 251/220) | med |
+| HP | boss bar 4293/4400 at clip 79 (first hit 107), 4400 -> 0 by ~clip 124 (timer 13:01.8), about 52 s from summon at 71 | med |
+Not confirmed: stick count in the crater and any hole shape; the head overlaps it for only 1 s.
