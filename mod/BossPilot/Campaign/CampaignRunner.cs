@@ -922,7 +922,7 @@ public sealed class CampaignRunner
         return false;
     }
 
-    private readonly HashSet<string> hopeless = [];
+    private readonly Dictionary<string, int> hopeless = [];
 
     /// <summary>What a boss fight's outcome rests on: max life, defense, the bow and the weapon, 60+ grenades.</summary>
     private static string KitSignature(Player p) =>
@@ -1049,8 +1049,9 @@ public sealed class CampaignRunner
             }
             // A boss that won with more than half its life left against this very kit (life, defense, weapon, grenades)
             // wins again: the route's retry loop only walks out and dies on the way (sg1/sg2_s34: 100 life against
-            // Skeletron at 87% each time, about 30 times, 57 more deaths on the walk to the dungeon).
-            if (s.Type == "fight" && hopeless.Contains(s.Boss + "|" + KitSignature(p)))
+            // Skeletron at 87% each time, about 30 times, 57 more deaths on the walk to the dungeon). Three such losses, not one:
+            // g3 stopped 6 of 30 runs on a single loss, with kits that win other fights.
+            if (s.Type == "fight" && hopeless.GetValueOrDefault(s.Boss + "|" + KitSignature(p)) >= 3)
             {
                 Finish($"failed: {s.Label}: lost to {s.Boss} with more than half its life left, kit unchanged ({KitSignature(p)})");
                 return;
@@ -1755,7 +1756,7 @@ public sealed class CampaignRunner
             case "shaft_feed":
                 return new ShaftFeedTask(s.Item != null ? Bag.Id(s.Item) : ItemID.Dynamite, s.Count > 1 ? s.Count : 240, (int)(s.X ?? 0));
             case "sk_pit":
-                return new SkPitTask(s.Count > 1 ? s.Count : 14);
+                return new SkPitTask(s.Count > 1 ? s.Count : 14, s.Target == null ? 3 : 2, s.Target != null ? int.Parse(s.Target) : 0);
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":
@@ -1793,7 +1794,7 @@ public sealed class CampaignRunner
         }
         if (r.Exec is FightTask fought && fought.LastBossAt != null) lastFightAt = fought.LastBossAt;
         if (r.Exec is FightTask lost && result != "success" && lost.BossHp > 0.5f)
-            hopeless.Add(r.Spec.Boss + "|" + KitSignature(p));
+            hopeless[r.Spec.Boss + "|" + KitSignature(p)] = hopeless.GetValueOrDefault(r.Spec.Boss + "|" + KitSignature(p)) + 1;
         if (r.Exec is HellBridgeTask hb) hellRow = hb.Plan;
         if (r.Exec is WofSiteTask ws && ws.Plan != null) hellRow = ws.Plan;
         Dictionary<int, int> inv = Bag.Counts(p);

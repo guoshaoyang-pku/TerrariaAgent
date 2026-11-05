@@ -156,6 +156,286 @@ internal sealed class SkeletronPit(int volley)
 
 
 /// <summary>
+/// Skeletron by piles in small holes (tactic "sk:...,holes<n>"), the kernel side of the WR's two pits. Dug before the summon (SkPitTask with a gap): a
+/// stand shaft and a 2x2 hole `Gap` columns either side of it. A volley: down into a hole, n sticks straight down at the feet (the hole's walls stop
+/// the roll, 13-45 tiles on open ground), out, and down the stand. From its foot the hovering head's center, 220 px over the pilot's, is ~6 rows
+/// over the ground, inside a pile's box 10 columns off (reach 11 rows, 10.3 columns); the pilot, 10 columns off, is out of it (8.5). Sticks leave the
+/// hand 40 ticks apart, so a pile goes off in a train of 40-tick steps, past the head's immunity after a hit. Each hole is good for one volley: its
+/// crater takes the next pile out of reach. The spin belongs to the plan.
+/// </summary>
+internal sealed class SkeletronHoles(int volley)
+{
+    public const int Gap = 10;
+    private enum State { Free, ToHole, Throw, ToStand, Wait, Climb }
+
+    /// <summary>Hover clock (ai[2], 0..800) after which no volley starts.</summary>
+    private const int LastStart = 560;
+
+    private State state;
+    private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys, side = 1, lastHp;
+    public int Volleys => volleys;
+
+    /// <summary>Stand of the volley under way or next; two volleys a stand.</summary>
+    private static Point? StandOf(int v) => v / 2 < Campaign.SkPitTask.Pits.Count ? Campaign.SkPitTask.Pits[v / 2] : null;
+
+    private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
+
+    /// <summary>The script holds fire while sticks and holes are left, so the damage is theirs.</summary>
+    public bool Holds(Player p) => StandOf(volleys) != null && Sticks(p) > 0;
+
+    public float? GoalX(Player p, NPC head)
+    {
+        if (StandOf(volleys) is not Point s || state != State.Free || head.ai[1] != 0f || Sticks(p) == 0) return null;
+        return (s.X + 5) * 16f;
+    }
+
+    public void After(Player p, NPC head)
+    {
+        clock++;
+        if (head == null || head.type != NPCID.SkeletronHead) return;
+        t++;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
+                Trace.Line($"hole blast at {pr.Center / 16f} {state} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} head hp {head.life} was {lastHp} clock {head.ai[2]} spin {head.ai[1]} fight {clock}");
+        lastHp = head.life;
+        if (StandOf(Math.Min(volleys, 99)) is not Point stand && state == State.Free) return;
+        Point st = StandOf(volleys) ?? StandOf(volleys - 1) ?? default;
+        Point hole = Campaign.SkPitTask.Hole(st, side, Gap);
+        bool spin = head.ai[1] != 0f;
+        if (state != State.Throw && p.HeldItem.type == ItemID.Dynamite)
+        {
+            p.controlUseItem = false;
+            if (p.itemAnimation == 0) p.selectedItem = before;
+        }
+        float toHole = (hole.X + 1) * 16f - p.Center.X, toStand = (st.X + 1) * 16f - p.Center.X;
+        bool inStand = Math.Abs(toStand) < 20f && p.Bottom.Y / 16f > st.Y + 3f;
+        bool grounded = Navigator.Grounded(p);
+        switch (state)
+        {
+            case State.Free:
+                if (inStand) { Set(State.Climb); return; }
+                if (!spin && head.ai[2] <= LastStart && Sticks(p) > 0 && Math.Abs(head.Center.X - p.Center.X) < 240f && Math.Abs(toStand) < 240f)
+                {
+                    side = volleys % 2 == 0 ? 1 : -1;
+                    before = p.selectedItem;
+                    Trace.Line($"hole volley {volleys + 1}: pilot {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} fight {clock} life {p.statLife}");
+                    Set(State.ToHole);
+                }
+                return;
+            case State.ToHole:
+                Stop(p);
+                p.controlRight = toHole > 3f;
+                p.controlLeft = toHole < -3f;
+                if (Math.Abs(toHole) < 10f && grounded && t > 8)
+                {
+                    thrown = 0;
+                    held = Sticks(p);
+                    Set(State.Throw);
+                }
+                else if (t > 240 || spin) Set(State.Free);
+                return;
+            case State.Throw:
+                Stop(p);
+                thrown = held - Sticks(p);
+                if (thrown >= volley || Sticks(p) == 0 || t > volley * 60 + 30)
+                {
+                    fuseEnd = clock + StickSim.Fuse - (thrown - 1) * 40;
+                    Set(State.ToStand);
+                    return;
+                }
+                if (slot < 0 || p.inventory[slot].type != ItemID.Dynamite) slot = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite && it.stack > 0);
+                if (p.itemAnimation == 0 && slot >= 0) p.selectedItem = slot;
+                if (p.selectedItem != slot) return;
+                FightContext.Aim(StickSim.AimPoint(p.Center, MathHelper.PiOver2));
+                p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
+                return;
+            case State.ToStand:
+                Stop(p);
+                p.controlRight = toStand > 3f;
+                p.controlLeft = toStand < -3f;
+                p.controlJump = Math.Abs(toHole) < 40f && (grounded || p.jump > 0);
+                if (inStand && grounded) Set(State.Wait);
+                else if (t > 200) { volleys++; Set(State.Free); }
+                return;
+            case State.Wait:
+                Stop(p);
+                if (clock > fuseEnd + volley * 40 + 12 || spin)
+                {
+                    volleys++;
+                    Set(State.Climb);
+                }
+                return;
+            case State.Climb:
+                p.controlJump = Bottles.Climb(grounded, p.jump, t % 3 == 0, Bottles.Used(p), Bottles.Of(p).Length);
+                bool above = p.Bottom.Y / 16f < st.Y + 0.5f;
+                p.controlRight = above;
+                if (above && grounded || t > 240) Set(State.Free);
+                else if (grounded && t > 60 && !above) t = 0;
+                return;
+        }
+    }
+
+    private void Set(State s)
+    {
+        Trace.Line($"hole {state} -> {s} after {t} ticks, fight {clock}, thrown {thrown}, pilot {Main.LocalPlayer.Center / 16f} life {Main.LocalPlayer.statLife}");
+        state = s;
+        t = 0;
+    }
+
+    private static void Stop(Player p)
+    {
+        p.controlLeft = p.controlRight = p.controlJump = p.controlDown = false;
+        p.controlUseItem = false;
+    }
+}
+
+/// <summary>
+/// The WR's script on brick (tactic "sk:...,perch<n>"; docs/kb/wr_runs/skeletron_trace/multi_run.md). A blast cannot break dungeon tiles (Projectile.CanExplodeTile), so
+/// a pile on brick stays where it was thrown and goes off whole, one stick every 40 ticks; in dirt the first blast's crater drops or rolls the rest out
+/// of reach (holes: 4 of 99 blasts had the head in the box). The perch is any brick top 10-18 rows over a floor, beside a free column: up on a jump and the bottle, n
+/// sticks at the feet, off and down the column. The head follows, ~220 px over the pilot, so it parks in the pile's box (11 rows) with the pilot out of it (9),
+/// as the 5 s fuses end. The same perch serves every volley. The spin belongs to the plan.
+/// </summary>
+internal sealed class SkeletronPerch(int volley)
+{
+    private enum State { Walk, Up, Throw, Off, Wait }
+
+    private const int LastStart = 640;
+
+    private State state;
+    private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys;
+    private int perchX = -1, perchY, column, floor;
+    private bool looked;
+
+    private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
+
+    public bool Holds(Player p) => perchX >= 0 && Sticks(p) > 0;
+
+    /// <summary>The column's foot; a low perch's sticks reach the pilot there, so while they burn the goal is 10 columns out (the head's box still reaches a hover over it).</summary>
+    public float? GoalX(Player p, NPC head)
+    {
+        if (perchX < 0 || head.ai[1] != 0f || state is not (State.Walk or State.Wait)) return null;
+        if (state == State.Wait && floor - perchY < 10) return (perchX + 1 + Math.Sign(column - perchX) * 10) * 16f;
+        return Sticks(p) > 0 ? (column + 1) * 16f : null;
+    }
+
+    private static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
+
+    /// <summary>The nearest brick top to `from` with a free two-wide column beside it down to a floor on the pilot's level 3-18 rows below, above the world's surface line.</summary>
+    private void Find(Point from)
+    {
+        looked = true;
+        for (int d = 0; d <= 60; d++)
+            foreach (int sgn in new[] { 1, -1 })
+            {
+                int x = from.X + sgn * d;
+                for (int y = from.Y - 22; y < from.Y; y++)
+                {
+                    if (!Main.tile[x, y].HasTile || !Main.tileDungeon[Main.tile[x, y].TileType] || !Main.tile[x + 1, y].HasTile || !Main.tileDungeon[Main.tile[x + 1, y].TileType]) continue;
+                    if (!Air(x, y - 1) || !Air(x, y - 2) || !Air(x, y - 3) || !Air(x + 1, y - 1) || !Air(x + 1, y - 2) || !Air(x + 1, y - 3)) continue;
+                    foreach (int c in new[] { x - 2, x + 2 })
+                    {
+                        int f = y - 3;
+                        while (f < y + 20 && Air(c, f) && Air(c + 1, f)) f++;
+                        // On the pilot's own level (pe4: 91 of 110 climbs started under a floor, the column's foot 15 rows overhead).
+                        if (f - y is < 3 or > 18 || Math.Abs(f - from.Y) > 4 || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
+                        (perchX, perchY, column, floor) = (x, y, c, f);
+                        Trace.Line($"perch at {x},{y} column {c} floor {f} ({f - y} rows), {d} columns from {from}");
+                        return;
+                    }
+                }
+            }
+        Trace.Line($"perch: none near {from}");
+    }
+
+    public void After(Player p, NPC head)
+    {
+        clock++;
+        if (head == null || head.type != NPCID.SkeletronHead) return;
+        if (!looked) Find(new Point((int)(p.Center.X / 16f), (int)(p.Bottom.Y / 16f)));
+        if (perchX < 0) return;
+        t++;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
+                Trace.Line($"hole blast at {pr.Center / 16f} {state} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} head hp {head.life} was {head.life} clock {head.ai[2]} spin {head.ai[1]} fight {clock}");
+        bool spin = head.ai[1] != 0f, grounded = Navigator.Grounded(p);
+        if (state != State.Throw && p.HeldItem.type == ItemID.Dynamite)
+        {
+            p.controlUseItem = false;
+            if (p.itemAnimation == 0) p.selectedItem = before;
+        }
+        float toCol = (column + 1) * 16f - p.Center.X, toPerch = (perchX + 1) * 16f - p.Center.X;
+        switch (state)
+        {
+            case State.Walk:
+                if (!spin && head.ai[2] <= LastStart && Sticks(p) > 0 && grounded && Math.Abs(toCol) < 24f && Math.Abs(head.Center.X - p.Center.X) < 160f)
+                {
+                    before = p.selectedItem;
+                    Trace.Line($"hole volley {volleys + 1}: pilot {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} fight {clock} life {p.statLife}");
+                    Set(State.Up);
+                }
+                return;
+            case State.Up:
+                Stop(p);
+                p.controlJump = Bottles.Climb(grounded, p.jump, t % 3 == 0, Bottles.Used(p), Bottles.Of(p).Length);
+                float steer = p.Bottom.Y / 16f < perchY - 0.2f ? toPerch : toCol;
+                p.controlRight = steer > 4f;
+                p.controlLeft = steer < -4f;
+                if (grounded && t > 10 && Math.Abs(p.Bottom.Y / 16f - perchY) < 1f)
+                {
+                    thrown = 0;
+                    held = Sticks(p);
+                    Set(State.Throw);
+                }
+                else if (t > 200 || grounded && t > 60) Set(State.Walk);
+                return;
+            case State.Throw:
+                Stop(p);
+                thrown = held - Sticks(p);
+                if (thrown >= volley || Sticks(p) == 0 || t > volley * 60 + 30)
+                {
+                    fuseEnd = clock + StickSim.Fuse - (thrown - 1) * 40;
+                    Set(State.Off);
+                    return;
+                }
+                if (slot < 0 || p.inventory[slot].type != ItemID.Dynamite) slot = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite && it.stack > 0);
+                if (p.itemAnimation == 0 && slot >= 0) p.selectedItem = slot;
+                if (p.selectedItem != slot) return;
+                FightContext.Aim(StickSim.AimPoint(p.Center, MathHelper.PiOver2));
+                p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
+                return;
+            case State.Off:
+                Stop(p);
+                p.controlRight = toCol > 4f;
+                p.controlLeft = toCol < -4f;
+                if (grounded && p.Bottom.Y / 16f > perchY + 1.5f || t > 200)
+                {
+                    volleys++;
+                    Trace.Line($"hole down: pilot {p.Center / 16f} head {head.Center / 16f} after {t} ticks, life {p.statLife}");
+                    Set(State.Wait);
+                }
+                return;
+            case State.Wait:
+                if (clock > fuseEnd + volley * 40 + 12 || spin) Set(State.Walk);
+                return;
+        }
+    }
+
+    private void Set(State s)
+    {
+        Trace.Line($"hole {state} -> {s} after {t} ticks, fight {clock}, thrown {thrown}, pilot {Main.LocalPlayer.Center / 16f} life {Main.LocalPlayer.statLife}");
+        state = s;
+        t = 0;
+    }
+
+    private static void Stop(Player p)
+    {
+        p.controlLeft = p.controlRight = p.controlJump = p.controlDown = false;
+        p.controlUseItem = false;
+    }
+}
+
+/// <summary>
 /// Skeletron by sticks with no terrain (tactic "sk:...,line<n>"). The hover head's center is 220 px over the pilot's and a stick's box reaches it
 /// from 176 px, so a stick on the ground misses the hovering head by 44 px. At the spin (hover clock 800) the head comes down at the pilot, so a
 /// stick thrown at clock 530-640 goes off with the head 30-140 ticks into its dive. The line is n sticks straight down, 8 columns apart (a blast

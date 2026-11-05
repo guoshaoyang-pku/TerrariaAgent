@@ -197,11 +197,17 @@ public sealed class Skeletron : PilotPlan
         spinGrenades = opts.Contains("gspin");
         string finish = opts.FirstOrDefault(o => o.StartsWith("gfin"));
         grenadeFinish = finish != null && int.TryParse(finish[4..], out int pct) ? pct / 100f : 0f;
+        string holesOpt = opts.FirstOrDefault(o => o.StartsWith("holes"));
+        holes = holesOpt != null ? new SkeletronHoles(int.TryParse(holesOpt[5..], out int hn) ? hn : 5) : null;
+        string perchOpt = opts.FirstOrDefault(o => o.StartsWith("perch"));
+        perch = perchOpt != null ? new SkeletronPerch(int.TryParse(perchOpt[5..], out int pn) ? pn : 6) : null;
         string lineOpt = opts.FirstOrDefault(o => o.StartsWith("line"));
         line = lineOpt != null ? new SkeletronLine(int.TryParse(lineOpt[4..], out int ln) ? ln : 3) : null;
     }
 
     private SkeletronPit pit;
+    private SkeletronHoles holes;
+    private SkeletronPerch perch;
     private SkeletronLine line;
 
     /// <summary>
@@ -226,7 +232,7 @@ public sealed class Skeletron : PilotPlan
         if (head.ai[1] != 0f) return;
         bool grounded = Explore.Navigator.Grounded(p);
         float dx = Math.Abs(p.Center.X - head.Center.X);
-        if (grounded && dx is > 90f and < 230f && hopClock - hopAt > 25) hopAt = hopClock;
+        if (grounded && dx is > 90f and < 230f && hopClock - hopAt > 25 && !FuseNear(p)) hopAt = hopClock;
         if (hopClock - hopAt < 70)
             p.controlJump = Common.Movement.Bottles.Climb(grounded, p.jump, (hopClock - hopAt) % 3 == 0, Common.Movement.Bottles.Used(p), Common.Movement.Bottles.Of(p).Length);
         p.controlUseItem = false;
@@ -239,6 +245,15 @@ public sealed class Skeletron : PilotPlan
     }
 
     private int hopClock, hopAt = -1000;
+
+    /// <summary>One of the pilot's Grenades about to go off in reach of a hop (r3: 35 own blasts at ~50 a hit, the last hit of 9 of 29 lost fights).</summary>
+    private static bool FuseNear(Player p)
+    {
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Grenade && pr.owner == p.whoAmI && pr.timeLeft < 60
+                && Math.Abs(pr.Center.X - p.Center.X) < 110f && Math.Abs(pr.Center.Y - p.Center.Y) < 200f) return true;
+        return false;
+    }
 
     private void PickGrenades(Player p, NPC head)
     {
@@ -253,8 +268,11 @@ public sealed class Skeletron : PilotPlan
     {
         bool r = base.Control(p, boss, ctx);
         pit?.After(p, boss);
+        holes?.After(p, boss);
+        perch?.After(p, boss);
         line?.After(p, boss);
         if (grenadeFinish > 0f && boss is { type: NPCID.SkeletronHead } && p.HeldItem.type == ItemID.Grenade) Hop(p, boss);
+        if (boss != null && (holes?.Holds(p) == true || perch?.Holds(p) == true) && p.HeldItem.useAmmo == AmmoID.Arrow) p.controlUseItem = false;
         // The kill is the explosives': under the line's mark the bow holds fire (the plan keeps moving).
         if (line != null && boss != null && boss.type == NPCID.SkeletronHead && SkeletronLine.Holds(boss) && p.HeldItem.useAmmo == AmmoID.Arrow) p.controlUseItem = false;
         return r;
@@ -315,6 +333,34 @@ public sealed class Skeletron : PilotPlan
                 goal.WX = 1f;
                 goal.MinX = Math.Min(goal.MinX, lx - 160f);
                 goal.MaxX = Math.Max(goal.MaxX, lx + 160f);
+                aim = LeadAt(p, boss);
+                return goal;
+            }
+        }
+        if (perch != null)
+            foreach (Projectile pr in Main.projectile)
+                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 150) Planner.AddProjectile(pr, 125f);
+        if (perch?.GoalX(p, boss) is float qx)
+        {
+            goal.X = qx;
+            goal.Tol = 8f;
+            goal.WX = 1f;
+            goal.MinX = Math.Min(goal.MinX, qx - 240f);
+            goal.MaxX = Math.Max(goal.MaxX, qx + 240f);
+            aim = LeadAt(p, boss);
+            return goal;
+        }
+        if (holes != null)
+        {
+            foreach (Projectile pr in Main.projectile)
+                if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft < 150) Planner.AddProjectile(pr, 125f);
+            if (holes.GoalX(p, boss) is float hx)
+            {
+                goal.X = hx;
+                goal.Tol = 8f;
+                goal.WX = 1f;
+                goal.MinX = Math.Min(goal.MinX, hx - 240f);
+                goal.MaxX = Math.Max(goal.MaxX, hx + 240f);
                 aim = LeadAt(p, boss);
                 return goal;
             }
@@ -424,8 +470,10 @@ public sealed class Skeletron : PilotPlan
     {
         foreach (Projectile pr in Main.projectile)
         {
-            if (!pr.active || pr.type != ProjectileID.Grenade || pr.owner != p.whoAmI || pr.velocity.Y < 0f) continue;
-            if (pr.velocity.Length() < 1f)
+            if (!pr.active || pr.type != ProjectileID.Grenade || pr.owner != p.whoAmI || pr.velocity.Y < 0f && pr.timeLeft > 45) continue;
+            if (pr.timeLeft <= 45)
+                Planner.AddProjectile(pr, 70f, 0.2f, 0, 16f);
+            else if (pr.velocity.Length() < 1f)
                 Planner.AddProjectile(pr, 58f);
             else
                 Planner.AddProjectile(pr, 58f, 0.2f, 0, 16f);

@@ -19,9 +19,12 @@ def main():
     ap.add_argument("--skeletron", type=int, default=30)
     ap.add_argument("--tactic")
     ap.add_argument("--pit", type=int, default=0, help="rows of shaft for Skeletron's pit volleys (0: none)")
+    ap.add_argument("--gap", type=int, default=0, help="with --pit: stands with a pile hole this many columns either side (Bosses.SkeletronHoles)")
     ap.add_argument("--kit", help="harness only: a harness_kit target after k_go, e.g. dyn40 (the Skeletron bench)")
+    ap.add_argument("--attempts", default="", help="step=n,... retries per step")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    tries = {k: int(v) for k, v in (t.split("=") for t in a.attempts.split(",") if t)}
     r = json.load(open(a.src))
     r["flags"]["no_bed"] = True
     r["flags"]["chain_first"] = a.rim
@@ -37,6 +40,8 @@ def main():
             s["count"] = a.sticks
         if s["name"] == "hl_house":
             s.pop("items", None)
+        if s["name"] in tries:
+            s["attempts"] = tries[s["name"]]
         if a.tactic and s["name"] == "k_fight":
             s["tactic"] = a.tactic
         seg.append(s)
@@ -47,7 +52,7 @@ def main():
             if a.kit:
                 seg.append({"name": "k_hkit", "type": "harness_kit", "target": a.kit, "count": 0})
             if a.pit:
-                seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "max_seconds": 360, "optional": True, "attempts": 1,
+                seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "target": str(a.gap) if a.gap else None, "max_seconds": 360, "optional": True, "attempts": 1,
                             "_why": "the shaft Skeletron's volleys drop into (Bosses.SkeletronPit): the WR's ledge turned upside down"})
         if s["name"] == "k_home" and a.skeletron:
             seg.append({"name": "k_sticks", "type": "buy_dynamite", "count": a.skeletron, "sell": ["auto"], "max_seconds": 240, "optional": True, "attempts": 1,
