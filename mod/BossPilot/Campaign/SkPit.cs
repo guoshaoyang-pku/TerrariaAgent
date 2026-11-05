@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -11,13 +12,22 @@ namespace BossPilot.Campaign;
 /// outside the dungeon on the side of the world's center. Route type "sk_pit" (count = depth). A Bomb or pick job a runner does in
 /// seconds; kept in HouseTask.Planned, so a reload knows it.
 /// </summary>
-internal sealed class SkPitTask(int depth) : Step
+internal sealed class SkPitTask(int depth, int count = 3) : Step
 {
     private const string Key = "sk_pit";
+    private const int Spacing = 24;
     private enum Phase { Walk, Dig, Out }
 
-    public static Point? Pit => HouseTask.Planned.TryGetValue(Key, out int[] v) && v is { Length: 3 } ? new Point(v[0], v[1]) : null;
-    private static int Depth => HouseTask.Planned.TryGetValue(Key, out int[] v) && v is { Length: 3 } ? v[2] : 0;
+    /// <summary>The finished shafts in digging order, kept across checkpoints.</summary>
+    public static List<Point> Pits
+    {
+        get
+        {
+            var l = new List<Point>();
+            for (int i = 0; HouseTask.Planned.TryGetValue(Key + i, out int[] v) && v is { Length: 3 }; i++) l.Add(new Point(v[0], v[1]));
+            return l;
+        }
+    }
 
     private Phase phase;
     private int x, rim, phaseTicks, mined, climbs;
@@ -43,10 +53,11 @@ internal sealed class SkPitTask(int depth) : Step
     private bool Find(Point from)
     {
         int dir = from.X < Main.maxTilesX / 2 ? 1 : -1;
-        for (int d = 25; d < 220; d++)
+        List<Point> dug = Pits;
+        for (int d = 25; d < 260; d++)
         {
             int c = from.X + dir * d, s = Surface(c);
-            if (s < 0) continue;
+            if (s < 0 || dug.Exists(q => Math.Abs(q.X - c) < Spacing)) continue;
             bool ok = true;
             for (int k = -9; k <= 10 && ok; k++)
                 ok = Surface(c + k) is int e && e >= 0 && Math.Abs(e - s) <= 3;
@@ -61,27 +72,30 @@ internal sealed class SkPitTask(int depth) : Step
 
     public override void Start(Player p)
     {
-        if (Pit is Point held && Depth > 0)
+        if (Pits.Count >= count)
         {
-            int open = 0;
-            for (int y = held.Y; y < held.Y + Depth; y++) if (!Navigator.SolidTile(held.X, y)) open++;
-            if (open >= Depth - 3)
-            {
-                Result = "success";
-                note = "dug already";
-                return;
-            }
+            Result = "success";
+            note = "dug already";
+            return;
         }
+        Next(p);
+    }
+
+    private void Next(Player p)
+    {
         NPC man = Array.Find(Main.npc, n => n.active && n.type == NPCID.OldMan);
         Point from = man != null ? new Point((int)(man.Center.X / 16f), (int)(man.Center.Y / 16f)) : new Point(Main.dungeonX, Main.dungeonY);
         if (!Find(from))
         {
-            Result = "fail: no level ground for the pit";
+            Result = Pits.Count > 0 ? "success" : "fail: no level ground for the pit";
+            note += $", {Pits.Count} of {count} (no more level ground)";
             return;
         }
-        note = $"pit {x},{rim} from {from.X},{from.Y}";
-        Nav.Log?.Invoke("sk_pit: " + note);
+        note += $" pit {x},{rim}";
+        Nav.Log?.Invoke("sk_pit:" + note);
         Nav.SetGoal(new BoxGoal(x, rim - 1, x + 1, rim - 1));
+        phase = Phase.Walk;
+        phaseTicks = 0;
     }
 
     public override void Control(Player p)
@@ -103,13 +117,13 @@ internal sealed class SkPitTask(int depth) : Step
                 p.controlLeft = mid < -3f;
                 for (int y = rim; y < rim + depth; y++)
                     foreach (int c in new[] { x, x + 1 })
-                        if (Navigator.SolidTile(c, y))
+                        if (Main.tile[c, y].HasTile && Main.tileSolid[Main.tile[c, y].TileType])
                         {
                             UseAt(p, Kit.PickSlot, new Point(c, y));
                             if (phaseTicks > 7200) Result = $"fail: digging took two minutes, at {c},{y} tile {Main.tile[c, y].TileType}, pilot {p.Center / 16f}";
                             return;
                         }
-                HouseTask.Planned[Key] = [x, rim, depth];
+                HouseTask.Planned[Key + Pits.Count] = [x, rim, depth];
                 Next(Phase.Out);
                 return;
             case Phase.Out:
@@ -119,8 +133,9 @@ internal sealed class SkPitTask(int depth) : Step
                 p.controlRight = above || p.Center.X / 16f > x + 3;
                 if (grounded && p.Center.X / 16f > x + 3)
                 {
-                    Result = "success";
-                    note += $", dug in {Tick / 60} s, out in {phaseTicks} ticks";
+                    note += $", out at {Tick / 60} s;";
+                    if (Pits.Count >= count) Result = "success";
+                    else Next(p);
                 }
                 else if (phaseTicks > 300)
                 {

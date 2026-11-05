@@ -15,24 +15,25 @@ namespace BossPilot.Bosses;
 /// The WR's Skeletron trick without his ledge (tactic "sk:...,pit<n>"). He throws sticks on a brick parapet 16 rows up and drops
 /// to the floor, so the head, which hovers with its center ~220 px over the pilot's, sits in the pile when the 5 s fuses end. The
 /// climb was what failed (claude/wr-survive rounds 1-4: 0-4/20). Here the ground is the ledge: the pilot throws on the surface beside
-/// a shaft dug before the summon (SkPitTask) and drops in. Numbers: a stick's 250 px box reaches the head's center from 176 px and the
-/// pilot's from 146 px down or 135 px across, while the head comes down after the pilot at 0.02 px/tick² (~130 ticks for 224 px). Each
-/// blast drops the next stick ~6 rows (p2), so a pile of 3 goes off at 0, 6 and 12 rows: 7 columns from a shaft of 21 rows the head (center
-/// ~8 rows down, over the shaft) is in all three boxes and the pilot in none. 10 columns out the head stayed out of reach (p3).
-/// Out again on a jump and the bottle (~22 rows). One volley a hover; the spin belongs to the plan (kite, bow).
+/// a shaft dug before the summon (SkPitTask) and drops in. A stick's 250 px box reaches the head's center from 11 rows down and 10 columns
+/// across, the pilot from 9 rows and 8. Each blast drops the next stick of a pile ~6 rows and a stick thrown across rolls 13-45 tiles
+/// (p2), so a volley is n/2 sticks straight down at 5 columns each side of the shaft: going off at 0 and 6 rows they stay 10+ rows over
+/// the pilot at the foot of a 16-row shaft, with the head (center ~2 rows down, over the shaft) in every box. One pile 9 columns out
+/// missed by a row or two (p6). The pits are spent: a volley's holes take the next pile out of reach, so each volley has its own shaft.
+/// Out on a jump and the bottle. One volley a hover; the spin belongs to the plan (kite, bow).
 /// </summary>
 internal sealed class SkeletronPit(int volley)
 {
-    private enum State { Free, Throw, Drop, Wait, Climb }
+    private enum State { Free, Throw, Cross, Drop, Wait, Climb }
 
     /// <summary>Hover clock (ai[2], 0..800) after which no volley starts: throws, drop and fuse must end before the spin.</summary>
-    private const int LastStart = 400, Stand = 7;
+    private const int LastStart = 380, Stand = 5;
 
     private State state;
-    private int side = 1, t, thrown, slot = -1, held, before, fuseEnd, volleys, clock;
+    private int side = 1, t, thrown, slot = -1, held, before, fuseEnd, volleys, clock, pile;
     public int Volleys => volleys;
 
-    private static Point? Pit => Campaign.SkPitTask.Pit;
+    private Point? Pit => volleys < Campaign.SkPitTask.Pits.Count ? Campaign.SkPitTask.Pits[volleys] : Campaign.SkPitTask.Pits.Count > 0 && state != State.Free ? Campaign.SkPitTask.Pits[^1] : null;
 
     private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
 
@@ -69,6 +70,7 @@ internal sealed class SkeletronPit(int volley)
                 else if (!spin && head.ai[2] <= LastStart && Math.Abs(head.Center.X - p.Center.X) < 112f && Sticks(p) > 0 && Navigator.Grounded(p) && Math.Abs(p.Center.X - (CenterX(pit) + side * Stand * 16f)) < 20f)
                 {
                     thrown = 0;
+                    pile = 0;
                     held = Sticks(p);
                     before = p.selectedItem;
                     Set(State.Throw);
@@ -78,11 +80,16 @@ internal sealed class SkeletronPit(int volley)
             case State.Throw:
                 Stop(p);
                 thrown = held - Sticks(p);
+                if (pile == 0 && thrown >= (volley + 1) / 2 && Sticks(p) > 0 && !spin)
+                {
+                    pile = 1;
+                    side = -side;
+                    Set(State.Cross);
+                    return;
+                }
                 if (thrown >= volley || Sticks(p) == 0 || spin || t > volley * 60 + 30)
                 {
-                    fuseEnd = clock + StickSim.Fuse - (thrown > 0 ? 0 : StickSim.Fuse);
-                    volleys++;
-                    side = -side;
+                    fuseEnd = clock + StickSim.Fuse;
                     Set(State.Drop);
                     return;
                 }
@@ -92,6 +99,16 @@ internal sealed class SkeletronPit(int volley)
                 // Straight down: a stick thrown across rolls on for 13-45 tiles (p2: every one of a volley ended at one low spot).
                 FightContext.Aim(StickSim.AimPoint(p.Center, MathHelper.PiOver2));
                 p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
+                return;
+            case State.Cross:
+                // Over the shaft on a hop, to the stand on its far side.
+                float to = CenterX(pit) + side * Stand * 16f - p.Center.X;
+                p.controlUseItem = false;
+                p.controlRight = to > 6f;
+                p.controlLeft = to < -6f;
+                p.controlJump = Math.Abs(dx) < 56f && Math.Abs(dx) > 16f && Navigator.Grounded(p) || p.jump > 0;
+                if (Math.Abs(to) <= 12f && Navigator.Grounded(p)) Set(State.Throw);
+                else if (inShaft || t > 150) Set(State.Drop);
                 return;
             case State.Drop:
                 p.controlJump = false;
@@ -104,7 +121,11 @@ internal sealed class SkeletronPit(int volley)
             case State.Wait:
                 // Still at the foot; the plan's bow may go on shooting up at the head.
                 p.controlLeft = p.controlRight = p.controlJump = false;
-                if (clock > fuseEnd + 12 + volley * 40 || spin) Set(State.Climb);
+                if (clock > fuseEnd + 12 + volley * 40 || spin)
+                {
+                    volleys++;
+                    Set(State.Climb);
+                }
                 return;
             case State.Climb:
                 bool grounded = Navigator.Grounded(p);
@@ -113,6 +134,8 @@ internal sealed class SkeletronPit(int volley)
                 p.controlRight = above && side > 0;
                 p.controlLeft = above && side < 0;
                 if (above && grounded || t > 240) Set(State.Free);
+                // Back at the foot with the climb spent: the plan's Escape is off here, so a second try.
+                else if (grounded && t > 60 && !above) t = 0;
                 return;
         }
     }

@@ -1750,6 +1750,8 @@ public sealed class CampaignRunner
             case "sand_reseal_test":
                 // Harness only: the kernel test of the WR's sand reseal (SandResealTest; count = the shaft's height).
                 return new SandResealTest(s.Count != 0 ? s.Count : 10);
+            case "shaft_feed":
+                return new ShaftFeedTask(s.Item != null ? Bag.Id(s.Item) : ItemID.Dynamite, s.Count > 1 ? s.Count : 240, (int)(s.X ?? 0));
             case "sk_pit":
                 return new SkPitTask(s.Count > 1 ? s.Count : 14);
             case "harness_kit":

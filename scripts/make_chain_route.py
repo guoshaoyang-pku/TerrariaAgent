@@ -25,6 +25,8 @@ def main():
     r = json.load(open(a.src))
     r["flags"]["no_bed"] = True
     r["flags"]["chain_first"] = a.rim
+    # Life Crystals are no longer urgent (user, 2026-11-05): no detour for them; life at each fight stays in the rows.
+    r["flags"]["shaft_crystals"] = False
     # No rim: the pick digs and every stick stays for Skeletron and the Wall (g1: 11/14 hl_row by pick against 7/13 by rim feed).
     r["flags"]["pick_shaft"] = not a.rim
     seg = []
@@ -45,7 +47,7 @@ def main():
             if a.kit:
                 seg.append({"name": "k_hkit", "type": "harness_kit", "target": a.kit, "count": 0})
             if a.pit:
-                seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "max_seconds": 180, "optional": True, "attempts": 1,
+                seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "max_seconds": 360, "optional": True, "attempts": 1,
                             "_why": "the shaft Skeletron's volleys drop into (Bosses.SkeletronPit): the WR's ledge turned upside down"})
         if s["name"] == "k_home":
             seg.append({"name": "k_sticks", "type": "buy_dynamite", "count": a.skeletron, "sell": ["auto"], "max_seconds": 240, "optional": True, "attempts": 1,
