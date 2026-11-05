@@ -1,0 +1,59 @@
+# Skeletron across runs: does "dig 2 holes, stuff in Dynamite" hold? (48:12 at 1080p60, 43:01 at 360p30)
+
+Frames in `multi_run_frames/`. Confidence tags as in `procedure.md`: **[high]** HUD/overlay numbers, **[med]** clear frame, **[low]** guess or low resolution.
+
+## 1. Verdict on the user's description
+| Claim | 48:12 (Sn0wMak3r, v1.4.4.9, 1080p) | 43:01 (Sh00g7, v1.4.4.9, 360p) |
+|---|---|---|
+| He digs two holes | **No.** The only tile edit is one Dirt Block placed and mined at 805.5-807 (count 1720 -> 1719 -> 1720); no pit appears in 786-815 (9 sheets, 1 s steps) **[high]** | **Not seen.** No excavation in 529-549; resolution cannot rule out a 1-tile notch **[low]** |
+| Sticks are put into holes | **No.** Sticks are thrown (LMB held) and lie on a brick parapet or on the floor **[high]** | Sticks lie in a row on the dungeon floor (sparks at 544.5-548) **[med]** |
+| Huge damage from stacked blasts | **Yes.** 18 Dynamite + 3 Grenades take 4400 HP in 28 s; 210-275 per stick **[high]** | **Yes.** About 35 s, bar 138 px = 4400 **[med]** |
+| Head is led over the pile | **Yes.** It tracks the player and is parked above the pile **[high]** | **Yes**, it chases along the corridor over the trail **[med]** |
+
+So the "stick pile + head parked over it" half matches both runs. The holes half is not in 48:12 and cannot be confirmed in 43:01. It may be a feature of the 46:32 grass-slope run (1.4.5.8, `analysis.md` s.8: ~14 sticks in 16 s), which needs the 1080p download. **Do not build hole-digging into the script until a run shows it.**
+
+## 2. Run notes
+### 48:12 (see `procedure.md` for the second-by-second version)
+- Summon 786.2 at the Old Man, entrance corridor of a pink dungeon (east face); 3 Grenades point blank, then hook to a 4-tile parapet 16 tiles up / 14 right.
+- Volley 1 from the parapet 791.2-794.8: 6 sticks into the parapet area, then S drop to the floor. Blasts land 796-800 on the head parked over the pile (HP 3915 -> 2688).
+- Volley 2 retreating left 797.5-802.9 (8 sticks), then hook + dirt-block foothold on the dungeon's west outer wall (x -56, y -10), volley 3 from there 807.6-809.9 (4 sticks), S drop at 809.97, last blasts 812.8-814.5. Kill ~814.5; 28 s; life 146 -> 16 of 180 (potion at 814.22).
+- Blast sizes 213-275 each; grenades 98/58/116.
+
+### 43:01 (360p, 30 fps; boss-bar width from red pixels, 138 px = 4400)
+| t (video s) | Event | Bar HP (approx) |
+|---|---|---|
+| 529.5 | Old Man says "cannot be summoned in daylight"; second try after it turns night | - |
+| 530.7-531.5 | summon at the dungeon-entrance roof; first sticks at once ("50, 59, 62" grenade-sized hits at 531.5) | 4400 |
+| 531.5-540 | head hovers at the player's level above the roof; 5 sticks/grenades thrown, no big hit | 4400 -> 4300 |
+| 540.5-543.5 | 3 stick blasts on the head, 265-ish each, player at the roof edge then dropped to the lower floor | 4400 -> ~3350 |
+| 543.5-548 | player runs left along the dungeon floor, sticks laid in a row; head chases, 265 hit at 546 | ~3350 -> 2550 |
+| 549-556 | player enters a shaft and keeps throwing; bar 59 -> 48 px | ~1880 -> 1530 |
+| 557-560 | blasts take it 42 -> 10 px | ~1340 -> 320 |
+| 565-566 | last hit, bar empty at 567 | 0 |
+Kill ~566, i.e. about 35 s after the summon, "Skeletron has been defeated" at 573 **[med]**. Run timer there is 9:14, the earlier of the two runs by 4 min (Sh00g7 skips the hell trip first; seeded world).
+
+## 3. What is common to both
+1. Fight at night, **outside the dungeon door** next to the Old Man, on a brick floor 1 tile thick with a few tiles of cover.
+2. Open with Grenades, then **only Dynamite**; no melee, no ranged weapon.
+3. **Mash/hold LMB** so sticks pile up near the player, then **leave** (drop or run) so the head follows over the pile 5 s later. The head's bite lands 16-33 per hit; no healing until near death.
+4. **Retreat in a line along the dungeon corridor**, laying new sticks on the floor, because the head follows at the player's speed and passes over the earlier sticks.
+5. Total about 18-20 sticks, 28-35 s.
+
+## 4. Run-specific
+- 48:12: the volleys come from three perches (parapet at +14,-16, floor, west outer wall at -56,-10) reached with the grappling hook and one dirt block; 180 life; potion at the end.
+- 43:01: no big climb is visible; the player stays on the floor and moves left along the dungeon corridor (low res); the head is much slower to arrive (5 hits in 9 s without big damage) because the first throws land before the head is over the pile.
+
+## 5. One common script (start at the Old Man, night, max life >= 140)
+Tile units: x right, y down, origin = the player at the Old Man; ticks 60/s. **[med]** unless noted; do not trust numbers below the 0.5 s grain.
+1. **t0 (summon)**: RMB the Old Man; select Grenade (slot 1). **t0+0.5 s**: LMB x3 at the head (3 grenades, ~0.13 s apart), walk right toward the pit.
+2. **t0+2.5 s**: switch to Dynamite (slot 8, key V). Reach a perch 12-16 tiles above and 10-14 right (hook/rope or a platform stair) before t0+5 s. Do not throw until standing.
+3. **Volley 1, t0+5 s .. t0+8.6 s**: hold LMB for 3.6 s while standing still; aim at the tile the head will occupy, i.e. 0-3 tiles above the player (6 sticks leave the hand at ~0.6 s intervals; the rest of the presses are swallowed by item delay).
+4. **t0+8.6 s**: leave the perch (S or drop ~16-18 tiles to the floor), do not throw. The first fuses (thrown at t0+5) explode at t0+10 on the head parked over the pile.
+5. **Volley 2, t0+11 s .. t0+16.7 s**: walk left along the floor while holding LMB (8 sticks over 5.4 s), 30-50 tiles. Keep moving; the head trails behind and flies over the sticks.
+6. **t0+17 s .. t0+21 s**: reposition up 10 tiles (hook, one placed block) to a perch on the left; 4 s with no throw.
+7. **Volley 3, t0+21.4 s .. t0+23.7 s**: 4 sticks from the new perch; at t0+23.7 drop 12 tiles.
+8. **t0+24.5 .. t0+28.5 s**: wait; last fuses blast. Heal only at life <= ~20 (heal key). Skeletron dies at t0+28 s.
+Reactions: if the head is more than 20 tiles from the pile at the time the blasts land, stop throwing and walk toward it (do not add sticks while it is away); if life < 40, heal and keep moving; if sticks run out (stack < 4), stop and finish with a grenade.
+
+## 6. Download list (nothing downloaded; needs approval)
+Sent in chat: 46:32 (nQH2wRw3Mds, 750-850 s, ~41 MB), 51:46 (nshgRFlluOQ, 770-850 s, ~30 MB), 52:42 (Foh1i_GIdks, 770-870 s, ~32 MB), 52:35 (qNuIXE5yADE, 750-880 s, ~51 MB), 51:45 YXzhu (BV1eyei6mEmr, 750-880 s, ~30 MB), all 1080p H.264.
