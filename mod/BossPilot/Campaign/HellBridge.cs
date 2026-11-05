@@ -1325,7 +1325,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
             return true;
         }
         // Out of breath in water that got in: swim up instead of digging on.
-        if (p.wet && !p.lavaWet && p.breath < p.breathMax / 2)
+        if (p.wet && !p.lavaWet && p.breath < p.breathMax / 8)
         {
             p.controlJump = true;
             return true;

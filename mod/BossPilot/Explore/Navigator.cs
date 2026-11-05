@@ -238,6 +238,7 @@ internal sealed class Navigator
 
         if (FallReflex(p, grounded)) return;
         if (SuffocationReflex(p)) return;
+        if (PlugReflex(p)) return;
         if (DrownReflex(p)) return;
         if (WebReflex(p)) return;
         if (PlateReflex(p)) return;
@@ -538,6 +539,30 @@ internal sealed class Navigator
         return false;
     }
 
+    /// <summary>
+    /// Digging down with water over the head: a column of water follows the pick, and without flippers a body cannot swim
+    /// out of more than a jump's height of it (seed 1088 at 2049,345, real game only: the headless server's water stays
+    /// behind). Blocks over the head cut the column; what is left drains into the next cells dug.
+    /// </summary>
+    private bool PlugReflex(Player p)
+    {
+        if (Mode != "mine" && Mode != "plug" || !p.wet || p.lavaWet || p.breath > p.breathMax * 3 / 4) return false;
+        int block = Campaign.Bag.FindBlock(p);
+        if (block < 0) return false;
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), row = (int)(p.position.Y / 16f) - 1;
+        for (int x = x0; x <= x1; x++)
+        {
+            Tile t = Main.tile[x, row];
+            if (t.HasTile || t.LiquidAmount == 0) continue;
+            if (p.itemAnimation == 0) p.selectedItem = block;
+            Aim(new Point(x, row));
+            p.controlUseItem = p.selectedItem == block;
+            Mode = "plug";
+            return true;
+        }
+        return false;
+    }
+
     private int drownTicks, drownDir, drownBreath;
     private Point? drownAir;
 
@@ -552,7 +577,9 @@ internal sealed class Navigator
     /// </summary>
     private bool DrownReflex(Player p)
     {
-        if (!p.wet || p.lavaWet || p.breath > p.breathMax / 2) { drownTicks = 0; return false; }
+        // Digging on beats swimming while the breath lasts: a shaft that cut a pond's edge fills, and in the real game the
+        // water keeps up with the pick (seed 1088 at 2049,337: five drownings bobbing under the surface, a cave 7 rows down).
+        if (!p.wet || p.lavaWet || p.breath > p.breathMax / (Mode == "mine" ? 8 : 2)) { drownTicks = 0; return false; }
         Point head = new((int)(p.Center.X / 16f), (int)((p.position.Y + 6f) / 16f));
         if (drownTicks % 90 == 0)
         {
