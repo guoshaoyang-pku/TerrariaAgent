@@ -93,6 +93,14 @@ internal sealed class SkPitTask(int depth, int count = 3, int gap = 0, bool bric
     private bool FindLip(Point from)
     {
         static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
+        // The ground around the Old Man, a row per line (B brick, d diggable, x other solid, . air), for the lip's siting.
+        for (int y = from.Y - 8; y <= from.Y + 8; y++)
+        {
+            var row = new System.Text.StringBuilder();
+            for (int c = from.X - 40; c <= from.X + 40; c++)
+                row.Append(Brick(c, y) ? 'B' : Navigator.SolidTile(c, y) ? (Diggable(c, y) ? 'd' : 'x') : '.');
+            Nav.Log?.Invoke($"sk_pit lip map {y}: {row}");
+        }
         for (int d = 0; d <= 60; d++)
             foreach (int sgn in new[] { 1, -1 })
             {
