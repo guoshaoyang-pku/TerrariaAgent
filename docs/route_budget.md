@@ -244,6 +244,23 @@ clock 560-680, then 9-10 columns aside: 7/7 in box, none on the pilot. No climb,
 Falls (55 to 17) and own blasts (31 to 14) came down; the head now does the killing (132 deaths in fo). Holding the pilot near the pile keeps the head in the box and on the pilot: that is the trade-off still open.
 Each hit ~260, as in the spin at defense 0. g6 (`chain_c`, gfin15, Guide wait spanning the next day), 29 of 30 runs read: 3/30 complete, product 11.8%; hl_row 18/28, summon 5/9, Wall 3/5. Within noise of 7/90.
 
+**Floor with touches in the rollout (fp5/6).** The rollout with head touches costed (26 each) picked: 5 at the feet from clock 560, 11 columns aside, across to the far side at a run
+as the spin starts, away after the last blast: 5/5 in box, no touch, against 1 hit and 8 touches for the old plan. In the game: 74/127 blasts in box (58%), no script kill; the head
+still touches ~300 times over the bench, mostly outside the volleys. The WR's 46:32 hits come in hover and chase, never in the spin (multi_run.md section 9), so the floor's spin window
+is not the WR's.
+
+**Bought sticks (bs, 14 g6 states from k_home, 30 sticks bought in-run).** 7 of 14 bought none or few: money (short 0.5-4.5 g) or under the Merchant's 50 silver. perch5 won 5
+(4 by Grenade last hit, best Dynamite 1,026), floor6 won 2 (best Dynamite 3,846). Explosive majority 0. The chain condition is not met.
+
+**hl_row (hr, 28 g6 checkpoints, with and without pillar_apron).** Rows done 15/28 and 16/28, 47 deaths each, 43-48 of them lava: the apron changes nothing. Attempts that start
+with a pillar succeed 5 times in 41 (34 deaths); those that continue a laid row do far better. The pillar up from the lava shore is the loss.
+
+**Recall.** g6's 3 "no recall item": 2 trashed theirs for room (now kept, Bag.Keep), 1 never had one. g7's 3: none trashed; 2 never had one, 1 spent its 3 on surface trips home
+(now one is held back while hl_home is ahead, HomeTask.Reserve). Guide not respawning (g6, 2 runs): dead by day, no town spawn for the rest of that day; cause not found.
+
+g7 (`chain_c`, gfin15, Guide wait over the next day, recall kept in the bag): 4/30 complete (3 by explosive last hit), product 16.7%; hl_row 16/27, summon 4/6, Wall 4/4.
+Pooled g3-g7: 14/150 (9%).
+
 Metrics from now on: explosive last hit, explosive majority (80% of Skeletron's damage), summon to kill. Complete runs: g3 5/30 last hit, 0 majority, 160 s median kill;
 g4 1/30 last hit, 0 majority, 174 s. WR ~28 s. g4 funnel: hl_row 13/24, hl_house 13/13, home 13/13, door 13/13, Skeletron 8/13, trip 2 8/8, summon 4/8, Wall 1/4, product 4.2%.
 g4 is down on g3 from hl_row on, a step the g4 changes barely touch; cause not established.
