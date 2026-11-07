@@ -647,6 +647,7 @@ public sealed class CampaignRunner
         Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
+        HellBridgeTask.MaxPillar = job.Flags.GetValueOrDefault("no_pillar") ? 0 : 12;
         // One Recall Potion kept for hl_home while it is ahead (no bed in hell).
         HomeTask.Reserve = job.Flags.GetValueOrDefault("no_bed") && segIndex < job.Segments.FindIndex(q => q.Name == "hl_home") ? 1 : 0;
         if (rescue != null)
@@ -1400,7 +1401,7 @@ public sealed class CampaignRunner
                 // A route step whose tool has not landed yet: logged and passed over (target: what it will do).
                 return new StubStep(s.Label, s.Target);
             case "wof_site":
-                WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_0") ? 0 : job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
                 WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 WofSiteTask.MaxRise = job.Flags.GetValueOrDefault("bridge_rise") ? 25 : 3;
                 WofSiteTask.Profile = job.Flags.GetValueOrDefault("hell_profile");
@@ -1419,7 +1420,7 @@ public sealed class CampaignRunner
                 // The Lava Bucket filled before the pour (the WR's bucket comes full: one pour on the Guide in the box).
                 return new LavaFillTask(() => hellRow ?? WofRow.Last);
             case "dig_row":
-                WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_0") ? 0 : job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
                 WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 WofSiteTask.MaxRise = job.Flags.GetValueOrDefault("bridge_rise") ? 25 : 3;
                 // hl_dig: landed off w_shaft's column (the navigating hellevator: bs2, 4-118 columns off on 12 of 18), the plan
@@ -1444,7 +1445,7 @@ public sealed class CampaignRunner
                 }
                 return new DigToRowTask(() => hellRow ?? WofRow.Last, s.Target == "hell");
             case "wof_row":
-                WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+                WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_0") ? 0 : job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
                 WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 WofSiteTask.MaxRise = job.Flags.GetValueOrDefault("bridge_rise") ? 25 : 3;
                 HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
@@ -1655,7 +1656,7 @@ public sealed class CampaignRunner
                 HellHouseTask.KitOnSurface = job.Flags.GetValueOrDefault("hell_kit_surface");
                 HellHouseTask.BoxAtLanding = job.Flags.GetValueOrDefault("box_at_landing");
             HellHouseTask.RunwayCenter = job.Flags.GetValueOrDefault("runway_center");
-            WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
+            WofSiteTask.MaxDescent = job.Flags.GetValueOrDefault("descent_0") ? 0 : job.Flags.GetValueOrDefault("descent_10") ? 10 : job.Flags.GetValueOrDefault("descent_20") ? 20 : job.Flags.GetValueOrDefault("descent_30") ? 30 : 60;
                 WofSiteTask.Roof = job.Flags.GetValueOrDefault("bridge_roof");
                 WofSiteTask.MaxRise = job.Flags.GetValueOrDefault("bridge_rise") ? 25 : 3;
             HellBridgeTask.FastLay = job.Flags.GetValueOrDefault("fast_lay");
@@ -1758,7 +1759,7 @@ public sealed class CampaignRunner
             case "shaft_feed":
                 return new ShaftFeedTask(s.Item != null ? Bag.Id(s.Item) : ItemID.Dynamite, s.Count > 1 ? s.Count : 240, (int)(s.X ?? 0));
             case "sk_pit":
-                return new SkPitTask(s.Count > 1 ? s.Count : 14, s.Target == null ? 3 : 2, s.Target != null ? int.Parse(s.Target) : 0);
+                return new SkPitTask(s.Count > 1 ? s.Count : 14, s.Target == null ? 3 : s.Target == "brick" ? 1 : 2, s.Target is null or "brick" ? 0 : int.Parse(s.Target), s.Target == "brick");
             case "harness_kit":
                 return new HarnessKitTask(s.Count, s.Target ?? "current");
             case "fill_pits":

@@ -12,7 +12,7 @@ namespace BossPilot.Campaign;
 /// outside the dungeon on the side of the world's center. Route type "sk_pit" (count = depth). A Bomb or pick job a runner does in
 /// seconds; kept in HouseTask.Planned, so a reload knows it.
 /// </summary>
-internal sealed class SkPitTask(int depth, int count = 3, int gap = 0) : Step
+internal sealed class SkPitTask(int depth, int count = 3, int gap = 0, bool brick = false) : Step
 {
     private const string Key = "sk_pit";
     private const int Spacing = 24, HoleDepth = 2;
@@ -37,6 +37,11 @@ internal sealed class SkPitTask(int depth, int count = 3, int gap = 0) : Step
     private readonly Queue<Point> holes = new();
     private string note;
 
+    private static bool Brick(int x, int y) => Main.tile[x, y].HasTile && Main.tileDungeon[Main.tile[x, y].TileType];
+
+    /// <summary>The side of a brick-lip shaft whose rim is dungeon brick (Bosses.SkeletronLip), 0 if neither.</summary>
+    public static int BrickSide(Point pit) => Brick(pit.X - 2, pit.Y) && Brick(pit.X - 3, pit.Y) ? -1 : Brick(pit.X + 3, pit.Y) && Brick(pit.X + 4, pit.Y) ? 1 : 0;
+
     private static int Surface(int c)
     {
         for (int y = 40; y < Main.worldSurface + 60; y++)
@@ -56,16 +61,18 @@ internal sealed class SkPitTask(int depth, int count = 3, int gap = 0) : Step
     /// <summary>The nearest site from the Old Man toward the center: level 9 columns either way, every cell of the shaft diggable.</summary>
     private bool Find(Point from)
     {
+        if (brick) return FindLip(from);
         int dir = from.X < Main.maxTilesX / 2 ? 1 : -1;
         List<Point> dug = Pits;
         int span = gap + 3, apart = gap > 0 ? 2 * gap + 6 : Spacing;
-        for (int d = 25; d < 260; d++)
+        for (int d = brick ? -60 : 25; d < (brick ? 60 : 260); d++)
         {
             int c = from.X + dir * d, s = Surface(c);
             if (s < 0 || dug.Exists(q => Math.Abs(q.X - c) < apart)) continue;
+            if (brick && BrickSide(new Point(c, s)) == 0) continue;
             bool ok = true;
-            for (int k = -Math.Max(9, span); k <= Math.Max(10, span) && ok; k++)
-                ok = Surface(c + k) is int e && e >= 0 && Math.Abs(e - s) <= 3;
+            for (int k = brick ? -1 : -Math.Max(9, span); k <= (brick ? 2 : Math.Max(10, span)) && ok; k++)
+                ok = Surface(c + k) is int e && e >= 0 && Math.Abs(e - s) <= (brick ? 0 : 3);
             for (int y = s; y < s + depth + 1 && ok; y++)
                 ok = Diggable(c - 1, y) && Diggable(c, y) && Diggable(c + 1, y) && Diggable(c + 2, y);
             if (!ok || !Navigator.SolidTile(c, s + depth) && !Navigator.SolidTile(c + 1, s + depth)) continue;
@@ -76,6 +83,35 @@ internal sealed class SkPitTask(int depth, int count = 3, int gap = 0) : Step
                 foreach (int side in new[] { -1, 1 }) holes.Enqueue(Hole(new Point(c, s), side, gap));
             return true;
         }
+        return false;
+    }
+
+    /// <summary>
+    /// Brick mode: a dirt shaft whose rim is level with a dungeon brick floor 2-3 columns off, on the Old Man's level (the topmost tile beside a dungeon
+    /// is its roof: lp5/lp6 found no site by Surface in 60 tries).
+    /// </summary>
+    private bool FindLip(Point from)
+    {
+        static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
+        for (int d = 0; d <= 60; d++)
+            foreach (int sgn in new[] { 1, -1 })
+            {
+                int c = from.X + sgn * d;
+                for (int f = from.Y - 6; f <= from.Y + 6; f++)
+                {
+                    if (f >= Main.worldSurface || !Air(c, f - 1) || !Air(c, f - 2) || !Air(c + 1, f - 1) || !Air(c + 1, f - 2)) continue;
+                    if (!Navigator.SolidTile(c, f) || !Navigator.SolidTile(c + 1, f)) continue;
+                    if (BrickSide(new Point(c, f)) == 0) continue;
+                    bool ok = true;
+                    for (int y = f; y < f + depth + 1 && ok; y++)
+                        ok = Diggable(c, y) && Diggable(c + 1, y);
+                    if (!ok || !Navigator.SolidTile(c, f + depth) && !Navigator.SolidTile(c + 1, f + depth)) continue;
+                    (x, rim) = (c, f);
+                    (standX, standRim) = (c, f);
+                    cut = depth;
+                    return true;
+                }
+            }
         return false;
     }
 

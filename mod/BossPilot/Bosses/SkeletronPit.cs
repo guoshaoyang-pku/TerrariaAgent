@@ -783,6 +783,115 @@ internal sealed class SkeletronFloor(int volley)
 }
 
 /// <summary>
+/// The user's two holes, on brick (tactic "sk:...,lip<n>"): a shaft dug in the dirt beside the dungeon's brick floor before the summon (SkPitTask, target "brick"), the pile on the
+/// brick at its lip, where no blast cuts (Projectile.CanExplodeTile), the pilot at the shaft's foot `depth` rows down: out of the pile's reach (9.2 rows), the hovering head
+/// (13.75 rows over the pilot) inside it (11 rows). The chase rollout's window (scratch chase.py: perch 14-18 rows, 7 of 8 in box, 2 touches) without a climb up: the climb is out
+/// of a shaft, straight up on the bottle. One volley a hover.
+/// </summary>
+internal sealed class SkeletronLip(int volley)
+{
+    private enum State { Walk, Throw, Drop, Wait, Climb }
+
+    private const int LastStart = 640;
+
+    private State state;
+    private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys;
+
+    private static Point? Pit => Campaign.SkPitTask.Pits.Count > 0 ? Campaign.SkPitTask.Pits[0] : null;
+
+    private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
+
+    public bool Holds(Player p) => Pit != null && Sticks(p) > 0;
+
+    private static float StandX(Point pit) => (pit.X + 1 + Campaign.SkPitTask.BrickSide(pit) * 2.5f) * 16f;
+
+    public float? GoalX(Player p, NPC head) => Pit is Point pit && Sticks(p) > 0 && state == State.Walk && head.ai[1] == 0f ? StandX(pit) : null;
+
+    public void After(Player p, NPC head)
+    {
+        clock++;
+        if (Pit is not Point pit || head == null || head.type != NPCID.SkeletronHead || Campaign.SkPitTask.BrickSide(pit) == 0) return;
+        t++;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && pr.timeLeft == 3)
+                Trace.Line($"hole blast at {pr.Center / 16f} {state} pilot d {(p.Center - pr.Center) / 16f} head d {(head.Center - pr.Center) / 16f} head hp {head.life} was {head.life} clock {head.ai[2]} spin {head.ai[1]} fight {clock}");
+        if (p.statLife <= 40 && p.potionDelay == 0 && !p.HasBuff(BuffID.PotionSickness)) p.QuickHeal();
+        if (state != State.Throw && p.HeldItem.type == ItemID.Dynamite)
+        {
+            p.controlUseItem = false;
+            if (p.itemAnimation == 0) p.selectedItem = before;
+        }
+        bool spin = head.ai[1] != 0f, grounded = Navigator.Grounded(p);
+        float mid = (pit.X + 1) * 16f, toStand = StandX(pit) - p.Center.X;
+        bool inShaft = Math.Abs(p.Center.X - mid) < 20f && p.Bottom.Y / 16f > pit.Y + 3f;
+        int side = Campaign.SkPitTask.BrickSide(pit);
+        switch (state)
+        {
+            case State.Walk:
+                if (inShaft) { Set(State.Climb); return; }
+                if (!spin && Sticks(p) > 0 && head.ai[2] <= LastStart && grounded && Math.Abs(toStand) < 10f && Math.Abs(head.Center.X - p.Center.X) < 200f)
+                {
+                    before = p.selectedItem;
+                    thrown = 0;
+                    held = Sticks(p);
+                    Trace.Line($"hole volley {volleys + 1}: pilot {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} fight {clock} life {p.statLife}");
+                    Set(State.Throw);
+                }
+                return;
+            case State.Throw:
+                Stop(p);
+                thrown = held - Sticks(p);
+                if (thrown >= volley || Sticks(p) == 0 || t > volley * 60 + 30)
+                {
+                    fuseEnd = clock + StickSim.Fuse - (thrown - 1) * 40;
+                    volleys++;
+                    Set(State.Drop);
+                    return;
+                }
+                if (slot < 0 || p.inventory[slot].type != ItemID.Dynamite) slot = Array.FindIndex(p.inventory, 0, 50, it => it.type == ItemID.Dynamite && it.stack > 0);
+                if (p.itemAnimation == 0 && slot >= 0) p.selectedItem = slot;
+                if (p.selectedItem != slot) return;
+                FightContext.Aim(StickSim.AimPoint(p.Center, MathHelper.PiOver2));
+                p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
+                return;
+            case State.Drop:
+                Stop(p);
+                p.controlRight = mid - p.Center.X > 3f;
+                p.controlLeft = mid - p.Center.X < -3f;
+                if (inShaft && grounded) Set(State.Wait);
+                else if (t > 120) Set(State.Walk);
+                return;
+            case State.Wait:
+                Stop(p);
+                if (clock > fuseEnd + volley * 40 + 12) Set(State.Climb);
+                return;
+            case State.Climb:
+                Stop(p);
+                p.controlJump = Bottles.Climb(grounded, p.jump, t % 3 == 0, Bottles.Used(p), Bottles.Of(p).Length);
+                bool above = p.Bottom.Y / 16f < pit.Y + 0.5f;
+                p.controlRight = above && side > 0;
+                p.controlLeft = above && side < 0;
+                if (above && grounded || t > 240) Set(State.Walk);
+                else if (grounded && t > 60 && !above) t = 0;
+                return;
+        }
+    }
+
+    private void Set(State s)
+    {
+        Trace.Line($"hole {state} -> {s} after {t} ticks, fight {clock}, thrown {thrown}, pilot {Main.LocalPlayer.Center / 16f} life {Main.LocalPlayer.statLife}");
+        state = s;
+        t = 0;
+    }
+
+    private static void Stop(Player p)
+    {
+        p.controlLeft = p.controlRight = p.controlJump = p.controlDown = false;
+        p.controlUseItem = false;
+    }
+}
+
+/// <summary>
 /// Skeletron by sticks with no terrain (tactic "sk:...,line<n>"). The hover head's center is 220 px over the pilot's and a stick's box reaches it
 /// from 176 px, so a stick on the ground misses the hovering head by 44 px. At the spin (hover clock 800) the head comes down at the pilot, so a
 /// stick thrown at clock 530-640 goes off with the head 30-140 ticks into its dive. The line is n sticks straight down, 8 columns apart (a blast

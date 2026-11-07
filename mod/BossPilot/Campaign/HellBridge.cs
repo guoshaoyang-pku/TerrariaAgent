@@ -170,7 +170,7 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
                 // on the bottom of the ceiling up to 40 rows above it (a rope down to the row, open air under
                 // it all the way).
                 int floor = -1;
-                for (int y = r; y <= r + 12 && floor < 0; y++)
+                for (int y = r; y <= r + MaxPillar && floor < 0; y++)
                     if (Hard(x, y) && Hard(x + 1, y)) floor = y;
                 if (floor < 0)
                     for (int y = r - 1; y >= r - 40 && floor < 0; y--)
@@ -747,6 +747,10 @@ internal sealed class HellBridgeTask(int length, RowPlan known, int pastCenter =
     private int pillarX = -1, pillarFloor, pillarTicks, standRow, leaveTicks, exitTries;
     /// <summary>Route flag climb_at_landing (set by the runner): PillarUp straight up from the pilot's feet (within 2 columns).</summary>
     public static bool ClimbAtLanding;
+    /// <summary>Route flag no_pillar (set by the runner): a pier only on ground at the row's height or under a ceiling (a rope down), never on ground under it.
+    /// The pillar up from the floor started 41 of g6's hl_row attempts on 28 checkpoints and finished 5 (34 deaths, most in lava).</summary>
+    public static int MaxPillar = 12;
+
     /// <summary>Route flag pillar_apron (set by the runner): the lava at the pillar's foot covered before the climb.</summary>
     public static bool PillarApron;
     private bool apronDone;

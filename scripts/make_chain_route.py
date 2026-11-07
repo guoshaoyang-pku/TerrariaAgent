@@ -52,7 +52,7 @@ def main():
             if a.kit:
                 seg.append({"name": "k_hkit", "type": "harness_kit", "target": a.kit, "count": 0})
             if a.pit:
-                seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "target": str(a.gap) if a.gap else None, "max_seconds": 360, "optional": True, "attempts": 1,
+                seg.append({"name": "k_pit", "type": "sk_pit", "count": a.pit, "target": "brick" if a.gap < 0 else str(a.gap) if a.gap else None, "max_seconds": 360, "optional": True, "attempts": 1,
                             "_why": "the shaft Skeletron's volleys drop into (Bosses.SkeletronPit): the WR's ledge turned upside down"})
         if s["name"] == "k_home" and a.skeletron:
             seg.append({"name": "k_sticks", "type": "buy_dynamite", "count": a.skeletron, "sell": ["auto"], "max_seconds": 240, "optional": True, "attempts": 1,
