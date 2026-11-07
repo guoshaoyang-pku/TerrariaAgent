@@ -153,6 +153,8 @@ def main():
     ap.add_argument("--to-tick", type=int, help="stop at this game tick")
     ap.add_argument("--timeline", help="write the marks as JSON lines: game seconds, video seconds, text")
     ap.add_argument("--marks", action="store_true", help="list marks and exit")
+    ap.add_argument("--clock-offset", type=int, default=0, help="ticks added to the clock shown (a recording's ticks start at its process)")
+    ap.add_argument("--label", default="", help="text at the start of the status line")
     ap.add_argument("--codec", choices=["h265", "h264"], default="h265")
     ap.add_argument("--crf", type=int, default=30)
     a = ap.parse_args()
@@ -254,11 +256,11 @@ def main():
             px, py = at(0, 0)
             box(img, px, py, 10 * s * 2, 21 * s * 2, (40, 230, 255) if not pl["dead"] else (120, 120, 120), outline=(0, 0, 0))
             bar(img, 16, 16, 200, pl["life"] / max(pl["lifemax"], 1), (230, 50, 50))
-            t_sec = pl["tick"] / 60
+            t_sec = (pl["tick"] + a.clock_offset) / 60
             frame = Image.fromarray(img)
             draw = ImageDraw.Draw(frame)
             hh, mm = divmod(int(clock // 60 + (270 if day else 1170)) % 1440, 60)
-            status = (f"{int(t_sec // 3600)}:{int(t_sec // 60) % 60:02d}:{int(t_sec) % 60:02d}  "
+            status = (f"{a.label}{int(t_sec // 3600)}:{int(t_sec // 60) % 60:02d}:{int(t_sec) % 60:02d}  "
                       f"{'day' if day else 'night'} {hh:02d}:{mm:02d}  life {pl['life']}/{pl['lifemax']}  x{speed:g}  {mark}")
             draw.text((17, 29), status, fill=(0, 0, 0), font=FONT)
             draw.text((16, 28), status, fill=(255, 255, 255), font=FONT)
