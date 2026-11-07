@@ -261,6 +261,23 @@ with a pillar succeed 5 times in 41 (34 deaths); those that continue a laid row 
 g7 (`chain_c`, gfin15, Guide wait over the next day, recall kept in the bag): 4/30 complete (3 by explosive last hit), product 16.7%; hl_row 16/27, summon 4/6, Wall 4/4.
 Pooled g3-g7: 14/150 (9%).
 
+**hl_row siting (from g6 checkpoint 30, w_shaft on, 28 states each).** Rows done / hell deaths (hl_down, hl_dig, hl_row) / attempts that start on a pillar:
+
+| Route | Rows | Hell deaths | Pillar starts |
+|---|---|---|---|
+| chain_c (default) | 17/28 | 79 | 54 of 75 |
+| no_pillar (siting: pier only at the row's height) | 14/28 | 82 | 59 of 89 |
+| bridge_rise off | 14/28 | 108 | 63 of 108 |
+| descent_0, bridge_rise off (row within 3 of the landing) | 18/28 | 49 | 21 of 75 |
+
+Pillars come from the landing's dig down falling into caverns under the row, not from siting. descent_0 in the chain (g8): 0/30 complete. Up to trip 2 it did better
+(Skeletron reached 15, trip 2 11, against g7's 12 and 8) but summon 5/11 and the Wall 0/5: Wall fights died in 21-31 s after 2,900-7,400 Dynamite, and w_guide failed by the
+door and on stalls. The low row suits trip 1 and not the Wall. chain_c stays the default. Gold at k_home, median: g7 4.7 g (12 runs), g8 1.8 g (15).
+
+**Skeletron on a brick lip.** No site in 62 tries: around the Old Man every door on the bench seeds is a brick slab 50+ columns wide, with air past its edges (tile maps in the
+k_pit log), so there is no dirt beside the brick to dig, and 12 rows of brick at half rate is ~30 s. The slab's own edge is a perch with the pilot already on top; the perch search missed it
+(it wants the floor on the pilot's level).
+
 Metrics from now on: explosive last hit, explosive majority (80% of Skeletron's damage), summon to kill. Complete runs: g3 5/30 last hit, 0 majority, 160 s median kill;
 g4 1/30 last hit, 0 majority, 174 s. WR ~28 s. g4 funnel: hl_row 13/24, hl_house 13/13, home 13/13, door 13/13, Skeletron 8/13, trip 2 8/8, summon 4/8, Wall 1/4, product 4.2%.
 g4 is down on g3 from hl_row on, a step the g4 changes barely touch; cause not established.
