@@ -647,6 +647,8 @@ public sealed class CampaignRunner
         Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
+        // One Recall Potion kept for hl_home while it is ahead (no bed in hell).
+        HomeTask.Reserve = job.Flags.GetValueOrDefault("no_bed") && segIndex < job.Segments.FindIndex(q => q.Name == "hl_home") ? 1 : 0;
         if (rescue != null)
         {
             rescue.Control(p);

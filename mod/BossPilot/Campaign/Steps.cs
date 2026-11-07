@@ -1347,17 +1347,29 @@ internal sealed class HomeTask : Step
 
     public static int RecallSlot(Player p) => Bag.Find(p, it => it.type is ItemID.MagicMirror or ItemID.IceMirror or ItemID.CellPhone or ItemID.RecallPotion);
 
+    /// <summary>Recall Potions held back for the trip home from hell (flag no_bed, set by the runner while hl_home is ahead): g7_s1266_5 spent its 3 on j_back, x_home and
+    /// x_kit_home and hl_home ended "no recall item".</summary>
+    public static int Reserve;
+
+    /// <summary>A recall this home trip may spend: a mirror, or a potion past the reserve.</summary>
+    private static int SpareRecall(Player p)
+    {
+        int slot = RecallSlot(p);
+        if (slot < 0 || p.inventory[slot].type != ItemID.RecallPotion || Reserve == 0) return slot;
+        return Bag.Count(p, ItemID.RecallPotion) > Reserve ? slot : -1;
+    }
+
     public override void Start(Player p)
     {
         start = p.Center;
         // On the surface walking is cheap; recall items are kept for getting out of caves. Not at night: the walk back
         // from the jungle met zombies on the surface (jd1_s7, jd3_s7: four deaths, each half the purse).
-        if (RecallSlot(p) >= 0 && !(p.Center.Y / 16f < Main.worldSurface - 10 && Main.dayTime)) return;
+        if (SpareRecall(p) >= 0 && !(p.Center.Y / 16f < Main.worldSurface - 10 && Main.dayTime)) return;
         // At night with no recall and a long walk over the surface: a pocket dug 6 rows into the ground (the
         // navigator caps a night shaft over the head) until dawn, then the walk. Night walks home from the jungle and
         // the desert met Zombies and Demon Eyes in the open (f4-f15/p1-p7: x_home 1 death in every 6-8 runs; wrn8: 22
         // of 140 deaths on walks); dying there is a 100-life pilot's most likely way home.
-        nightWalk = !Main.dayTime && RecallSlot(p) < 0;
+        nightWalk = !Main.dayTime && SpareRecall(p) < 0;
         if (!TryPocket(p)) StartWalk(p);
     }
 
@@ -1440,7 +1452,7 @@ internal sealed class HomeTask : Step
             Result = "success";
             return;
         }
-        int slot = RecallSlot(p);
+        int slot = SpareRecall(p);
         if (slot < 0 || ++ticks > 600)
         {
             StartWalk(p);
