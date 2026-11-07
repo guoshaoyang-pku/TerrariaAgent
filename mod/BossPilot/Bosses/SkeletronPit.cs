@@ -647,11 +647,12 @@ internal sealed class SkeletronFloor(int volley)
 {
     private enum State { Walk, Throw, Away }
 
-    private const int FirstClock = 560, LastClock = 680, Aside = 11, Leash = 15;
+    private const int FirstClock = 560, LastClock = 600, Aside = 11, Far = 13;
 
     private State state;
     private int t, clock, thrown, held, slot = -1, before, fuseEnd, volleys;
     private int column = -1, floor, dir;
+    private bool crossed;
     private bool looked;
 
     private static int Sticks(Player p) => Bag.Count(p, ItemID.Dynamite);
@@ -661,7 +662,7 @@ internal sealed class SkeletronFloor(int volley)
     public float? GoalX(Player p, NPC head)
     {
         if (column < 0 || Sticks(p) == 0 && state == State.Walk) return null;
-        if (state == State.Away) return (column + 0.5f + dir * Aside) * 16f;
+        if (state == State.Away) return (column + 0.5f + (crossed ? -dir * Far : dir * Aside)) * 16f;
         // The spin too: the plan's own kite ran the pilot off cliffs 45-100 columns out (fm: 80 of 87 falls in this state).
         return state == State.Walk ? (column + 0.5f + (head.ai[1] != 0f ? dir * Aside : 0)) * 16f : null;
     }
@@ -684,7 +685,7 @@ internal sealed class SkeletronFloor(int volley)
                     foreach (int s in new[] { 1, -1 })
                     {
                         bool clear = true;
-                        for (int k = 1; k <= 12 && clear; k++) clear = Air(c + s * k, f - 1) && Air(c + s * k, f - 2) && (Navigator.SolidTile(c + s * k, f) || Navigator.SolidTile(c + s * k, f + 1));
+                        for (int k = -15; k <= 12 && clear; k++) clear = k == 0 || Air(c + s * k, f - 1) && Air(c + s * k, f - 2) && (Navigator.SolidTile(c + s * k, f) || Navigator.SolidTile(c + s * k, f + 1));
                         if (!clear) continue;
                         (column, floor, dir) = (c, f, s);
                         Trace.Line($"floor at column {c} row {f} away {s}, {d} columns from {from}");
@@ -711,7 +712,7 @@ internal sealed class SkeletronFloor(int volley)
             p.controlUseItem = false;
             if (p.itemAnimation == 0) p.selectedItem = before;
         }
-        if (state == State.Walk && Math.Abs(p.Center.X - (column + 0.5f) * 16f) > 24 * 16f)
+        if (state == State.Walk && Math.Abs(p.Center.X - (column + 0.5f) * 16f) > 30 * 16f)
         {
             bool east = p.Center.X > (column + 0.5f) * 16f;
             p.controlLeft = east;
@@ -748,19 +749,21 @@ internal sealed class SkeletronFloor(int volley)
                 p.controlUseItem = p.itemAnimation == 0 && (t & 1) == 0;
                 return;
             case State.Away:
-                if (t < 60)
+                // The rollout's plan (scripts/skeletron_floor_rollout.py, 5 of 5 in box, no touch): aside through the hover, across to the far side at full run as
+                // the spin starts (the diving head passes over the pile after the pilot, the first fuse ~60 ticks later), there till the last blast, then away.
+                float target = (column + 0.5f + (crossed ? -dir * Far : dir * Aside)) * 16f;
+                if (!crossed && head.ai[1] != 0f) crossed = true;
+                if (t < 60 || crossed && Math.Abs(target - p.Center.X) > 24f && clock <= fuseEnd)
                 {
                     Stop(p);
-                    p.controlRight = dir > 0;
-                    p.controlLeft = dir < 0;
+                    p.controlRight = target > p.Center.X;
+                    p.controlLeft = target < p.Center.X;
                 }
-                // The plan would outrun the head and lead it out of the box (fl7: 4 of 7 sticks, the pilot 20-30 columns off with the head 9 behind): a touch costs less than a stick.
-                else if ((p.Center.X - (column + 0.5f) * 16f) * dir > Leash * 16f)
+                if (clock > fuseEnd + volley * 40 + 12)
                 {
-                    p.controlRight = dir < 0;
-                    p.controlLeft = dir > 0;
+                    crossed = false;
+                    Set(State.Walk);
                 }
-                if (clock > fuseEnd + volley * 40 + 12) Set(State.Walk);
                 return;
         }
     }

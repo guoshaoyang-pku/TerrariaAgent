@@ -410,6 +410,8 @@ internal static class Bag
         if (RouteItems.Contains(it.type) || it.IsACoin || it.questItem || ItemID.Sets.ItemsThatCountAsBombsForDemolitionistToSpawn[it.type]) return true;
         // The Guide's lava (f32: w_hell trashed the full bucket for room on 3 of the 5 runs w_guide lost, "no bucket at the pour").
         if (it.type is ItemID.LavaBucket or ItemID.EmptyBucket) return true;
+        // The way home from hell without a bed (flag no_bed): g6, 2 of 3 "no recall item" runs had trashed theirs for room in hl_down or hl_house.
+        if (it.type is ItemID.RecallPotion or ItemID.MagicMirror or ItemID.IceMirror) return true;
         // The hell house's pieces made on the surface (flag hell_kit_surface): worth almost nothing, so they were the first
         // stacks thrown out for room (f11_s47: the 32 Dirt Walls trashed on 9 of 10 runs, crafted again in hell).
         if (HellHouseTask.KitOnSurface && it.type is ItemID.DirtWall or ItemID.WorkBench or ItemID.WoodenChair or ItemID.WoodenDoor or ItemID.Bed or ItemID.Torch) return true;
