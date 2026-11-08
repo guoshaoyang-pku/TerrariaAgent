@@ -1656,6 +1656,9 @@ public sealed class CampaignRunner
             case "fork_hellevator":
                 // The hellevator as a KernelFork search (ForkRideTask); count = the time limit in seconds.
                 return new ForkRideTask(s.MaxSeconds > 0 ? (int)s.MaxSeconds : 900);
+            case "blast_envelope":
+                // One stick at the shaft floor, the pilot on a grid of offsets at the blast (BlastEnvelopeTask).
+                return new BlastEnvelopeTask();
             case "fork_test":
                 // count = rollout ticks, x = timed rollouts, y = hotbar slot the policy uses (-1 none).
                 return new ForkTestTask(s.Count > 1 ? s.Count : 180, s.X ?? 5, s.Y ?? -1, s.Mode == "shaft");

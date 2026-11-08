@@ -26,9 +26,9 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
 
     /// <summary>Perch: a platform under the feet whenever falling (not in the `Drop`..`Drop`+`Hold` window); Drop: from that
     /// tick, Down held for `Hold` ticks (through the platform), then perching again lower.</summary>
-    private sealed record Plan(int Steer, int For, int First, float Angle, bool Pick, bool Perch = false, int Drop = -1, int Hold = 20, int Climb = 0, int Offset = 0)
+    private sealed record Plan(int Steer, int For, int First, float Angle, bool Pick, bool Perch = false, int Drop = -1, int Hold = 20, int Climb = 0, int Offset = 0, int Gap = 0, int Every = 60)
     {
-        public override string ToString() => $"s{Steer}x{For} f{First} a{Angle:0} {(Pick ? "pick" : "-")}{(Perch ? $" perch d{Drop}h{Hold}" : "")}{(Climb > 0 ? $" climb{Climb}" : "")}{(Offset > 0 ? $" +{Offset}" : "")}";
+        public override string ToString() => $"s{Steer}x{For} f{First} a{Angle:0} {(Pick ? "pick" : "-")}{(Perch ? $" perch d{Drop}h{Hold}" : "")}{(Climb > 0 ? $" climb{Climb}" : "")}{(Gap > 0 ? $" ladder g{Gap} e{Every}" : "")}{(Offset > 0 ? $" +{Offset}" : "")}";
     }
 
     private static readonly List<Plan> Plans = Build();
@@ -42,7 +42,12 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             l.Add(new Plan(s, d, 30, 0f, false));
             l.Add(new Plan(s, d, -1, 0f, true));
         }
-        foreach (float a in new[] { -15f, 15f }) l.Add(new Plan(0, 0, 0, a, false));
+        // The ladder (inside the measured blast envelope: feet 9+ rows over every stick at its blast): a platform across the
+        // shaft `Gap` rows over the floor, sticks dropped through it every `Every` ticks, down through it and a new one lower
+        // once the floor has gone, jumps with a platform at the apex while too close.
+        foreach (int g in new[] { 9, 10, 12 })
+            foreach (int e in new[] { 45, 75 })
+                l.Add(new Plan(0, 0, -1, 0f, false, Gap: g, Every: e));
         // The perch ride: catch on a platform, throw down, drop through after the blast below, catch again.
         foreach (int f in new[] { 0, 30 })
             foreach ((int d, int h) in new[] { (-1, 0), (0, 20), (30, 20), (60, 20), (30, 40) })
@@ -92,6 +97,11 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
     {
         KernelFork.ResetControls(p);
         k += c.Offset;
+        if (c.Gap > 0)
+        {
+            Ladder(c, p, k);
+            return;
+        }
         int go = k < c.For ? c.Steer : Math.Abs(p.Center.X - holeX) > 6f ? Math.Sign(holeX - p.Center.X) : 0;
         p.controlLeft = go < 0;
         p.controlRight = go > 0;
@@ -133,6 +143,63 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             Found:
             Navigator.Aim(aim);
             p.controlUseItem = true;
+        }
+    }
+
+    private static int FloorUnder(Player p)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int y = (int)(p.Bottom.Y / 16f); y < Main.maxTilesY - 5; y++)
+            for (int x = x0; x <= x1; x++)
+                if (WorldGen.SolidTile(x, y)) return y;
+        return Main.maxTilesY;
+    }
+
+    private static bool OnPlatform(Player p)
+    {
+        if (p.velocity.Y != 0f) return false;
+        int y = (int)(p.Bottom.Y / 16f), x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+            if (Main.tile[x, y] is { HasTile: true, TileType: TileID.Platforms }) return true;
+        return false;
+    }
+
+    private static bool PlacePlatform(Player p)
+    {
+        if (p.itemAnimation > 0 || PerchTile(p) is not Point pt) return false;
+        int slot = Array.FindIndex(p.inventory, 0, 58, it => it.createTile == TileID.Platforms && it.stack > 0);
+        if (slot < 0) return false;
+        p.selectedItem = slot;
+        Navigator.Aim(pt);
+        p.controlUseItem = true;
+        return true;
+    }
+
+    /// <summary>The ladder plan's controls: a function of the pilot's state and the tiles under it.</summary>
+    private static void Ladder(Plan c, Player p, int k)
+    {
+        int feet = (int)(p.Bottom.Y / 16f), floor = FloorUnder(p), above = floor - feet;
+        bool onPlat = OnPlatform(p), grounded = p.velocity.Y == 0f;
+        if (above < c.Gap)
+        {
+            // Too close to the floor: jump, and a platform under the feet once the rise is spent.
+            if (grounded) p.controlJump = k % 30 < 15;
+            else if (p.jump > 0) p.controlJump = true;
+            else if (p.velocity.Y > 0f && PlacePlatform(p)) return;
+        }
+        else if (above > c.Gap + 2)
+        {
+            // The floor has gone down: through the platform, and a new one at the gap.
+            if (onPlat) p.controlDown = true;
+            else if (p.velocity.Y > 0f && above <= c.Gap + 3 && PlacePlatform(p)) return;
+        }
+        else if (!grounded && p.velocity.Y > 0f && PlacePlatform(p)) return;
+        // Sticks straight down (they fall through platforms) whenever the feet are the gap over the floor.
+        if (above >= c.Gap && k % c.Every < 30 && p.inventory[Kit.DynamiteSlot].stack > 0 && (p.itemAnimation == 0 || p.selectedItem == Kit.DynamiteSlot))
+        {
+            if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
+            Common.FightContext.Aim(new Vector2(p.Center.X, p.Center.Y + 240f));
+            p.controlUseItem = p.itemAnimation == 0;
         }
     }
 
