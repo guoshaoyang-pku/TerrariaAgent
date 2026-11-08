@@ -1648,6 +1648,9 @@ public sealed class CampaignRunner
             case "chest_tour":
                 // count = the time budget in seconds; tour = this world's stops (ChestTourTask).
                 return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245);
+            case "fork_test":
+                // count = rollout ticks, x = timed rollouts, y = hotbar slot the policy uses (-1 none).
+                return new ForkTestTask(s.Count > 1 ? s.Count : 180, s.X ?? 5, s.Y ?? -1);
             case "chest_price":
                 // count = chests nearest the spawn, x = longest straight-line leg in seconds, y = blocks the planner may place.
                 return new ChestPriceTask(s.Count > 1 ? s.Count : 60, s.X ?? 120, s.Y ?? 100);
@@ -1942,7 +1945,15 @@ public sealed class CampaignRunner
                 // A mech boss can come on its own at night before the first is beaten (a free summon).
                 bosses = Main.npc.Where(n => n.active && n.boss).Select(n => NPCID.Search.TryGetName(n.type, out string nn) ? nn : n.type.ToString()).Distinct().ToArray(),
                 bridge = bridge == null ? null : new { center = bridge.Center, row = bridge.Row, half = bridge.Half },
+                seed = Main.ActiveWorldFileData.SeedText,
+                town = DirectorView.Town(),
+                landmarks = DirectorView.Landmarks(),
             },
+            // Where the pilot could go next: unopened chests near it (no contents).
+            chests = DirectorView.Chests(p),
+            // A server restarted from a checkpoint (a reload) reports "start" again: the segment it resumed at, so the
+            // director sends the rest of the interrupted batch rather than taking it as done.
+            resumed_at = resumed?.SegmentName,
             plans,
             cheat_counters = CheatAudit.Total,
         };

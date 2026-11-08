@@ -136,10 +136,12 @@ public sealed class HeadlessSim : ModSystem
                 // Zone flags (jungle, corruption, snow...) come from SceneMetrics, which only the client's
                 // lighting engine rescans (every 4 frames, LightingEngine ExportMetrics). Without it biome
                 // bosses enrage or despawn.
-                if (Ticks % 4 == 0) Main.LocalPlayer.ForceUpdateBiomes();
+                if (Main.GameUpdateCount % 4 == 0) Main.LocalPlayer.ForceUpdateBiomes();
                 update(new GameTime());
                 Ticks++;
                 job.AfterTick();
+                // Rollouts asked for during this tick run here, between ticks (KernelFork).
+                KernelFork.RunPending();
             }
         }
         catch (Exception e)
@@ -156,6 +158,15 @@ public sealed class HeadlessSim : ModSystem
             Netplay.SaveOnServerExit = false;
             Netplay.Disconnect = true;
         }
+    }
+
+    /// <summary>One game tick exactly as Pump runs it, for a KernelFork rollout (no job hooks, no tick count).</summary>
+    internal static void Step()
+    {
+        Main.screenPosition = Main.LocalPlayer.Center - new Vector2(Main.screenWidth, Main.screenHeight) / 2f;
+        Main.hasFocus = true;
+        if (Main.GameUpdateCount % 4 == 0) Main.LocalPlayer.ForceUpdateBiomes();
+        update(new GameTime());
     }
 
     private static void EnterAsLocalPlayer()

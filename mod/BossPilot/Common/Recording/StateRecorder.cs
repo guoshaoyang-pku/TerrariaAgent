@@ -85,6 +85,7 @@ public sealed class StateRecorder : ModSystem
 
     public override void PostUpdateEverything()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         if (pendingDir != null && Main.LocalPlayer?.active == true)
         {
             Open(pendingDir);

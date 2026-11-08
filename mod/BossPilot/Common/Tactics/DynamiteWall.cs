@@ -57,6 +57,8 @@ public sealed class DynamiteWall : BossPlan
     /// <summary>Where the fight began and the furthest the pilot went from it along the row (the runway it used).</summary>
     private float startX = float.NaN, usedMax;
     private bool wallSeen, usedLogged;
+    /// <summary>m1: the fight planned on the real kernel (WallMpc) instead of the stick model.</summary>
+    private WallMpc mpc;
 
     public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
@@ -68,13 +70,13 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8, kp = 0;
+        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8, kp = 0, mp = 0;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; case 'm': mp = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp, mpc = mp > 0 ? new WallMpc { BaseOnly = mp == 2, OpenLoop = mp == 3 } : null };
     }
 
     public override string Boss => Inner.Boss;
@@ -695,6 +697,24 @@ public sealed class DynamiteWall : BossPlan
 
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
+        if (mpc != null && !Headless.KernelFork.Active) mpc.BeforeController([this, ctx, Inner, Inner.Moves]);
+        if (Headless.KernelFork.Active && Headless.KernelFork.ProbeArmed)
+        {
+            Headless.KernelFork.ProbeArmed = false;
+            Headless.KernelFork.Probe = Headless.KernelFork.PartHashes();
+            Headless.KernelFork.ProbeStatics = Headless.KernelFork.StaticValues();
+        }
+        bool r = BaseControl(p, boss, ctx);
+        NPC wall = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
+        // Inside a rollout this is the controller the rollout replays: no plan of its own.
+        if (mpc == null || Headless.KernelFork.Active || !wallSeen || wall == null || !wall.active || wall.type != NPCID.WallofFlesh) return r;
+        // The kernel plan: rollouts run this same BaseControl and then the candidate's override, so the plan's ticks
+        // here replay what the chosen rollout did.
+        return mpc.Control(p, wall, AdoptSpan, gun, TrialRunner.Instance.Plan, ctx, Inner.Moves, [this, ctx, Inner, Inner.Moves]) || r;
+    }
+
+    private bool BaseControl(Player p, NPC boss, FightContext ctx)
+    {
         ticks++;
         bool r = Inner.Control(p, boss, ctx);
         // Clear of the own sticks: in a stick's last 150 ticks, out of its box (125 px + the body + a margin) the way
@@ -726,6 +746,12 @@ public sealed class DynamiteWall : BossPlan
             {
                 usedLogged = true;
                 JoustLog.Line($"dynamite_wall runway used: {usedMax:F0} cells from the start at {startX / 16f:F0} in {ticks / 60f:F1} s, throws {throws}, spacing {spacing}");
+                if (mpc != null)
+                {
+                    string m = $"wall_mpc: {mpc.Plans} plans, {mpc.Ms / Math.Max(1, mpc.Plans):F0} ms each, {mpc.Throws} throws, prediction mismatches {mpc.Mismatches} of {mpc.Checked} ticks";
+                    JoustLog.Line(m);
+                    Console.WriteLine("[BossPilot] " + m);
+                }
                 Console.WriteLine($"[BossPilot] dynamite_wall runway used: {usedMax:F0} cells in {ticks / 60f:F1} s, throws {throws}, spacing {spacing}, pilot {p.statLife}/{p.statLifeMax2}");
             }
             return r;

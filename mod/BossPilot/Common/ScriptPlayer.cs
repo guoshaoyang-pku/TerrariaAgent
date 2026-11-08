@@ -56,6 +56,7 @@ public sealed class ScriptPlayer : ModPlayer
     // SetControls, not PreUpdate: Player.Update resets controls from input between the two.
     public override void SetControls()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         if (!Loaded || AutoPilot.Enabled || !TrialRunner.Instance.Current.Equals(TrialRunner.Phase.Fighting)) return;
 
         int tick = StateExport.Instance.TicksSinceOpen;

@@ -1,0 +1,1088 @@
+{
+ "_doc": "Bench (harness only): chain_c from w_guide states through w_fight, no reload (first fight only); Wall fight planned on the real kernel (WallMpc, m1).",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "wall_of_flesh",
+ "segments": [
+  {
+   "name": "o_wood",
+   "type": "chop",
+   "count": 100,
+   "max_seconds": 1200
+  },
+  {
+   "name": "o_bench",
+   "type": "craft",
+   "item": "WorkBench"
+  },
+  {
+   "name": "o_sword",
+   "type": "craft",
+   "item": "WoodenSword",
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "o_bow",
+   "type": "craft",
+   "item": "WoodenBow"
+  },
+  {
+   "name": "h_wood",
+   "type": "chop",
+   "count": 280,
+   "max_seconds": 1200
+  },
+  {
+   "name": "h_walls",
+   "type": "craft",
+   "item": "WoodWall",
+   "count": 160
+  },
+  {
+   "name": "h_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 5
+  },
+  {
+   "name": "h_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 4
+  },
+  {
+   "name": "h_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 5
+  },
+  {
+   "name": "h_gel",
+   "type": "hunt",
+   "items": {
+    "Gel": 3
+   },
+   "skip_if": {
+    "Torch": 8
+   },
+   "max_seconds": 400,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "h_torch",
+   "type": "craft",
+   "item": "Torch",
+   "count": 8,
+   "optional": true,
+   "attempts": 1,
+   "_why": "a room needs a light (wrn2: 3 of 4 houses stopped 'out of Torch')"
+  },
+  {
+   "name": "h_house",
+   "type": "house",
+   "count": 4,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "optional": true,
+   "checkpoint": true,
+   "_why": "four rooms: the Guide, the Merchant (50 silver carried), the Demolitionist (an explosive carried, the Merchant living here), and one for the Nurse, who may come once a Life Crystal is used"
+  },
+  {
+   "name": "t_before",
+   "type": "chest_tour",
+   "tour": {
+    "1088": [
+     [
+      1357,
+      322,
+      106
+     ],
+     [
+      1353,
+      408,
+      11
+     ],
+     [
+      1307,
+      434,
+      27
+     ],
+     [
+      1239,
+      495,
+      23
+     ],
+     [
+      1337,
+      501,
+      74
+     ],
+     [
+      1351,
+      555,
+      11
+     ],
+     [
+      1368,
+      531,
+      33
+     ],
+     [
+      1425,
+      552,
+      29
+     ],
+     [
+      1460,
+      558,
+      15
+     ],
+     [
+      1491,
+      523,
+      41
+     ],
+     [
+      1519,
+      496,
+      30
+     ],
+     [
+      1590,
+      511,
+      38
+     ]
+    ],
+    "1266": [
+     [
+      2867,
+      340,
+      97
+     ],
+     [
+      2880,
+      410,
+      11
+     ],
+     [
+      2886,
+      449,
+      6
+     ],
+     [
+      2930,
+      431,
+      11
+     ],
+     [
+      2788,
+      504,
+      74
+     ],
+     [
+      2688,
+      604,
+      55
+     ],
+     [
+      2606,
+      615,
+      28
+     ],
+     [
+      2633,
+      644,
+      5
+     ],
+     [
+      2592,
+      563,
+      31
+     ],
+     [
+      2610,
+      493,
+      40
+     ]
+    ],
+    "1836": [
+     [
+      1500,
+      280,
+      65
+     ],
+     [
+      1468,
+      298,
+      4
+     ],
+     [
+      1485,
+      320,
+      18
+     ],
+     [
+      1240,
+      461,
+      75
+     ],
+     [
+      1233,
+      534,
+      12
+     ],
+     [
+      1289,
+      620,
+      28
+     ],
+     [
+      1296,
+      603,
+      14
+     ],
+     [
+      1331,
+      635,
+      52
+     ],
+     [
+      1489,
+      482,
+      124
+     ]
+    ],
+    "2345": [
+     [
+      1647,
+      277,
+      59
+     ],
+     [
+      1624,
+      267,
+      15
+     ],
+     [
+      1471,
+      382,
+      46
+     ],
+     [
+      1430,
+      406,
+      9
+     ],
+     [
+      1359,
+      579,
+      32
+     ],
+     [
+      1246,
+      653,
+      30
+     ],
+     [
+      1299,
+      616,
+      15
+     ],
+     [
+      1335,
+      395,
+      86
+     ],
+     [
+      1333,
+      337,
+      23
+     ]
+    ],
+    "47": [
+     [
+      2961,
+      245,
+      97
+     ],
+     [
+      3223,
+      501,
+      93
+     ],
+     [
+      3254,
+      495,
+      16
+     ],
+     [
+      3283,
+      545,
+      23
+     ],
+     [
+      3285,
+      394,
+      80
+     ],
+     [
+      3293,
+      299,
+      31
+     ],
+     [
+      3224,
+      272,
+      17
+     ]
+    ]
+   },
+   "count": 620,
+   "max_seconds": 740,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "d_bottle",
+   "type": "desert_bottle",
+   "max_seconds": 600,
+   "attempts": 3
+  },
+  {
+   "name": "d_equip",
+   "type": "equip"
+  },
+  {
+   "name": "t_after",
+   "type": "chest_tour",
+   "tour": {
+    "1088": [],
+    "1266": [],
+    "1836": [],
+    "2345": [],
+    "47": []
+   },
+   "count": 620,
+   "max_seconds": 740,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "j_equip",
+   "type": "equip"
+  },
+  {
+   "name": "j_back",
+   "type": "home",
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "_why": "out of the house before the crawl (ns3, no j_back: 'no reachable jungle chest' on 6 of 18 s55 runs)"
+  },
+  {
+   "name": "x_dynamite",
+   "type": "buy_dynamite",
+   "count": 1,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true,
+   "_why": "buys what the coins allow (170 = 34 gold; seeds carry 0-5): the hellevator then runs on what was bought, until the money leg and the fewer-sticks hellevator land",
+   "sell": [
+    "auto"
+   ]
+  },
+  {
+   "name": "x_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 500,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the jungle's stone into more arrows for the night at the home shaft",
+   "reserve": {
+    "StoneBlock": 20
+   },
+   "_why_reserve": "20 stone kept for x_potions' Furnace (f3: StoneBlock granted on most runs, the arrows had spent it)"
+  },
+  {
+   "name": "x_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 300,
+   "partial": true,
+   "reserve": {
+    "Torch": 6
+   },
+   "optional": true,
+   "attempts": 1,
+   "_why": "the held torches and gel (median 11 each before the hellevator) into Flaming Arrows: 7 a hit + burning against 5; a Wooden Bow did ~5 a hit to cavern Skeletons. Shot first on the walks (Bag.SortArrows)"
+  },
+  {
+   "name": "x_home",
+   "type": "home",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "_why": "webs and the shaft from home, as the WR: with no Merchant (under 50 silver) x_dynamite ends where the jungle left the pilot, and webs/shaft from there went through Man Eaters and Antlion Chargers (f1-f3: 9 deaths)"
+  },
+  {
+   "name": "x_wood",
+   "type": "chop",
+   "count": 250,
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "_why": "Wood the bag needs from here to the Wall of Flesh: hell house walls 8 (32 Wood Walls), Work Bench 10, Wooden Chair 4, 2 Wooden Doors 12, Torch 1, Bed 15, Sawmill 10, Loom 12 = 72; w_bench 10 and w_door 6 later = 88 in all; +20% = 106, plus the Wooden Hammer 8 for natural walls (+20%: 10) = 116",
+   "_why_count": "250 (was 116, a count held): f22 s308 held 116+ from h_wood, skipped the step, then x_kit_* and hl_house came up 102-132 Wood short (hl_house failed on 3 of 10)"
+  },
+  {
+   "name": "x_kit_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 600,
+   "_why": "the kit's stations (Sawmill, Loom, anvil) on flat ground at home: after hl_webs the pilot stands in a cave (f10b: x_kit_bed failed 20 of 30, 'carving a niche took too long' 7, 'no flat ground for Sawmill' 6)"
+  },
+  {
+   "name": "x_kit_walls",
+   "type": "craft",
+   "item": "DirtWall",
+   "count": 32,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "DirtWall": 32
+   },
+   "_why": "the WR crafts nothing in hell (spawn box built in ~14 s, 82 s landing to Recall): the hell house's walls, bench, chair, two doors and bed made on the surface before the hellevator"
+  },
+  {
+   "name": "x_kit_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1
+   }
+  },
+  {
+   "name": "x_kit_chair",
+   "type": "craft",
+   "item": "WoodenChair",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WoodenChair": 1
+   }
+  },
+  {
+   "name": "x_kit_doors",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 2,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WoodenDoor": 2
+   }
+  },
+  {
+   "name": "x_grenades",
+   "type": "buy_dynamite",
+   "item": "Grenade",
+   "count": 60,
+   "sell": [
+    "auto"
+   ],
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the WR's hell weapon (Grenade x116, Bomb x14, Throwing Knife x194 at hell arrival; 0 armor, no bow): bought before the hellevator; what the coins allow 240 s: the Demolitionist comes on the game's own housing checks after the Nurse (Main.UpdateTime_SpawnTownNPCs priority Merchant, Nurse, then him); f15 seed 55: 9 of 10 waited the old 600 s for nothing.",
+   "_why_seconds": "480 (was 240): f18_s55_1 the Demolitionist moved in 132 s into the step (one move-in try every 2 minutes, the Nurse first) and roamed 45-65 tiles off by day",
+   "_max_seconds_was": 480
+  },
+  {
+   "name": "x_shop",
+   "type": "shop",
+   "target": "Merchant",
+   "items": {
+    "LesserHealingPotion": 15
+   },
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "bought in place of x_mush, x_gel, x_sand and x_potions (route budget, stage 3), after x_grenades has sold the junk (g1: 39 copper to 6 silver at the old spot); no Empty Bucket in his stock"
+  },
+  {
+   "name": "w_shaft",
+   "type": "wof_site",
+   "target": "landing",
+   "length": 170,
+   "max_seconds": 240,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the hellevator's column chosen by the bridge its landing would carry: the Wall's predicted mouth against the stick landings, lava and cells to mine, the surface walk (bf3: the kills only where the mouth fit; most landings 18-91 rows off)"
+  },
+  {
+   "name": "x_hellevator",
+   "type": "dyn_hellevator",
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true,
+   "_why": "the navigating hellevator (budget = the Dynamite held; past it the navigator digs on down): it reached hell on all 4 seeds, the straight column on 0/24 (sa2-sa4)"
+  },
+  {
+   "name": "w_site",
+   "type": "wof_site",
+   "length": 170,
+   "max_seconds": 60,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the Wall of Flesh row chosen in the underworld from where the hellevator landed (within 150 columns, room for the hell house behind its start, mouth fit >= 70% of the best): hl_house then builds there and the pilot walks out of its front door onto the row",
+   "target": "here",
+   "flag": "site_here"
+  },
+  {
+   "name": "hl_down",
+   "type": "hell_house",
+   "target": "down",
+   "max_seconds": 900,
+   "attempts": 2,
+   "_why": "down the hellevator (when x_hellevator stopped short) and to the row's start, as hl_house's site phase does, so hl_row lays the bridge from the landing",
+   "grant": {
+    "HermesBoots": 1
+   },
+   "grant_why": "Hermes Boots (logged until the WR's source is a route stop): the WR wears running boots in hell; bt vs bb (18 each): 3 kills vs 0, hl_row 13/65 vs 9/70 finished"
+  },
+  {
+   "name": "hl_dig",
+   "type": "dig_row",
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 2,
+   "_why": "the hellevator's column dug on from the landing to the bridge's row (w_shaft's plan; the shaft two wide, lava sealed), so the bridge starts where the pilot stands"
+  },
+  {
+   "name": "hl_row",
+   "type": "wof_row",
+   "length": 170,
+   "max_seconds": 1500,
+   "attempts": 2,
+   "checkpoint": true,
+   "_why": "the WR's bridge (docs/kb/wr_runs/wof/fight_kinematics.md, research 40096cd): ~120-175 tiles laid on trip 1 from the hell house along the hellevator's row; the Wall's fight is a run back along it throwing behind, nothing placed then (his platform and dirt counts unchanged after 976). 180 cells: the bench kill used 253 at 5.4 tiles/s; the WR runs 175 Laid first from the landing (no house to leave onto it: br, most deaths before the first cell), walking (flag fast_lay); the house after, on its start.",
+   "target": "here"
+  },
+  {
+   "name": "hl_house",
+   "type": "hell_house",
+   "target": "build",
+   "max_seconds": 900,
+   "attempts": 2,
+   "_why": "items: the bed's Cobweb named here so the bag keeps it (Bag.NoteRouteItems counts the segments from a resume point on); its craft phase also makes the ore bow, the Empty Bucket and the helmet at the same stations (HellHouseTask.Extras)"
+  },
+  {
+   "name": "hl_guide",
+   "type": "guide_home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "the Guide assigned to the hell house's room (the housing menu): he teleports home on a night with the pilot away (NPC.AI_007), for the lava kill that spawns the wall"
+  },
+  {
+   "name": "hl_home",
+   "type": "hell_house",
+   "target": "home",
+   "max_seconds": 300
+  },
+  {
+   "name": "k_bow_ore",
+   "type": "ore",
+   "ores": [
+    "lead",
+    "iron"
+   ],
+   "count": 21,
+   "items": {
+    "IronOre": 1,
+    "LeadOre": 1,
+    "IronBar": 3,
+    "LeadBar": 3
+   },
+   "skip_any": {
+    "PlatinumBow": 1,
+    "GoldBow": 1,
+    "TungstenBow": 1,
+    "SilverBow": 1,
+    "LeadBow": 1,
+    "IronBow": 1
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "_why": "an ore bow (7-8 iron/lead bars) only if the bag cannot make one already; Platinum/Gold ore does not count (wrn13_s15: 'held' 21 with 4 Platinum Ore, no bow)"
+  },
+  {
+   "name": "k_bow",
+   "type": "craft",
+   "item": "PlatinumBow|GoldBow|TungstenBow|SilverBow|LeadBow|IronBow",
+   "optional": true,
+   "attempts": 1,
+   "_why": "the best ore bow the bars allow (harness, post-hellevator bags: Lead Bow 3/3 on seeds 15/47/55, about half the Wooden Bow's fight time)"
+  },
+  {
+   "name": "k_helmet",
+   "type": "craft",
+   "item": "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet",
+   "optional": true,
+   "attempts": 1,
+   "_why": "armor only from bars already held, helmet first"
+  },
+  {
+   "name": "k_kit",
+   "type": "require",
+   "items": {
+    "PlatinumBow|GoldBow|TungstenBow|SilverBow|LeadBow|IronBow": 1,
+    "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet": 1,
+    "EmptyBucket|LavaBucket": 1
+   },
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 900,
+   "_why": "the kit Skeletron and the Guide need, fixed before the fight when missing: ore for the bars, then the crafts (wj_s47: the Wooden Bow, 160 life and 1 defense lost 3/3)"
+  },
+  {
+   "name": "k_jester",
+   "type": "craft",
+   "item": "JestersArrow",
+   "count": 300,
+   "partial": true,
+   "optional": true,
+   "attempts": 1,
+   "_why": "from Fallen Stars picked up on night walks",
+   "grant": {
+    "PlatinumHelmet|GoldHelmet|TungstenHelmet|SilverHelmet|LeadHelmet|IronHelmet": 1
+   },
+   "grant_why": "resource plan: k_kit ended without a helmet on 5 of 9 runs (bars short after the hell house)"
+  },
+  {
+   "name": "k_wood",
+   "type": "chop",
+   "count": 60,
+   "skip_if": {
+    "WoodenArrow": 700
+   },
+   "max_seconds": 900,
+   "optional": true,
+   "attempts": 1,
+   "where": "surface",
+   "_why": "25 Wooden Arrows per Wood + Stone Block; 3 Torches per Wood + Gel for the Flaming Arrows"
+  },
+  {
+   "name": "k_stone",
+   "type": "dig",
+   "item": "StoneBlock",
+   "count": 40,
+   "skip_if": {
+    "WoodenArrow": 700
+   },
+   "max_seconds": 600,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_arrows",
+   "type": "craft",
+   "item": "WoodenArrow",
+   "count": 700,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_flaming",
+   "type": "craft",
+   "item": "FlamingArrow",
+   "count": 400,
+   "partial": true,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_home",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1500
+  },
+  {
+   "name": "k_grenades",
+   "type": "buy_dynamite",
+   "item": "Grenade",
+   "count": 100,
+   "sell": [
+    "auto"
+   ],
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "the WR carried 95 Grenades from the Demolitionist into Skeletron and the dungeon (12:45); what the coins allow after the junk is sold (sk1_s34: 2 copper, 76 silver of junk). The combat layer throws them at packs and in corridors (Combat.Lob)",
+   "skip_if": {
+    "Grenade": 60
+   },
+   "_why_cap": "enough held, no shop walk (f25_s308_4: 600 s timeouts for 5 more with 95 held, on every regroup)"
+  },
+  {
+   "name": "k_go",
+   "type": "goto_arena",
+   "target": "old_man",
+   "max_seconds": 3600,
+   "attempts": 3,
+   "on_death": "k_go",
+   "on_fail": "k_regroup",
+   "max_visits": 12
+  },
+  {
+   "name": "k_wait",
+   "type": "wait",
+   "until": "night_4min",
+   "max_seconds": 1800,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "k_go",
+   "_why": "a late arrival waits out the rest of the night and the day (up to ~1440 s)"
+  },
+  {
+   "name": "k_back",
+   "type": "goto_arena",
+   "target": "old_man",
+   "max_seconds": 900,
+   "attempts": 2,
+   "on_death": "k_go",
+   "on_fail": "k_go"
+  },
+  {
+   "name": "k_buffs",
+   "type": "buffs",
+   "max_seconds": 120,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_seal",
+   "type": "fill_pits",
+   "target": "liquid",
+   "max_seconds": 120,
+   "optional": true,
+   "attempts": 1,
+   "on_death": "k_go",
+   "_why": "the openings over water/lava on the rim row between the Old Man and the fight site filled (survival e679582: s47's site is a crust over a pond, the stopgap's losses fell in, 4-5/20 -> 32/40; s55 a no-op)"
+  },
+  {
+   "name": "k_summon",
+   "type": "old_man",
+   "max_seconds": 300,
+   "attempts": 1,
+   "on_fail": "k_wait",
+   "on_death": "k_regroup"
+  },
+  {
+   "name": "k_fight",
+   "type": "fight",
+   "boss": "skeletron",
+   "arena": "dungeon",
+   "max_seconds": 600,
+   "attempts": 1,
+   "on_fail": "k_regroup",
+   "on_death": "k_regroup",
+   "reload_to": "k_regroup",
+   "_why_reload_to": "a reload replays the same losing fight (abA_s55: rrrr then k_regroup on 15 of 19 runs); the reload keeps the coins, k_regroup gives a new night",
+   "tactic": "sk:count1,walk,gfin15",
+   "_why_tactic": "claude/wr-survive 5461960, unbiased bench (20 first-visit pre-summon states per seed): s55 20/20 against 1/20 plain, s47 4/20 against 5/20; stopgap until the WR routine clone lands"
+  },
+  {
+   "name": "k_loot",
+   "type": "loot",
+   "radius": 30,
+   "max_seconds": 45,
+   "optional": true,
+   "attempts": 1,
+   "_why": "Skeletron's own drop only (user note: it walked left out of the dungeon; the radius of 80 sent it after every Torch and brick in the arena, up to 129 s): ~6 gold and ~10 Healing Potions lie within 30 tiles"
+  },
+  {
+   "name": "k_dloot",
+   "type": "dungeon_loot",
+   "max_seconds": 300,
+   "attempts": 2,
+   "optional": true,
+   "_why": "the WR's dungeon run after Skeletron (docs/kb/wr_runs/dungeon_loot/reference.md, research e18719c): Golden Keys, then the locked Gold Chests for the Cobalt Shield (knockback immunity: most hell lava entries were knockback), Muramasa, Recall Potions; in place of k_bones (nothing in the route used Bone)",
+   "_why_cap": "300 s, 2 attempts, no restart on death: the WR's run is 128 s (f24 s47: 2800-6900 s and 32 deaths with on_death and 900 s)"
+  },
+  {
+   "name": "k_bones",
+   "type": "dungeon_bones",
+   "count": 30,
+   "max_seconds": 180,
+   "optional": true,
+   "attempts": 1,
+   "_why": "30 Bones for the Mechanical Skull after the Wall (user note): the WR takes 31 from what it kills on its 128 s dungeon descent; k_dloot alone brings 0-12 (0 on seeds with no key chest), so what is missing comes from the first room's spawns, 180 s at most, not the old farm"
+  },
+  {
+   "name": "k_home2",
+   "type": "home",
+   "max_seconds": 3600,
+   "optional": true,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "w_sticks",
+   "type": "buy_dynamite",
+   "count": 40,
+   "sell": [
+    "auto"
+   ],
+   "max_seconds": 420,
+   "optional": true,
+   "attempts": 1,
+   "flag": "wof_sticks",
+   "_why": "the Wall of Flesh's dynamite (harness, l260 at the route's gear: 20-24 thrown; wq_s47_3 ran out at 25 with the wall at 1753 of 8000, and 3-7 gold was left after buying 25: 40, as many as the purse pays for); Skeletron's drop (value 50000 = 5 gold) pays for 25; waits for the Demolitionist ~300 s at most The WR's own after-bones shop (docs/kb/wr_runs/wof/reference.md: Dynamite 44 -> 108 at the surface house between the bones and the box)."
+  },
+  {
+   "name": "w_sticks_check",
+   "type": "require",
+   "items": {
+    "Dynamite": 30
+   },
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "required: the WR throws 26 at the Wall; 30 held before the second descent"
+  },
+  {
+   "name": "w_bench",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1,
+    "WoodenDoor": 1
+   },
+   "_why": "w_door's station when the bag holds none (wg1_s55: 'no station WorkBenches', then w_hell had no door to hang)"
+  },
+  {
+   "name": "w_door",
+   "type": "craft",
+   "item": "WoodenDoor",
+   "count": 1,
+   "optional": true,
+   "attempts": 2,
+   "_why": "hell_house back hangs a door again (wrn11_s47: 'no door in the bag' after the walk home)",
+   "items": {
+    "WorkBench": 1
+   }
+  },
+  {
+   "name": "w_bench2",
+   "type": "craft",
+   "item": "WorkBench",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "WorkBench": 1,
+    "EmptyBucket": 1
+   },
+   "_why": "the bucket's station (w_door's bench stays where it went down: wi_s47 'no station WorkBenches to place')"
+  },
+  {
+   "name": "w_bucket",
+   "type": "craft",
+   "item": "EmptyBucket",
+   "count": 1,
+   "optional": true,
+   "attempts": 1,
+   "skip_any": {
+    "EmptyBucket": 1,
+    "LavaBucket": 1
+   },
+   "_why": "3 iron/lead bars at an anvil, crafted on the surface (in the hell house it took a furnace into the back doorway and the bed out: wg_s47_2): the lava for the Guide",
+   "items": {
+    "WorkBench": 1
+   }
+  },
+  {
+   "name": "w_bucket_check",
+   "type": "require",
+   "items": {
+    "EmptyBucket|LavaBucket": 1
+   },
+   "grant": {
+    "EmptyBucket": 1
+   },
+   "grant_why": "the Guide kill's bucket when w_bucket's craft chain fell short (bs2_f18_s308_6_2: w_bucket 'missing StoneBlock', w_fill 'no Empty Bucket', the pour never happened)",
+   "attempts": 1,
+   "max_seconds": 30
+  },
+  {
+   "name": "w_down",
+   "type": "hell_house",
+   "target": "down",
+   "max_seconds": 900,
+   "attempts": 2,
+   "_why": "the second descent to the landing (hl_down's way), so w_fill fills the bucket at the landing's lava before the box"
+  },
+  {
+   "name": "w_fill",
+   "type": "lava_fill",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 120,
+   "items": {
+    "EmptyBucket": 1
+   },
+   "_why": "the WR's bucket comes full to the box (docs/kb/wr_runs/wof/reference.md: one pour, the empty bucket after it): filled from the laid row over its own lava, so w_guide is one pour (wr2: 7 of 10 'Fill took 2 minutes' in w_guide) Filled at the landing before the walk into the box (w_down first), as the WR comes with it full."
+  },
+  {
+   "name": "w_hell",
+   "type": "hell_house",
+   "target": "back",
+   "max_seconds": 900,
+   "items": {
+    "WoodenDoor": 1
+   },
+   "_why": "items: the door it hangs again is a route item, so the bag's clean-up keeps it (sg1_s47: 'WoodenDoor x2' trashed on the way down, then 'no door in the bag')"
+  },
+  {
+   "name": "w_guide_home",
+   "type": "guide_home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 30,
+   "_why": "the Guide's home again: hl_home's vent (the back door out) makes the room invalid and the game drops his home (wn_s47_1/2: not home at w_guide, two runs died waiting); assigned now, he teleports in on a night while the row is laid away from the house"
+  },
+  {
+   "name": "w_row",
+   "type": "wof_row",
+   "length": 170,
+   "max_seconds": 1800,
+   "attempts": 2,
+   "checkpoint": true,
+   "_why": "trip 2: the runway laid on trip 1 (hl_row) walked onto and finished where a cell is missing"
+  },
+  {
+   "name": "w_guide",
+   "type": "guide_lava",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 1100,
+   "items": {
+    "EmptyBucket": 1
+   },
+   "_why": "the WR's wall: the Guide, at home in the hell house on the row's behind side, killed with a bucket of lava (NPC.checkDead type 22 in lava -> SpawnWOF; the wall comes from 75+ tiles behind, toward the center, along the row)"
+  },
+  {
+   "name": "w_voodoo",
+   "type": "hunt",
+   "items": {
+    "GuideVoodooDoll": 1
+   },
+   "max_seconds": 2400,
+   "attempts": 1,
+   "where": "no_wof",
+   "_why": " (fallback: skipped when w_guide raised the wall) Off by default (flag wof_doll): the voodoo hunt is off the WR route and killed runs (wr2: 4 of 10 ended in it).",
+   "flag": "wof_doll"
+  },
+  {
+   "name": "w_doll",
+   "type": "doll",
+   "max_seconds": 600,
+   "attempts": 2,
+   "where": "no_wof",
+   "_why": " (fallback: skipped when w_guide raised the wall) Off by default (flag wof_doll): the voodoo hunt is off the WR route and killed runs (wr2: 4 of 10 ended in it).",
+   "flag": "wof_doll"
+  },
+  {
+   "name": "w_fight",
+   "type": "fight",
+   "boss": "wall_of_flesh",
+   "arena": "bridge",
+   "tactic": "dynamite_wall:l180:b40:g5:k36:m1",
+   "max_seconds": 600,
+   "attempts": 1,
+   "checkpoint": true
+  },
+  {
+   "name": "w_loot",
+   "type": "loot",
+   "radius": 120,
+   "max_seconds": 300,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "w_end",
+   "type": "end"
+  },
+  {
+   "name": "k_regroup",
+   "type": "home",
+   "optional": true,
+   "attempts": 1,
+   "max_seconds": 3600
+  },
+  {
+   "name": "k_day",
+   "type": "wait",
+   "until": "old_man",
+   "max_seconds": 1500,
+   "optional": true,
+   "attempts": 1
+  },
+  {
+   "name": "k_again",
+   "type": "jump",
+   "target": "k_wood"
+  }
+ ],
+ "reload": false,
+ "luck": 1,
+ "flags": {
+  "dynamite_leg": false,
+  "wof_sticks": true,
+  "guard": true,
+  "shaft_crystals": false,
+  "hell_kit_surface": true,
+  "box_at_landing": false,
+  "short_row": false,
+  "fill_on_descent": true,
+  "wof_doll": false,
+  "runway_center": false,
+  "fast_lay": true,
+  "thick_bridge": false,
+  "site_here": false,
+  "climb_at_landing": true,
+  "descent_20": true,
+  "bridge_rise": true,
+  "shaft_on_plan": true,
+  "hell_rush": true,
+  "hellbat_wr": true,
+  "guide_wait_inside": true,
+  "run_side": true,
+  "road_mpc": true,
+  "no_bed": true,
+  "chain_first": false,
+  "pick_shaft": true
+ }
+}

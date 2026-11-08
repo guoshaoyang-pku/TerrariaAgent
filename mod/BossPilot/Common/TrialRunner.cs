@@ -480,6 +480,7 @@ public sealed class TrialRunner : ModSystem
 
     public override void PostUpdateEverything()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         switch (Current)
         {
             case Phase.Preparing:
@@ -497,6 +498,32 @@ public sealed class TrialRunner : ModSystem
                 TickFight();
                 break;
         }
+    }
+
+    /// <summary>A rollout tick's share of TickFight (KernelFork): the fight clock and the boss's life fraction plans read, nothing else.</summary>
+    /// <summary>A rollout's own copy of the plan and context (KernelFork): swapped in while it runs, so the live ones are never touched.</summary>
+    internal (BossPlan Plan, FightContext Context) SwapFight(BossPlan plan, FightContext ctx)
+    {
+        var was = (Plan, Context);
+        Plan = plan;
+        Context = ctx;
+        return was;
+    }
+
+    internal void SetBossHpFraction(float f) => BossHpFraction = f;
+
+    internal void RolloutTick()
+    {
+        if (Current != Phase.Fighting) return;
+        Context.Tick++;
+        long life = 0, lifeMax = 0;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || !trackedTypes.Contains(n.type)) continue;
+            life += Math.Max(n.life, 0);
+            lifeMax += n.lifeMax;
+        }
+        if (lifeMax > 0) BossHpFraction = (float)life / lifeMax;
     }
 
     private void TickFight()
@@ -670,6 +697,7 @@ public sealed class TrialMetricsPlayer : ModPlayer
 {
     public override void OnHurt(Player.HurtInfo info)
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         TrialRunner t = TrialRunner.Instance;
         if (t.Current != TrialRunner.Phase.Fighting || Player.whoAmI != Main.myPlayer) return;
         t.Hits++;

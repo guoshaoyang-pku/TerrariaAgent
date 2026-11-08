@@ -1,0 +1,129 @@
+{
+ "_doc": "Classic director catalog (scripts/director_classic.py): stretches of scripts/chain_c.json the decider can run, each with what it does, the WR's stage end (run timer seconds, Sn0wMak3r 48:12/46:32, docs/route_budget.md) and our median end (g3-g8). The decider may also run a chosen chest tour, buy, shop, chop, go home, wait, or stop.",
+ "route": "scripts/chain_c.json",
+ "slices": {
+  "open": {
+   "from": "o_wood",
+   "to": "o_bow",
+   "desc": "chop 100 wood near spawn, craft a work bench, wooden sword and bow"
+  },
+  "house": {
+   "from": "h_wood",
+   "to": "h_house",
+   "desc": "chop 280 wood, craft walls, benches, chairs, doors, torches, build a 4-room house near spawn (Guide, Merchant, Demolitionist)",
+   "wr_end_s": 182,
+   "our_median_end_s": 284
+  },
+  "tour1": {
+   "from": "t_before",
+   "to": "t_before",
+   "desc": "the route's fixed chest tour for this seed (about 620 s); prefer the 'tour' script with chests you choose"
+  },
+  "desert": {
+   "from": "d_bottle",
+   "to": "d_equip",
+   "desc": "dig into the pyramid from above for the Sandstorm in a Bottle (double jump), equip"
+  },
+  "tour2": {
+   "from": "t_after",
+   "to": "j_back",
+   "desc": "the route's second tour (empty on the bench seeds), equip, walk home"
+  },
+  "shop": {
+   "from": "x_dynamite",
+   "to": "x_shop",
+   "desc": "buy Dynamite with the coins, arrows, the hell kit (walls, bench, chair, doors), 60 Grenades (sells loot), 15 healing potions",
+   "wr_end_s": 410,
+   "our_median_end_s": 1462
+  },
+  "shaft": {
+   "from": "w_shaft",
+   "to": "x_hellevator",
+   "desc": "choose the hellevator column by the hell landing's fit, then dig/blast down to hell",
+   "wr_end_s": 539,
+   "our_median_end_s": 2426
+  },
+  "hell1": {
+   "from": "w_site",
+   "to": "hl_home",
+   "desc": "in hell: pick the Wall row, dig to it, lay the ~170-tile dirt runway, build the spawn box, assign the Guide, go home",
+   "wr_end_s": 621,
+   "our_median_end_s": 2766
+  },
+  "kit": {
+   "from": "k_bow_ore",
+   "to": "k_grenades",
+   "desc": "ore for a bow and helmet, arrows, go home, buy 100 Grenades (sells loot)"
+  },
+  "skeletron": {
+   "from": "k_go",
+   "to": "k_loot",
+   "desc": "walk to the Old Man at night, wait for night if needed, summon and kill Skeletron (bow + Grenade finish), loot",
+   "wr_end_s": 794,
+   "our_median_end_s": 4598
+  },
+  "dungeon": {
+   "from": "k_dloot",
+   "to": "k_bones",
+   "desc": "dungeon loot run (Mechanic, gold chests) and 30 Bones",
+   "wr_end_s": 921
+  },
+  "home2": {
+   "from": "k_home2",
+   "to": "w_bucket_check",
+   "desc": "home, buy 40 Dynamite for the Wall (needs 30), craft a door and an empty bucket"
+  },
+  "trip2": {
+   "from": "w_down",
+   "to": "w_doll",
+   "desc": "down the shaft, fill the bucket with lava, back to the box, finish the runway, kill the Guide with lava to summon the Wall",
+   "wr_end_s": 949
+  },
+  "wall": {
+   "from": "w_fight",
+   "to": "w_end",
+   "desc": "fight the Wall of Flesh with Dynamite while running the runway, loot",
+   "wr_end_s": 979,
+   "our_median_end_s": 5838
+  },
+  "regroup": {
+   "from": "k_regroup",
+   "to": "k_day",
+   "desc": "go home (after a lost fight), wait until the Old Man can be summoned again"
+  }
+ },
+ "order": [
+  "open",
+  "house",
+  "tour1",
+  "desert",
+  "tour2",
+  "shop",
+  "shaft",
+  "hell1",
+  "kit",
+  "skeletron",
+  "dungeon",
+  "home2",
+  "trip2",
+  "wall"
+ ],
+ "facts": [
+  "Run timer is game time; the WR kills the Wall at about 947-979 s. Our best complete run so far is 4,553 s, median about 5,800 s; about 9% of fresh runs complete.",
+  "Prices: Dynamite 20 silver, Bomb 3 silver, Grenade 75 copper. The Merchant moves in by day only, when the pilot carries 50 silver in coins; the Demolitionist by day when an explosive is carried and the Merchant lives there. Night falls at about 675 s on a new world.",
+  "Money comes from chests (coins and sold loot). A gold chest is worth far more than a wooden one; underground and cavern chests are worth more than surface ones.",
+  "Dynamite needed: the Wall takes about 26-30 sticks, Skeletron about 18; the hellevator can use more. Bombs and Grenades are cheaper but weaker.",
+  "Skeletron can only be summoned at night. The Wall is summoned by killing the Guide with lava in hell while he lives in the hell box.",
+  "Each death reloads the last checkpoint and costs the lost time plus a load; deaths are counted."
+ ],
+ "rules": [
+  "The user fixed the route's stages: the desert Sandstorm in a Bottle (slice desert) comes before the hellevator; after Skeletron the dungeon run (slice dungeon: free the Mechanic, gold chests, 30 Bones, which later stages past the Wall need) comes before going home for the Wall. No Eye of Cthulhu, nothing off-route.",
+  "Weapons, explosives and ammo come only from the run itself (chests, purchases, crafting).",
+  "Time matters as much as money: the WR finishes all chests and the shop by about 410 s. A tour that brings little gold per minute should end; enough coins for the next purchase is enough.",
+  "Never stop a run for being slow: a complete run at any time is worth more than a stopped one. Stop only when the goal is out of reach (no way left to get what a stage needs)."
+ ],
+ "required": {
+  "desert": "shaft",
+  "dungeon": "home2"
+ }
+}
