@@ -292,7 +292,28 @@ g9 (chain_h): 1/30 complete, product 3.8%; hl_row 17/26, Skeletron 10/15, summon
 fruit (the old route kept ~1 a run and never ate it); about one a run is eaten now (Well Fed, buff 26). x_grenades done at 1,795 s median against 2,055 for chain_h, within the spread.
 
 **Trees near spawn (85 accepted seeds rescanned, trunk tiles within 80 columns of spawn).** Median 264, best 571 (2034). Bench: 47 286, 1266 262, 1088 223, 1836 193, 2345 165.
-Most trunk and gold: 1734 (467 trunk, 16 trees 15+ tall, 12.6 g paper), 1923 (448, 9.7 g), 1966 (448, 9.0 g), 2004 (386, 10.5 g). Not re-picked: the bench needs the real-leg tour price first.
+Most trunk and gold: 1734 (467 trunk, 16 trees 15+ tall, 12.6 g paper), 1923 (448, 9.7 g), 1966 (448, 9.0 g), 2004 (386, 10.5 g).
+
+**Real-leg price of the tall-tree seeds, 2026-11-08.** 15 unpriced seeds with 299+ trunk tiles got `chest_price` runs (campaign3, nodes 3-5) and
+`seed_deep` rows; tours from the 11-05 rule's version of `price_tour.py` (the shop-opening version moves 1088 from 32.7 to 22.1 g and 2219's
+400 s from 19.3 to 5.0, so the rule keeps the version it was defined on). Paper gold does not carry over: most tall-tree worlds are poor on real legs.
+
+| Seed | Trunk tiles | Trees 15+ tall | 400 s tour | 520 s tour | Runway | Shaft solid rows | Boots |
+|---|---|---|---|---|---|---|---|
+| 2062 | 396 | 13 | 11.0 g | **31.8 g** | 303 | 343 | Sand Boots |
+| 1769 | 335 | 11 | 11.0 g | 19.0 g | 316 | 332 | - |
+| 1966 | 448 | 16 | 11.8 g | 18.7 g | 222 | 406 | - |
+| 1359 | 421 | 15 | 13.2 g | 17.4 g | 400 | 361 | - |
+| 2004 | 386 | 14 | 14.3 g | 16.3 g | 309 | 442 | - |
+| 2034 | 571 | 23 | 11.9 g | 15.0 g | 268 | 284 | - |
+| 1734 (priced before) | 467 | 16 | 17.2 g | 22.1 g | 400 | 392 | - |
+| 1327 (priced before) | 476 | 18 | 17.2 g | 21.7 g | 275 | 386 | - |
+
+The other nine: 9.6-16.2 g at 520 s. Only 2062 meets the 23 g rule.
+
+**Bench re-picked: 2062 replaces 2345.** Of the worlds that meet the rule (23 g+, bottle, runway 175+, shaft), trees break the tie: 2062 beats 2345 on gold
+(31.8 against 26.6), trunk (396 against 165), runway (303 against 226) and has Sand Boots; its shaft is 85 columns out with 343 solid rows (2345: 10 out, 422).
+1646 (25.4 g, 264 trunk) loses to 1836 on gold and runway (201 against 374). Bench now 1088, 1266, 1836, 2062, 47; trunk tiles 223, 262, 193, 396, 286.
 
 **Perch from a brick slab's edge (pm4/pm5, 8 states x 2).** Thrown from the top 39 times; head in box 119/268; one more script kill on state f32_s1039_1 (4,396 Dynamite, 189 s, life 160/160).
 Script kills across all perch rounds: 2.
@@ -386,7 +407,7 @@ the choice is close. Keep it fixed from here. Seed 47 stays as the regression se
 | 1088 | 16.8 g | 32.7 g | 1 | 9 Grenade, 13 Bomb | −453 | −612 | 1392 | 382 | 400 |
 | 1266 | 17.0 g | 28.8 g | 1 | 3 Grenade, 38 Bomb | 295 | 492 | −1499 | 318 | 332 |
 | 1836 | 16.0 g | 25.9 g | 0 | 14 Grenade | −390 | −596 | 1422 | 398 | 374 |
-| 2345 | 16.3 g | 26.6 g | 0 | 8 Grenade, 11 Bomb | 205 | 641 | −1541 | 422 | 226 |
+| 2062 (was 2345 until 2026-11-08) | 11.0 g | 31.8 g | 0 (Sand Boots) | 4 Grenade, 30 Bomb | −508 | −489 | 1527 | 343 | 303 |
 | 47 | 7.1 g | 16.7 g | 1 | 14 Bomb, 2 Dynamite | 405 | 722 | −1307 | 359 | 400 |
 
 Shaft: the best column within 100 tiles of spawn. Runway: longest open hell row through that area, in tiles; the Wall run needs ~175.

@@ -1,10 +1,10 @@
 {
- "_doc": "Fixed bench, re-picked 2026-11-05 on real legs (the old pick used paper tours): the 520 s tour on the pilot's own plans (scripts/price_tour.py) at 23 g or more, a reachable bottle, a runway of 175+ tiles, a usable shaft, boots if close. Seed 47 stays as the regression seed. Do not change between rounds.",
+ "_doc": "Fixed bench, re-picked 2026-11-05 on real legs (the old pick used paper tours): the 520 s tour on the pilot's own plans (scripts/price_tour.py) at 23 g or more, a reachable bottle, a runway of 175+ tiles, a usable shaft, boots if close. Seed 47 stays as the regression seed. Re-picked again 2026-11-08 at the user's ruling with trees near spawn as the tie-break: 2062 (31.8 g, 396 trunk tiles) replaced 2345 (26.6 g, 165). Do not change between rounds.",
  "seeds": [
   1088,
   1266,
   1836,
-  2345,
+  2062,
   47
  ],
  "rows": [
@@ -48,6 +48,11 @@
     "gold": 16.8,
     "stops": 8,
     "seconds": 384
+   },
+   "trees_near": {
+    "trees": 22,
+    "trunk_tiles": 223,
+    "tall_15": 4
    }
   },
   {
@@ -87,6 +92,11 @@
     "gold": 17.0,
     "stops": 7,
     "seconds": 399
+   },
+   "trees_near": {
+    "trees": 25,
+    "trunk_tiles": 262,
+    "tall_15": 5
    }
   },
   {
@@ -125,46 +135,59 @@
     "gold": 16.0,
     "stops": 7,
     "seconds": 391
+   },
+   "trees_near": {
+    "trees": 20,
+    "trunk_tiles": 193,
+    "tall_15": 3
    }
   },
   {
-   "seed": 2345,
+   "seed": 2062,
    "spawn": [
-    2103,
-    261
+    2105,
+    234
    ],
-   "bottle_dx": 205,
-   "jungle_dx": 641,
-   "dungeon_dx": -1541,
-   "boots": {},
+   "bottle_dx": -508,
+   "jungle_dx": -489,
+   "dungeon_dx": 1527,
+   "boots": {
+    "SandBoots": 1
+   },
    "move": {
-    "Umbrella": 2,
-    "ShinyRedBalloon": 1
+    "AnkletoftheWind": 1,
+    "BandofRegeneration": 1,
+    "CloudinaBottle": 1
    },
    "explosives": {
-    "Grenade": 8,
-    "Bomb": 11
+    "Grenade": 4,
+    "Bomb": 30
    },
    "shaft": {
-    "column_dx": 10,
-    "solid_rows": 422,
-    "at_spawn": 475
+    "column_dx": 85,
+    "solid_rows": 343,
+    "at_spawn": 460
    },
    "runway": {
-    "len": 226,
-    "row": 1040,
-    "from_dx": -32,
-    "column_dx": 10
+    "len": 303,
+    "row": 1030,
+    "from_dx": -154,
+    "column_dx": -30
    },
    "tour_520": {
-    "gold": 26.6,
-    "stops": 10,
-    "seconds": 495
+    "gold": 31.8,
+    "stops": 12,
+    "seconds": 520
    },
    "tour_400": {
-    "gold": 16.3,
-    "stops": 7,
-    "seconds": 394
+    "gold": 11.0,
+    "stops": 6,
+    "seconds": 362
+   },
+   "trees_near": {
+    "trees": 21,
+    "trunk_tiles": 396,
+    "tall_15": 13
    }
   },
   {
@@ -203,6 +226,11 @@
     "gold": 7.1,
     "stops": 3,
     "seconds": 388
+   },
+   "trees_near": {
+    "trees": 22,
+    "trunk_tiles": 286,
+    "tall_15": 7
    }
   }
  ]

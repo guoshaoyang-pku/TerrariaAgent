@@ -48,7 +48,7 @@ def openings(chests, legs, bottle):
     for a in near:
         for path in [[a]] + [[a, b] for b in range(1, len(chests)) if b not in (a, bottle)]:
             got = [chests[i] for i in path]
-            if any(c["bomb"] for c in got) and sum(c.get("coins", 0) for c in got) >= COINS and cost([0] + path, legs) <= NEED_BY:
+            if any(c.get("bomb") for c in got) and sum(c.get("coins", 0) for c in got) >= COINS and cost([0] + path, legs) <= NEED_BY:
                 fits.append((cost([0] + path, legs), path))
     return [p for _, p in sorted(fits)[:OPENINGS]] or [[]]
 

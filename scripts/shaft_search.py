@@ -46,7 +46,7 @@ def plan(solid, open_, blast_rows, stick_rows, stick_rate, price, pick_rate, ove
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tiles", required=True)
-    ap.add_argument("--seeds", type=int, nargs="+", default=[1088, 1266, 1836, 2345, 47])
+    ap.add_argument("--seeds", type=int, nargs="+", default=[1088, 1266, 1836, 2062, 47])
     ap.add_argument("--dyn-rows", type=float, default=4.7)
     ap.add_argument("--dyn-rate", type=float, default=6.0)
     ap.add_argument("--bomb-rows", type=float, default=0.85)
