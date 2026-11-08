@@ -1,5 +1,5 @@
 {
- "_doc": "Hellevator bench (harness): 150 Dynamite + 3 Featherfall from the kit, the pure chain ridden down (flag ride); resume at x_hkit, stop after hl_dig.",
+ "_doc": "Hellevator bench (harness): 150 Dynamite + 3 Featherfall + 100 Wood Platforms (the perch) from the kit, the pure chain ridden down (flag ride); resume at x_hkit, stop after hl_dig.",
  "spawns": true,
  "max_game_hours": 60,
  "max_deaths": 200,
@@ -538,7 +538,7 @@
   {
    "name": "x_hkit",
    "type": "harness_kit",
-   "target": "dyn150ff3",
+   "target": "dyn150ff3plat100",
    "count": 0,
    "_why": "harness only: the hellevator bench's stock (logged grant)"
   },

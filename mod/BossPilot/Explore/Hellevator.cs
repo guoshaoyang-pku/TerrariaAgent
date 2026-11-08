@@ -73,7 +73,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
 
     public override object Detail => new
     {
-        thrown, budget = budget == int.MaxValue ? -1 : budget, blasts, hooks, restarts, depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, picked,
+        thrown, budget = budget == int.MaxValue ? -1 : budget, blasts, hooks, restarts, perches, perchDrops, mpcRuns, mpcNone, depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, picked,
     };
 
     public override void Start(Player p)
@@ -201,6 +201,8 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         {
             if (!pr.active || pr.type != ProjectileID.Dynamite || pr.owner != p.whoAmI) continue;
             live++;
+            if (pr.timeLeft == 4 && StickSim.Hurts(pr.Center, p.Hitbox))
+                Nav.Log?.Invoke($"HIT COMING: stick at {pr.Center / 16f} v {pr.velocity.X:F1},{pr.velocity.Y:F1}, pilot {p.Center / 16f} v {p.velocity.X:F1},{p.velocity.Y:F1} state {state} grounded {Navigator.Grounded(p)} gap-pred {(predicted.TryGetValue(pr.identity, out var pe) ? $"{pe.at.X / 16f:F1},{pe.at.Y / 16f:F1} from fuse {pe.fuse}" : "-")}:\n" + Map(p, 9));
             if (pr.timeLeft == 3)
             {
                 blasts++;
@@ -333,6 +335,30 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             return;
         }
         bool danger = threat is Vector2 tv && gap < Clear;
+        // The ride's motion search (flag ride, no budget): with sticks live, in the air or in a blast's way, the plan whose simulated body
+        // clears every predicted blast at its own tick and ends deepest (hd3: in open caverns nothing to perch on, the old dodge left at fuse 9).
+        if (!Placed && live > 0 && !hooked && (!grounded || danger) && RideMpc(p, grounded))
+        {
+            jumpHeld = p.controlJump;
+            goto Throw;
+        }
+        bool onPerch = grounded && Main.tile[(int)(p.Center.X / 16f), feet].HasTile && Main.tile[(int)(p.Center.X / 16f), feet].TileType == TileID.Platforms;
+        if (onPerch && !danger)
+        {
+            if (live == 0 || gap > Near + 4f)
+            {
+                // Down through the platform, after the chain.
+                p.controlDown = true;
+                state = "drop";
+                perchDrops++;
+                jumpHeld = false;
+                return;
+            }
+            state = "perched";
+            Block("perched");
+            p.controlLeft = p.controlRight = false;
+            goto Throw;
+        }
         if (grounded && (danger || live > 0 && gap < Clear))
         {
             // Under an overhang the hover jump only lands the pilot in a nook over its stick (seed
@@ -341,6 +367,8 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             p.controlJump = room && !jumpHeld;
             p.controlUp = room;
             state = room ? "jump" : "jump-low";
+            stuckBox = p.velocity.LengthSquared() < 0.01f ? stuckBox + 1 : 0;
+            if (stuckBox == 30) Nav.Log?.Invoke($"stuck in a blast box at {p.Center / 16f} (headroom {Headroom(p)}, jump {p.jump}, velocity Y {p.velocity.Y:F2}):\n" + Map(p, 8));
         }
         else if (!grounded)
         {
@@ -352,6 +380,15 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             // A hanging pilot does not sink: only where it is now counts (seeds 5 and 11 left a safe hang
             // for the sink estimate, escaped, and fell into the box).
             bool exposed = gap < Clear && !Safe(p.Hitbox) || !hooked && FutureHit(p);
+            // No grappling hook (the route never has one): a wood platform under the feet against the shaft wall stops the sink
+            // instead of a latch (hr: 55 of 90 deaths own Dynamite, 29 of them "escape" in a 2-3 wide shaft with nothing to hook).
+            if (!HasHook(p) && live > 0 && (exposed || gap < Clear + 3f) && Perch(p, feet))
+            {
+                p.controlLeft = p.controlRight = false;
+                state = "perch";
+                jumpHeld = false;
+                return;
+            }
             // Once escaping, no more hooks: seed 9 hooked the wall behind it every 12 ticks, which pulled
             // it back from each dodge for 140 ticks, into the blast.
             if (exposed && Tick % 12 == 0 && exposedTicks <= 20)
@@ -484,6 +521,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             p.controlLeft = tx < p.Center.X - 6f;
         }
 
+        Throw:
         // Throw: keep the chain fed; on the floor with nothing live, throw at the feet and jump.
         if (Tick % 30 == 0 && blocked30.Count > 0)
         {
@@ -491,6 +529,8 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             blocked30.Clear();
         }
         if (Spent) { Block("budget"); return; }
+        // No feeding while a blast already threatens the pilot (hq: trapped on a floor, it threw 3 more sticks at its feet).
+        if (danger && !(grounded && live == 0)) { Block("danger"); return; }
         if (p.controlHook) { Block("hooked"); return; }
         if (live >= MaxLive) { Block("maxlive"); return; }
         if (state == "dig") { Block("dig"); return; }
@@ -732,6 +772,131 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     }
 
     /// <summary>Rows of air over the pilot's head across its columns (up to 12).</summary>
+    private int perches, perchDrops, perchCooldown, stuckBox, mpcRuns, mpcNone;
+    private int planH, planV, planAge = 1000;
+    private bool planJump;
+
+    private static MoveStats Fall(MoveStats b, int v, bool slow)
+    {
+        var m = new MoveStats { MaxRun = b.MaxRun, AccRun = b.AccRun, RunAcc = b.RunAcc, RunSlow = b.RunSlow, JumpSpeed = b.JumpSpeed, JumpHeight = b.JumpHeight, Width = b.Width, Height = b.Height, Cloud = b.Cloud };
+        // Player.cs: slowFall holding up g/10, capped at maxFall/10 past maxFall/5; neutral g/3 capped at maxFall/3; down the full values.
+        (m.Gravity, m.MaxFall) = !slow || v == 2 ? (0.4f, 10f) : v == 1 ? (0.04f, 1f) : (0.4f / 3f, 10f / 3f);
+        return m;
+    }
+
+    /// <summary>
+    /// Chooses this tick's controls by simulating candidate plans (left/none/right x up/neutral/down, held or switched to a hover after 45
+    /// ticks, a jump first when grounded) against the live sticks' predicted blasts (StickSim's landing, at each stick's remaining fuse).
+    /// A plan is safe when the body is outside every box at its blast tick and out of lava. Safe plans score by how deep they end, capped
+    /// `Clear` rows over the shallowest blast still to come under the hole, minus the distance from the hole. False when no plan is safe.
+    /// </summary>
+    private bool RideMpc(Player p, bool grounded)
+    {
+        var blasts = new List<(Vector2 at, int t)>();
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && predicted.TryGetValue(pr.identity, out var e))
+                blasts.Add((e.at, Math.Max(1, pr.timeLeft - 3)));
+        if (blasts.Count == 0) return false;
+        int horizon = Math.Min(260, blasts.Max(b => b.t) + 6);
+        bool slow = p.slowFall;
+        var b0 = MoveStats.Capture(p);
+        var stats = new[] { Fall(b0, 0, slow), Fall(b0, 1, slow), Fall(b0, 2, slow) };
+        float shallow = float.MaxValue;
+        foreach (var (at, _) in blasts) if (Math.Abs(at.X - holeX) < 8 * 16f && at.Y > p.Bottom.Y) shallow = Math.Min(shallow, at.Y);
+        float cap = shallow < float.MaxValue ? shallow - Clear * 16f : float.MaxValue;
+        float best = float.MinValue; (int h, int v, int sw, bool j) pick = default; bool any = false;
+        foreach (bool jump in grounded ? new[] { false, true } : new[] { false })
+        for (int h = -1; h <= 1; h++)
+        for (int v = 0; v <= 2; v++)
+        foreach (int sw in new[] { horizon, 45 })
+        {
+            var st = SimState.From(p);
+            bool hit = false;
+            for (int t = 1; t <= horizon && !hit; t++)
+            {
+                bool early = t <= sw;
+                int vv = early ? v : 1, hh = early ? h : 0;
+                var c = new Input { Left = hh < 0, Right = hh > 0, Down = vv == 2, Jump = jump && t <= 20 };
+                Kinematics.Step(ref st, stats[vv], c);
+                if (st.Lava) { hit = true; break; }
+                var hb = new Rectangle((int)st.Pos.X - 6, (int)st.Pos.Y - 6, b0.Width + 12, b0.Height + 12);
+                foreach (var (at, bt) in blasts) if (bt == t && StickSim.Hurts(at, hb)) { hit = true; break; }
+            }
+            if (hit) continue;
+            float bottom = st.Pos.Y + b0.Height;
+            float score = Math.Min(bottom, cap) - 0.5f * Math.Abs(st.Pos.X + b0.Width / 2f - holeX) - (jump ? 8f : 0f);
+            // Hysteresis: the plan in force keeps going unless another beats it by a tile.
+            if (planAge < 30 && h == planH && v == planV && jump == planJump) score += 16f;
+            if (score > best) { best = score; pick = (h, v, sw, jump); any = true; }
+        }
+        mpcRuns++;
+        if (!any) { mpcNone++; return false; }
+        if (pick.h != planH || pick.v != planV || pick.j != planJump) planAge = 0; else planAge++;
+        (planH, planV, planJump) = (pick.h, pick.v, pick.j);
+        p.controlLeft = pick.h < 0;
+        p.controlRight = pick.h > 0;
+        p.controlUp = pick.v == 1;
+        p.controlDown = pick.v == 2;
+        p.controlJump = pick.j && !jumpHeld;
+        state = $"mpc:{"LNR"[pick.h + 1]}{"nud"[pick.v]}{(pick.sw < horizon ? "h" : "")}{(pick.j ? "j" : "")}";
+        if (mpcRuns % 120 == 1) Nav.Log?.Invoke($"ride mpc {state} at {p.Center / 16f}: {blasts.Count} sticks, cap row {(cap < float.MaxValue ? cap / 16f : -1):F0}, none-safe {mpcNone}/{mpcRuns}");
+        return true;
+    }
+
+    /// <summary>The tiles around the pilot, one row a line: # solid, = platform, + other tile, P the pilot, d a live stick.</summary>
+    private static string Map(Player p, int r)
+    {
+        int cx = (int)(p.Center.X / 16f), cy = (int)(p.Center.Y / 16f);
+        var sticks = new HashSet<(int, int)>();
+        foreach (Projectile pr in Main.projectile) if (pr.active && pr.type == ProjectileID.Dynamite) sticks.Add(((int)(pr.Center.X / 16f), (int)(pr.Center.Y / 16f)));
+        var sb = new System.Text.StringBuilder();
+        for (int y = cy - r; y <= cy + r; y++)
+        {
+            sb.Append($"{y,5} ");
+            for (int x = cx - r; x <= cx + r; x++)
+            {
+                Tile t = Main.tile[x, y];
+                char c = sticks.Contains((x, y)) ? 'd' : p.Hitbox.Intersects(new Rectangle(x * 16, y * 16, 16, 16)) ? 'P'
+                    : !t.HasTile ? '.' : t.TileType == TileID.Platforms ? '=' : WorldGen.SolidTile(x, y) ? '#' : '+';
+                sb.Append(c);
+            }
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static bool HasHook(Player p) => p.miscEquips[4] is { IsAir: false } h && Main.projHook[h.shoot];
+
+    /// <summary>
+    /// A wood platform one row under the feet, used the game's way (selected, aimed, used): the cell beside a solid tile first
+    /// (the shaft wall), else beside a placed platform. False when there is none to place or no cell takes one.
+    /// </summary>
+    private bool Perch(Player p, int feet)
+    {
+        if (perchCooldown > 0) { perchCooldown--; return p.itemAnimation > 0 && p.inventory[p.selectedItem].createTile == TileID.Platforms; }
+        int slot = Array.FindIndex(p.inventory, 0, 58, it => it.createTile == TileID.Platforms && it.stack > 0);
+        if (slot < 0) return false;
+        if (p.itemAnimation > 0 && p.selectedItem != slot) return false;
+        int cx = (int)(p.Center.X / 16f), row = feet + 1;
+        Point? best = null;
+        for (int r = row; r <= row + 1 && best == null; r++)
+            foreach (int dx in new[] { 0, -1, 1, -2, 2 })
+            {
+                int x = cx + dx;
+                if (!WorldGen.InWorld(x, r, 2) || Main.tile[x, r].HasTile) continue;
+                bool anchor = WorldGen.SolidTile(x - 1, r) || WorldGen.SolidTile(x + 1, r)
+                    || Main.tile[x - 1, r] is { HasTile: true, TileType: TileID.Platforms } || Main.tile[x + 1, r] is { HasTile: true, TileType: TileID.Platforms };
+                if (anchor) { best = new Point(x, r); break; }
+            }
+        if (best is not Point c) return false;
+        p.selectedItem = slot;
+        Navigator.Aim(c);
+        p.controlUseItem = true;
+        perchCooldown = 3;
+        if (perches++ % 10 == 0) Nav.Log?.Invoke($"perch {perches} at {c} (pilot {p.Center / 16f}, live sticks below)");
+        return true;
+    }
+
     private static int Headroom(Player p)
     {
         int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f), top = (int)(p.position.Y / 16f);
