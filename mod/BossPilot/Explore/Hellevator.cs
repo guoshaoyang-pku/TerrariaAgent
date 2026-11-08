@@ -48,6 +48,12 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     private readonly Dictionary<string, int> picked = new();
     private Dictionary<int, int> before;
     private const int Near = 16, Clear = 10, MaxLive = 8, Period = 40, FrontMax = 80;
+    /// <summary>
+    /// The ride's cadence (flag ride): the 46:32 WR throws one stick straight down about once a second while falling behind it, 78 sticks
+    /// surface to hell in ~135 s, never stacking (docs/kb/wr_runs/hellevator/reference.md, research 375fdee). Route values "ride_period" /
+    /// "ride_live" are not wired; these are the bench's.
+    /// </summary>
+    public static int RidePeriod = 60, RideMaxLive = 5;
     private int lastThrow = -1000;
     private string state = "start";
     private float holeX, deepest;
@@ -140,11 +146,15 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
     /// </summary>
     private bool DrinkFeatherfall(Player p)
     {
-        if (p.HasBuff(BuffID.Featherfall) || drinkTicks > 40) { if (p.HasBuff(BuffID.Featherfall)) drinkTicks = 0; return false; }
+        if (p.HasBuff(BuffID.Featherfall)) { if (drinkTicks > 0) Nav.Log?.Invoke($"hellevator: Featherfall on after {drinkTicks} ticks"); drinkTicks = 0; return false; }
+        // Keep trying for 2 s (bm7 retries: the first use after a reload did not take, the chain started without slow fall and died).
+        if (drinkTicks > 120) return false;
         int slot = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FeatherfallPotion && it.stack > 0);
         if (slot < 0) return false;
+        drinkTicks++;
         if (p.itemAnimation > 0) return true;
-        if (drinkTicks++ == 0) Nav.Log?.Invoke($"hellevator: Featherfall potion ({p.inventory[slot].stack} held)");
+        if (drinkTicks == 1 || drinkTicks % 30 == 0) Nav.Log?.Invoke($"hellevator: Featherfall potion ({p.inventory[slot].stack} held, try {drinkTicks})");
+        if ((drinkTicks & 1) == 0) return true;
         p.selectedItem = slot;
         p.controlUseItem = true;
         return true;
@@ -350,7 +360,9 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         bool danger = threat is Vector2 tv && gap < Clear;
         // The ride's motion search (flag ride, no budget): with sticks live, in the air or in a blast's way, the plan whose simulated body
         // clears every predicted blast at its own tick and ends deepest (hd3: in open caverns nothing to perch on, the old dodge left at fuse 9).
-        if (!Placed && live > 0 && !hooked && (!grounded || danger) && RideMpc(p, grounded))
+        // With nothing live and the pilot falling (a cavern over the lava layer), the same search steers the fall to the deepest lava-free
+        // landing (bm8: 13 of 20 rides stalled at rows 680-960, the guard vetoing falls onto lava and no stick thrown over open air).
+        if (!Placed && !hooked && (live > 0 && (!grounded || danger) || live == 0 && !grounded) && RideMpc(p, grounded))
         {
             jumpHeld = p.controlJump;
             goto Throw;
@@ -545,11 +557,16 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         // No feeding while a blast already threatens the pilot (hq: trapped on a floor, it threw 3 more sticks at its feet).
         if (danger && !(grounded && live == 0)) { Block("danger"); return; }
         if (p.controlHook) { Block("hooked"); return; }
-        if (live >= MaxLive) { Block("maxlive"); return; }
+        if (live >= (Placed ? MaxLive : RideMaxLive)) { Block("maxlive"); return; }
         if (state == "dig") { Block("dig"); return; }
         if (p.itemAnimation > 0 && p.selectedItem == Kit.DynamiteSlot) { Block("anim"); return; }
         if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
         if (p.selectedItem != Kit.DynamiteSlot) { Block("select"); return; }
+        if (grounded && live == 0 && !Placed && Math.Abs(holeX - p.Center.X) > 3 * 16f && feet > startY + 20)
+        {
+            // Landed away from the hole after a steered cave fall: the chain restarts here.
+            holeX = p.Center.X;
+        }
         if (grounded && live == 0)
         {
             // Start / restart: down at the feet, then the hover jump above takes it clear. Only
@@ -568,7 +585,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         foreach (var (blastAt, _) in predicted.Values)
             if (Math.Abs(blastAt.X - holeX) < 6 * 16f) front = Math.Max(front, blastAt.Y);
         if (live > 0 && (front - p.Bottom.Y) / 16f > FrontMax) { Block("front-max"); return; }
-        if (Tick - lastThrow < Period) { Block("period"); return; }
+        if (Tick - lastThrow < (Placed ? Period : RidePeriod)) { Block("period"); return; }
         if (live == 0 && FloorAt((int)(holeX / 16f), feet) - feet > 20) { Block("cave"); return; }
         float a = BestAim(p, holeX, out Vector2 at);
         if (float.IsNaN(a)) { Block(grounded ? "aim-nan-grounded" : "aim-nan"); return; }
@@ -809,8 +826,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         foreach (Projectile pr in Main.projectile)
             if (pr.active && pr.type == ProjectileID.Dynamite && pr.owner == p.whoAmI && predicted.TryGetValue(pr.identity, out var e))
                 blasts.Add((e.at, Math.Max(1, pr.timeLeft - 3)));
-        if (blasts.Count == 0) return false;
-        int horizon = Math.Min(260, blasts.Max(b => b.t) + 6);
+        int horizon = blasts.Count == 0 ? 150 : Math.Min(260, blasts.Max(b => b.t) + 6);
         bool slow = p.slowFall;
         var b0 = MoveStats.Capture(p);
         var stats = new[] { Fall(b0, 0, slow), Fall(b0, 1, slow), Fall(b0, 2, slow) };
