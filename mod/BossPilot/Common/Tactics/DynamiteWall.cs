@@ -57,6 +57,8 @@ public sealed class DynamiteWall : BossPlan
     /// <summary>Where the fight began and the furthest the pilot went from it along the row (the runway it used).</summary>
     private float startX = float.NaN, usedMax;
     private bool wallSeen, usedLogged;
+    /// <summary>m1: the fight planned on the real kernel (WallMpc) instead of the stick model.</summary>
+    private WallMpc mpc;
 
     public DynamiteWall(BossPlan inner, int length = 160, int behind = 40, int sticks = 999)
     {
@@ -68,13 +70,13 @@ public sealed class DynamiteWall : BossPlan
 
     public static DynamiteWall Parse(string tactic, BossPlan inner)
     {
-        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8, kp = 0;
+        int l = 160, b = 40, n = 999, fl = 0, st = 0, ce = 0, g = 8, kp = 0, mp = 0;
         foreach (string f in tactic.Split(':')[1..])
         {
             int v = int.Parse(f[1..]);
-            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; }
+            switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; case 'm': mp = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp, mpc = mp > 0 ? new WallMpc() : null };
     }
 
     public override string Boss => Inner.Boss;
@@ -726,12 +728,25 @@ public sealed class DynamiteWall : BossPlan
             {
                 usedLogged = true;
                 JoustLog.Line($"dynamite_wall runway used: {usedMax:F0} cells from the start at {startX / 16f:F0} in {ticks / 60f:F1} s, throws {throws}, spacing {spacing}");
+                if (mpc != null)
+                {
+                    string m = $"wall_mpc: {mpc.Plans} plans, {mpc.Ms / Math.Max(1, mpc.Plans):F0} ms each, {mpc.Throws} throws, prediction mismatches {mpc.Mismatches} of {mpc.Checked} ticks";
+                    JoustLog.Line(m);
+                    Console.WriteLine("[BossPilot] " + m);
+                }
                 Console.WriteLine($"[BossPilot] dynamite_wall runway used: {usedMax:F0} cells in {ticks / 60f:F1} s, throws {throws}, spacing {spacing}, pilot {p.statLife}/{p.statLifeMax2}");
             }
             return r;
         }
         wallSeen = true;
         if (!moved) PullIn(p, wof);
+        if (mpc != null)
+        {
+            int plans = mpc.Plans;
+            bool byPlan = mpc.Control(p, wof, AdoptSpan, gun);
+            if (mpc.Plans != plans && mpc.Plans % 4 == 1) JoustLog.Line($"wall_mpc plan {mpc.Plans} t {ticks}: {mpc.Last}");
+            if (byPlan) return true;
+        }
         if (ticks % 60 == 0)
         {
             JoustLog.Line($"dynamite_wall t {ticks / 60}s life {wof.life} (-{(lastLife < 0 ? 0 : lastLife - wof.life)}/s) throws {throws} gap {(p.Center.X - wof.Center.X) * wof.direction / 16f:F0} tiles wall v {wof.velocity.X:F2} mouth row {wof.Center.Y / 16f:F1} (bridge {row}) pilot {p.statLife}/{p.statLifeMax2} at {p.Center / 16f}");
