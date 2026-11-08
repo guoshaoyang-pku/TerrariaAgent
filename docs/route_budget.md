@@ -288,6 +288,13 @@ neighbours (ScoreRoom); a wall or block goes next to any active tile, a tree tru
 
 g9 (chain_h): 1/30 complete, product 3.8%; hl_row 17/26, Skeletron 10/15, summon 1/9 (w_guide: 4 stuck, 4 deaths). Summon over g6-g9: 15/35.
 
+g10 (chain_ht, the re-picked bench 1088/1266/1836/2062/47): 1/30 complete (2062, Wall at 7,534 s), product 3.8%; hl_row 15/29, hl_house 15/15, home 15/15, door 15/15,
+Skeletron 12/15, trip 2 10/11, summon 3/10, Wall 1/3. Explosive last hit 0, majority 0, Skeletron kill 182 s median. Weapon grants 0. **Audit 2 at run time**:
+g10_s47_1 and g10_s47_3, reload restore "2 cells differ", both a shaft stalactite (165) the load broke and lava and water settled into as obsidian
+(2234,817; 2243-2244,818); `WorldPrint.Classify` now counts that as the load's, as for f33_s47_2. Neither run completed. Seed 47 reached hl_row 0/5.
+Hellevator (x_hellevator + hl_down + hl_dig, every attempt counted): 757 s median, 65 deaths in 30 runs, 25 of 55 x_hellevator attempts ended in a death reload;
+no Dynamite was bought (x_grenades failed for money 8, timed out 7).
+
 **Tree shake and fruit (chain_ht, flag tree_shake, 15 runs to x_grenades).** 35 shakes over the 15 runs: the hook rarely finds a trunk in reach in walk mode. The chop already drops
 fruit (the old route kept ~1 a run and never ate it); about one a run is eaten now (Well Fed, buff 26). x_grenades done at 1,795 s median against 2,055 for chain_h, within the spread.
 

@@ -132,9 +132,28 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
 
     private static readonly (float dx, float da)[] Jitter = [(0f, 0f), (-4f, -0.035f), (4f, 0.035f)];
 
+    private int drinkTicks;
+
+    /// <summary>
+    /// Featherfall from the bag when the buff is missing: the potion selected and used the game's way (ItemCheck consumes it), a few
+    /// ticks at most. True while drinking, so nothing else takes the item use.
+    /// </summary>
+    private bool DrinkFeatherfall(Player p)
+    {
+        if (p.HasBuff(BuffID.Featherfall) || drinkTicks > 40) { if (p.HasBuff(BuffID.Featherfall)) drinkTicks = 0; return false; }
+        int slot = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FeatherfallPotion && it.stack > 0);
+        if (slot < 0) return false;
+        if (p.itemAnimation > 0) return true;
+        if (drinkTicks++ == 0) Nav.Log?.Invoke($"hellevator: Featherfall potion ({p.inventory[slot].stack} held)");
+        p.selectedItem = slot;
+        p.controlUseItem = true;
+        return true;
+    }
+
     public override void Control(Player p)
     {
         Tick++;
+        if (DrinkFeatherfall(p)) { state = "drink"; return; }
         if (Tick % 60 == 0) Tally(p);
         int feet = (int)(p.Bottom.Y / 16f);
         // Into the underworld mid-fall (the shaft opening into the cavern): landed first, with the Umbrella held when there is one

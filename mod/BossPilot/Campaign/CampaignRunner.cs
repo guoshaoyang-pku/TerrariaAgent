@@ -1235,7 +1235,8 @@ public sealed class CampaignRunner
                     Name = s.Label, Type = s.Type, Target = s.Target, Ores = s.Ores, Count = s.Count, X = s.X, Y = s.Y,
                     MaxSeconds = s.MaxSeconds, Start = "continue",
                     // The hellevator plans for the sticks it has (what buy_dynamite could pay for), not a full kit.
-                    Budget = s.Type == "dyn_hellevator" ? job.Flags.GetValueOrDefault("pick_shaft") ? 0 : Bag.Count(p, ItemID.Dynamite) : null,
+                    // Flag "ride": no budget, the chain all the way down with the pilot riding behind it under Featherfall (the WR's 羽落+雷管).
+                    Budget = s.Type == "dyn_hellevator" ? job.Flags.GetValueOrDefault("ride") ? null : job.Flags.GetValueOrDefault("pick_shaft") ? 0 : Bag.Count(p, ItemID.Dynamite) : null,
                 });
             case "home":
                 return new HomeTask();
