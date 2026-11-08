@@ -1940,7 +1940,15 @@ public sealed class CampaignRunner
                 // A mech boss can come on its own at night before the first is beaten (a free summon).
                 bosses = Main.npc.Where(n => n.active && n.boss).Select(n => NPCID.Search.TryGetName(n.type, out string nn) ? nn : n.type.ToString()).Distinct().ToArray(),
                 bridge = bridge == null ? null : new { center = bridge.Center, row = bridge.Row, half = bridge.Half },
+                seed = Main.ActiveWorldFileData.SeedText,
+                town = DirectorView.Town(),
+                landmarks = DirectorView.Landmarks(),
             },
+            // Where the pilot could go next: unopened chests near it (no contents).
+            chests = DirectorView.Chests(p),
+            // A server restarted from a checkpoint (a reload) reports "start" again: the segment it resumed at, so the
+            // director sends the rest of the interrupted batch rather than taking it as done.
+            resumed_at = resumed?.SegmentName,
             plans,
             cheat_counters = CheatAudit.Total,
         };
