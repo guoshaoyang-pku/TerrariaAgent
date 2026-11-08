@@ -269,6 +269,26 @@ def blast_shaft(world, x, blast=7, near=30):
     return len(near_c), len(opened), dyn
 
 
+def trees_near(world, x, near=80):
+    """Forest trees within 'near' columns of x: (trees, trunk tiles, trees at least 15 tall). A trunk tile is about one Wood when felled
+    (user, 2026-11-08: tall trees near spawn make the chop much faster)."""
+    h, walls, tiles, chests = world
+    my = h["maxY"]
+    trees = tall = trunk = 0
+    for i in range(max(0, x - near), min(h["maxX"], x + near + 1)):
+        run = 0
+        for j in range(40, int(h["surface"]) + 20):
+            if tiles[i * my + j] - 1 == 5:
+                run += 1
+            else:
+                if run >= 4:
+                    trees += 1
+                    trunk += run
+                    tall += run >= 15
+                run = 0
+    return trees, trunk, tall
+
+
 def rank_row(path):
     try:
         world = dp.read_world(path)
@@ -288,6 +308,7 @@ def rank_row(path):
              size=h["maxX"], dynamite_world=dyn, blast_shaft=blast_shaft(world, h["spawnX"]),
              # The column a runner who knows the map would blast: the most crystals opened within 100 tiles of spawn.
              best_shaft=max((blast_shaft(world, h["spawnX"] + dx) + (dx,) for dx in range(-100, 101, 10)), key=lambda r: (r[1], -abs(r[3]))), crystals_world=len(h.get("crystals", ())),
+             trees=trees_near(world, h["spawnX"]),
              pyramids=sum(1 for c in chests if c["tile"] in (21, 467) and dp.kind(walls, world[2], h["maxY"], c["x"], c["y"]) == "pyramid"))
     return o
 

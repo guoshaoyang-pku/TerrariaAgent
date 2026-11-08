@@ -647,6 +647,7 @@ public sealed class CampaignRunner
         Combat.Road = job.Flags.GetValueOrDefault("road_mpc") && cur.Spec.Type != "fight";
         HellBridgeTask.ClimbAtLanding = job.Flags.GetValueOrDefault("climb_at_landing");
         HellBridgeTask.PillarApron = job.Flags.GetValueOrDefault("pillar_apron");
+        TreeShake.Enabled = job.Flags.GetValueOrDefault("tree_shake");
         HellBridgeTask.MaxPillar = job.Flags.GetValueOrDefault("no_pillar") ? 0 : 12;
         // One Recall Potion kept for hl_home while it is ahead (no bed in hell).
         HomeTask.Reserve = job.Flags.GetValueOrDefault("no_bed") && segIndex < job.Segments.FindIndex(q => q.Name == "hl_home") ? 1 : 0;
@@ -726,6 +727,7 @@ public sealed class CampaignRunner
         if (CrystalDetour(p) || ChestDetour(p)) { }
         else if (cur.Exec.UsesItem && cur.Combat.ThrowNow(p)) { }
         else cur.Exec.Control(p);
+        TreeShake.Tick(p, cur.Spec, cur.Exec);
         cur.Combat.Dodge(p, cur.Exec);
         cur.Combat.Overlay(p, cur.Exec);
         cur.Combat.Drink(p, slot => Bag.Hold(p, slot));

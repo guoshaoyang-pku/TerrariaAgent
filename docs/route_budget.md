@@ -278,6 +278,25 @@ door and on stalls. The low row suits trip 1 and not the Wall. chain_c stays the
 k_pit log), so there is no dirt beside the brick to dig, and 12 rows of brick at half rate is ~30 s. The slab's own edge is a perch with the pilot already on top; the perch search missed it
 (it wants the floor on the pilot's level).
 
+**Wall deaths by cause, g3-g8 (killing blow, 54 deaths in 63 fights).** The Hungry 21, lava 10, the Wall 8, own Dynamite 5, other 255 5, the rest 1 each. g8 (low row): Hungry 9 of 11.
+Hits in the g6-g8 Wall logs on the nodes: The Hungry (NPC 115/116) ~2,300 of the damage and 15 of 22 last hits; own Dynamite once (215, one g7 fight). Own blasts are not the Wall's killer.
+
+**Opening house (chain_h: house_prison, no doors, 60 platforms, 128 walls, 140 wood; 5 seeds x 3, run to x_grenades).** Valid 15/15 (doors: 13/15), house done 284 s median (312),
+chop 24 s (80), build 158 s (138). x_grenades failed for money 5 times (1). The sky house on stilts is not built yet. Kernel: platforms are room walls and doors (CheckRoom stops at
+tileSolid; CountsAsDoor has 19); a room needs 60 tiles with its frame (the WR's 4x6 interior is ~48); the NPC's home spot needs a solid, non-platform floor tile with solid
+neighbours (ScoreRoom); a wall or block goes next to any active tile, a tree trunk included.
+
+g9 (chain_h): 1/30 complete, product 3.8%; hl_row 17/26, Skeletron 10/15, summon 1/9 (w_guide: 4 stuck, 4 deaths). Summon over g6-g9: 15/35.
+
+**Tree shake and fruit (chain_ht, flag tree_shake, 15 runs to x_grenades).** 35 shakes over the 15 runs: the hook rarely finds a trunk in reach in walk mode. The chop already drops
+fruit (the old route kept ~1 a run and never ate it); about one a run is eaten now (Well Fed, buff 26). x_grenades done at 1,795 s median against 2,055 for chain_h, within the spread.
+
+**Trees near spawn (85 accepted seeds rescanned, trunk tiles within 80 columns of spawn).** Median 264, best 571 (2034). Bench: 47 286, 1266 262, 1088 223, 1836 193, 2345 165.
+Most trunk and gold: 1734 (467 trunk, 16 trees 15+ tall, 12.6 g paper), 1923 (448, 9.7 g), 1966 (448, 9.0 g), 2004 (386, 10.5 g). Not re-picked: the bench needs the real-leg tour price first.
+
+**Perch from a brick slab's edge (pm4/pm5, 8 states x 2).** Thrown from the top 39 times; head in box 119/268; one more script kill on state f32_s1039_1 (4,396 Dynamite, 189 s, life 160/160).
+Script kills across all perch rounds: 2.
+
 Metrics from now on: explosive last hit, explosive majority (80% of Skeletron's damage), summon to kill. Complete runs: g3 5/30 last hit, 0 majority, 160 s median kill;
 g4 1/30 last hit, 0 majority, 174 s. WR ~28 s. g4 funnel: hl_row 13/24, hl_house 13/13, home 13/13, door 13/13, Skeletron 8/13, trip 2 8/8, summon 4/8, Wall 1/4, product 4.2%.
 g4 is down on g3 from hl_row on, a step the g4 changes barely touch; cause not established.
