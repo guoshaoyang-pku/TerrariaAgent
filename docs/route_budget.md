@@ -540,3 +540,39 @@ Search cost: Take 7.5 ms, rollouts 2.1 s per decision (about 4x slower than real
 - KernelFork's tile stride (Main.tile.Height): Take/Restore never restored the pilot's own column on small worlds.
 - Player.hitTile, now deep-copied.
 - Combat/guard layers overriding a search step's real ticks (TaskExec.OwnsControls).
+
+### Blast envelope, ladder and carpet A/B (2026-11-09, partial)
+
+**Dynamite (type 29), from the code:**
+- The fuse is ~297 ticks. At timeLeft <= 3 the stick resizes to 250 x 250 px with 250 base damage, and breaks tiles in radius 7.
+- The owner is hurt only on the tick timeLeft <= 1 (BombsHurtPlayers). The hurt needs a rectangle intersection with the player's hitbox, a player not immune, and a dodgeable hit; there is no falloff.
+- Falling sticks pass through platforms (fallThrough stays true).
+
+**Envelope, measured** (blast_envelope; 4 states; one stick resting on the floor; pilot on a dx/dy/vy grid at the blast):
+- Hurt (lethal at 100-140 life) whenever |dx| <= 8 tiles and the feet are from 4 below to 8 above the stick.
+- Safe with the feet 9+ tiles above standing, or 10-12 above while falling at 5-10 px/tick, or 9+ tiles sideways.
+- Each stick opens 6-7 rows.
+
+**Kit correction:** the bench pilot already wears Cloud in a Bottle, Hermes Boots, Feral Claws and Sandstorm in a Bottle. The granted Flying Carpet went into accessory 5.
+
+**Bench** (10 surface states x 2, plain fall, 250 Dynamite):
+
+| arm | landed | slice median | best | deaths | ride to hell | sticks/ride median (max) | rollouts per decision | plans |
+|---|---|---|---|---|---|---|---|---|
+| pick only (bp) | 17/20 | 843 s | 539 s | 31 | - | - | - | - |
+| fork, no carpet, ladder in set (fn1) | 19/20 | 566 s | 373 s | 8 | 0/20 | 0 (6) | 3.06 s | 45 |
+| fork + carpet (fc3) | 20/20 | 566 s | 346 s | 22 | 0/20 | 0 (41) | 3.07 s | 45 |
+| fork + carpet, Jump from the floor (fc4) | 17/20 | 594 s | 348 s | 33 | 0/20 | 0 (2) | 3.13 s | 49 |
+
+**What the search chose (top 8 plans per ride, summed):**
+- fn1: pick 5669, ladder 557.
+- fc3: pick 4312, ladder 478, carpet 153.
+- fc4: pick 1982, carpet 740. Its rides stall sooner (median depth 40 rows).
+
+**Blocker, measured: the bootstrap.** Every bench state starts on a closed floor (the surface, or the bottom of a dug 2-wide shaft). Within the 330-tick horizon (about one fuse), no plan gets the pilot 9+ rows over a resting stick and then lets it blow. So the search keeps the pickaxe, or hovers without throwing.
+
+The WR's cycle (research e0767df: braking with the carpet, the blast front more than 33 tiles below) runs once there are open rows below. It starts from a natural chasm.
+
+**Seeds** (carpet_scan.py over the 1377 screened seeds 1000-2653):
+- 129 have a Flying Carpet in a pyramid chest within the prefilter's bound; 127 have the Sandstorm in a Bottle, and only 2 have both.
+- Of the 129, 79 also have a double-jump bottle within the bound (Cloud 1288, Blizzard 202, Sandstorm 127 in-bound chests overall), and all 129 have one somewhere above hell.
