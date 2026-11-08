@@ -295,6 +295,34 @@ g10_s47_1 and g10_s47_3, reload restore "2 cells differ", both a shaft stalactit
 Hellevator (x_hellevator + hl_down + hl_dig, every attempt counted): 757 s median, 65 deaths in 30 runs, 25 of 55 x_hellevator attempts ended in a death reload;
 pick only (`pick_shaft`, no sticks thrown).
 
+## Skill 1: Featherfall hellevator (羽落 + 雷管), 2026-11-08, partial
+
+Acceptance (parent): median time to the hell landing of 200 s or less with bought or found sticks, deaths no more than pick-only.
+Not met. "雨落" in the user's note is read as 羽落, the Featherfall Potion: the pilot rides behind a Dynamite chain under slow fall.
+
+Bench: 10 surface states, g10 runs 1 and 3 of each bench seed, resumed at `w_shaft` from checkpoint 30 (`hvl30.sh`); 2 runs each.
+Checkpoint 31 was not usable: 7 of its 10 states were mid-shaft (later attempts re-saved it 360-720 rows down).
+Time = x_hellevator + hl_down + hl_dig, every attempt; a death reloads x_hellevator's start at the surface.
+Kit (harness, logged): Dynamite, 3 Featherfall Potions, 100 Wood Platforms. The route has no grappling hook, so every "latch the wall" rule
+in `HellevatorTask` was dead code.
+
+| Run | Ride | Landed | Median | Best | Deaths | Own Dynamite |
+|---|---|---|---|---|---|---|
+| bp | pick only (`pick_shaft`) | 17/20 | 843 s | 539 s | 31 | 0 |
+| bm | chain under Featherfall, motion search, perch, 150 sticks | 20/20 | 579 s | 151 s | 69 | 39 |
+| bm2 | + jump fixes, stall hand-over, 150 sticks | 18/20 | 511 s | 214 s | 55 | 28 |
+| bm3 / bm6 | same, 250 sticks | 20/20, 18/20 | 530 s, 593 s | 129 s, 123 s | 60, 61 | 32, 31 |
+| bm4 | search before duck, least-bad fallback | 17/20 | 831 s | 164 s | 95 | 57 |
+| bm5 | bm3 without the perch (`ride_perch` off) | 18/20 | 624 s | 137 s | 49 | 17 |
+
+What works: on a clean ride the chain goes ~6 rows/s (677 rows in 114 s on 150 sticks), and single runs land in 123-164 s, the WR's 129 s.
+The motion search (`RideMpc`): Kinematics plans (left/none/right x up/neutral/down, held or switched to a hover, a jump when grounded)
+against every live stick's StickSim blast at its own tick; the predicted blasts were exact at every death checked (0.0-0.2 tiles).
+What fails: the pilot is boxed in against a wall or a crater lip with no plan that clears the box, and a death sends it back to the surface,
+so the median is set by deaths, not pace. Sticks: ~4.7 rows a stick (Dynamite's tile radius is 7, about 6 rows a blast at best);
+150 sticks reach 650-700 rows, short of hell (~800 rows): ~30 g at 20 silver a stick.
+Kept: least-bad fallback reverted (bm4); perch made optional (flag `ride_perch`).
+
 **Tree shake and fruit (chain_ht, flag tree_shake, 15 runs to x_grenades).** 35 shakes over the 15 runs: the hook rarely finds a trunk in reach in walk mode. The chop already drops
 fruit (the old route kept ~1 a run and never ate it); about one a run is eaten now (Well Fed, buff 26). x_grenades done at 1,795 s median against 2,055 for chain_h, within the spread.
 

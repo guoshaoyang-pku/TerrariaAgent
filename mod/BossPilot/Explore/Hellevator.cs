@@ -395,7 +395,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             bool exposed = gap < Clear && !Safe(p.Hitbox) || !hooked && FutureHit(p);
             // No grappling hook (the route never has one): a wood platform under the feet against the shaft wall stops the sink
             // instead of a latch (hr: 55 of 90 deaths own Dynamite, 29 of them "escape" in a 2-3 wide shaft with nothing to hook).
-            if (!HasHook(p) && live > 0 && (exposed || gap < Clear + 3f) && Perch(p, feet))
+            if (PerchOn && !HasHook(p) && live > 0 && (exposed || gap < Clear + 3f) && Perch(p, feet))
             {
                 p.controlLeft = p.controlRight = false;
                 state = "perch";
@@ -888,6 +888,9 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
         }
         return sb.ToString();
     }
+
+    /// <summary>Route flag "ride_perch" (default on): platforms under the feet when the old rules want to stop a sink.</summary>
+    public static bool PerchOn = true;
 
     private static bool HasHook(Player p) => p.miscEquips[4] is { IsAir: false } h && Main.projHook[h.shoot];
 
