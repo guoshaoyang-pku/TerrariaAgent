@@ -48,6 +48,10 @@ public sealed class WallMpc
     private Func<int> lastPlannerTick;
     private static int restoreWarnings;
     private object[] realStatics, rolloutStatics;
+    private List<string> pickHashes;
+    private List<Dictionary<string, string>> pickStatics;
+    private readonly Dictionary<Candidate, List<string>> candHashes = [];
+    private bool partReported;
 
     private static string Controls(Player p)
     {
@@ -60,6 +64,25 @@ public sealed class WallMpc
     /// <summary>Real ticks, before the controller runs: the part hashes on a plan's first tick (debugging partings).</summary>
     public void BeforeController(object[] state)
     {
+        // Open loop: the state this real tick starts from against the one its rollout tick started from.
+        if (plan != null && t >= 0 && t < Commit)
+        {
+                if (OpenLoop && !partReported && pickHashes != null && t < pickHashes.Count)
+            {
+                string real = KernelFork.PartHashes();
+                if (real != pickHashes[t])
+                {
+                    partReported = true;
+                    string[] a = pickHashes[t].Split("; "), b = real.Split("; ");
+                    Console.WriteLine($"[BossPilot] wall_mpc state parts at plan {Plans} tick {t}: " + string.Join("; ", a.Zip(b).Where(x => x.First != x.Second).Select(x => x.First + " vs " + x.Second)));
+                    if (pickStatics != null && t < pickStatics.Count)
+                    {
+                        var now = KernelFork.GameStatics();
+                        Console.WriteLine("[BossPilot] wall_mpc game statics parting: " + string.Join(", ", now.Where(kv => pickStatics[t].GetValueOrDefault(kv.Key) != kv.Value).Take(15).Select(kv => $"{kv.Key} {pickStatics[t].GetValueOrDefault(kv.Key)} vs {kv.Value}")));
+                    }
+                }
+            }
+        }
         if (plan != null && t == 0)
         {
             hashReal0 = KernelFork.PartHashes() + $" | ctx {((FightContext)state[1]).Tick}";
@@ -230,6 +253,8 @@ public sealed class WallMpc
         int life0 = wof.life;
         // Kept outside this object: a restore puts this object's own fields back (it is in the snapshot).
         string baseTick0 = null, rollout0 = null;
+        var tickHashes = new Dictionary<Candidate, List<string>>();
+        var tickStatics = new Dictionary<Candidate, List<Dictionary<string, string>>>();
         double best = double.NegativeInfinity, baseScore = double.NaN;
         Candidate pick = null;
         List<Vector2> pickPos = null;
@@ -243,6 +268,8 @@ public sealed class WallMpc
                 if (isBase && k == 0) KernelFork.ProbeArmed = true;
                 if (OpenLoop)
                 {
+                    // The state each plan tick starts from (as the real tick's SetControls sees it), for finding a parting.
+                    if (k < Commit) { if (!tickHashes.TryGetValue(c, out var lh)) tickHashes[c] = lh = []; lh.Add(KernelFork.PartHashes()); if (!tickStatics.TryGetValue(c, out var ls)) tickStatics[c] = ls = []; ls.Add(KernelFork.GameStatics()); }
                     OpenLoopControls(c, pl, k, d, span, sl, gunSlot);
                     return;
                 }
@@ -295,6 +322,8 @@ public sealed class WallMpc
         slot = sl;
         gun = gunSlot;
         predicted = pickPos;
+        pickHashes = tickHashes.GetValueOrDefault(pick);
+        pickStatics = tickStatics.GetValueOrDefault(pick);
         t = 0;
         Last = $"{why}; base {baseScore:F0} best {best:F0} ({cands.Count} candidates, {sw.Elapsed.TotalMilliseconds:F0} ms)";
         if (Plans % 8 == 1)

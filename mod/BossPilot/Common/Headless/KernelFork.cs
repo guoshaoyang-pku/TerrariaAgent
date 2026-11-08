@@ -122,6 +122,9 @@ public static class KernelFork
     public static State Take(Rectangle region, params object[] extras)
     {
         var sw = Stopwatch.StartNew();
+        // The scene's tile counts are rescanned here and after every restore: a scan is a function of the tiles and the
+        // pilot's place, which come back exactly, so a rollout's first tick and the next real tick see the same scene.
+        Rescan();
         region = Rectangle.Intersect(region, new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
         var s = new State
         {
@@ -165,6 +168,7 @@ public static class KernelFork
         for (int k = 0; k < live.Length; k++) PasteRegion(live[k], s.tiles[k], s.region);
         var done = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach ((object o, object b) in s.extras) PutGraph(o, b, done);
+        Rescan();
         foreach ((FieldInfo f, object was, object snap) in s.staticRefs)
         {
             if (snap != null && Graphed(snap.GetType()) && f.GetValue(null) == was) PutGraph(was, snap, done);
@@ -267,6 +271,10 @@ public static class KernelFork
 
     public static object[] StaticValues() => StaticFields.Select(f => f.GetValue(null)).ToArray();
 
+    /// <summary>The game's own statics as name=value, for naming the ones that part.</summary>
+    public static Dictionary<string, string> GameStatics() => StaticFields.Where(f => !(f.DeclaringType.Namespace ?? "").StartsWith("BossPilot") && !f.Name.StartsWith("upTimer"))
+        .ToDictionary(f => f.DeclaringType.Name + "." + f.Name, f => f.GetValue(null)?.ToString() ?? "null");
+
     /// <summary>The names of the statics that differ between two StaticValues.</summary>
     public static string StaticDiff(object[] a, object[] b)
     {
@@ -358,7 +366,8 @@ public static class KernelFork
             "proj " + Combine(Main.projectile.Where(x => x.active).Select(DeepHash)),
             "item " + Combine(Main.item.Where(x => x.active).Select(DeepHash)),
             "rand " + DeepHash(Main._rand),
-            "statics " + Combine(StaticFields.Select(f => (f.GetValue(null)?.GetHashCode() ?? 0).ToString())),
+            "game statics " + Combine(StaticFields.Where(f => !(f.DeclaringType.Namespace ?? "").StartsWith("BossPilot") && !f.Name.StartsWith("upTimer")).Select(f => (f.GetValue(null)?.GetHashCode() ?? 0).ToString())),
+            "mod statics " + Combine(StaticFields.Where(f => (f.DeclaringType.Namespace ?? "").StartsWith("BossPilot")).Select(f => (f.GetValue(null)?.GetHashCode() ?? 0).ToString())),
             "mouse " + Main.mouseX + "," + Main.mouseY + " screen " + Main.screenPosition,
             "tiles " + TileHash(new Rectangle((int)(Main.LocalPlayer.Center.X / 16) - 60, (int)(Main.LocalPlayer.Center.Y / 16) - 40, 120, 80)),
             "scene " + DeepHash(Main.SceneMetrics),
@@ -422,6 +431,9 @@ public static class KernelFork
         Add(o, 4);
         return h.ToHashCode().ToString("x8");
     }
+
+    private static void Rescan() =>
+        Main.SceneMetrics.ScanAndExportToMain(new SceneMetricsScanSettings { BiomeScanCenterPositionInWorld = Main.LocalPlayer.Center });
 
     // ---------------------------------------------------------------- copying
 
