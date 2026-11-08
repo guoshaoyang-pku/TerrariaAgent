@@ -319,7 +319,9 @@ internal sealed class SkeletronPerch(int volley)
     {
         if (perchX < 0 || head.ai[1] != 0f || state is not (State.Walk or State.Wait)) return null;
         if (state == State.Wait && floor - perchY < 10) return (perchX + 1 + Math.Sign(column - perchX) * 10) * 16f;
-        return Sticks(p) > 0 ? (column + 1) * 16f : null;
+        // On the perch's level (a slab's edge): to its top; under it: to the column's foot.
+        if (Sticks(p) == 0) return null;
+        return Math.Abs(p.Bottom.Y / 16f - perchY) < 3f ? (perchX + 1) * 16f : (column + 1) * 16f;
     }
 
     private static bool Air(int x, int y) => !Navigator.SolidTile(x, y) && Main.tile[x, y].LiquidAmount == 0;
@@ -339,8 +341,10 @@ internal sealed class SkeletronPerch(int volley)
                     int f = y - 3;
                     while (f < y + 20 && Air(c, f) && Air(c + 1, f)) f++;
                     // On the pilot's level: the plan walks there dodging (pj, by navigator to any level: fights of 30-60 s against pg4's 107 s).
-                    if (f - y is < 3 or > 18 || Math.Abs(f - from.Y) > 4 || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
-                    found.Add(((f - y < 10 ? 1000 : 0) + Math.Abs(c - from.X) + Math.Abs(f - from.Y), x, y, c, f));
+                    // Or the slab's own edge, its top on the pilot's level (the Old Man stands on a brick slab 50+ columns wide on the bench seeds): no climb to start.
+                    bool edge = Math.Abs(y - from.Y) <= 2 && f - y >= 10;
+                    if (f - y is < 3 or > 18 || Math.Abs(f - from.Y) > 4 && !edge || f >= Main.worldSurface || !Navigator.SolidTile(c, f) && !Navigator.SolidTile(c + 1, f)) continue;
+                    found.Add(((f - y < 10 ? 1000 : 0) + Math.Abs(c - from.X) + (edge ? Math.Abs(y - from.Y) : Math.Abs(f - from.Y)), x, y, c, f));
                 }
             }
         found.Sort();
@@ -384,6 +388,16 @@ internal sealed class SkeletronPerch(int volley)
         {
             case State.Walk:
                 if (Sticks(p) == 0 || spin) return;
+                // Already on the perch (the slab's edge): straight to the throw.
+                if (grounded && Math.Abs(p.Bottom.Y / 16f - perchY) < 1f && Math.Abs(toPerch) < 24f && head.ai[2] <= LastStart && Math.Abs(head.Center.X - p.Center.X) < 200f)
+                {
+                    before = p.selectedItem;
+                    thrown = 0;
+                    held = Sticks(p);
+                    Trace.Line($"hole volley {volleys + 1} from the top: pilot {p.Center / 16f} head {head.Center / 16f} hp {head.life} clock {head.ai[2]} fight {clock} life {p.statLife}");
+                    Set(State.Throw);
+                    return;
+                }
                 if (!(grounded && Math.Abs(toCol) < 24f && Math.Abs(p.Bottom.Y / 16f - floor) <= 2f)) return;
                 if (head.ai[2] <= LastStart && Math.Abs(head.Center.X - p.Center.X) < 200f)
                 {
