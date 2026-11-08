@@ -146,6 +146,8 @@ def prompt(r, history):
         "You direct a Terraria Classic speedrun agent: a scripted pilot on a fresh character, headless, aiming to kill the Wall of",
         "Flesh as early as possible on the game clock. Scripts do the moving, digging, fighting; you decide at each boundary what to",
         "do next and where to go. The game is paused while you think.",
+        "Route rules (from the user; not negotiable):",
+        *[f"- {f}" for f in CATALOG["rules"]],
         "Facts:",
         *[f"- {f}" for f in CATALOG["facts"]],
         "Route stretches (slices, in the usual order; wr_end_s = the world record's run time at the end of that stage):",
@@ -192,6 +194,20 @@ def ask_claude(text):
             except json.JSONDecodeError:
                 return {"script": None, "raw": r.stdout[-500:]}
     return {"script": None, "raw": "timeout"}
+
+
+def violation(dec, history):
+    """A required stretch (CATALOG "required": stretch -> the stretch it must come before) not yet run, or None."""
+    if dec.get("script") != "slice":
+        return None
+    done = {h["decision"].get("name") for h in history if h["decision"].get("script") == "slice"}
+    order = CATALOG["order"]
+    if dec.get("name") not in order:
+        return None
+    for need, before in CATALOG["required"].items():
+        if need not in done and order.index(dec["name"]) >= order.index(before):
+            return need
+    return None
 
 
 def decide_rule(r, history):
@@ -306,6 +322,14 @@ def run(args):
             calls += 1
         else:
             dec = decide_rule(r, history)
+        need = violation(dec, history)
+        if need and args.decider != "rule":
+            # A route rule broken: asked once more with the rule named, then the required stretch runs.
+            calls += 1
+            again = text + f"\nRejected: slice {dec.get('name')} needs slice {need} first (route rules). Answer again."
+            dec = ask_claude(again) if args.decider == "claude" else dr.ask_codex(again)
+            if violation(dec, history) or not dec.get("script"):
+                dec = {"script": "slice", "name": need, "reason": f"route rule: {need} before {CATALOG['required'][need]}"}
         lat = time.time() - t1
         model_s += lat
         segs = segments_for(dec, r) if dec.get("script") not in (None, "stop") else None
