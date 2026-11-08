@@ -1648,9 +1648,12 @@ public sealed class CampaignRunner
             case "chest_tour":
                 // count = the time budget in seconds; tour = this world's stops (ChestTourTask).
                 return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245);
+            case "fork_hellevator":
+                // The hellevator as a KernelFork search (ForkRideTask); count = the time limit in seconds.
+                return new ForkRideTask(s.MaxSeconds > 0 ? (int)s.MaxSeconds : 900);
             case "fork_test":
                 // count = rollout ticks, x = timed rollouts, y = hotbar slot the policy uses (-1 none).
-                return new ForkTestTask(s.Count > 1 ? s.Count : 180, s.X ?? 5, s.Y ?? -1);
+                return new ForkTestTask(s.Count > 1 ? s.Count : 180, s.X ?? 5, s.Y ?? -1, s.Mode == "shaft");
             case "chest_price":
                 // count = chests nearest the spawn, x = longest straight-line leg in seconds, y = blocks the planner may place.
                 return new ChestPriceTask(s.Count > 1 ? s.Count : 60, s.X ?? 120, s.Y ?? 100);

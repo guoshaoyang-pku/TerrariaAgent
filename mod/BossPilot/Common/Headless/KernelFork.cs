@@ -443,17 +443,17 @@ public static class KernelFork
         Main.tile.GetData<TileWallWireStateData>(), Main.tile.GetData<TileWallBrightnessInvisibilityData>(),
     ];
 
-    // Tilemap index = y + x * Height: a column is contiguous.
+    // Tilemap index = y + x * Main.tile.Height (the map is allocated at the largest world size, so not Main.maxTilesY): a column is contiguous.
     private static Array CopyRegion(Array a, Rectangle r)
     {
         Array buf = Array.CreateInstance(a.GetType().GetElementType(), r.Width * r.Height);
-        for (int x = 0; x < r.Width; x++) Array.Copy(a, (r.X + x) * Main.maxTilesY + r.Y, buf, x * r.Height, r.Height);
+        for (int x = 0; x < r.Width; x++) Array.Copy(a, (r.X + x) * Main.tile.Height + r.Y, buf, x * r.Height, r.Height);
         return buf;
     }
 
     private static void PasteRegion(Array a, Array buf, Rectangle r)
     {
-        for (int x = 0; x < r.Width; x++) Array.Copy(buf, x * r.Height, a, (r.X + x) * Main.maxTilesY + r.Y, r.Height);
+        for (int x = 0; x < r.Width; x++) Array.Copy(buf, x * r.Height, a, (r.X + x) * Main.tile.Height + r.Y, r.Height);
     }
 
     /// <summary>A detached copy of `o`: every field, with its own arrays, Items and mount.</summary>
@@ -501,8 +501,17 @@ public static class KernelFork
         Array a => a.Clone(),
         Item i => i.Clone(),
         Mount m => Snap(m),
+        // The pickaxe's per-tile damage (Player.hitTile): its own entries, or a rollout's swings carry into the next one.
+        HitTile h => SnapHitTile(h),
         _ => v,
     };
+
+    private static HitTile SnapHitTile(HitTile h)
+    {
+        var b = (HitTile)Snap(h);
+        b.data = h.data?.Select(d => (HitTile.HitTileObject)Snap(d)).ToArray();
+        return b;
+    }
 
     /// <summary>Per type: a compiled copy of the writable fields (readonly ones by reflection), and the fields needing their own copy.</summary>
     private sealed class Copier
@@ -537,7 +546,7 @@ public static class KernelFork
             il.Emit(OpCodes.Ret);
             copy = dm.CreateDelegate<Action<object, object>>();
             readOnly = fields.Where(f => f.IsInitOnly).ToArray();
-            Deep = fields.Where(f => f.FieldType.IsArray || f.FieldType == typeof(Item) || f.FieldType == typeof(Mount)).ToArray();
+            Deep = fields.Where(f => f.FieldType.IsArray || f.FieldType == typeof(Item) || f.FieldType == typeof(Mount) || f.FieldType == typeof(HitTile)).ToArray();
         }
 
         public void Copy(object from, object to)
