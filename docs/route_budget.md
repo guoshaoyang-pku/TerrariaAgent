@@ -323,6 +323,23 @@ so the median is set by deaths, not pace. Sticks: ~4.7 rows a stick (Dynamite's 
 150 sticks reach 650-700 rows, short of hell (~800 rows): ~30 g at 20 silver a stick.
 Kept: least-bad fallback reverted (bm4); perch made optional (flag `ride_perch`).
 
+**WR technique (research 375fdee, 46:32 video):** one lit stick thrown straight down about once a second while falling behind it, never
+stacking or waiting; 78 sticks surface to hell, first stick to hell ~135 s, life never under 100/120; the start is a natural chasm ~5 tiles
+wide beside the house; 3 Bombs, no Grenades; Gold Chests looted mid-fall. Applied as the ride's cadence: one stick per 60 ticks, at most 5 live.
+
+| Run (250 sticks, no perch) | Landed | Median | Best | Deaths (own Dynamite) | Rides reaching hell | Rows a stick |
+|---|---|---|---|---|---|---|
+| bm7 WR cadence | 19/20 | 494 s | 139 s | 58 (26) | 4 | 5.6 |
+| bm8 + Featherfall retried after a reload | 17/20 | 543 s | 144 s | **31 (15)** | 4 | |
+| bm9 + the search steers cave falls off lava | 19/20 | 531 s | 148 s | 50 (28) | 7 | |
+| bp pick only | 17/20 | 843 s | 539 s | 31 | | |
+
+A ride that reaches hell takes 139-176 s, faster than the WR's 135 s only once; the median is set by the rides that stall in the lava layer
+(rows 680-960: no stick over open air, the guard vetoing falls onto lava) and hand over to the navigator, which then takes ~320-360 s.
+bm8 met the deaths bound once; across bm7-bm9 the same controller gave 31-58 deaths on 20 runs, so that bound is not yet reliable.
+Still open: the lava layer (a way down that is not the navigator's), the reload restoring the pilot into lava (bm7 1088_3_2 died 4 times
+at t=0 in lava at 2234,930 from checkpoint 32r: a harness reload bug), and sticks (130-160 used against the WR's 78).
+
 **Tree shake and fruit (chain_ht, flag tree_shake, 15 runs to x_grenades).** 35 shakes over the 15 runs: the hook rarely finds a trunk in reach in walk mode. The chop already drops
 fruit (the old route kept ~1 a run and never ate it); about one a run is eaten now (Well Fed, buff 26). x_grenades done at 1,795 s median against 2,055 for chain_h, within the spread.
 
