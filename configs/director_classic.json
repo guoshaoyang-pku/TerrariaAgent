@@ -119,7 +119,8 @@
  "rules": [
   "The user fixed the route's stages: the desert Sandstorm in a Bottle (slice desert) comes before the hellevator; after Skeletron the dungeon run (slice dungeon: free the Mechanic, gold chests, 30 Bones, which later stages past the Wall need) comes before going home for the Wall. No Eye of Cthulhu, nothing off-route.",
   "Weapons, explosives and ammo come only from the run itself (chests, purchases, crafting).",
-  "Time matters as much as money: the WR finishes all chests and the shop by about 410 s. A tour that brings little gold per minute should end; enough coins for the next purchase is enough."
+  "Time matters as much as money: the WR finishes all chests and the shop by about 410 s. A tour that brings little gold per minute should end; enough coins for the next purchase is enough.",
+  "Never stop a run for being slow: a complete run at any time is worth more than a stopped one. Stop only when the goal is out of reach (no way left to get what a stage needs)."
  ],
  "required": {
   "desert": "shaft",
