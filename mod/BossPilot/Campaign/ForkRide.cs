@@ -22,16 +22,48 @@ namespace BossPilot.Campaign;
 /// </summary>
 internal sealed class ForkRideTask(int maxSeconds) : Step
 {
-    public static int Horizon = 330, Commit = 30, Period = 60, Stall = 20;
+    public static int Horizon = 330, Commit = 30, PhasedHorizon = 600, PhasedCommit = 60, Period = 60, Stall = 20;
 
     /// <summary>Perch: a platform under the feet whenever falling (not in the `Drop`..`Drop`+`Hold` window); Drop: from that
     /// tick, Down held for `Hold` ticks (through the platform), then perching again lower.</summary>
-    private sealed record Plan(int Steer, int For, int First, float Angle, bool Pick, bool Perch = false, int Drop = -1, int Hold = 20, int Climb = 0, int Offset = 0, int Gap = 0, int Every = 60, int Hold2 = 0, int HoldEvery = 40)
+    private sealed record Plan(int Steer, int For, int First, float Angle, bool Pick, bool Perch = false, int Drop = -1, int Hold = 20, int Climb = 0, int Offset = 0, int Gap = 0, int Every = 60, int Hold2 = 0, int HoldEvery = 40, int Kind = 0, int Side = 0, int D = 0, int G = 0, int AimUp = 0)
     {
-        public override string ToString() => $"s{Steer}x{For} f{First} a{Angle:0} {(Pick ? "pick" : "-")}{(Perch ? $" perch d{Drop}h{Hold}" : "")}{(Climb > 0 ? $" climb{Climb}" : "")}{(Gap > 0 ? $" ladder g{Gap} e{Every}" : "")}{(Hold2 > 0 ? $" carpet {Hold2}/{HoldEvery} e{Every}" : "")}{(Offset > 0 ? $" +{Offset}" : "")}";
+        public override string ToString() => $"s{Steer}x{For} f{First} a{Angle:0} {(Pick ? "pick" : "-")}{(Perch ? $" perch d{Drop}h{Hold}" : "")}{(Climb > 0 ? $" climb{Climb}" : "")}{(Gap > 0 ? $" ladder g{Gap} e{Every}" : "")}{(Hold2 > 0 ? $" carpet {Hold2}/{HoldEvery} e{Every}" : "")}{(Kind == 1 ? $" HEAD s{Side} d{D} e{Every} up{AimUp}" : Kind == 2 ? $" RAIN g{G} e{Every}" : "")}{(Offset > 0 ? $" +{Offset}" : "")}";
     }
 
-    private static readonly List<Plan> Plans = Build();
+    /// <summary>Route flag "ride_phased": the phased skill's plans (Head, Rain, pick) instead of the open search's.</summary>
+    public static bool Phased;
+
+    private static List<Plan> plans, phased;
+
+    private static List<Plan> Plans => Phased ? phased ??= BuildPhased() : plans ??= Build();
+
+    /// <summary>
+    /// The phased ride (the WR's: docs/kb/wr_runs/hellevator): phase 0, Head, stands `Side` x 10 tiles beside the column and
+    /// lobs a stick into it every `Every` ticks until `D` rows are open, then walks over and drops in; phase 1, Rain, keeps
+    /// the feet `G` rows over the danger row (the nearest own live stick below, else the floor), sticks straight down
+    /// every `Every`, braking on the carpet or a platform, through the platform once the front is 4+ rows past the gap,
+    /// and climbing (the jump, both bottle jumps, a platform at the wall) when closer. Recovery: the climb, or the pickaxe.
+    /// </summary>
+    private static List<Plan> BuildPhased()
+    {
+        var l = new List<Plan>();
+        foreach (int side in new[] { -1, 1 })
+            foreach (int d in new[] { 14, 21, 28 })
+                foreach (int up in new[] { 0, 3 })
+                    l.Add(new Plan(0, 0, -1, 0f, false, Every: 45, Kind: 1, Side: side, D: d, G: 12, AimUp: up));
+        foreach (int g in new[] { 10, 12, 16 })
+            foreach (int e in new[] { 45, 75 })
+                l.Add(new Plan(0, 0, -1, 0f, false, Every: e, Kind: 2, G: g));
+        l.Add(new Plan(0, 0, -1, 0f, true));
+        l.Add(new Plan(-1, 30, -1, 0f, true));
+        l.Add(new Plan(1, 30, -1, 0f, true));
+        return l;
+    }
+
+    /// <summary>The shaft's column (tile x) and the ground row under it, fixed at the start (the plans' only constants).</summary>
+    private static int ColX, GroundRow;
+    private static bool CarpetOn;
 
     private static List<Plan> Build()
     {
@@ -94,6 +126,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
     {
         startY = (int)(p.Bottom.Y / 16f);
         holeX = p.Center.X;
+        ColX = (int)(p.Center.X / 16f);
+        GroundRow = (int)(p.Bottom.Y / 16f);
         thrown0 = Thrown(p);
         // A Flying Carpet in the bag goes on in accessory slot 1 (the WR's), what was there into the bag, as a player would
         // before the dive.
@@ -105,6 +139,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             (p.armor[3], p.inventory[cs]) = (p.inventory[cs], p.armor[3]);
             Console.WriteLine($"[BossPilot] fork_ride: Flying Carpet on (accessory 1, {was} into the bag)");
         }
+        CarpetOn = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
+        if (Phased) { Horizon = PhasedHorizon; Commit = PhasedCommit; }
         best = startY;
     }
 
@@ -116,6 +152,16 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         if (c.Gap > 0)
         {
             Ladder(c, p, k);
+            return;
+        }
+        if (c.Kind == 1)
+        {
+            Head(c, p, k);
+            return;
+        }
+        if (c.Kind == 2)
+        {
+            Rain(c, p, k);
             return;
         }
         int go = k < c.For ? c.Steer : Math.Abs(p.Center.X - holeX) > 6f ? Math.Sign(holeX - p.Center.X) : 0;
@@ -191,6 +237,81 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         Navigator.Aim(pt);
         p.controlUseItem = true;
         return true;
+    }
+
+    /// <summary>The nearest row under the feet a blast may come from: an own live stick below, else the floor.</summary>
+    private static int DangerRow(Player p)
+    {
+        int feet = (int)(p.Bottom.Y / 16f), row = FloorUnder(p);
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && pr.Center.Y / 16f > feet)
+                row = Math.Min(row, (int)(pr.Center.Y / 16f));
+        return row;
+    }
+
+    private static int ColumnDepth()
+    {
+        for (int y = GroundRow; y < Main.maxTilesY - 5; y++)
+            if (WorldGen.SolidTile(ColX, y) || WorldGen.SolidTile(ColX + 1, y)) return y - GroundRow;
+        return Main.maxTilesY;
+    }
+
+    private static void Throw(Player p, Vector2 at)
+    {
+        if (p.inventory[Kit.DynamiteSlot].stack <= 0 || p.itemAnimation > 0 && p.selectedItem != Kit.DynamiteSlot) return;
+        if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
+        Common.FightContext.Aim(at);
+        p.controlUseItem = p.itemAnimation == 0;
+    }
+
+    /// <summary>Phase 0: beside the column, sticks lobbed into it until `D` rows are open, then over and in.</summary>
+    private static void Head(Plan c, Player p, int k)
+    {
+        int feet = (int)(p.Bottom.Y / 16f);
+        if (feet > GroundRow + 1)
+        {
+            Rain(c with { Kind = 2 }, p, k);
+            return;
+        }
+        int depth = ColumnDepth();
+        float colC = ColX * 16f + 16f;
+        float spot = depth >= c.D ? colC : colC + c.Side * 160f;
+        float dx = spot - p.Center.X;
+        int go = Math.Abs(dx) > 6f ? Math.Sign(dx) : 0;
+        p.controlLeft = go < 0;
+        p.controlRight = go > 0;
+        if (go != 0 && Math.Abs(p.velocity.X) < 0.5f && p.velocity.Y == 0f) p.controlJump = k % 20 < 10;
+        if (depth < c.D && Math.Abs(dx) <= 16f && p.velocity.Y == 0f && k % c.Every < 30)
+            Throw(p, new Vector2(colC, (GroundRow + depth) * 16f - c.AimUp * 16f));
+    }
+
+    /// <summary>Phase 1: the feet `G` rows over the danger row, sticks straight down, braking, dropping, climbing.</summary>
+    private static void Rain(Plan c, Player p, int k)
+    {
+        int feet = (int)(p.Bottom.Y / 16f), above = DangerRow(p) - feet;
+        bool grounded = p.velocity.Y == 0f, onPlat = OnPlatform(p);
+        float colC = ColX * 16f + 16f, dx = colC - p.Center.X;
+        if (Math.Abs(dx) > 6f) { p.controlLeft = dx < 0; p.controlRight = dx > 0; }
+        if (above < c.G)
+        {
+            // Too close: up (the jump, then fresh presses for the bottle jumps, held for the carpet), a platform past the apex.
+            if (grounded) p.controlJump = k % 30 < 15;
+            else
+            {
+                p.controlJump = k % 10 < 7;
+                if (p.velocity.Y > 0.5f && !CarpetOn && PlacePlatform(p)) return;
+            }
+        }
+        else if (above > c.G + 4)
+        {
+            if (onPlat) p.controlDown = true;
+        }
+        else if (!grounded && p.velocity.Y > 0f)
+        {
+            if (CarpetOn) p.controlJump = true;
+            else if (PlacePlatform(p)) return;
+        }
+        if (above >= c.G && k % c.Every < 30) Throw(p, new Vector2(p.Center.X, p.Center.Y + 240f));
     }
 
     /// <summary>The ladder plan's controls: a function of the pilot's state and the tiles under it.</summary>
@@ -301,6 +422,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         if (r.Died || pending >= endLife) s -= 100000;
         else if (pending > 0) s -= 3000 + 20 * pending;
         s -= 3000 * r.Hurts.Count + 20 * r.Hurt;
+        // The invariant: at every stick's last tick the pilot is outside its box (an own blast's hurt rejects the plan).
+        if (r.Hurts.Any(h => h.By != null && h.By.Contains("Dynamite"))) s -= 100000;
         s -= 0.5 * Math.Abs(end.X + 10f - holeX) / 16f;
         // Ending on a ledge: the last second without a row of progress.
         if (r.Pos.Count > 60 && FeetRow(end) - FeetRow(r.Pos[^60]) < 1 && FeetRow(end) < Main.UnderworldLayer && endSticks <= 0) s -= 15;
