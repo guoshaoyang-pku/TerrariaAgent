@@ -226,6 +226,7 @@ public sealed class BiomeScan : ModPlayer
 
     public override void PreUpdate()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         if (!Common.Headless.HeadlessSim.Active || Player.whoAmI != Main.myPlayer || Main.GameUpdateCount % 10 != 0 || NoScan) return;
         TrialRunner t = TrialRunner.Instance;
         if (t.Current is not (TrialRunner.Phase.Preparing or TrialRunner.Phase.Fighting) || t.Scenario == null || !Bosses.Contains(t.Scenario.Boss)) return;

@@ -38,6 +38,7 @@ public sealed class PilotPhysics : ModPlayer
 
     public override void OnHurt(Player.HurtInfo info)
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         TrialRunner t = TrialRunner.Instance;
         if (t.Current != TrialRunner.Phase.Fighting || Player.whoAmI != Main.myPlayer) return;
         PlayerDeathReason r = info.DamageSource;

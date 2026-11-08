@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.Utilities;
+
+namespace BossPilot.Common.Headless;
+
+/// <summary>
+/// Rollouts on the real kernel. Between two ticks (HeadlessSim.Pump runs the queued requests after a tick), Take copies the
+/// game's state: the pilot, every NPC, projectile and world item, both random generators, the static value fields of the
+/// game's core classes, the liquid queues and the tiles of a region. Run then calls Main.Update forward under a policy that
+/// sets the pilot's controls, and Restore puts everything back, so the next real tick starts from the same state. While a
+/// rollout runs, Active is true: the harness's own per-tick hooks (the campaign's controls, hit and hurt notes, the cheat
+/// audit, recorders) stand aside, and the policy drives the pilot instead.
+/// </summary>
+public static class KernelFork
+{
+    public static bool Active { get; private set; }
+
+    /// <summary>A rollout's controls: sets the pilot's control flags (and aim) for rollout tick t.</summary>
+    public delegate void Policy(Player p, int t);
+
+    private static Policy policy;
+    private static int tick;
+    private static Rollout current;
+
+    /// <summary>What a rollout saw, tick by tick (end of each tick), plus the hurts the pilot took.</summary>
+    public sealed class Rollout
+    {
+        public readonly List<Vector2> Pos = [];
+        public readonly List<int> Life = [];
+        public readonly List<(int Tick, int Damage, string By)> Hurts = [];
+        public int Ticks;
+        public bool Died;
+        public double Ms;
+        public int Hurt => Hurts.Sum(h => h.Damage);
+    }
+
+    // ---------------------------------------------------------------- requests between ticks
+
+    private static readonly Queue<Action> pending = new();
+
+    /// <summary>Runs `work` after the current tick ends (outside Main.Update), before the next one starts.</summary>
+    public static void Enqueue(Action work) => pending.Enqueue(work);
+
+    internal static void RunPending()
+    {
+        while (pending.Count > 0) pending.Dequeue()();
+    }
+
+    // ---------------------------------------------------------------- hooks the harness calls
+
+    /// <summary>The pilot's controls for this rollout tick (from ModPlayer.SetControls while Active).</summary>
+    public static void Control(Player p)
+    {
+        p.controlLeft = p.controlRight = p.controlUp = p.controlDown = p.controlJump = p.controlUseItem = p.controlHook = false;
+        policy?.Invoke(p, tick);
+    }
+
+    public static void NoteHurt(int damage, string by) => current?.Hurts.Add((tick, damage, by));
+
+    // ---------------------------------------------------------------- state
+
+    public sealed class State
+    {
+        internal object player;
+        internal object[] npc, projectile, item;
+        internal object rand, genRand;
+        internal (FieldInfo F, object V)[] statics;
+        internal object[] liquid, liquidBuffer;
+        internal Rectangle region;
+        internal Array[] tiles;
+        public double TakeMs;
+    }
+
+    private static readonly Type[] StaticOwners =
+    [
+        typeof(Main), typeof(NPC), typeof(Projectile), typeof(Item), typeof(Player), typeof(WorldGen), typeof(Liquid), typeof(Collision),
+        typeof(LiquidBuffer), typeof(Wiring),
+    ];
+
+    private static FieldInfo[] staticFields;
+
+    private static FieldInfo[] StaticFields => staticFields ??= StaticOwners
+        .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+        .Where(f => !f.IsLiteral && !f.IsInitOnly && f.FieldType.IsValueType && !f.IsDefined(typeof(ThreadStaticAttribute)))
+        .ToArray();
+
+    /// <summary>The game's state now, with the tiles of `region` (tile coordinates).</summary>
+    public static State Take(Rectangle region)
+    {
+        var sw = Stopwatch.StartNew();
+        region = Rectangle.Intersect(region, new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
+        var s = new State
+        {
+            player = Snap(Main.player[Main.myPlayer]),
+            npc = Main.npc.Select(Snap).ToArray(),
+            projectile = Main.projectile.Select(Snap).ToArray(),
+            item = Main.item.Select(Snap).ToArray(),
+            rand = Snap(Main._rand),
+            genRand = Snap(WorldGen._genRand),
+            statics = StaticFields.Select(f => (f, f.GetValue(null))).ToArray(),
+            liquid = Main.liquid.Select(Snap).ToArray(),
+            liquidBuffer = Main.liquidBuffer.Select(Snap).ToArray(),
+            region = region,
+            tiles = TileArrays().Select(a => CopyRegion(a, region)).ToArray(),
+        };
+        s.TakeMs = sw.Elapsed.TotalMilliseconds;
+        return s;
+    }
+
+    public static void Restore(State s)
+    {
+        Put(Main.player[Main.myPlayer], s.player);
+        for (int i = 0; i < Main.npc.Length; i++) Put(Main.npc[i], s.npc[i]);
+        for (int i = 0; i < Main.projectile.Length; i++) Put(Main.projectile[i], s.projectile[i]);
+        for (int i = 0; i < Main.item.Length; i++) Put(Main.item[i], s.item[i]);
+        Put(Main._rand, s.rand);
+        Put(WorldGen._genRand, s.genRand);
+        foreach ((FieldInfo f, object v) in s.statics) f.SetValue(null, v);
+        for (int i = 0; i < Main.liquid.Length; i++) Put(Main.liquid[i], s.liquid[i]);
+        for (int i = 0; i < Main.liquidBuffer.Length; i++) Put(Main.liquidBuffer[i], s.liquidBuffer[i]);
+        Array[] live = TileArrays();
+        for (int k = 0; k < live.Length; k++) PasteRegion(live[k], s.tiles[k], s.region);
+    }
+
+    /// <summary>
+    /// Runs the real game `ticks` ticks from `s` under `p`, then restores `s`. `observe` sees each tick's end and may stop the
+    /// rollout early by returning false. The caller must be between ticks (an Enqueue'd request).
+    /// </summary>
+    public static Rollout Run(State s, Policy p, int ticks, Func<Player, int, bool> observe = null)
+    {
+        var sw = Stopwatch.StartNew();
+        var r = new Rollout();
+        current = r;
+        policy = p;
+        Active = true;
+        try
+        {
+            Player me = Main.player[Main.myPlayer];
+            for (tick = 0; tick < ticks; tick++)
+            {
+                HeadlessSim.Step();
+                r.Ticks++;
+                r.Pos.Add(me.position);
+                r.Life.Add(me.statLife);
+                if (me.dead)
+                {
+                    r.Died = true;
+                    break;
+                }
+                if (observe != null && !observe(me, tick)) break;
+            }
+        }
+        finally
+        {
+            Active = false;
+            policy = null;
+            current = null;
+            Restore(s);
+        }
+        r.Ms = sw.Elapsed.TotalMilliseconds;
+        return r;
+    }
+
+    // ---------------------------------------------------------------- copying
+
+    private static Array[] TileArrays() =>
+    [
+        Main.tile.GetData<TileTypeData>(), Main.tile.GetData<WallTypeData>(), Main.tile.GetData<LiquidData>(),
+        Main.tile.GetData<TileWallWireStateData>(), Main.tile.GetData<TileWallBrightnessInvisibilityData>(),
+    ];
+
+    // Tilemap index = y + x * Height: a column is contiguous.
+    private static Array CopyRegion(Array a, Rectangle r)
+    {
+        Array buf = Array.CreateInstance(a.GetType().GetElementType(), r.Width * r.Height);
+        for (int x = 0; x < r.Width; x++) Array.Copy(a, (r.X + x) * Main.maxTilesY + r.Y, buf, x * r.Height, r.Height);
+        return buf;
+    }
+
+    private static void PasteRegion(Array a, Array buf, Rectangle r)
+    {
+        for (int x = 0; x < r.Width; x++) Array.Copy(buf, x * r.Height, a, (r.X + x) * Main.maxTilesY + r.Y, r.Height);
+    }
+
+    /// <summary>A detached copy of `o`: every field, with its own arrays, Items and mount.</summary>
+    private static object Snap(object o)
+    {
+        if (o == null) return null;
+        Type t = o.GetType();
+        object b = RuntimeHelpers.GetUninitializedObject(t);
+        Copier c = Copier.Of(t);
+        c.Copy(o, b);
+        foreach (FieldInfo f in c.Deep)
+            if (f.GetValue(o) is object v) f.SetValue(b, Detached(v));
+        return b;
+    }
+
+    /// <summary>Writes the snapshot `b` back into the live object `o` (the same object and arrays, so references stay valid).</summary>
+    private static void Put(object o, object b)
+    {
+        if (o == null || b == null) return;
+        Copier c = Copier.Of(o.GetType());
+        // Arrays the live object will keep: their contents, before the field copy points them at the snapshot's.
+        var keep = new List<(FieldInfo F, Array Live)>();
+        foreach (FieldInfo f in c.Deep)
+            if (f.GetValue(o) is Array live && f.GetValue(b) is Array saved && live.Length == saved.Length && live.GetType() == saved.GetType())
+                keep.Add((f, live));
+        c.Copy(b, o);
+        foreach (FieldInfo f in c.Deep)
+        {
+            object saved = f.GetValue(b);
+            (FieldInfo F, Array Live) k = keep.FirstOrDefault(x => x.F == f);
+            if (k.Live != null)
+            {
+                if (saved is Item[] items)
+                    for (int i = 0; i < items.Length; i++) k.Live.SetValue(items[i]?.Clone(), i);
+                else Array.Copy((Array)saved, k.Live, k.Live.Length);
+                f.SetValue(o, k.Live);
+            }
+            else f.SetValue(o, saved == null ? null : Detached(saved));
+        }
+    }
+
+    private static object Detached(object v) => v switch
+    {
+        Item[] items => items.Select(i => i?.Clone()).ToArray(),
+        Array a => a.Clone(),
+        Item i => i.Clone(),
+        Mount m => Snap(m),
+        _ => v,
+    };
+
+    /// <summary>Per type: a compiled copy of the writable fields (readonly ones by reflection), and the fields needing their own copy.</summary>
+    private sealed class Copier
+    {
+        private static readonly Dictionary<Type, Copier> cache = [];
+        private readonly Action<object, object> copy;
+        private readonly FieldInfo[] readOnly;
+        public readonly FieldInfo[] Deep;
+
+        public static Copier Of(Type t)
+        {
+            if (!cache.TryGetValue(t, out Copier c)) cache[t] = c = new Copier(t);
+            return c;
+        }
+
+        private Copier(Type t)
+        {
+            var fields = new List<FieldInfo>();
+            for (Type k = t; k != null && k != typeof(object); k = k.BaseType)
+                fields.AddRange(k.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
+            var dm = new DynamicMethod($"fork_copy_{t.Name}", null, [typeof(object), typeof(object)], typeof(KernelFork).Module, true);
+            ILGenerator il = dm.GetILGenerator();
+            foreach (FieldInfo f in fields.Where(f => !f.IsInitOnly))
+            {
+                il.Emit(OpCodes.Ldarg_1);
+                il.Emit(OpCodes.Castclass, t);
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Castclass, t);
+                il.Emit(OpCodes.Ldfld, f);
+                il.Emit(OpCodes.Stfld, f);
+            }
+            il.Emit(OpCodes.Ret);
+            copy = dm.CreateDelegate<Action<object, object>>();
+            readOnly = fields.Where(f => f.IsInitOnly).ToArray();
+            Deep = fields.Where(f => f.FieldType.IsArray || f.FieldType == typeof(Item) || f.FieldType == typeof(Mount)).ToArray();
+        }
+
+        public void Copy(object from, object to)
+        {
+            copy(from, to);
+            foreach (FieldInfo f in readOnly) f.SetValue(to, f.GetValue(from));
+        }
+    }
+}

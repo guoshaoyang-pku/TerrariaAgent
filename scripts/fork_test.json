@@ -1,0 +1,9 @@
+{
+ "_doc": "KernelFork acceptance (ForkTest.cs): rollouts of a fixed policy must match each other and the real game tick for tick, and leave the state as it was.",
+ "spawns": true, "max_game_hours": 1, "max_deaths": 20, "goal": "wall_of_flesh",
+ "segments": [
+  {"name": "f_walk", "type": "fork_test", "count": 300, "x": 5, "y": -1, "attempts": 1, "optional": true},
+  {"name": "f_dig", "type": "fork_test", "count": 300, "x": 5, "y": 1, "attempts": 1, "optional": true},
+  {"name": "f_long", "type": "fork_test", "count": 900, "x": 2, "y": 1, "attempts": 1, "optional": true}
+ ]
+}

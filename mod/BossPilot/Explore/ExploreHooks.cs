@@ -20,12 +20,18 @@ public sealed class ExplorePilot : ModPlayer
     public override void SetControls()
     {
         if (Player.whoAmI != Main.myPlayer) return;
+        if (Common.Headless.KernelFork.Active)
+        {
+            Common.Headless.KernelFork.Control(Player);
+            return;
+        }
         ExploreRunner.Current?.Control(Player);
         Campaign.CampaignRunner.Current?.Control(Player);
     }
 
     public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone)
     {
+        if (Common.Headless.KernelFork.Active) return;
         if (Player.whoAmI != Main.myPlayer) return;
         ExploreRunner.Current?.NoteHit(target, damageDone);
         Campaign.CampaignRunner.Current?.NoteHit(target, damageDone);
@@ -33,11 +39,13 @@ public sealed class ExplorePilot : ModPlayer
 
     public override void OnHitNPCWithProj(Projectile proj, NPC target, NPC.HitInfo hit, int damageDone)
     {
+        if (Common.Headless.KernelFork.Active) return;
         if (Player.whoAmI == Main.myPlayer) Campaign.CampaignRunner.Current?.NoteStruck(proj, target);
     }
 
     public override void OnHitNPCWithItem(Item item, NPC target, NPC.HitInfo hit, int damageDone)
     {
+        if (Common.Headless.KernelFork.Active) return;
         if (Player.whoAmI != Main.myPlayer) return;
         ExploreRunner.Current?.NoteMelee(damageDone);
         Campaign.CampaignRunner.Current?.NoteMelee(damageDone);
@@ -52,6 +60,11 @@ public sealed class ExplorePilot : ModPlayer
             : src.SourceOtherIndex == 3 ? "tile " + TileID.Search.GetName(Math.Max(0, Collision.HurtTiles(Player.position, Player.width, Player.height, Player).type))
             : src.SourceOtherIndex == 0 ? "fall"
             : src.SourceOtherIndex >= 0 ? "other " + src.SourceOtherIndex : "?";
+        if (Common.Headless.KernelFork.Active)
+        {
+            Common.Headless.KernelFork.NoteHurt(info.Damage, what);
+            return;
+        }
         ExploreRunner.Current?.NoteHurt(info.Damage, what);
         Campaign.CampaignRunner.Current?.NoteHurt(info.Damage, what);
     }

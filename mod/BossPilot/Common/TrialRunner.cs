@@ -480,6 +480,7 @@ public sealed class TrialRunner : ModSystem
 
     public override void PostUpdateEverything()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         switch (Current)
         {
             case Phase.Preparing:
@@ -670,6 +671,7 @@ public sealed class TrialMetricsPlayer : ModPlayer
 {
     public override void OnHurt(Player.HurtInfo info)
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         TrialRunner t = TrialRunner.Instance;
         if (t.Current != TrialRunner.Phase.Fighting || Player.whoAmI != Main.myPlayer) return;
         t.Hits++;

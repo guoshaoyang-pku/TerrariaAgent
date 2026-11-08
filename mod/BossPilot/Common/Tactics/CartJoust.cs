@@ -187,6 +187,7 @@ public sealed class JoustHurtLog : ModPlayer
 {
     public override void OnHurt(Player.HurtInfo info)
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         if (Player.whoAmI != Main.myPlayer || TrialRunner.Instance.Plan is not CartJoust || TrialRunner.Instance.Current != TrialRunner.Phase.Fighting) return;
         var src = info.DamageSource;
         string what = src.SourceNPCIndex >= 0 ? $"npc {Main.npc[src.SourceNPCIndex].type}" :

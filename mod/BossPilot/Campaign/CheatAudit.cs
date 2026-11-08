@@ -169,7 +169,7 @@ public static class CheatAudit
 
     public static void Hit(int id)
     {
-        if (Armed && id < counts.Length) Interlocked.Increment(ref counts[id]);
+        if (Armed && !Common.Headless.KernelFork.Active && id < counts.Length) Interlocked.Increment(ref counts[id]);
     }
 
     /// <summary>A counter outside the IL instrumentation (a reload that did not restore its checkpoint): counted always.</summary>

@@ -48,6 +48,7 @@ public sealed class StateExport : ModSystem
 
     public override void PostUpdateEverything()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         if (writer == null) return;
         if (++TicksSinceOpen % 10 != 0) return; // 6 Hz snapshots
 

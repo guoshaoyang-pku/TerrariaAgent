@@ -43,6 +43,7 @@ public sealed class AutoPilot : ModPlayer
     // SetControls, not PreUpdate: Player.Update resets controls from input between the two.
     public override void SetControls()
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         TrialRunner trial = TrialRunner.Instance;
         if (trial.Current != TrialRunner.Phase.Fighting || Player.dead || Player.whoAmI != Main.myPlayer) return;
 
