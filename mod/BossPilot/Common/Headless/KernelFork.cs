@@ -59,9 +59,15 @@ public static class KernelFork
     /// <summary>The pilot's controls for this rollout tick (from ModPlayer.SetControls while Active).</summary>
     public static void Control(Player p)
     {
-        p.controlLeft = p.controlRight = p.controlUp = p.controlDown = p.controlJump = p.controlUseItem = p.controlHook = false;
+        // Every control the input would have cleared this tick, as Player.Update does before SetControls.
+        foreach (FieldInfo f in ControlFields) f.SetValue(p, false);
         policy?.Invoke(p, tick);
     }
+
+    private static FieldInfo[] controlFields;
+
+    private static FieldInfo[] ControlFields => controlFields ??= typeof(Player).GetFields(BindingFlags.Instance | BindingFlags.Public)
+        .Where(f => f.FieldType == typeof(bool) && f.Name.StartsWith("control")).ToArray();
 
     public static void NoteHurt(int damage, string by) => current?.Hurts.Add((tick, damage, by));
 
@@ -76,6 +82,8 @@ public static class KernelFork
         internal object[] liquid, liquidBuffer;
         internal Rectangle region;
         internal Array[] tiles;
+        internal (object Live, object Snap)[] extras = [];
+        internal (FieldInfo F, object Live, object Snap)[] staticRefs = [];
         public double TakeMs;
     }
 
@@ -85,15 +93,25 @@ public static class KernelFork
         typeof(LiquidBuffer), typeof(Wiring),
     ];
 
-    private static FieldInfo[] staticFields;
+    private static FieldInfo[] staticFields, staticRefFields;
+
+    private static FieldInfo[] StaticRefFields => staticRefFields ??= typeof(KernelFork).Assembly.GetTypes()
+        .Where(t => t.Namespace is string n && (n.StartsWith("BossPilot.Common.Tactics") || n.StartsWith("BossPilot.Bosses")) && !t.ContainsGenericParameters)
+        .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+        .Where(f => !f.IsLiteral && !f.IsInitOnly && !f.FieldType.IsValueType && !typeof(Delegate).IsAssignableFrom(f.FieldType)
+                    && !f.IsDefined(typeof(ThreadStaticAttribute)) && !(f.FieldType == typeof(string)))
+        .ToArray();
 
     private static FieldInfo[] StaticFields => staticFields ??= StaticOwners
+        .Concat(typeof(KernelFork).Assembly.GetTypes().Where(t => t.Namespace is string n && (n.StartsWith("BossPilot.Common.Tactics") || n.StartsWith("BossPilot.Bosses")) && !t.ContainsGenericParameters))
         .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
         .Where(f => !f.IsLiteral && !f.IsInitOnly && f.FieldType.IsValueType && !f.IsDefined(typeof(ThreadStaticAttribute)))
         .ToArray();
 
     /// <summary>The game's state now, with the tiles of `region` (tile coordinates).</summary>
-    public static State Take(Rectangle region)
+    /// <summary>`extras`: the harness's own controller objects a rollout runs (the fight plan): copied with every BossPilot object
+    /// they reach, so the plan's state goes back too.</summary>
+    public static State Take(Rectangle region, params object[] extras)
     {
         var sw = Stopwatch.StartNew();
         region = Rectangle.Intersect(region, new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
@@ -111,6 +129,11 @@ public static class KernelFork
             region = region,
             tiles = TileArrays().Select(a => CopyRegion(a, region)).ToArray(),
         };
+        var seen = new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
+        s.extras = extras.Where(e => e != null).Select(e => (e, SnapGraph(e, seen))).ToArray();
+        // The plans' shared static objects (planners, caches): their state goes back too.
+        s.staticRefs = StaticRefFields.Select(f => (f, v: f.GetValue(null))).Where(x => x.v != null)
+            .Select(x => (x.f, x.v, Copied(x.v, seen))).ToArray();
         s.TakeMs = sw.Elapsed.TotalMilliseconds;
         return s;
     }
@@ -128,6 +151,13 @@ public static class KernelFork
         for (int i = 0; i < Main.liquidBuffer.Length; i++) Put(Main.liquidBuffer[i], s.liquidBuffer[i]);
         Array[] live = TileArrays();
         for (int k = 0; k < live.Length; k++) PasteRegion(live[k], s.tiles[k], s.region);
+        var done = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach ((object o, object b) in s.extras) PutGraph(o, b, done);
+        foreach ((FieldInfo f, object was, object snap) in s.staticRefs)
+        {
+            if (snap != null && Ours(snap.GetType()) && f.GetValue(null) == was) PutGraph(was, snap, done);
+            else f.SetValue(null, Copied(snap, new Dictionary<object, object>(ReferenceEqualityComparer.Instance)));
+        }
     }
 
     /// <summary>
@@ -147,6 +177,8 @@ public static class KernelFork
             for (tick = 0; tick < ticks; tick++)
             {
                 HeadlessSim.Step();
+                // What the fight runner does at the end of a real tick that plans read (its clock, the boss's life).
+                TrialRunner.Instance.RolloutTick();
                 r.Ticks++;
                 r.Pos.Add(me.position);
                 r.Life.Add(me.statLife);
@@ -167,6 +199,65 @@ public static class KernelFork
         }
         r.Ms = sw.Elapsed.TotalMilliseconds;
         return r;
+    }
+
+
+    // ---------------------------------------------------------------- the harness's controller objects
+
+    private static bool Ours(Type t) => t.Namespace is string n && n.StartsWith("BossPilot") && !typeof(Delegate).IsAssignableFrom(t)
+        && !n.StartsWith("BossPilot.Common.Headless") && !t.IsValueType;
+
+    private static bool Collection(Type t) => t.IsGenericType && t.Namespace == "System.Collections.Generic";
+
+    private static FieldInfo[] RefFields(Type t)
+    {
+        if (refFields.TryGetValue(t, out FieldInfo[] f)) return f;
+        var list = new List<FieldInfo>();
+        for (Type k = t; k != null && k != typeof(object); k = k.BaseType)
+            list.AddRange(k.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(x => !x.FieldType.IsValueType));
+        return refFields[t] = list.ToArray();
+    }
+
+    private static readonly Dictionary<Type, FieldInfo[]> refFields = [];
+
+    private static object Copied(object v, Dictionary<object, object> seen) => v switch
+    {
+        null => null,
+        Array or Item or Mount => Detached(v),
+        _ when Collection(v.GetType()) => Activator.CreateInstance(v.GetType(), v),
+        _ when Ours(v.GetType()) => SnapGraph(v, seen),
+        _ => v,
+    };
+
+    private static object SnapGraph(object o, Dictionary<object, object> seen)
+    {
+        if (seen.TryGetValue(o, out object done)) return done;
+        Type t = o.GetType();
+        object b = RuntimeHelpers.GetUninitializedObject(t);
+        seen[o] = b;
+        Copier.Of(t).Copy(o, b);
+        foreach (FieldInfo f in RefFields(t)) f.SetValue(b, Copied(f.GetValue(o), seen));
+        return b;
+    }
+
+    /// <summary>The snapshot `b` back into the live `o`: its own BossPilot objects restored in place, collections and arrays fresh.</summary>
+    private static void PutGraph(object o, object b, HashSet<object> done)
+    {
+        if (!done.Add(o)) return;
+        Type t = o.GetType();
+        FieldInfo[] refs = RefFields(t);
+        object[] liveRefs = refs.Select(f => f.GetValue(o)).ToArray();
+        Copier.Of(t).Copy(b, o);
+        for (int i = 0; i < refs.Length; i++)
+        {
+            object saved = refs[i].GetValue(b), live = liveRefs[i];
+            if (saved != null && Ours(saved.GetType()) && live != null && live.GetType() == saved.GetType())
+            {
+                refs[i].SetValue(o, live);
+                PutGraph(live, saved, done);
+            }
+            else refs[i].SetValue(o, Copied(saved, new Dictionary<object, object>(ReferenceEqualityComparer.Instance)));
+        }
     }
 
     // ---------------------------------------------------------------- copying

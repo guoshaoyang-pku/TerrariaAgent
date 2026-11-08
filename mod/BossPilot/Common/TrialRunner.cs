@@ -500,6 +500,21 @@ public sealed class TrialRunner : ModSystem
         }
     }
 
+    /// <summary>A rollout tick's share of TickFight (KernelFork): the fight clock and the boss's life fraction plans read, nothing else.</summary>
+    internal void RolloutTick()
+    {
+        if (Current != Phase.Fighting) return;
+        Context.Tick++;
+        long life = 0, lifeMax = 0;
+        foreach (NPC n in Main.npc)
+        {
+            if (!n.active || !trackedTypes.Contains(n.type)) continue;
+            life += Math.Max(n.life, 0);
+            lifeMax += n.lifeMax;
+        }
+        if (lifeMax > 0) BossHpFraction = (float)life / lifeMax;
+    }
+
     private void TickFight()
     {
         Context.Tick++;

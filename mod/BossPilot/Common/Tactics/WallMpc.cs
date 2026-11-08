@@ -9,31 +9,37 @@ using BossPilot.Common.Headless;
 namespace BossPilot.Common.Tactics;
 
 /// <summary>
-/// The Wall of Flesh fight planned on the real kernel (DynamiteWall's m1). Every `Commit` ticks a plan is made between two
-/// ticks: each candidate (a way to move for the next `Commit` ticks, with or without one Dynamite thrown at one angle, then
-/// running on away from the wall) is played `Horizon` ticks forward by KernelFork, long enough for the stick's fuse and
-/// blast. A death is out; then the least damage taken, then the most taken off the wall, then the distance kept. The chosen
-/// candidate's first `Commit` ticks run for real with the very same controls, and each real tick is checked against what
-/// the rollout said it would be (Mismatches).
+/// The Wall of Flesh fight improved on the real kernel (DynamiteWall's m1). The fight's own controller (BaseControl) runs
+/// every tick; every `Commit` ticks a plan is made between two ticks. Each candidate overrides the controller's movement for
+/// the next `Commit` ticks (and may throw one Dynamite at one angle), then leaves it to the controller; candidate "Base"
+/// overrides nothing, so a plan is never worse than the controller on what the kernel shows. Each candidate is played
+/// `Horizon` ticks by KernelFork with the controller's own state copied and put back. Score: survive longest, then the
+/// least damage taken, then the most taken off the wall, then the gap kept. The chosen override then runs for real, and
+/// each real tick is checked against the rollout (Mismatches).
 /// </summary>
 public sealed class WallMpc
 {
     public const int Commit = 15, Horizon = 330;
     private static readonly float[] Angles = [-170f, -150f, -130f, -110f, -60f];
 
-    private enum Move { Away, AwayJump, Stand, Toward }
+    private enum Move { Base, Away, AwayJump, Stand, Toward, Macro }
 
-    private sealed record Candidate(Move Move, float? Angle);
+    /// <summary>Macro: one of the movement planner's own candidates (open loop for `MacroTicks`), the best few by its model.</summary>
+    private sealed record Candidate(Move Move, float? Angle, Bosses.BeeSkelWof.Cand? Macro = null)
+    {
+        public override string ToString() => (Macro is Bosses.BeeSkelWof.Cand m ? $"macro {m}" : Move.ToString()) + (Angle is float a ? $" throw {a:F0}" : "");
+    }
 
-    private KernelFork.Policy plan;
+    public const int MacroTicks = 40, PlannerTop = 6;
+
+    private Candidate plan;
+    private int dir, slot, gun;
     private List<Vector2> predicted;
     private int t = -1;
     private bool planning;
-    public int Plans, Mismatches, Throws, Checked;
+    public int Plans, Mismatches, Checked, Throws, Overrides;
     public double Ms;
     public string Last;
-
-    private static int Away(Player p, NPC wof) => p.Center.X >= wof.Center.X ? 1 : -1;
 
     private static int DynamiteSlot(Player p)
     {
@@ -42,108 +48,140 @@ public sealed class WallMpc
         return -1;
     }
 
-    /// <summary>The controls of candidate `c` at rollout tick k (0 = the first tick after the plan was made).</summary>
-    private static KernelFork.Policy PolicyOf(Candidate c, int dir, (int x0, int x1)? span, int slot, int gun)
+    /// <summary>Candidate `c`'s override at plan tick k, after the controller set this tick's controls.</summary>
+    private static void Override(Candidate c, Player p, int k, int dir, (int x0, int x1)? span, int slot, int gun)
     {
-        bool thrown = false;
-        return (p, k) =>
+        if (c.Move == Move.Base && c.Angle == null) return;
+        if (c.Macro is Bosses.BeeSkelWof.Cand m)
+        {
+            if (k < MacroTicks)
+            {
+                m.At(k, out int md, out bool mj, out bool mdn);
+                p.controlLeft = md < 0;
+                p.controlRight = md > 0;
+                p.controlJump = mj;
+                p.controlDown = mdn;
+            }
+        }
+        else if (c.Move != Move.Base)
         {
             float cx = p.Center.X / 16f;
             bool atEnd = span is (int x0, int x1) && (dir > 0 ? cx >= x1 - 1 : cx <= x0 + 1);
-            Move m = k < Commit ? c.Move : Move.Away;
-            int go = m switch { Move.Away or Move.AwayJump => dir, Move.Toward => -dir, _ => 0 };
+            int go = c.Move switch { Move.Away or Move.AwayJump => dir, Move.Toward => -dir, _ => 0 };
             if (atEnd && go == dir) go = 0;
             p.controlRight = go > 0;
             p.controlLeft = go < 0;
-            // Jumps: when asked, and on the way when running into something (a step, a crater's lip).
-            p.controlJump = m == Move.AwayJump && k < Commit || go != 0 && Math.Abs(p.velocity.X) < 0.5f && k % 20 < 10;
-            if (c.Angle is float deg && !thrown && slot >= 0 && p.itemAnimation == 0 && k < Commit)
-            {
-                float rad = MathHelper.ToRadians(dir > 0 ? deg : 180f - deg);
-                p.selectedItem = slot;
-                FightContext.Aim(StickSim.AimPoint(p.Center, rad));
-                p.controlUseItem = true;
-                thrown = true;
-            }
-            else if (p.itemAnimation == 0) p.selectedItem = gun;
-        };
+            p.controlJump = c.Move == Move.AwayJump || go != 0 && Math.Abs(p.velocity.X) < 0.5f && k % 20 < 10;
+        }
+        if (c.Angle is float deg && slot >= 0 && p.itemAnimation == 0 && k < 3)
+        {
+            float rad = MathHelper.ToRadians(dir > 0 ? deg : 180f - deg);
+            p.selectedItem = slot;
+            FightContext.Aim(StickSim.AimPoint(p.Center, rad));
+            p.controlUseItem = true;
+        }
     }
 
     /// <summary>
-    /// The controls for this tick: the plan's when one is running (true), else false and a plan is asked for after this tick.
+    /// Called after the controller set this tick's controls: applies the plan's override (true when it changed anything), and
+    /// asks for a new plan after this tick once the current one has run `Commit` ticks.
     /// </summary>
-    public bool Control(Player p, NPC wof, (int x0, int x1)? span, int gun)
+    public bool Control(Player p, NPC wof, (int x0, int x1)? span, int gun, Func<Player, bool> baseControl, object[] state, Bosses.BeeSkelWof.Planner planner = null)
     {
         if (plan != null && t >= 0 && t < Commit)
         {
             if (t > 0 && predicted != null && t - 1 < predicted.Count)
             {
                 Checked++;
-                if (predicted[t - 1] != p.position) Mismatches++;
+                if (predicted[t - 1] != p.position)
+                {
+                    // The first few partings, for finding what the rollouts leave out.
+                    if (Mismatches++ < 5)
+                        Console.WriteLine($"[BossPilot] wall_mpc parting: plan {Plans} tick {t - 1} ({plan}) predicted {predicted[t - 1]} real {p.position} v {p.velocity}");
+                }
             }
-            plan(p, t);
+            Override(plan, p, t, dir, span, slot, this.gun);
             t++;
-            return true;
+            return plan.Move != Move.Base || plan.Angle != null || plan.Macro != null;
         }
         plan = null;
         if (!planning && HeadlessSim.Active)
         {
             planning = true;
-            KernelFork.Enqueue(() => Make(span, gun));
+            KernelFork.Enqueue(() => Make(span, gun, baseControl, state, planner));
         }
         return false;
     }
 
-    private void Make((int x0, int x1)? span, int gun)
+    private void Make((int x0, int x1)? span, int gunSlot, Func<Player, bool> baseControl, object[] state, Bosses.BeeSkelWof.Planner planner)
     {
         planning = false;
         Player p = Main.LocalPlayer;
         NPC wof = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
         if (wof == null || !wof.active || p.dead) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        int dir = Away(p, wof), slot = DynamiteSlot(p);
+        int d = p.Center.X >= wof.Center.X ? 1 : -1, sl = DynamiteSlot(p);
         var region = new Rectangle((int)(p.Center.X / 16) - 160, (int)(p.Center.Y / 16) - 60, 320, 120);
-        KernelFork.State s = KernelFork.Take(region);
+        KernelFork.State s = KernelFork.Take(region, state);
         var cands = new List<Candidate>();
-        foreach (Move m in Enum.GetValues<Move>())
-        {
+        foreach (Move m in new[] { Move.Base, Move.Away, Move.Stand })
             cands.Add(new Candidate(m, null));
-            if (slot >= 0 && p.itemAnimation == 0)
-                foreach (float a in Angles) cands.Add(new Candidate(m, a));
-        }
-        double best = double.NegativeInfinity;
+        if (sl >= 0 && p.itemAnimation == 0)
+            foreach (float a in Angles) cands.Add(new Candidate(Move.Base, a));
+        // The movement planner's best few by its own model, each verified here on the kernel.
+        if (planner != null)
+            foreach ((Bosses.BeeSkelWof.Cand mc, float _) in planner.Ranked.Where(x => !x.C.Dash).OrderBy(x => x.Cost)
+                         .GroupBy(x => x.C.ToString()).Select(g => g.First()).Take(PlannerTop))
+                cands.Add(new Candidate(Move.Macro, null, mc));
+        int life0 = wof.life;
+        double best = double.NegativeInfinity, baseScore = double.NaN;
         Candidate pick = null;
         List<Vector2> pickPos = null;
         string why = "";
-        int life0 = wof.life;
         foreach (Candidate c in cands)
         {
             int minGap = int.MaxValue, life = life0;
-            KernelFork.Rollout r = KernelFork.Run(s, PolicyOf(c, dir, span, slot, gun), Horizon, (me, k) =>
+            KernelFork.Rollout r = KernelFork.Run(s, (pl, k) =>
+            {
+                baseControl(pl);
+                if (k < Commit || c.Macro != null) Override(c, pl, k, d, span, sl, gunSlot);
+            }, Horizon, (me, k) =>
             {
                 NPC w = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
                 bool alive = w != null && w.active && w.type == NPCID.WallofFlesh;
-                if (alive) minGap = Math.Min(minGap, (int)((me.Center.X - w.Center.X) * dir / 16f));
+                if (alive) minGap = Math.Min(minGap, (int)((me.Center.X - w.Center.X) * d / 16f));
                 life = alive ? w.life : 0;
-                return true;
+                return alive;
             });
             int dealt = life0 - life;
-            double score = (r.Died ? -1e7 : 0) - 200.0 * r.Hurt + dealt + Math.Min(minGap, 40) * 5.0;
+            double score = (r.Died ? -1e6 + 1000.0 * r.Ticks : 0) - 200.0 * r.Hurt + dealt + Math.Min(minGap, 40) * 5.0;
+            if (c.Move == Move.Base && c.Angle == null) baseScore = score;
+            // Ties go to the controller (listed first): an override has to be better to be taken.
             if (score > best)
             {
                 best = score;
                 pick = c;
                 pickPos = r.Pos.Take(Commit).ToList();
-                why = $"{c.Move}{(c.Angle is float a ? $" throw {a:F0}" : "")}: died {r.Died}, hurt {r.Hurt}, dealt {dealt}, gap {minGap}";
+                why = $"{c}: died {r.Died} at {r.Ticks}, hurt {r.Hurt}, dealt {dealt}, gap {minGap}";
             }
         }
         Plans++;
         Ms += sw.Elapsed.TotalMilliseconds;
         if (pick == null) return;
         if (pick.Angle != null) Throws++;
-        plan = PolicyOf(pick, dir, span, slot, gun);
+        if (pick.Move != Move.Base || pick.Angle != null || pick.Macro != null) Overrides++;
+        plan = pick;
+        dir = d;
+        slot = sl;
+        gun = gunSlot;
         predicted = pickPos;
         t = 0;
-        Last = $"{why} ({cands.Count} candidates, {sw.Elapsed.TotalMilliseconds:F0} ms)";
+        Last = $"{why}; base {baseScore:F0} best {best:F0} ({cands.Count} candidates, {sw.Elapsed.TotalMilliseconds:F0} ms)";
+        if (Plans % 8 == 1)
+        {
+            string line = $"wall_mpc plan {Plans}: {Last}; overrides {Overrides}, throws {Throws}, mismatches {Mismatches}/{Checked}";
+            JoustLog.Line(line);
+            Console.WriteLine("[BossPilot] " + line);
+        }
     }
 }

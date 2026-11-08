@@ -16,6 +16,8 @@ namespace BossPilot.Bosses.BeeSkelWof;
 public abstract class PilotPlan : BossPlan
 {
     protected Planner Planner = new();
+    /// <summary>The movement planner (WallMpc reads its ranked candidates).</summary>
+    public Planner Moves => Planner;
     private FightContext seen;
 
     protected abstract Goal Think(Player p, NPC boss, FightContext ctx, out Vector2 aim, out bool shoot);
@@ -224,9 +226,9 @@ public sealed class BiomeScan : ModPlayer
     private static readonly HashSet<string> Bosses = ["queen_bee", "skeletron", "wall_of_flesh"];
     private static readonly bool NoScan = System.Environment.GetEnvironmentVariable("BSW_NOSCAN") == "1";
 
+    // Runs in rollouts too (KernelFork): the scan sets the zone flags the game reads, so it is part of the game's own state.
     public override void PreUpdate()
     {
-        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         if (!Common.Headless.HeadlessSim.Active || Player.whoAmI != Main.myPlayer || Main.GameUpdateCount % 10 != 0 || NoScan) return;
         TrialRunner t = TrialRunner.Instance;
         if (t.Current is not (TrialRunner.Phase.Preparing or TrialRunner.Phase.Fighting) || t.Scenario == null || !Bosses.Contains(t.Scenario.Boss)) return;

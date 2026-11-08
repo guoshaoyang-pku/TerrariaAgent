@@ -571,6 +571,8 @@ public sealed class Planner
     private readonly EyeEmitter[] eyeState = new EyeEmitter[4];
 
     public Cand Last => last;
+    /// <summary>Every candidate the last Drive scored, with its cost (WallMpc verifies the best few on the kernel).</summary>
+    public readonly List<(Cand C, float Cost)> Ranked = [];
     public float LastCost { get; private set; }
     public int LastHitAt { get; private set; }
 
@@ -697,6 +699,7 @@ public sealed class Planner
             }
         }
         float best = float.MaxValue;
+        Ranked.Clear();
         Cand bestC = cands[2];
         int bestHit = 0;
         Span<Vector2> ppos = stackalloc Vector2[16];
@@ -844,6 +847,7 @@ public sealed class Planner
             else if (hitAt != 0) cost += HitCost * (2f - (float)hitAt / hz) + GoalCost(s, goal);
             else if (goal.KeepJump && s.Vel.Y != 0f && s.Used >= PlayerSim.Bottles.Length) cost += 12f;
             if (ci == cands.Count) cost -= 1.5f; // hysteresis: keep the plan in progress
+            Ranked.Add((c, cost));
             if (cost < best)
             {
                 best = cost;

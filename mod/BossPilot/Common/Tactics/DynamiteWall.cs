@@ -697,6 +697,16 @@ public sealed class DynamiteWall : BossPlan
 
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
+        bool r = BaseControl(p, boss, ctx);
+        NPC wall = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
+        if (mpc == null || !wallSeen || wall == null || !wall.active || wall.type != NPCID.WallofFlesh) return r;
+        // The kernel plan: rollouts run this same BaseControl and then the candidate's override, so the plan's ticks
+        // here replay what the chosen rollout did.
+        return mpc.Control(p, wall, AdoptSpan, gun, pl => BaseControl(pl, boss, ctx), [this, ctx, TrialRunner.Instance], Inner.Moves) || r;
+    }
+
+    private bool BaseControl(Player p, NPC boss, FightContext ctx)
+    {
         ticks++;
         bool r = Inner.Control(p, boss, ctx);
         // Clear of the own sticks: in a stick's last 150 ticks, out of its box (125 px + the body + a margin) the way
@@ -740,13 +750,6 @@ public sealed class DynamiteWall : BossPlan
         }
         wallSeen = true;
         if (!moved) PullIn(p, wof);
-        if (mpc != null)
-        {
-            int plans = mpc.Plans;
-            bool byPlan = mpc.Control(p, wof, AdoptSpan, gun);
-            if (mpc.Plans != plans && mpc.Plans % 4 == 1) JoustLog.Line($"wall_mpc plan {mpc.Plans} t {ticks}: {mpc.Last}");
-            if (byPlan) return true;
-        }
         if (ticks % 60 == 0)
         {
             JoustLog.Line($"dynamite_wall t {ticks / 60}s life {wof.life} (-{(lastLife < 0 ? 0 : lastLife - wof.life)}/s) throws {throws} gap {(p.Center.X - wof.Center.X) * wof.direction / 16f:F0} tiles wall v {wof.velocity.X:F2} mouth row {wof.Center.Y / 16f:F1} (bridge {row}) pilot {p.statLife}/{p.statLifeMax2} at {p.Center / 16f}");

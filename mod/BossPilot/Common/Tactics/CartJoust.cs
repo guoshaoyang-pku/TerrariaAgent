@@ -204,6 +204,7 @@ public static class JoustLog
 
     public static void Line(string s)
     {
+        if (global::BossPilot.Common.Headless.KernelFork.Active) return;
         string dir = Headless.HeadlessSim.OutDir;
         if (dir == null) return;
         string sc = TrialRunner.Instance.Scenario?.Name ?? "none";
