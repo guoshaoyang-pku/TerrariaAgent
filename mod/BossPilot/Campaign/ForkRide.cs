@@ -48,10 +48,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         // The carpet (Flying Carpet worn): Jump held in the air `Hold2` ticks of every `HoldEvery`, sticks down every `Every`
         // (or none): braking so the blast front stays below. The carpet's real time budget is whatever the rollouts show.
         foreach ((int h, int he) in new[] { (15, 40), (30, 40), (60, 70), (90, 120) })
-        {
-            l.Add(new Plan(0, 0, 0, 0f, false, Every: 45, Hold2: h, HoldEvery: he));
-            l.Add(new Plan(0, 0, 0, 0f, false, Every: 75, Hold2: h, HoldEvery: he));
-        }
+            foreach (int f in new[] { 0, 30, 60 })
+                l.Add(new Plan(0, 0, f, 0f, false, Every: 45, Hold2: h, HoldEvery: he));
         l.Add(new Plan(0, 0, -1, 0f, false, Hold2: 30, HoldEvery: 40));
         foreach (int g in new[] { 9, 10, 12 })
             foreach (int e in new[] { 45, 75 })
@@ -124,7 +122,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         p.controlLeft = go < 0;
         p.controlRight = go > 0;
         if (k < c.Climb) p.controlJump = k % 40 < 15;
-        if (c.Hold2 > 0 && p.velocity.Y != 0f) p.controlJump = k % c.HoldEvery < c.Hold2;
+        // From the floor too: the first press jumps, the later ones in the air spend the double jumps, then the carpet.
+        if (c.Hold2 > 0) p.controlJump = k % c.HoldEvery < c.Hold2;
         bool dropping = c.Drop >= 0 && k >= c.Drop && (k - c.Drop) % 60 < c.Hold;
         p.controlDown = dropping;
         // A 30-tick window (a throw's animation is longer, so one stick a window): a pickaxe swing still going does not eat it.
