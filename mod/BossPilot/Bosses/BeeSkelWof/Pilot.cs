@@ -571,6 +571,7 @@ public sealed class Planner
     private readonly EyeEmitter[] eyeState = new EyeEmitter[4];
 
     public Cand Last => last;
+    public int LastTick => lastTick;
     /// <summary>Every candidate the last Drive scored, with its cost (WallMpc verifies the best few on the kernel).</summary>
     public readonly List<(Cand C, float Cost)> Ranked = [];
     public float LastCost { get; private set; }

@@ -42,6 +42,18 @@ public sealed class WallMpc
     public int Plans, Mismatches, Checked, Throws, Overrides;
     public double Ms;
     public string Last;
+    private string base0, real0, hashAfter, hashRollout0, hashReal0;
+    private object[] hashState;
+    private Func<int> lastPlannerTick;
+
+    private static string Controls(Player p) => $"L{(p.controlLeft ? 1 : 0)} R{(p.controlRight ? 1 : 0)} J{(p.controlJump ? 1 : 0)} D{(p.controlDown ? 1 : 0)} U{(p.controlUseItem ? 1 : 0)} sel {p.selectedItem} plan {Bosses.BeeSkelWof.Trace.LastPlan}";
+
+    /// <summary>Real ticks, before the controller runs: the part hashes on a plan's first tick (debugging partings).</summary>
+    public void BeforeController(object[] state)
+    {
+        if (plan != null && t == 0)
+            hashReal0 = KernelFork.PartHashes(state[1], state[2], state[3]) + $" | ctx {((FightContext)state[1]).Tick} planner last {lastPlannerTick?.Invoke()}";
+    }
 
     private static int DynamiteSlot(Player p)
     {
@@ -102,6 +114,14 @@ public sealed class WallMpc
                         Console.WriteLine($"[BossPilot] wall_mpc parting: plan {Plans} tick {t - 1} ({plan}) predicted {predicted[t - 1]} real {p.position} v {p.velocity}");
                 }
             }
+            if (t == 0) real0 = Controls(p);
+            if (t == 1 && predicted != null && predicted.Count > 0 && predicted[0] != p.position)
+            {
+                Console.WriteLine($"[BossPilot] wall_mpc tick-0 controls: rollout {base0} | real {real0}");
+                Console.WriteLine($"[BossPilot] wall_mpc hashes after plan: {hashAfter}");
+                Console.WriteLine($"[BossPilot] wall_mpc hashes rollout 0: {hashRollout0}");
+                Console.WriteLine($"[BossPilot] wall_mpc hashes real 0:    {hashReal0}");
+            }
             Override(plan, p, t, dir, span, slot, this.gun);
             t++;
             return plan.Move != Move.Base || plan.Angle != null || plan.Macro != null;
@@ -137,6 +157,8 @@ public sealed class WallMpc
                          .GroupBy(x => x.C.ToString()).Select(g => g.First()).Take(PlannerTop))
                 cands.Add(new Candidate(Move.Macro, null, mc));
         int life0 = wof.life;
+        // Kept outside this object: a restore puts this object's own fields back (it is in the snapshot).
+        string baseTick0 = null, rollout0 = null;
         double best = double.NegativeInfinity, baseScore = double.NaN;
         Candidate pick = null;
         List<Vector2> pickPos = null;
@@ -144,9 +166,12 @@ public sealed class WallMpc
         foreach (Candidate c in cands)
         {
             int minGap = int.MaxValue, life = life0;
+            bool isBase = c.Move == Move.Base && c.Angle == null && c.Macro == null;
             KernelFork.Rollout r = KernelFork.Run(s, (pl, k) =>
             {
+                if (isBase && k == 0) rollout0 = KernelFork.PartHashes(state[1], state[4], state[5]) + $" | ctx {((FightContext)state[1]).Tick} planner last {planner?.LastTick}";
                 baseControl(pl);
+                if (isBase && k == 0) baseTick0 = Controls(pl);
                 if (k < Commit || c.Macro != null) Override(c, pl, k, d, span, sl, gunSlot);
             }, Horizon, (me, k) =>
             {
@@ -168,6 +193,11 @@ public sealed class WallMpc
                 why = $"{c}: died {r.Died} at {r.Ticks}, hurt {r.Hurt}, dealt {dealt}, gap {minGap}";
             }
         }
+        base0 = baseTick0;
+        hashRollout0 = rollout0;
+        hashAfter = KernelFork.PartHashes(state[1], state[4], state[5]) + $" | ctx {((FightContext)state[1]).Tick} planner last {planner?.LastTick}";
+        lastPlannerTick = () => planner?.LastTick ?? -1;
+        hashState = state;
         Plans++;
         Ms += sw.Elapsed.TotalMilliseconds;
         if (pick == null) return;

@@ -96,14 +96,17 @@ public static class KernelFork
     private static FieldInfo[] staticFields, staticRefFields;
 
     private static FieldInfo[] StaticRefFields => staticRefFields ??= typeof(KernelFork).Assembly.GetTypes()
-        .Where(t => t.Namespace is string n && (n.StartsWith("BossPilot.Common.Tactics") || n.StartsWith("BossPilot.Bosses")) && !t.ContainsGenericParameters)
+        .Where(t => t.Namespace is string n && (n.StartsWith("BossPilot.Common.Tactics") || n.StartsWith("BossPilot.Bosses") || n == "BossPilot.Common"
+            || n.StartsWith("BossPilot.Common.Movement")) && !t.ContainsGenericParameters)
         .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
         .Where(f => !f.IsLiteral && !f.IsInitOnly && !f.FieldType.IsValueType && !typeof(Delegate).IsAssignableFrom(f.FieldType)
                     && !f.IsDefined(typeof(ThreadStaticAttribute)) && !(f.FieldType == typeof(string)))
         .ToArray();
 
     private static FieldInfo[] StaticFields => staticFields ??= StaticOwners
-        .Concat(typeof(KernelFork).Assembly.GetTypes().Where(t => t.Namespace is string n && (n.StartsWith("BossPilot.Common.Tactics") || n.StartsWith("BossPilot.Bosses")) && !t.ContainsGenericParameters))
+        // Every value static of this mod too (AutoPilot.BridgeLineY, the movement models' constants...), all but this class's own.
+        .Concat(typeof(KernelFork).Assembly.GetTypes().Where(t => t.Namespace is string n && n.StartsWith("BossPilot") && !n.StartsWith("BossPilot.Common.Headless")
+            && !t.ContainsGenericParameters))
         .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
         .Where(f => !f.IsLiteral && !f.IsInitOnly && f.FieldType.IsValueType && !f.IsDefined(typeof(ThreadStaticAttribute)))
         .ToArray();
@@ -130,7 +133,11 @@ public static class KernelFork
             tiles = TileArrays().Select(a => CopyRegion(a, region)).ToArray(),
         };
         var seen = new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
-        s.extras = extras.Where(e => e != null).Select(e => (e, SnapGraph(e, seen))).ToArray();
+        // The scene's tile counts (zones, the sunflower) and every component on the pilot go back too.
+        var roots = extras.Where(e => e != null).ToList();
+        roots.Add(Main.SceneMetrics);
+        foreach (Terraria.ModLoader.ModPlayer mp in Main.LocalPlayer.ModPlayers) roots.Add(mp);
+        s.extras = roots.Select(e => (e, SnapGraph(e, seen))).ToArray();
         // The plans' shared static objects (planners, caches): their state goes back too.
         s.staticRefs = StaticRefFields.Select(f => (f, v: f.GetValue(null))).Where(x => x.v != null)
             .Select(x => (x.f, x.v, Copied(x.v, seen))).ToArray();
@@ -155,7 +162,7 @@ public static class KernelFork
         foreach ((object o, object b) in s.extras) PutGraph(o, b, done);
         foreach ((FieldInfo f, object was, object snap) in s.staticRefs)
         {
-            if (snap != null && Ours(snap.GetType()) && f.GetValue(null) == was) PutGraph(was, snap, done);
+            if (snap != null && Graphed(snap.GetType()) && f.GetValue(null) == was) PutGraph(was, snap, done);
             else f.SetValue(null, Copied(snap, new Dictionary<object, object>(ReferenceEqualityComparer.Instance)));
         }
     }
@@ -209,6 +216,10 @@ public static class KernelFork
 
     private static bool Collection(Type t) => t.IsGenericType && t.Namespace == "System.Collections.Generic";
 
+    /// <summary>Copied field by field, recursively, and restored in place: our own objects and the generic collections they hold
+    /// (a copy-constructed Dictionary or HashSet can enumerate in another order, and a plan that iterates one decides otherwise).</summary>
+    private static bool Graphed(Type t) => Ours(t) || Collection(t);
+
     private static FieldInfo[] RefFields(Type t)
     {
         if (refFields.TryGetValue(t, out FieldInfo[] f)) return f;
@@ -224,8 +235,7 @@ public static class KernelFork
     {
         null => null,
         Array or Item or Mount => Detached(v),
-        _ when Collection(v.GetType()) => Activator.CreateInstance(v.GetType(), v),
-        _ when Ours(v.GetType()) => SnapGraph(v, seen),
+        _ when Graphed(v.GetType()) => SnapGraph(v, seen),
         _ => v,
     };
 
@@ -251,13 +261,91 @@ public static class KernelFork
         for (int i = 0; i < refs.Length; i++)
         {
             object saved = refs[i].GetValue(b), live = liveRefs[i];
-            if (saved != null && Ours(saved.GetType()) && live != null && live.GetType() == saved.GetType())
+            if (saved != null && Graphed(saved.GetType()) && live != null && live.GetType() == saved.GetType())
             {
                 refs[i].SetValue(o, live);
                 PutGraph(live, saved, done);
             }
             else refs[i].SetValue(o, Copied(saved, new Dictionary<object, object>(ReferenceEqualityComparer.Instance)));
         }
+    }
+
+
+    // ---------------------------------------------------------------- debugging: where a rollout and the game part
+
+    /// <summary>Hashes of the parts of the state a rollout depends on, to find the first part that differs between two moments.</summary>
+    public static string PartHashes(params object[] extras)
+    {
+        var parts = new List<string>
+        {
+            "player " + DeepHash(Main.player[Main.myPlayer]),
+            "npc " + Combine(Main.npc.Where(n => n.active).Select(DeepHash)),
+            "proj " + Combine(Main.projectile.Where(x => x.active).Select(DeepHash)),
+            "item " + Combine(Main.item.Where(x => x.active).Select(DeepHash)),
+            "rand " + DeepHash(Main._rand),
+            "statics " + Combine(StaticFields.Select(f => (f.GetValue(null)?.GetHashCode() ?? 0).ToString())),
+            "mouse " + Main.mouseX + "," + Main.mouseY + " screen " + Main.screenPosition,
+            "tiles " + TileHash(new Rectangle((int)(Main.LocalPlayer.Center.X / 16) - 60, (int)(Main.LocalPlayer.Center.Y / 16) - 40, 120, 80)),
+            "scene " + DeepHash(Main.SceneMetrics),
+            "modplayers " + Combine(ModPlayerHashes()),
+        };
+        foreach (object e in extras) if (e != null) parts.Add(e.GetType().Name + " " + DeepHash(e));
+        return string.Join("; ", parts);
+    }
+
+    private static IEnumerable<string> ModPlayerHashes()
+    {
+        var list = new List<string>();
+        foreach (Terraria.ModLoader.ModPlayer mp in Main.LocalPlayer.ModPlayers) list.Add(mp.GetType().Name + DeepHash(mp));
+        return list;
+    }
+
+    private static string TileHash(Rectangle r)
+    {
+        var h = new HashCode();
+        foreach (Array a in TileArrays())
+        {
+            Array buf = CopyRegion(a, Rectangle.Intersect(r, new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2)));
+            foreach (object x in buf) h.Add(x);
+        }
+        return h.ToHashCode().ToString("x8");
+    }
+
+    private static string Combine(IEnumerable<string> xs)
+    {
+        var h = new HashCode();
+        foreach (string x in xs) h.Add(x);
+        return h.ToHashCode().ToString("x8");
+    }
+
+    private static string DeepHash(object o)
+    {
+        var h = new HashCode();
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        void Add(object v, int depth)
+        {
+            switch (v)
+            {
+                case null: h.Add(0); return;
+                case string str: h.Add(str); return;
+                case Array a when a.GetType().GetElementType().IsValueType:
+                    foreach (object x in a) h.Add(x);
+                    return;
+                case Array a:
+                    if (depth > 0) foreach (object x in a) Add(x, depth - 1);
+                    return;
+            }
+            Type t = v.GetType();
+            if (t.IsValueType) { h.Add(v); return; }
+            if (depth <= 0 || !seen.Add(v) || typeof(Delegate).IsAssignableFrom(t)) return;
+            if (!(Ours(t) || t == typeof(Item) || t == typeof(Player) || t == typeof(NPC) || t == typeof(Projectile) || t == typeof(UnifiedRandom) || t == typeof(SceneMetrics) || Collection(t) || t.IsSubclassOf(typeof(Terraria.ModLoader.ModPlayer)))) return;
+            if (v is System.Collections.IEnumerable en && Collection(t)) { foreach (object x in en) Add(x, depth - 1); return; }
+            for (Type k = t; k != null && k != typeof(object); k = k.BaseType)
+                foreach (FieldInfo f in k.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    Add(f.GetValue(v), depth - 1);
+        }
+        Add(o, 4);
+        return h.ToHashCode().ToString("x8");
     }
 
     // ---------------------------------------------------------------- copying
