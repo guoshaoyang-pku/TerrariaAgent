@@ -76,7 +76,7 @@ public sealed class DynamiteWall : BossPlan
             int v = int.Parse(f[1..]);
             switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; case 'm': mp = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp, mpc = mp > 0 ? new WallMpc() : null };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp, mpc = mp > 0 ? new WallMpc { BaseOnly = mp == 2 } : null };
     }
 
     public override string Boss => Inner.Boss;
@@ -699,10 +699,11 @@ public sealed class DynamiteWall : BossPlan
     {
         bool r = BaseControl(p, boss, ctx);
         NPC wall = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
-        if (mpc == null || !wallSeen || wall == null || !wall.active || wall.type != NPCID.WallofFlesh) return r;
+        // Inside a rollout this is the controller the rollout replays: no plan of its own.
+        if (mpc == null || Headless.KernelFork.Active || !wallSeen || wall == null || !wall.active || wall.type != NPCID.WallofFlesh) return r;
         // The kernel plan: rollouts run this same BaseControl and then the candidate's override, so the plan's ticks
         // here replay what the chosen rollout did.
-        return mpc.Control(p, wall, AdoptSpan, gun, pl => BaseControl(pl, boss, ctx), [this, ctx, TrialRunner.Instance], Inner.Moves) || r;
+        return mpc.Control(p, wall, AdoptSpan, gun, pl => { pl.GetModPlayer<AutoPilot>().RolloutControl(); return true; }, [this, ctx, TrialRunner.Instance, p.GetModPlayer<AutoPilot>()], Inner.Moves) || r;
     }
 
     private bool BaseControl(Player p, NPC boss, FightContext ctx)

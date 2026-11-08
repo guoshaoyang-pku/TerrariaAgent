@@ -40,10 +40,18 @@ public sealed class AutoPilot : ModPlayer
     /// </summary>
     public static int BridgeLineY = -1;
 
+    /// <summary>The fight's controls exactly as SetControls gives them: what a KernelFork rollout of a fight runs each tick.</summary>
+    public void RolloutControl() => FightControl();
+
     // SetControls, not PreUpdate: Player.Update resets controls from input between the two.
     public override void SetControls()
     {
         if (global::BossPilot.Common.Headless.KernelFork.Active) return;
+        FightControl();
+    }
+
+    private void FightControl()
+    {
         TrialRunner trial = TrialRunner.Instance;
         if (trial.Current != TrialRunner.Phase.Fighting || Player.dead || Player.whoAmI != Main.myPlayer) return;
 

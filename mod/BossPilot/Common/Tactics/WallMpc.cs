@@ -37,6 +37,8 @@ public sealed class WallMpc
     private List<Vector2> predicted;
     private int t = -1;
     private bool planning;
+    /// <summary>m2: plan with the controller alone (an accuracy check: every real tick must match its rollout).</summary>
+    public bool BaseOnly;
     public int Plans, Mismatches, Checked, Throws, Overrides;
     public double Ms;
     public string Last;
@@ -126,10 +128,11 @@ public sealed class WallMpc
         var cands = new List<Candidate>();
         foreach (Move m in new[] { Move.Base, Move.Away, Move.Stand })
             cands.Add(new Candidate(m, null));
-        if (sl >= 0 && p.itemAnimation == 0)
+        if (BaseOnly) cands.RemoveRange(1, cands.Count - 1);
+        if (!BaseOnly && sl >= 0 && p.itemAnimation == 0)
             foreach (float a in Angles) cands.Add(new Candidate(Move.Base, a));
         // The movement planner's best few by its own model, each verified here on the kernel.
-        if (planner != null)
+        if (planner != null && !BaseOnly)
             foreach ((Bosses.BeeSkelWof.Cand mc, float _) in planner.Ranked.Where(x => !x.C.Dash).OrderBy(x => x.Cost)
                          .GroupBy(x => x.C.ToString()).Select(g => g.First()).Take(PlannerTop))
                 cands.Add(new Candidate(Move.Macro, null, mc));
