@@ -576,3 +576,28 @@ The WR's cycle (research e0767df: braking with the carpet, the blast front more 
 **Seeds** (carpet_scan.py over the 1377 screened seeds 1000-2653):
 - 129 have a Flying Carpet in a pyramid chest within the prefilter's bound; 127 have the Sandstorm in a Bottle, and only 2 have both.
 - Of the 129, 79 also have a double-jump bottle within the bound (Cloud 1288, Blizzard 202, Sandstorm 127 in-bound chests overall), and all 129 have one somewhere above hell.
+
+### Phased ride: Head / Rain / pick (2026-11-09, partial, did not meet the bar)
+
+Flag `ride_phased`; the candidates are 19 structured phase actions plus the current plan carried on. Horizon 600 ticks, 60 committed. An own blast's hurt rejects a plan.
+- **Head:** lob a stick into the column every 45 ticks from 10 tiles aside until D in {14, 21, 28} rows are open, then walk over and drop in.
+- **Rain:** keep the feet G in {10, 12, 16} rows over the danger row (the nearest own live stick below, else the floor); a stick straight down every 45 or 75 ticks; brake on the carpet or a platform; drop through at G+4; climb (jump, the two bottle jumps, a platform) when closer.
+- **Pick:** 3 pickaxe plans.
+
+Benched from the surface (w_shaft start, 10 states x 2) and from mid-shaft (checkpoint 31, 4 states):
+
+| arm | landed | slice median | best | slice deaths | ride deaths | rides to hell | ride depth median | decisions pick / rain / head |
+|---|---|---|---|---|---|---|---|---|
+| surface, no carpet (pn2) | 20/20 | 634 s | 379 s | 23 | 2 | 0/20 | 136 rows | 3006 / 584 / 166 |
+| surface, carpet (pc2) | 20/20 | 643 s | 375 s | 39 | 26 (Zombie 28 hits, own Dynamite 11) | 0/20 | 197 rows | 3179 / 65 / 543 |
+| mid-shaft, no carpet (rn2) | 4/4 | 664 s | 290 s | 5 | 0 | 0/4 | 14 rows | 418 / 32 / 36 |
+| mid-shaft, carpet (rc2) | 3/4 | 1089 s | 302 s | 13 | 0 | 0/4 | 58 rows | 308 / 15 / 45 |
+
+Cost: Take 8-11 ms; rollouts 2.4-2.6 s per decision (20 candidates x 600 ticks); a decision every 60 ticks, so about 2.5x slower than real time. Partings: 98 of 226,756 checked ticks (pn2), 159 of 224,150 (pc2).
+
+The best single ride (smoke pc1, 1088, carpet) went from the surface to row 592 in about 60 s on Rain, then died to a fall past the horizon.
+
+**Blockers, measured:**
+1. The search still takes the pickaxe in about 75% of decisions. A Head's payoff (one fuse plus the chain) mostly lands past what the depth score credits.
+2. With the combat layer off (OwnsControls), surface Zombies kill the pilot during Head at night (pc2: 28 hits).
+3. Rare big partings, where the real floor breaks under a standing rollout (pc1, row ~767), near the Explosives deaths. Cause not yet named.
