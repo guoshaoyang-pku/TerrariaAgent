@@ -1,3 +1,5 @@
+> CORRECTION (see `per_stick_481_513.md`): the "falls 2-3 tiles above each blast" reading below is wrong. No blast is visible on screen; the sticks fall away below him and blow off screen. He stays about one fuse of descent ahead of the blast front, braked by the Flying Carpet.
+
 # Hellevator in the 46:32 WR (Sn0wMak3r, v1.4.5.8, 1080p60): dynamite down a shaft, video 470-557 s
 
 Source: `videos/reference/classic_ml_sn0wmak3r_4632/video_1080.mp4` (not in git). Run timer = video s - 6.7 s (video 470 = 7:03.3, 557 = 8:30). Frames: `hellevator/frames/` (`4632_025s_*` = 0.25 s crops around the player, `4632_1s_gs_*` = 1 s game view, `4632_hotbar_life_hs_*` = hotbar slot counts and life per second). Conf: **[high]** read from HUD numbers, **[med]** clear frame, **[low]** interpretation. Full 0.25 s coverage only for 478-484; the rest is 1 s frames plus 1 s counters.
