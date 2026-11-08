@@ -66,6 +66,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
 
     public override string Mode => plan?.ToString() ?? "plan";
 
+    public override bool OwnsControls => true;
+
     public override object Detail => new
     {
         depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, decisions, sticks = Thrown(Main.LocalPlayer) - thrown0,

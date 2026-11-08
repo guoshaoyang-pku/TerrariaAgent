@@ -27,6 +27,10 @@ internal abstract class TaskExec
     /// <summary>The task itself holds the item/interaction channel this tick (mining a vein, opening a chest, recalling).</summary>
     public virtual bool UsesItem => false;
 
+    /// <summary>The step sets every control itself (a KernelFork search: its real ticks must replay its rollouts), so the
+    /// campaign's combat, guard, detour and buff layers stand aside.</summary>
+    public virtual bool OwnsControls => false;
+
     /// <summary>The pilot stands where a step would drop it (a pillar top in the sky): fights hold still, no evasive moves.</summary>
     public virtual bool HoldStill => false;
 
