@@ -698,13 +698,19 @@ public sealed class DynamiteWall : BossPlan
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
         if (mpc != null && !Headless.KernelFork.Active) mpc.BeforeController([this, ctx, Inner, Inner.Moves]);
+        if (Headless.KernelFork.Active && Headless.KernelFork.ProbeArmed)
+        {
+            Headless.KernelFork.ProbeArmed = false;
+            Headless.KernelFork.Probe = Headless.KernelFork.PartHashes();
+            Headless.KernelFork.ProbeStatics = Headless.KernelFork.StaticValues();
+        }
         bool r = BaseControl(p, boss, ctx);
         NPC wall = Main.wofNPCIndex >= 0 ? Main.npc[Main.wofNPCIndex] : null;
         // Inside a rollout this is the controller the rollout replays: no plan of its own.
         if (mpc == null || Headless.KernelFork.Active || !wallSeen || wall == null || !wall.active || wall.type != NPCID.WallofFlesh) return r;
         // The kernel plan: rollouts run this same BaseControl and then the candidate's override, so the plan's ticks
         // here replay what the chosen rollout did.
-        return mpc.Control(p, wall, AdoptSpan, gun, pl => { pl.GetModPlayer<AutoPilot>().RolloutControl(); return true; }, [this, ctx, TrialRunner.Instance, p.GetModPlayer<AutoPilot>(), Inner, Inner.Moves], Inner.Moves) || r;
+        return mpc.Control(p, wall, AdoptSpan, gun, TrialRunner.Instance.Plan, ctx, Inner.Moves, [this, ctx, Inner, Inner.Moves]) || r;
     }
 
     private bool BaseControl(Player p, NPC boss, FightContext ctx)

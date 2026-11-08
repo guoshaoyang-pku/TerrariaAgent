@@ -665,8 +665,12 @@ public sealed class Planner
     }
 
     /// <summary>Plans and writes this tick's movement controls onto the player.</summary>
+    /// <summary>The goal of the last Drive (debugging).</summary>
+    public Goal LastGoal;
+
     public void Drive(Player p, in Goal goal, int tick)
     {
+        LastGoal = goal;
         int hz = Horizon;
         int nh = Hazards.Count;
         if (lin.Length < nh) Array.Resize(ref lin, nh + 16);

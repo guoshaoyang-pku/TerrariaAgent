@@ -45,14 +45,25 @@ public sealed class WallMpc
     private string base0, real0, hashAfter, hashRollout0, hashReal0;
     private object[] hashState;
     private Func<int> lastPlannerTick;
+    private static int restoreWarnings;
+    private object[] realStatics, rolloutStatics;
 
-    private static string Controls(Player p) => $"L{(p.controlLeft ? 1 : 0)} R{(p.controlRight ? 1 : 0)} J{(p.controlJump ? 1 : 0)} D{(p.controlDown ? 1 : 0)} U{(p.controlUseItem ? 1 : 0)} sel {p.selectedItem} plan {Bosses.BeeSkelWof.Trace.LastPlan}";
+    private static string Controls(Player p)
+    {
+        string hz = TrialRunner.Instance.Plan is DynamiteWall dw && dw.Inner.Moves is Bosses.BeeSkelWof.Planner pl
+            ? $"goal x {pl.LastGoal.X:F1} tol {pl.LastGoal.Tol:F1} wx {pl.LastGoal.WX:F1} min {pl.LastGoal.MinX:F0} max {pl.LastGoal.MaxX:F0} y {pl.LastGoal.PreferY:F1} wy {pl.LastGoal.WY:F1} keep {pl.LastGoal.KeepJump} hz {pl.Hazards.Count}"
+            : "(no planner: " + TrialRunner.Instance.Plan?.GetType().Name + ")";
+        return $"L{(p.controlLeft ? 1 : 0)} R{(p.controlRight ? 1 : 0)} J{(p.controlJump ? 1 : 0)} D{(p.controlDown ? 1 : 0)} U{(p.controlUseItem ? 1 : 0)} sel {p.selectedItem} plan {Bosses.BeeSkelWof.Trace.LastPlan} hz [{hz}]";
+    }
 
     /// <summary>Real ticks, before the controller runs: the part hashes on a plan's first tick (debugging partings).</summary>
     public void BeforeController(object[] state)
     {
         if (plan != null && t == 0)
-            hashReal0 = KernelFork.PartHashes(state[1], state[2], state[3]) + $" | ctx {((FightContext)state[1]).Tick} planner last {lastPlannerTick?.Invoke()}";
+        {
+            hashReal0 = KernelFork.PartHashes() + $" | ctx {((FightContext)state[1]).Tick}";
+            realStatics = KernelFork.StaticValues();
+        }
     }
 
     private static int DynamiteSlot(Player p)
@@ -100,7 +111,7 @@ public sealed class WallMpc
     /// Called after the controller set this tick's controls: applies the plan's override (true when it changed anything), and
     /// asks for a new plan after this tick once the current one has run `Commit` ticks.
     /// </summary>
-    public bool Control(Player p, NPC wof, (int x0, int x1)? span, int gun, Func<Player, bool> baseControl, object[] state, Bosses.BeeSkelWof.Planner planner = null)
+    public bool Control(Player p, NPC wof, (int x0, int x1)? span, int gun, BossPlan fightPlan, FightContext ctx, Bosses.BeeSkelWof.Planner planner, object[] state)
     {
         if (plan != null && t >= 0 && t < Commit)
         {
@@ -121,6 +132,7 @@ public sealed class WallMpc
                 Console.WriteLine($"[BossPilot] wall_mpc hashes after plan: {hashAfter}");
                 Console.WriteLine($"[BossPilot] wall_mpc hashes rollout 0: {hashRollout0}");
                 Console.WriteLine($"[BossPilot] wall_mpc hashes real 0:    {hashReal0}");
+                Console.WriteLine($"[BossPilot] wall_mpc statics differing: {KernelFork.StaticDiff(rolloutStatics, realStatics)}");
             }
             Override(plan, p, t, dir, span, slot, this.gun);
             t++;
@@ -130,12 +142,12 @@ public sealed class WallMpc
         if (!planning && HeadlessSim.Active)
         {
             planning = true;
-            KernelFork.Enqueue(() => Make(span, gun, baseControl, state, planner));
+            KernelFork.Enqueue(() => Make(span, gun, fightPlan, ctx, state, planner));
         }
         return false;
     }
 
-    private void Make((int x0, int x1)? span, int gunSlot, Func<Player, bool> baseControl, object[] state, Bosses.BeeSkelWof.Planner planner)
+    private void Make((int x0, int x1)? span, int gunSlot, BossPlan fightPlan, FightContext ctx, object[] state, Bosses.BeeSkelWof.Planner planner)
     {
         planning = false;
         Player p = Main.LocalPlayer;
@@ -144,7 +156,10 @@ public sealed class WallMpc
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int d = p.Center.X >= wof.Center.X ? 1 : -1, sl = DynamiteSlot(p);
         var region = new Rectangle((int)(p.Center.X / 16) - 160, (int)(p.Center.Y / 16) - 60, 320, 120);
-        KernelFork.State s = KernelFork.Take(region, state);
+        // The live plan is not in the snapshot: each rollout runs on its own copy of it (KernelFork.RunOn).
+        KernelFork.State s = KernelFork.Take(region);
+        string[] before = state.Select(KernelFork.ObjectHash).ToArray();
+        var innerBefore = KernelFork.FieldHashes(state[2]);
         var cands = new List<Candidate>();
         foreach (Move m in new[] { Move.Base, Move.Away, Move.Stand })
             cands.Add(new Candidate(m, null));
@@ -167,10 +182,10 @@ public sealed class WallMpc
         {
             int minGap = int.MaxValue, life = life0;
             bool isBase = c.Move == Move.Base && c.Angle == null && c.Macro == null;
-            KernelFork.Rollout r = KernelFork.Run(s, (pl, k) =>
+            KernelFork.Rollout r = KernelFork.RunOn(fightPlan, ctx, s, (pl, k) =>
             {
-                if (isBase && k == 0) rollout0 = KernelFork.PartHashes(state[1], state[4], state[5]) + $" | ctx {((FightContext)state[1]).Tick} planner last {planner?.LastTick}";
-                baseControl(pl);
+                if (isBase && k == 0) KernelFork.ProbeArmed = true;
+                pl.GetModPlayer<AutoPilot>().RolloutControl();
                 if (isBase && k == 0) baseTick0 = Controls(pl);
                 if (k < Commit || c.Macro != null) Override(c, pl, k, d, span, sl, gunSlot);
             }, Horizon, (me, k) =>
@@ -194,8 +209,19 @@ public sealed class WallMpc
             }
         }
         base0 = baseTick0;
-        hashRollout0 = rollout0;
-        hashAfter = KernelFork.PartHashes(state[1], state[4], state[5]) + $" | ctx {((FightContext)state[1]).Tick} planner last {planner?.LastTick}";
+        // A restore must give back exactly what was taken: name the objects that came back otherwise.
+        string[] after = state.Select(KernelFork.ObjectHash).ToArray();
+        for (int i = 0; i < state.Length; i++)
+            if (before[i] != after[i] && restoreWarnings++ < 6)
+            {
+                Console.WriteLine($"[BossPilot] wall_mpc restore differs: {state[i].GetType().Name} {before[i]} -> {after[i]} (plan {Plans + 1})");
+                if (i == 2)
+                    foreach ((string f, string h) in KernelFork.FieldHashes(state[2]))
+                        if (innerBefore.GetValueOrDefault(f) != h) Console.WriteLine($"[BossPilot]   field {f}: {innerBefore.GetValueOrDefault(f)} -> {h}");
+            }
+        hashRollout0 = KernelFork.Probe;
+        rolloutStatics = KernelFork.ProbeStatics;
+        hashAfter = KernelFork.PartHashes() + $" | ctx {ctx.Tick}";
         lastPlannerTick = () => planner?.LastTick ?? -1;
         hashState = state;
         Plans++;

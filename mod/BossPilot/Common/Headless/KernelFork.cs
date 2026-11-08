@@ -212,6 +212,7 @@ public static class KernelFork
     // ---------------------------------------------------------------- the harness's controller objects
 
     private static bool Ours(Type t) => t.Namespace is string n && n.StartsWith("BossPilot") && !typeof(Delegate).IsAssignableFrom(t)
+        && !typeof(Terraria.ModLoader.Mod).IsAssignableFrom(t) && !typeof(Terraria.ModLoader.ModSystem).IsAssignableFrom(t)
         && !n.StartsWith("BossPilot.Common.Headless") && !t.IsValueType;
 
     private static bool Collection(Type t) => t.IsGenericType && t.Namespace == "System.Collections.Generic";
@@ -234,10 +235,79 @@ public static class KernelFork
     private static object Copied(object v, Dictionary<object, object> seen) => v switch
     {
         null => null,
-        Array or Item or Mount => Detached(v),
+        Item or Mount or Item[] => Detached(v),
+        // Arrays of arrays and of our own objects: every element its own copy (a shallow clone shared the inner arrays,
+        // which the rollouts then wrote: the planner's hazard tracks).
+        Array a when a.GetType().GetElementType() is Type e && (e.IsArray || Graphed(e) || typeof(object) == e) => CopiedArray(a, seen),
+        Array a => a.Clone(),
         _ when Graphed(v.GetType()) => SnapGraph(v, seen),
         _ => v,
     };
+
+    private static Array CopiedArray(Array a, Dictionary<object, object> seen)
+    {
+        if (a.Rank != 1) return (Array)a.Clone();
+        Array b = Array.CreateInstance(a.GetType().GetElementType(), a.Length);
+        for (int i = 0; i < a.Length; i++) b.SetValue(Copied(a.GetValue(i), seen), i);
+        return b;
+    }
+
+    /// <summary>A hash of the harness objects given (as PartHashes reads them), to check that a restore gave back what was taken.</summary>
+    public static string ObjectHash(object o) => DeepHash(o);
+
+    /// <summary>Debugging: armed before a rollout, the fight controller records the part hashes and statics at its first call.</summary>
+    public static bool ProbeArmed;
+    public static string Probe;
+    public static object[] ProbeStatics;
+
+    public static object[] StaticValues() => StaticFields.Select(f => f.GetValue(null)).ToArray();
+
+    /// <summary>The names of the statics that differ between two StaticValues.</summary>
+    public static string StaticDiff(object[] a, object[] b)
+    {
+        if (a == null || b == null) return "?";
+        var names = new List<string>();
+        for (int i = 0; i < StaticFields.Length && i < a.Length && i < b.Length; i++)
+            if (!Equals(a[i], b[i])) names.Add($"{StaticFields[i].DeclaringType.Name}.{StaticFields[i].Name} {a[i]} vs {b[i]}");
+        return string.Join(", ", names.Take(12));
+    }
+
+    /// <summary>A working copy of a harness object graph (our objects and collections deep, game objects shared): a rollout
+    /// runs on it, so the live graph is never written. Copy the copy again for each rollout.</summary>
+    public static object CloneGraph(object o) => SnapGraph(o, new Dictionary<object, object>(ReferenceEqualityComparer.Instance));
+
+    /// <summary>
+    /// A rollout of a boss fight: the fight runner's plan and context are copied (CloneGraph) and swapped in while it runs, so
+    /// the live plan is never written and needs no restore; the runner's boss life fraction is put back after.
+    /// </summary>
+    public static Rollout RunOn(BossPlan plan, FightContext ctx, State s, Policy p, int ticks, Func<Player, int, bool> observe = null)
+    {
+        var seen = new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
+        var planCopy = (BossPlan)SnapGraph(plan, seen);
+        var ctxCopy = (FightContext)SnapGraph(ctx, seen);
+        TrialRunner trial = TrialRunner.Instance;
+        float hp = trial.BossHpFraction;
+        var was = trial.SwapFight(planCopy, ctxCopy);
+        try { return Run(s, p, ticks, observe); }
+        finally
+        {
+            trial.SwapFight(was.Plan, was.Context);
+            trial.SetBossHpFraction(hp);
+        }
+    }
+
+    /// <summary>Per field of `o` (its own and inherited), a hash of the value: for naming the fields a restore did not give back.</summary>
+    public static Dictionary<string, string> FieldHashes(object o)
+    {
+        var d = new Dictionary<string, string>();
+        for (Type k = o.GetType(); k != null && k != typeof(object); k = k.BaseType)
+            foreach (FieldInfo f in k.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            {
+                object v = f.GetValue(o);
+                d[k.Name + "." + f.Name] = v == null ? "null" : v.GetType().IsValueType ? v.ToString() : DeepHash(v);
+            }
+        return d;
+    }
 
     private static object SnapGraph(object o, Dictionary<object, object> seen)
     {

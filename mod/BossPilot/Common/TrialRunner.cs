@@ -501,6 +501,17 @@ public sealed class TrialRunner : ModSystem
     }
 
     /// <summary>A rollout tick's share of TickFight (KernelFork): the fight clock and the boss's life fraction plans read, nothing else.</summary>
+    /// <summary>A rollout's own copy of the plan and context (KernelFork): swapped in while it runs, so the live ones are never touched.</summary>
+    internal (BossPlan Plan, FightContext Context) SwapFight(BossPlan plan, FightContext ctx)
+    {
+        var was = (Plan, Context);
+        Plan = plan;
+        Context = ctx;
+        return was;
+    }
+
+    internal void SetBossHpFraction(float f) => BossHpFraction = f;
+
     internal void RolloutTick()
     {
         if (Current != Phase.Fighting) return;
