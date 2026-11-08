@@ -40,6 +40,44 @@ public static class KernelFork
         public bool Died;
         public double Ms;
         public int Hurt => Hurts.Sum(h => h.Damage);
+        /// <summary>Tiles or walls the rollout killed outside the State's region (Restore cannot give them back: a bug).</summary>
+        public int Leaks;
+        public Point? FirstLeak;
+    }
+
+    /// <summary>Every tile or wall a rollout killed outside its State's region, since the harness started.</summary>
+    public static int Leaks { get; private set; }
+
+    private static Rectangle guard;
+
+    /// <summary>From the tile/wall kill hooks while a rollout runs: a change outside the region is a leak.</summary>
+    internal static void NoteTileKill(int i, int j)
+    {
+        if (!Active || current == null || guard.Contains(i, j)) return;
+        current.Leaks++;
+        current.FirstLeak ??= new Point(i, j);
+        if (Leaks++ < 10) Console.WriteLine($"[BossPilot] KernelFork: tile {i},{j} killed outside the region {guard} at rollout tick {tick} (saved, put back at Restore)");
+        // Copy on write: the tile and its neighbours (their frames change with it), as they were, for Restore.
+        Array[] arrays = TileArrays();
+        for (int x = i - 1; x <= i + 1; x++)
+            for (int y = j - 1; y <= j + 1; y++)
+            {
+                if (x < 0 || y < 0 || x >= Main.tile.Width || y >= Main.tile.Height || guard.Contains(x, y)) continue;
+                int index = y + x * Main.tile.Height;
+                if (!cow.ContainsKey(index)) cow[index] = arrays.Select(a => a.GetValue(index)).ToArray();
+            }
+    }
+
+    /// <summary>Tiles outside the region a rollout killed (and their neighbours), as they were before: Restore puts them back.</summary>
+    private static readonly Dictionary<int, object[]> cow = [];
+
+    private static void PutBackOutside()
+    {
+        if (cow.Count == 0) return;
+        Array[] arrays = TileArrays();
+        foreach ((int index, object[] was) in cow)
+            for (int k = 0; k < arrays.Length; k++) arrays[k].SetValue(was[k], index);
+        cow.Clear();
     }
 
     // ---------------------------------------------------------------- requests between ticks
@@ -166,6 +204,7 @@ public static class KernelFork
         for (int i = 0; i < Main.liquidBuffer.Length; i++) Put(Main.liquidBuffer[i], s.liquidBuffer[i]);
         Array[] live = TileArrays();
         for (int k = 0; k < live.Length; k++) PasteRegion(live[k], s.tiles[k], s.region);
+        PutBackOutside();
         var done = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach ((object o, object b) in s.extras) PutGraph(o, b, done);
         Rescan();
@@ -185,6 +224,7 @@ public static class KernelFork
         var sw = Stopwatch.StartNew();
         var r = new Rollout();
         current = r;
+        guard = s.region;
         policy = p;
         Active = true;
         try
@@ -554,5 +594,23 @@ public static class KernelFork
             copy(from, to);
             foreach (FieldInfo f in readOnly) f.SetValue(to, f.GetValue(from));
         }
+    }
+}
+
+/// <summary>KernelFork's leak guard: a tile killed during a rollout outside the taken region.</summary>
+public sealed class ForkLeakTile : Terraria.ModLoader.GlobalTile
+{
+    public override void KillTile(int i, int j, int type, ref bool fail, ref bool effectOnly, ref bool noItem)
+    {
+        if (!fail && !effectOnly) KernelFork.NoteTileKill(i, j);
+    }
+}
+
+/// <summary>KernelFork's leak guard: a wall killed during a rollout outside the taken region.</summary>
+public sealed class ForkLeakWall : Terraria.ModLoader.GlobalWall
+{
+    public override void KillWall(int i, int j, int type, ref bool fail)
+    {
+        if (!fail) KernelFork.NoteTileKill(i, j);
     }
 }

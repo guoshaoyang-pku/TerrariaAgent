@@ -13,7 +13,7 @@ namespace BossPilot.Campaign;
 /// then plays the same policy for real and compares the real ticks with the rollout's. `x` = rollouts timed for speed,
 /// `y` = hotbar slot the policy uses every 45 ticks (-1: none). The detail has the first tick where they part, if any.
 /// </summary>
-internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = false) : Step
+internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = false, bool rain = false) : Step
 {
     private int phase, t;
     private KernelFork.Rollout r1, r2;
@@ -24,6 +24,20 @@ internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = 
     private object detail;
     private string[] playerDiff = [];
     private string parts0, parts1;
+    private long world0, world2;
+
+    /// <summary>Every tile of the world (tile, wall, liquid, frames): outside the region too.</summary>
+    private static long WorldHash()
+    {
+        var h = new HashCode();
+        for (int x = 0; x < Main.maxTilesX; x++)
+            for (int y = 0; y < Main.maxTilesY; y++)
+            {
+                Tile t = Main.tile[x, y];
+                h.Add(t.HasTile); h.Add(t.TileType); h.Add(t.WallType); h.Add(t.LiquidAmount); h.Add(t.TileFrameX); h.Add(t.TileFrameY);
+            }
+        return h.ToHashCode();
+    }
     private string[] tileDiff = [];
 
     private static string[] Tiles(Rectangle r)
@@ -40,8 +54,22 @@ internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = 
 
     public override object Detail => detail;
 
+    /// <summary>The policy alone drives the real ticks (the combat layer would part them from the rollouts).</summary>
+    public override bool OwnsControls => true;
+
     private void Policy(Player p, int k)
     {
+        if (rain)
+        {
+            // Sticks straight down every 45 ticks while falling free, 600 ticks: what the ride's rollouts do to the tiles.
+            if (k % 45 < 3)
+            {
+                p.selectedItem = global::BossPilot.Explore.Kit.DynamiteSlot;
+                global::BossPilot.Common.FightContext.Aim(p.Center + new Vector2(0, 240));
+                p.controlUseItem = true;
+            }
+            return;
+        }
         if (shaft)
         {
             // y = 0: the pickaxe at the tile under the feet every tick (the swings' tile damage must go back too).
@@ -82,9 +110,10 @@ internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = 
             KernelFork.Enqueue(() =>
             {
                 Player me = Main.LocalPlayer;
-                var region = shaft ? new Rectangle((int)(me.Center.X / 16) - 20, (int)(me.Center.Y / 16) - 20, 40, 270)
+                var region = rain || shaft ? ForkRideTask.RegionFor(me) : shaft ? new Rectangle((int)(me.Center.X / 16) - 20, (int)(me.Center.Y / 16) - 20, 40, 270)
                     : new Rectangle((int)(me.Center.X / 16) - 120, (int)(me.Center.Y / 16) - 80, 240, 160);
                 hash0 = Hash(region);
+                world0 = WorldHash();
                 parts0 = Parts(region);
                 var tiles0 = Tiles(region);
                 var fh0 = KernelFork.FieldHashes(me);
@@ -100,6 +129,7 @@ internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = 
                 playerDiff = fh0.Where(kv => fh1.GetValueOrDefault(kv.Key) != kv.Value).Select(kv => kv.Key).Take(12).ToArray();
                 r2 = KernelFork.Run(s, Policy, ticks);
                 hash2 = Hash(region);
+                world2 = WorldHash();
                 double ms = 0;
                 for (int i = 0; i < timed; i++) ms += KernelFork.Run(s, Policy, ticks).Ms;
                 runMs = timed > 0 ? ms / timed : r1.Ms;
@@ -137,7 +167,7 @@ internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = 
         int at = real >= 0 ? Math.Min(real, Math.Min(r1.Pos.Count, realPos.Count) - 1) : -1;
         detail = new
         {
-            shaft, region_tiles = shaft ? 40 * 270 : 240 * 160, ticks, rollout_ticks = r1.Ticks, real_ticks = realPos.Count,
+            shaft, region_tiles = rain || shaft ? (Main.maxTilesX - 2) * (Main.maxTilesY - 2) : 240 * 160, leaks = r1.Leaks + r2.Leaks, world_same = world0 == world2, first_leak = r1.FirstLeak ?? r2.FirstLeak, ticks, rollout_ticks = r1.Ticks, real_ticks = realPos.Count,
             twice_part = twice, real_part = real,
             restore_hash_same = hash0 == hash1 && hash1 == hash2, player_fields_differ = playerDiff, tile_diff = tileDiff, parts_before = parts0 == parts1 ? null : parts0, parts_after = parts0 == parts1 ? null : parts1,
             take_ms = Math.Round(takeMs, 2), rollout_ms = Math.Round(runMs, 2),
@@ -145,7 +175,7 @@ internal sealed class ForkTestTask(int ticks, int timed, int slot, bool shaft = 
             hurt_rollout = r1.Hurt, died_rollout = r1.Died,
             at_part = at < 0 ? null : new { tick = at, rollout = new[] { r1.Pos[at].X, r1.Pos[at].Y, r1.Life[at] }, real = new[] { realPos[at].X, realPos[at].Y, realLife[at] } },
         };
-        Result = twice < 0 && real < 0 && hash0 == hash1 && hash1 == hash2 ? "success" : "fail: rollout and game differ";
+        Result = world0 != world2 ? "fail: world tiles changed" : twice < 0 && real < 0 && hash0 == hash1 && hash1 == hash2 ? "success" : "fail: rollout and game differ";
     }
 
     /// <summary>A hash of what a rollout may touch: the pilot, NPCs, projectiles, items, both generators and the region's tiles.</summary>

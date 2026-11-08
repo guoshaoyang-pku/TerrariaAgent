@@ -98,6 +98,7 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         return l;
     }
 
+    private int leaks;
     private int startY, t = -1, tick, decisions, partings, checkedTicks, best = -1, bestTick, thrown0;
     private float holeX;
     private bool planning;
@@ -109,12 +110,20 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
 
     public override string Mode => plan?.ToString() ?? "plan";
 
-    public override bool OwnsControls => true;
+    /// <summary>The ride owns the controls unless a hostile is within 25 tiles: then the campaign's combat layer acts too
+    /// (its ticks are not in the rollouts; a tick the ride did not drive forces a fresh plan).</summary>
+    public override bool OwnsControls => !HostileNear(Main.LocalPlayer);
+
+    private static bool HostileNear(Player p) => Main.npc.Any(n => n.active && !n.friendly && n.damage > 0 && n.lifeMax > 5
+        && Vector2.DistanceSquared(n.Center, p.Center) < 400f * 400f);
+
+    private ulong lastTick;
+    private int skipped;
 
     public override object Detail => new
     {
         depth = (int)(Main.LocalPlayer.Bottom.Y / 16f) - startY, decisions, sticks = Thrown(Main.LocalPlayer) - thrown0,
-        partings, checked_ticks = checkedTicks,
+        partings, checked_ticks = checkedTicks, leaks, wins_structured_safe = structuredWins, wins_pick_safe = pickWins, wins_unsafe = unsafeWins, combat_replans = skipped,
         take_ms = decisions > 0 ? Math.Round(takeMs / decisions, 1) : 0, rollouts_ms = decisions > 0 ? Math.Round(rollMs / decisions, 1) : 0,
         max_decision_ms = Math.Round(maxDecisionMs, 1), candidates = Plans.Count, horizon = Horizon, commit = Commit,
         picks = picks.OrderByDescending(kv => kv.Value).Take(8).ToDictionary(kv => kv.Key, kv => kv.Value), last,
@@ -209,6 +218,11 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             p.controlUseItem = true;
         }
     }
+
+    /// <summary>The whole world: a rollout's own reach (Head's lobs, a fall of 300+ rows) and the world's own updates
+    /// elsewhere (frames, liquid, grass, kills far away) all come back at Restore (fs7: any smaller region left the
+    /// world changed after a rollout). The world in use is maxTilesX x maxTilesY of the larger tile map.</summary>
+    public static Rectangle RegionFor(Player p) => new(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2);
 
     private static int FloorUnder(Player p)
     {
@@ -387,18 +401,22 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         double v = 0;
         int good = 0;
         Rectangle hb = p.Hitbox;
+        endBad = 0;
         foreach (Projectile pr in Main.projectile)
         {
             if (!pr.active || pr.owner != p.whoAmI || pr.type != ProjectileID.Dynamite) continue;
-            if (StickSim.Hurts(pr.Center, hb)) v -= 3000;
-            else if (pr.Center.Y > p.Bottom.Y + 8f && good++ < 5) v += 6;
+            if (StickSim.Hurts(pr.Center, hb)) { v -= 3000; endBad++; }
+            else if (pr.Center.Y > p.Bottom.Y + 8f && good++ < 8) v += 6.5;
         }
         return v;
     }
 
+    private static int endBad, endFloor;
+    private int pickWins, structuredWins, unsafeWins;
+
     private bool Observe(Player p, int k)
     {
-        if (k == Horizon - 1) endSticks = Sticks(p);
+        if (k == Horizon - 1) { endSticks = Sticks(p); endFloor = FloorUnder(p); }
         endFallStart = p.fallStart;
         endVy = p.velocity.Y;
         endLife = p.statLife;
@@ -406,30 +424,27 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         return true;
     }
 
-    private double Score(KernelFork.Rollout r, int row0)
+    /// <summary>Lexicographic: (a) safe (no hurt at all, no own stick's box on the pilot at the horizon, no fall pending whose
+    /// landing hurts by the game's rule), then a Head/Rain/throwing plan before the pickaxe; (b) within that, the rows
+    /// the live sticks below will still open (6.5 each, the measured envelope) plus the depth gained.</summary>
+    private (int Tier, double Value) Score(Plan c, KernelFork.Rollout r, int row0)
     {
-        if (r.Pos.Count == 0) return -1e9;
-        // A fall still under way at the horizon: the landing's damage by the game's rule (rows past 25, 10 a row).
-        double pending = 0;
-        if (!r.Died && endVy > 0f && !endWet)
-        {
-            int rows = (int)(r.Pos[^1].Y / 16f) - endFallStart;
-            pending = Math.Max(0, (rows - 25) * 10);
-        }
+        if (r.Pos.Count == 0) return (-9, -1e9);
         Vector2 end = r.Pos[^1];
+        int pendingRows = 0;
+        if (!r.Died && endVy > 2f && !endWet) pendingRows = Math.Max(0, endFloor - endFallStart - 25);
+        bool full = r.Ticks == Horizon && !r.Died;
+        bool safe = full && r.Hurts.Count == 0 && pendingRows == 0 && endBad == 0;
+        bool structured = c.Kind > 0 || c.Gap > 0 || c.Hold2 > 0 || c.First >= 0 || c.Perch || c.Climb > 0;
         int deepest = r.Pos.Max(FeetRow);
-        double s = FeetRow(end) - row0 + 0.25 * (deepest - row0);
-        if (r.Died || pending >= endLife) s -= 100000;
-        else if (pending > 0) s -= 3000 + 20 * pending;
-        s -= 3000 * r.Hurts.Count + 20 * r.Hurt;
-        // The invariant: at every stick's last tick the pilot is outside its box (an own blast's hurt rejects the plan).
-        if (r.Hurts.Any(h => h.By != null && h.By.Contains("Dynamite"))) s -= 100000;
-        s -= 0.5 * Math.Abs(end.X + 10f - holeX) / 16f;
-        // Ending on a ledge: the last second without a row of progress.
-        if (r.Pos.Count > 60 && FeetRow(end) - FeetRow(r.Pos[^60]) < 1 && FeetRow(end) < Main.UnderworldLayer && endSticks <= 0) s -= 15;
-        if (FeetRow(end) > Main.UnderworldLayer + 2) s += 200;
-        if (!r.Died && r.Ticks == Horizon) s += endSticks;
-        return s;
+        double v = FeetRow(end) - row0 + 0.25 * (deepest - row0) - 0.5 * Math.Abs(end.X + 10f - holeX) / 16f;
+        if (full) v += endSticks;
+        if (FeetRow(end) > Main.UnderworldLayer + 2) v += 200;
+        if (safe) return (structured ? 2 : 1, v);
+        // Unsafe: ranked by how bad (a death or an own blast worst).
+        v -= 3000 * r.Hurts.Count + 20 * r.Hurt + 200 * pendingRows;
+        if (r.Died || r.Hurts.Any(h => h.By != null && h.By.Contains("Dynamite"))) v -= 100000;
+        return (0, v);
     }
 
     private void Make()
@@ -445,7 +460,7 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             if (more >= 0) (p.inventory[more], p.inventory[Kit.DynamiteSlot]) = (p.inventory[Kit.DynamiteSlot], p.inventory[more]);
         }
         int cx = (int)(p.Center.X / 16f), cy = (int)(p.Center.Y / 16f);
-        var region = new Rectangle(cx - 20, cy - 25, 40, 290);
+        var region = RegionFor(p);
         KernelFork.State s = KernelFork.Take(region);
         takeMs += s.TakeMs;
         int row0 = FeetRow(p.position);
@@ -463,7 +478,9 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             endSticks = 0;
             KernelFork.Rollout r = KernelFork.Run(s, (pl, k) => Inputs(c, pl, k, hx), Horizon, Observe);
             rollMs += r.Ms;
-            double sc = Score(r, row0) + (c == carried ? 2 : 0);
+            if (r.Leaks > 0 && leaks++ < 5) Console.WriteLine($"[BossPilot] fork_ride LEAK: decision {decisions + 1} plan {c} {r.Leaks} tiles outside {region}, first {r.FirstLeak}");
+            (int tier, double val) = Score(c, r, row0);
+            double sc = tier * 1e7 + val + (c == carried ? 2 : 0);
             if (sc > bestScore) { bestScore = sc; bestPlan = c; bestRoll = r; }
             if (c.First >= 0 && sc > throwScore)
             {
@@ -472,6 +489,8 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
             }
         }
         plan = bestPlan;
+        int bt = (int)Math.Floor(bestScore / 1e7 + 0.5);
+        if (bt >= 2) structuredWins++; else if (bt == 1) pickWins++; else unsafeWins++;
         predicted = bestRoll.Pos;
         t = 0;
         decisions++;
@@ -486,6 +505,13 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
     public override void Control(Player p)
     {
         if (Result != null) return;
+        // Ticks the ride did not drive (the combat layer's): the plan no longer matches, a fresh one.
+        if (lastTick != 0 && Main.GameUpdateCount != lastTick + 1 && plan != null && t >= 0)
+        {
+            skipped++;
+            t = -1;
+        }
+        lastTick = Main.GameUpdateCount;
         tick++;
         int feet = (int)(p.Bottom.Y / 16f);
         if (feet > Main.UnderworldLayer + 2 && Navigator.Grounded(p))

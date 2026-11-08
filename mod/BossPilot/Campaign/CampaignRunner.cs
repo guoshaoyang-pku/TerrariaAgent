@@ -1662,7 +1662,7 @@ public sealed class CampaignRunner
                 return new BlastEnvelopeTask();
             case "fork_test":
                 // count = rollout ticks, x = timed rollouts, y = hotbar slot the policy uses (-1 none).
-                return new ForkTestTask(s.Count > 1 ? s.Count : 180, s.X ?? 5, s.Y ?? -1, s.Mode == "shaft");
+                return new ForkTestTask(s.Count > 1 ? s.Count : 180, s.X ?? 5, s.Y ?? -1, s.Mode is "shaft" or "rain", s.Mode == "rain");
             case "chest_price":
                 // count = chests nearest the spawn, x = longest straight-line leg in seconds, y = blocks the planner may place.
                 return new ChestPriceTask(s.Count > 1 ? s.Count : 60, s.X ?? 120, s.Y ?? 100);

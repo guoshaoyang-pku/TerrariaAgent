@@ -569,6 +569,25 @@
    "y": 0,
    "attempts": 1,
    "optional": true
+  },
+  {
+   "name": "f_rain",
+   "type": "fork_test",
+   "mode": "rain",
+   "count": 600,
+   "x": 2,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "f_shaft_old_region",
+   "type": "fork_test",
+   "mode": "shaft",
+   "count": 600,
+   "x": 1,
+   "attempts": 1,
+   "optional": true,
+   "_why": "the old 40 x 270 region with 600 ticks: does it leak?"
   }
  ],
  "reload": true,
