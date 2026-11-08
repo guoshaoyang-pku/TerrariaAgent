@@ -76,7 +76,7 @@ public sealed class DynamiteWall : BossPlan
             int v = int.Parse(f[1..]);
             switch (f[0]) { case 'l': l = v; break; case 'b': b = v; break; case 'n': n = v; break; case 'f': fl = v; break; case 's': st = v; break; case 'c': ce = v; break; case 'g': g = v; break; case 'k': kp = v; break; case 'm': mp = v; break; }
         }
-        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp, mpc = mp > 0 ? new WallMpc { BaseOnly = mp == 2 } : null };
+        return new DynamiteWall(inner, l, b, n) { floor = fl > 0, stepped = st > 0, ceiling = ce, spacing = g, keepMin = kp, mpc = mp > 0 ? new WallMpc { BaseOnly = mp == 2, OpenLoop = mp == 3 } : null };
     }
 
     public override string Boss => Inner.Boss;

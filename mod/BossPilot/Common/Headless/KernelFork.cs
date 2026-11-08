@@ -59,9 +59,14 @@ public static class KernelFork
     /// <summary>The pilot's controls for this rollout tick (from ModPlayer.SetControls while Active).</summary>
     public static void Control(Player p)
     {
-        // Every control the input would have cleared this tick, as Player.Update does before SetControls.
-        foreach (FieldInfo f in ControlFields) f.SetValue(p, false);
+        ResetControls(p);
         policy?.Invoke(p, tick);
+    }
+
+    /// <summary>Every control flag cleared, as the input leaves them before SetControls (and an open-loop plan starts from).</summary>
+    public static void ResetControls(Player p)
+    {
+        foreach (FieldInfo f in ControlFields) f.SetValue(p, false);
     }
 
     private static FieldInfo[] controlFields;

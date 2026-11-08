@@ -30,7 +30,8 @@ public sealed class WallMpc
         public override string ToString() => (Macro is Bosses.BeeSkelWof.Cand m ? $"macro {m}" : Move.ToString()) + (Angle is float a ? $" throw {a:F0}" : "");
     }
 
-    public const int MacroTicks = 40, PlannerTop = 6;
+    public const int MacroTicks = 40, PlannerTop = 6, OpenTop = 6;
+    private static readonly float[] OpenAngles = [-140f, -100f];
 
     private Candidate plan;
     private int dir, slot, gun;
@@ -71,6 +72,49 @@ public sealed class WallMpc
         for (int i = 0; i < 50; i++)
             if (p.inventory[i].type == ItemID.Dynamite && p.inventory[i].stack > 0) return i;
         return -1;
+    }
+
+    /// <summary>m3: plans are input sequences alone; the controller never runs in a rollout (its state can't follow it there).</summary>
+    public bool OpenLoop;
+
+    /// <summary>
+    /// Open loop: every control of plan tick k from the candidate alone (all cleared first): the macro's movement for
+    /// MacroTicks then running away with a hop when stalled; the stick thrown on the first free tick; the cursor ahead.
+    /// The same function drives the rollout and the real ticks, so they get the same inputs.
+    /// </summary>
+    private static void OpenLoopControls(Candidate c, Player p, int k, int dir, (int x0, int x1)? span, int slot, int gun)
+    {
+        KernelFork.ResetControls(p);
+        int go;
+        bool jump, down = false;
+        if (c.Macro is Bosses.BeeSkelWof.Cand m && k < MacroTicks)
+        {
+            m.At(k, out go, out jump, out down);
+        }
+        else
+        {
+            go = dir;
+            jump = Math.Abs(p.velocity.X) < 0.5f && k % 20 < 10;
+        }
+        float cx = p.Center.X / 16f;
+        if (span is (int x0, int x1) && (go > 0 ? cx >= x1 - 1 : go < 0 && cx <= x0 + 1)) go = 0;
+        p.controlLeft = go < 0;
+        p.controlRight = go > 0;
+        p.controlJump = jump;
+        p.controlDown = down;
+        bool throwing = c.Angle is float && slot >= 0 && k < 3 && (p.itemAnimation == 0 || p.selectedItem == slot);
+        if (throwing && p.itemAnimation == 0)
+        {
+            float rad = MathHelper.ToRadians(dir > 0 ? c.Angle.Value : 180f - c.Angle.Value);
+            p.selectedItem = slot;
+            FightContext.Aim(StickSim.AimPoint(p.Center, rad));
+            p.controlUseItem = true;
+        }
+        else
+        {
+            if (p.itemAnimation == 0) p.selectedItem = gun;
+            FightContext.Aim(p.Center + new Vector2(dir * 160f, 0f));
+        }
     }
 
     /// <summary>Candidate `c`'s override at plan tick k, after the controller set this tick's controls.</summary>
@@ -134,9 +178,10 @@ public sealed class WallMpc
                 Console.WriteLine($"[BossPilot] wall_mpc hashes real 0:    {hashReal0}");
                 Console.WriteLine($"[BossPilot] wall_mpc statics differing: {KernelFork.StaticDiff(rolloutStatics, realStatics)}");
             }
-            Override(plan, p, t, dir, span, slot, this.gun);
+            if (OpenLoop) OpenLoopControls(plan, p, t, dir, span, slot, this.gun);
+            else Override(plan, p, t, dir, span, slot, this.gun);
             t++;
-            return plan.Move != Move.Base || plan.Angle != null || plan.Macro != null;
+            return OpenLoop || plan.Move != Move.Base || plan.Angle != null || plan.Macro != null;
         }
         plan = null;
         if (!planning && HeadlessSim.Active)
@@ -161,13 +206,24 @@ public sealed class WallMpc
         string[] before = state.Select(KernelFork.ObjectHash).ToArray();
         var innerBefore = KernelFork.FieldHashes(state[2]);
         var cands = new List<Candidate>();
+        if (OpenLoop && planner != null)
+        {
+            var macros = planner.Ranked.Where(x => !x.C.Dash).OrderBy(x => x.Cost).GroupBy(x => x.C.ToString()).Select(g => g.First().C).Take(OpenTop).ToList();
+            foreach (var mc in macros)
+            {
+                cands.Add(new Candidate(Move.Macro, null, mc));
+                if (sl >= 0 && p.itemAnimation == 0)
+                    foreach (float a in OpenAngles) cands.Add(new Candidate(Move.Macro, a, mc));
+            }
+        }
+        else
         foreach (Move m in new[] { Move.Base, Move.Away, Move.Stand })
             cands.Add(new Candidate(m, null));
         if (BaseOnly) cands.RemoveRange(1, cands.Count - 1);
-        if (!BaseOnly && sl >= 0 && p.itemAnimation == 0)
+        if (!OpenLoop && !BaseOnly && sl >= 0 && p.itemAnimation == 0)
             foreach (float a in Angles) cands.Add(new Candidate(Move.Base, a));
         // The movement planner's best few by its own model, each verified here on the kernel.
-        if (planner != null && !BaseOnly)
+        if (planner != null && !BaseOnly && !OpenLoop)
             foreach ((Bosses.BeeSkelWof.Cand mc, float _) in planner.Ranked.Where(x => !x.C.Dash).OrderBy(x => x.Cost)
                          .GroupBy(x => x.C.ToString()).Select(g => g.First()).Take(PlannerTop))
                 cands.Add(new Candidate(Move.Macro, null, mc));
@@ -185,6 +241,11 @@ public sealed class WallMpc
             KernelFork.Rollout r = KernelFork.RunOn(fightPlan, ctx, s, (pl, k) =>
             {
                 if (isBase && k == 0) KernelFork.ProbeArmed = true;
+                if (OpenLoop)
+                {
+                    OpenLoopControls(c, pl, k, d, span, sl, gunSlot);
+                    return;
+                }
                 pl.GetModPlayer<AutoPilot>().RolloutControl();
                 if (isBase && k == 0) baseTick0 = Controls(pl);
                 if (k < Commit || c.Macro != null) Override(c, pl, k, d, span, sl, gunSlot);
