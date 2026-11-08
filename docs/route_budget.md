@@ -340,6 +340,11 @@ bm8 met the deaths bound once; across bm7-bm9 the same controller gave 31-58 dea
 Still open: the lava layer (a way down that is not the navigator's), the reload restoring the pilot into lava (bm7 1088_3_2 died 4 times
 at t=0 in lava at 2234,930 from checkpoint 32r: a harness reload bug), and sticks (130-160 used against the WR's 78).
 
+**Plain fall (bn1, the parent's check; same controller, no Featherfall):** 19/20 landed, median 730 s, best 345 s, deaths 133 (79 own
+Dynamite, 32 falls), 67 sticks; no ride reached hell (17 ended in a death). Featherfall stays for this controller. The WR falls without it
+(research: one stick down a second, falling behind it), which is a different technique that keeps pace behind a falling stick; that is
+the next candidate for KernelFork rollouts (claude/llm-director, not merged here yet).
+
 **Tree shake and fruit (chain_ht, flag tree_shake, 15 runs to x_grenades).** 35 shakes over the 15 runs: the hook rarely finds a trunk in reach in walk mode. The chop already drops
 fruit (the old route kept ~1 a run and never ate it); about one a run is eaten now (Well Fed, buff 26). x_grenades done at 1,795 s median against 2,055 for chain_h, within the spread.
 
