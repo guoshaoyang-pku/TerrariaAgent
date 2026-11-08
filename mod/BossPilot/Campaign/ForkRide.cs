@@ -97,16 +97,16 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         startY = (int)(p.Bottom.Y / 16f);
         holeX = p.Center.X;
         thrown0 = Thrown(p);
-        // A Flying Carpet in the bag goes on (a free accessory slot), as a player would before the dive.
+        // A Flying Carpet in the bag goes on in accessory slot 1 (the WR's), what was there into the bag, as a player would
+        // before the dive.
         int cs = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet);
+        Console.WriteLine($"[BossPilot] fork_ride: start row {startY}, carpet in bag slot {cs}, accessories {string.Join(",", p.armor.Skip(3).Take(7).Select(a => a.IsAir ? "-" : a.Name))}");
         if (cs >= 0 && !p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet))
-            for (int a = 3; a < 3 + 5 + p.extraAccessorySlots; a++)
-                if (p.armor[a].IsAir)
-                {
-                    (p.armor[a], p.inventory[cs]) = (p.inventory[cs], p.armor[a]);
-                    Console.WriteLine($"[BossPilot] fork_ride: Flying Carpet on (accessory {a - 2})");
-                    break;
-                }
+        {
+            string was = p.armor[3].IsAir ? "nothing" : p.armor[3].Name;
+            (p.armor[3], p.inventory[cs]) = (p.inventory[cs], p.armor[3]);
+            Console.WriteLine($"[BossPilot] fork_ride: Flying Carpet on (accessory 1, {was} into the bag)");
+        }
         best = startY;
     }
 
