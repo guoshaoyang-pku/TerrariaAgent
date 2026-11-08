@@ -176,6 +176,13 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             Result = "success";
             return;
         }
+        // The ride gets nowhere (hm 2062: a lava cavern over hell, the guard vetoing every way down while the chain blew 150 sticks into the
+        // cave; 900 s timeouts): 20 s without 3 rows deeper hands the descent to the navigator (hl_down).
+        if (!Placed)
+        {
+            if (feet > rideBest + 2) { rideBest = feet; rideBestTick = Tick; }
+            else if (Tick - rideBestTick > 1200) { Tally(p); Result = $"fail: ride stalled at row {feet} ({thrown} sticks)"; return; }
+        }
         // Bought sticks land in any slot; the chain throws from the kit's (f32: 76 held, none thrown in 26 descents).
         if (!slotted)
         {
@@ -184,6 +191,12 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             if (held >= 0 && held != Kit.DynamiteSlot) (p.inventory[held], p.inventory[Kit.DynamiteSlot]) = (p.inventory[Kit.DynamiteSlot], p.inventory[held]);
         }
         // A budget of what is held (a campaign that could buy few or none): spent means the navigator goes on down.
+        // The slot ran dry with sticks elsewhere in the bag (hm 1836_2: a 1-stick stack moved in, 150 left behind): the next stack in.
+        if (p.inventory[Kit.DynamiteSlot].stack <= 0 && p.itemAnimation == 0)
+        {
+            int more = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.Dynamite && it.stack > 0);
+            if (more >= 0 && more != Kit.DynamiteSlot) (p.inventory[more], p.inventory[Kit.DynamiteSlot]) = (p.inventory[Kit.DynamiteSlot], p.inventory[more]);
+        }
         if (!Spent && p.inventory[Kit.DynamiteSlot].stack <= 0)
         {
             if (budget == int.MaxValue) { Result = "fail: out of dynamite"; return; }
@@ -773,7 +786,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
 
     /// <summary>Rows of air over the pilot's head across its columns (up to 12).</summary>
     private int perches, perchDrops, perchCooldown, stuckBox, mpcRuns, mpcNone;
-    private int planH, planV, planAge = 1000;
+    private int planH, planV, planAge = 1000, rideBest = -1, rideBestTick;
     private bool planJump;
 
     private static MoveStats Fall(MoveStats b, int v, bool slow)
@@ -816,13 +829,20 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             {
                 bool early = t <= sw;
                 int vv = early ? v : 1, hh = early ? h : 0;
-                var c = new Input { Left = hh < 0, Right = hh > 0, Down = vv == 2, Jump = jump && t <= 20 };
+                // A jump plan presses at once when the button was let go (releaseJump), else after a tick off; any plan keeps holding a
+                // jump already rising (bd1: plans that let go mid-jump rose 5 rows where the pilot rose 16).
+                bool press = jump ? t <= 20 && (t >= 2 || p.releaseJump) : !grounded && t <= p.jump;
+                var c = new Input { Left = hh < 0, Right = hh > 0, Down = vv == 2, Jump = press };
                 Kinematics.Step(ref st, stats[vv], c);
                 if (st.Lava) { hit = true; break; }
                 var hb = new Rectangle((int)st.Pos.X - 6, (int)st.Pos.Y - 6, b0.Width + 12, b0.Height + 12);
                 foreach (var (at, bt) in blasts) if (bt == t && StickSim.Hurts(at, hb)) { hit = true; break; }
             }
-            if (hit) continue;
+            if (hit)
+            {
+                if (mpcNone % 20 == 0 && Tick % 30 == 0 && h == 0 && sw == horizon) Nav.Log?.Invoke($"mpc dbg plan h{h} v{v} j{jump}: hit, body at {st.Pos / 16f} v {st.Vel}, start {p.position / 16f} v {p.velocity} grounded {grounded} release {p.releaseJump} slow {slow}");
+                continue;
+            }
             float bottom = st.Pos.Y + b0.Height;
             float score = Math.Min(bottom, cap) - 0.5f * Math.Abs(st.Pos.X + b0.Width / 2f - holeX) - (jump ? 8f : 0f);
             // Hysteresis: the plan in force keeps going unless another beats it by a tile.
@@ -830,14 +850,18 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
             if (score > best) { best = score; pick = (h, v, sw, jump); any = true; }
         }
         mpcRuns++;
-        if (!any) { mpcNone++; return false; }
+        if (!any)
+        {
+            if (mpcNone++ % 20 == 0) Nav.Log?.Invoke($"mpc none safe at {p.Center / 16f} grounded {grounded}: blasts {string.Join(" ", blasts.Select(b => $"{b.at.X / 16f:F1},{b.at.Y / 16f:F1}@{b.t}"))}");
+            return false;
+        }
         if (pick.h != planH || pick.v != planV || pick.j != planJump) planAge = 0; else planAge++;
         (planH, planV, planJump) = (pick.h, pick.v, pick.j);
         p.controlLeft = pick.h < 0;
         p.controlRight = pick.h > 0;
         p.controlUp = pick.v == 1;
         p.controlDown = pick.v == 2;
-        p.controlJump = pick.j && !jumpHeld;
+        p.controlJump = pick.j ? planAge < 20 && (p.releaseJump || p.jump > 0) : !grounded && p.jump > 0;
         state = $"mpc:{"LNR"[pick.h + 1]}{"nud"[pick.v]}{(pick.sw < horizon ? "h" : "")}{(pick.j ? "j" : "")}";
         if (mpcRuns % 120 == 1) Nav.Log?.Invoke($"ride mpc {state} at {p.Center / 16f}: {blasts.Count} sticks, cap row {(cap < float.MaxValue ? cap / 16f : -1):F0}, none-safe {mpcNone}/{mpcRuns}");
         return true;
