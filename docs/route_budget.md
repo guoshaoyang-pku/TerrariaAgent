@@ -511,3 +511,32 @@ Other paths checked: the starting kit is the game's own (Copper Shortsword, Pick
 
 hl_row 17/29 (59%) → hl_house 13/17 (76%) → home 13/13 → door 13/13 → Skeletron 12/13 (92%) → trip 2 11/12 (92%) →
 summon 6/11 (55%) → Wall 3/6 (50%). Product 10.3%, equal to 3 kills from 29 runs.
+
+### fb1: the hellevator as a KernelFork search (2026-11-08, partial)
+
+The ride (`fork_hellevator`, ForkRideTask) uses plain falling, no Featherfall, and 250 Dynamite. Every 30 ticks it takes a 40 x 290 region and rolls 31 open-loop plans 330 ticks on the real kernel:
+- steer;
+- throw now or wait 30 ticks, and the angle;
+- pickaxe at the floor;
+- perch and drop;
+- climb with a platform at each jump's apex;
+- and the current plan carried on.
+
+The score is depth gained, minus a death or hurt (including a pending fall by the game's rule, and a live stick whose blast box holds the pilot), minus ending on a ledge. Live sticks below that will miss the pilot add the rows they will dig.
+
+Same bench as bm/bn (10 surface states x 2):
+
+| | landed | slice median | best | deaths | ride reached hell | sticks per ride |
+|---|---|---|---|---|---|---|
+| fb1 fork search | 19/20 | 528 s | 338 s | 23 | 0/20 | 0 (34 in 2 rides) |
+| bp pick only | 17/20 | 843 s | 539 s | 31 | - | - |
+| bm7 Featherfall ride | 19/20 | 494 s | - | 58 | - | - |
+
+Search cost: Take 7.5 ms, rollouts 2.1 s per decision (about 4x slower than real time). Real ticks followed the rollouts on 212,923 of 213,310 checked ticks (387 partings, mostly float noise).
+
+**Blocker (measured):** the search ends up as a guided pickaxe dig. In a 2-wide shaft every throw is lethal at its fuse (210-218 damage at tick ~300-329). The climb-and-throw plans gain 8 rows, which is short of the 250 px blast box. The rides stall in 20 s windows at rows 236-726, and the navigator takes over. The WR's falling cycle is not in the plan library yet.
+
+**Fixed on the way:**
+- KernelFork's tile stride (Main.tile.Height): Take/Restore never restored the pilot's own column on small worlds.
+- Player.hitTile, now deep-copied.
+- Combat/guard layers overriding a search step's real ticks (TaskExec.OwnsControls).
