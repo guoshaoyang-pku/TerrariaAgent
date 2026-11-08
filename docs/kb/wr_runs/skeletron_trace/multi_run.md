@@ -98,7 +98,9 @@ Same shape as 48:12 and 43:01: grenades first, then Dynamite thrown continuously
 ## 9. 46:32 Skeletron at 0.25 s: head state and player position per volley (video 781-805 s)
 Frames: `multi_run_frames/4632_025s_sheet_0..5.jpg` (16 frames per sheet, 0.25 s apart, time stamped top left; crop 1100x640 around the player). Player is ~1.5 tiles tall in the frames, dark, and mostly hidden in the smoke, so **tile offsets below are +-3 tiles estimates [low-med]**; the head state (hovering/ pale vs spinning/ red) is clear [med]. In these frames the head is **pale and lit when it is near the player (hovering/chasing at the player) and red-tinted and far away when it is doing its spin/dash away from the player** (the red tint = its dash visual; my reading, not verified against the sprite sheet).
 
-Legend: dx right +, dy up +, in tiles, relative to the player. Sticks = lit dynamite on the ledge/sill (orange spots with sparks); one blast = a ball of orange sparks with the number of damage popping up.
+**SCALE CORRECTION (measured later):** 1 tile = 16 px at 1080p, so in these 440 px-wide, 0.4-scaled sheets **1 tile = 6.4 px**. The tile offsets in the tables below were read with ~13 px per tile and are **too small by about 2x**: read "up 5-8" as **~10-16 tiles**, "4-6 behind" as **~8-12**, "5+ tiles under the hovering head" as **~10+**. Directions, order and head states are unaffected.
+
+Legend: dx right +, dy up +, in tiles (see the correction above), relative to the player. Sticks = lit dynamite on the ledge/sill (orange spots with sparks); one blast = a ball of orange sparks with the number of damage popping up.
 
 ### Volley A, 782.5-787 s (stand on the window sill under the first window pair)
 | t (s) | head (relative to the player) | head state | event |
