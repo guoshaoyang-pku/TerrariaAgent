@@ -26,9 +26,9 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
 
     /// <summary>Perch: a platform under the feet whenever falling (not in the `Drop`..`Drop`+`Hold` window); Drop: from that
     /// tick, Down held for `Hold` ticks (through the platform), then perching again lower.</summary>
-    private sealed record Plan(int Steer, int For, int First, float Angle, bool Pick, bool Perch = false, int Drop = -1, int Hold = 20, int Climb = 0, int Offset = 0, int Gap = 0, int Every = 60)
+    private sealed record Plan(int Steer, int For, int First, float Angle, bool Pick, bool Perch = false, int Drop = -1, int Hold = 20, int Climb = 0, int Offset = 0, int Gap = 0, int Every = 60, int Hold2 = 0, int HoldEvery = 40)
     {
-        public override string ToString() => $"s{Steer}x{For} f{First} a{Angle:0} {(Pick ? "pick" : "-")}{(Perch ? $" perch d{Drop}h{Hold}" : "")}{(Climb > 0 ? $" climb{Climb}" : "")}{(Gap > 0 ? $" ladder g{Gap} e{Every}" : "")}{(Offset > 0 ? $" +{Offset}" : "")}";
+        public override string ToString() => $"s{Steer}x{For} f{First} a{Angle:0} {(Pick ? "pick" : "-")}{(Perch ? $" perch d{Drop}h{Hold}" : "")}{(Climb > 0 ? $" climb{Climb}" : "")}{(Gap > 0 ? $" ladder g{Gap} e{Every}" : "")}{(Hold2 > 0 ? $" carpet {Hold2}/{HoldEvery} e{Every}" : "")}{(Offset > 0 ? $" +{Offset}" : "")}";
     }
 
     private static readonly List<Plan> Plans = Build();
@@ -45,6 +45,14 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         // The ladder (inside the measured blast envelope: feet 9+ rows over every stick at its blast): a platform across the
         // shaft `Gap` rows over the floor, sticks dropped through it every `Every` ticks, down through it and a new one lower
         // once the floor has gone, jumps with a platform at the apex while too close.
+        // The carpet (Flying Carpet worn): Jump held in the air `Hold2` ticks of every `HoldEvery`, sticks down every `Every`
+        // (or none): braking so the blast front stays below. The carpet's real time budget is whatever the rollouts show.
+        foreach ((int h, int he) in new[] { (15, 40), (30, 40), (60, 70), (90, 120) })
+        {
+            l.Add(new Plan(0, 0, 0, 0f, false, Every: 45, Hold2: h, HoldEvery: he));
+            l.Add(new Plan(0, 0, 0, 0f, false, Every: 75, Hold2: h, HoldEvery: he));
+        }
+        l.Add(new Plan(0, 0, -1, 0f, false, Hold2: 30, HoldEvery: 40));
         foreach (int g in new[] { 9, 10, 12 })
             foreach (int e in new[] { 45, 75 })
                 l.Add(new Plan(0, 0, -1, 0f, false, Gap: g, Every: e));
@@ -89,6 +97,16 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         startY = (int)(p.Bottom.Y / 16f);
         holeX = p.Center.X;
         thrown0 = Thrown(p);
+        // A Flying Carpet in the bag goes on (a free accessory slot), as a player would before the dive.
+        int cs = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet);
+        if (cs >= 0 && !p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet))
+            for (int a = 3; a < 3 + 5 + p.extraAccessorySlots; a++)
+                if (p.armor[a].IsAir)
+                {
+                    (p.armor[a], p.inventory[cs]) = (p.inventory[cs], p.armor[a]);
+                    Console.WriteLine($"[BossPilot] fork_ride: Flying Carpet on (accessory {a - 2})");
+                    break;
+                }
         best = startY;
     }
 
@@ -106,10 +124,11 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         p.controlLeft = go < 0;
         p.controlRight = go > 0;
         if (k < c.Climb) p.controlJump = k % 40 < 15;
+        if (c.Hold2 > 0 && p.velocity.Y != 0f) p.controlJump = k % c.HoldEvery < c.Hold2;
         bool dropping = c.Drop >= 0 && k >= c.Drop && (k - c.Drop) % 60 < c.Hold;
         p.controlDown = dropping;
         // A 30-tick window (a throw's animation is longer, so one stick a window): a pickaxe swing still going does not eat it.
-        bool throwTick = c.First >= 0 && k >= c.First && (k - c.First) % Period < 30 && p.inventory[Kit.DynamiteSlot].stack > 0;
+        bool throwTick = c.First >= 0 && k >= c.First && (k - c.First) % c.Every < 30 && p.inventory[Kit.DynamiteSlot].stack > 0;
         if (throwTick && (p.itemAnimation == 0 || p.selectedItem == Kit.DynamiteSlot))
         {
             if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
