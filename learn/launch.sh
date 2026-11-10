@@ -11,12 +11,13 @@ mkdir -p .runs/rl/$TAG
 OMP_WAIT_POLICY=PASSIVE setsid nohup /data/env/a3b/bin/python learn/shaft_ppo.py --port $PORT --out .runs/rl/$TAG $TARGS \
   < /dev/null > .runs/rl/$TAG/trainer.out 2>&1 &
 sleep 3
+ROUTE=${ROUTE:-scripts/learn_shaft.json}
 for st in "$@"; do
   seed=$(echo $st | sed -E 's/.*_s([0-9]+)_.*/\1/')
   for i in $(seq 1 $N); do
     run=rl_${TAG}_${st}_$i
-    BOSSPILOT_LEARN_TRACE=${TRACE:-0} BOSSPILOT_LEARN_ADDR=127.0.0.1:$PORT BOSSPILOT_LEARN_ID=${st}_$i setsid nohup python3 scripts/run_campaign.py --no-build --run $run \
-      --route scripts/learn_shaft.json --seed $seed --evil crimson --resume .runs/_hv30/$st/30 --at x_hkit --stop-after x_learn \
+    BOSSPILOT_LEARN_TRACE=${TRACE:-0} BOSSPILOT_LEARN_MAXS=${MAXS:-} BOSSPILOT_LEARN_STALLS=${STALLS:-} BOSSPILOT_LEARN_ADDR=127.0.0.1:$PORT BOSSPILOT_LEARN_ID=${st}_$i setsid nohup python3 scripts/run_campaign.py --no-build --run $run \
+      --route $ROUTE --seed $seed --evil crimson --resume .runs/_hv30/$st/30 --at x_hkit --stop-after x_learn \
       --timeout 172800 < /dev/null > .runs/$run.out 2>&1 &
   done
 done

@@ -28,7 +28,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-MSG_HELLO, MSG_STEP, MSG_ACTION = 1, 2, 3
+MSG_HELLO, MSG_STEP, MSG_ACTION, MSG_VALUE = 1, 2, 3, 4
 
 
 class Spec:
@@ -67,6 +67,13 @@ class Env:
             n = struct.unpack("<i", recv_exact(self.sock, 4))[0]
             self.hello = json.loads(recv_exact(self.sock, n))
             return ("hello", self.hello)
+        if t == MSG_VALUE:
+            n = struct.unpack("<i", recv_exact(self.sock, 4))[0]
+            gs, vs = [], []
+            for _ in range(n):
+                gs.append(np.frombuffer(recv_exact(self.sock, spec.gw * spec.gh), dtype=np.uint8).copy())
+                vs.append(np.frombuffer(recv_exact(self.sock, 4 * spec.nvec), dtype="<f4").copy())
+            return ("value", (gs, vs))
         if t != MSG_STEP:
             raise ConnectionError(f"bad message {t}")
         ep, dec, rew, done = struct.unpack("<iifi", recv_exact(self.sock, 16))
@@ -162,6 +169,7 @@ class Stats:
                 h = e.get("hurts") or []
                 causes[(h[-1].get("By") or "?") if h else "no hurt (fall/lava?)"] += 1
         rows = [e["rows"] for e in self.ep]
+        night = [e for e in self.ep if not e.get("day_start")]
         out = {"episodes": len(self.ep), "ends": dict(ends), "hell_rate": round(len(hell) / len(self.ep), 3),
                "ride_s_median": round(float(np.median(hell)), 1) if hell else None,
                "ride_s_best": round(min(hell), 1) if hell else None,
@@ -172,7 +180,9 @@ class Stats:
                "leaks": int(sum(e.get("leaks", 0) for e in self.ep)),
                "shield": {"checks": int(sum(e.get("shield_checks", 0) for e in self.ep)), "rejects": int(sum(e.get("shield_rejects", 0) for e in self.ep)),
                           "ms_per_episode": round(float(np.mean([e.get("shield_ms", 0) for e in self.ep])))},
-               "death_causes": dict(sorted(causes.items(), key=lambda kv: -kv[1])[:5])} if self.ep else {}
+               "death_causes": dict(sorted(causes.items(), key=lambda kv: -kv[1])[:5]),
+               "night": {"episodes": len(night), "died": sum(1 for e in night if e["end"] == "died"),
+                         "rows_median": float(np.median([e["rows"] for e in night])) if night else None}} if self.ep else {}
         if arch:
             out["archive_starts"] = {"episodes": len(arch), "hell": sum(1 for e in arch if e["end"] == "hell"),
                                      "died": sum(1 for e in arch if e["end"] == "died"),
@@ -202,6 +212,7 @@ def main():
     ap.add_argument("--bc-label", default="expert", choices=["expert", "pick"],
                     help="kickstart target: the env's scripted expert, or the pickaxe below while steering to the column")
     ap.add_argument("--carpet", type=float, default=0.5, help="share of episodes with the carpet worn")
+    ap.add_argument("--day", type=float, default=0.5, help="share of training surface starts moved to daytime (hostiles cleared)")
     ap.add_argument("--archive", type=float, default=0.5, help="share of training episodes started from a found mid-shaft state")
     ap.add_argument("--wants", default="0,0,0,0", help="reward weights: ore, gems, Life Crystals, gold")
     ap.add_argument("--updates", type=int, default=100000)
@@ -211,6 +222,8 @@ def main():
     ap.add_argument("--eval", help="policy to evaluate greedily (no training)")
     ap.add_argument("--episodes", type=int, default=40, help="with --eval: episodes, then every env is stopped")
     ap.add_argument("--expert", action="store_true", help="act with the scripted expert (a baseline)")
+    ap.add_argument("--mpc", action="store_true", help="with --shield: the env rolls all 3 candidates and executes the best by reward + value")
+    ap.add_argument("--mpc-bc", type=float, default=0.5, help="with --mpc: cross-entropy weight toward the option the MPC executed")
     ap.add_argument("--shield", action="store_true", help="options: send 3 candidates; the env executes the first its rollouts find safe")
     a = ap.parse_args()
     evaluating = bool(a.eval) or a.expert
@@ -237,6 +250,10 @@ def main():
         f = 2 if rng.random() < a.carpet else 0
         if a.shield:
             f |= 8
+        if a.mpc:
+            f |= 32
+        if not evaluating and rng.random() < a.day:
+            f |= 16
         if not evaluating and rng.random() < a.archive:
             f |= 4
         return f
@@ -278,6 +295,10 @@ def main():
                 print(f"env {e.addr} {e.hello and e.hello.get('id')}: {ex}", flush=True)
                 envs.pop(s)
                 s.close()
+                continue
+            if kind == "value":
+                vals = values(net, msg[0], msg[1])
+                s.sendall(struct.pack("<ii", MSG_VALUE, len(vals))[:4] + struct.pack(f"<{len(vals)}f", *vals))
                 continue
             if kind == "hello":
                 if spec is None:
@@ -344,7 +365,7 @@ def main():
                 e.pending = None
                 if shield:
                     e.cands = (tops[i], tlp[i])
-                    e.reply(tops[i][:3], 8, wants)
+                    e.reply(tops[i][:3], 8 | (32 if a.mpc else 0), wants)
                 else:
                     e.reply(act, 0, wants)
 
@@ -412,10 +433,12 @@ def main():
                     ent = ent + d.entropy()
                     if bc > 0:
                         bcl = bcl + F.cross_entropy(lg, EX[mb, h])
+                # Expert iteration: the option the MPC executed is also a target (policy improvement by search).
+                mpcl = F.cross_entropy(logits[0], A[mb, 0]) if a.mpc else torch.zeros(())
                 ratio = torch.exp(newlp - LP[mb])
                 pg = -torch.min(ratio * ADV[mb], torch.clamp(ratio, 1 - a.clip, 1 + a.clip) * ADV[mb]).mean()
                 vl = F.mse_loss(v, RET[mb])
-                loss = pg + a.vf * vl - a.ent * ent.mean() + bc * bcl
+                loss = pg + a.vf * vl - a.ent * ent.mean() + bc * bcl + a.mpc_bc * mpcl
                 opt.zero_grad()
                 loss.backward()
                 nn.utils.clip_grad_norm_(net.parameters(), 0.5)
