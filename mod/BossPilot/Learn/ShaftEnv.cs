@@ -29,8 +29,18 @@ namespace BossPilot.Learn;
 /// </summary>
 internal sealed class LearnShaftTask(int maxSeconds) : Step
 {
-    public const int K = 10, GridW = 15, GridUp = 12, GridH = 64, NVec = 86, NMove = 4, NVert = 4, NUse = 11;
+    public const int K = 10, GridW = 15, GridUp = 12, GridH = 64, NVec = 86, NMove = 4, NVert = 4, NUse = 12;
     private const int MsgHello = 1, MsgStep = 2, MsgAction = 3;
+
+    /// <summary>BOSSPILOT_LEARN_MODE: "options" (default: the learner picks one of the written skills below, each running
+    /// until it ends) or "primitive" (a move, a vertical and an item use held for K ticks).</summary>
+    public static readonly bool OptionsMode = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_MODE") != "primitive";
+    public const int NOpt = 15;
+    public static readonly string[] OptionNames =
+    [
+        "pick_down", "throw_climb", "throw_run_left", "throw_run_right", "throw_down", "drop_g8", "drop_g12", "drop_g16",
+        "wall_left", "wall_right", "to_column", "wait", "fight", "carpet_hover", "climb",
+    ];
 
     private static readonly int[] OreItems =
     [
@@ -108,6 +118,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             {
                 Episode(s0);
             }
+            KernelFork.Restore(s0);
             Result = $"success: {episodes} episodes, {successes} to hell, {deaths} deaths";
         }
         catch (Exception e)
@@ -128,8 +139,11 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID") ?? "",
             seed = Main.ActiveWorldFileData.SeedText, col = colX, ground = groundRow, hell_row = Main.UnderworldLayer,
             k = K, grid_w = GridW, grid_h = GridH, grid_up = GridUp, nvec = NVec, nmove = NMove, nvert = NVert, nuse = NUse,
+            heads = OptionsMode ? new[] { NOpt } : new[] { NMove, NVert, NUse }, options = OptionsMode ? OptionNames : null,
             take_ms = Math.Round(takeMs, 1), carpet_in_bag = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet),
             max_ticks = maxTicks,
+            inv = Enumerable.Range(0, 58).Where(i => !p.inventory[i].IsAir).Select(i => $"{i}:{p.inventory[i].Name}x{p.inventory[i].stack}"),
+            acc = p.armor.Skip(3).Take(7).Where(a => !a.IsAir).Select(a => a.Name),
         });
         byte[] b = Encoding.UTF8.GetBytes(json);
         w.Write(MsgHello);
@@ -169,24 +183,45 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         flags = rd.ReadInt32();
         for (int i = 0; i < 4; i++) wants[i] = rd.ReadSingle();
         if ((flags & 1) != 0) stop = true;
+        if (OptionsMode) return (Math.Clamp(m, 0, NOpt - 1), 0, 0);
         return (Math.Clamp(m, 0, NMove - 1), Math.Clamp(v, 0, NVert - 1), Math.Clamp(u, 0, NUse - 1));
     }
 
     private int nextFlags;
 
-    private void Episode(KernelFork.State s0)
+    /// <summary>Start states found on the way down (Go-Explore): one per 50-row band under the ground, taken in an episode and
+    /// kept once the pilot lived 8 s past it. An episode starts from one when the trainer's flag bit 2 says so.</summary>
+    private readonly Dictionary<int, KernelFork.State> archive = [];
+    private KernelFork.State pendingArch;
+    private int pendingBand, pendingTick, startBand;
+    private readonly Random archRng = new(1);
+    private KernelFork.State s0;
+
+    private void Episode(KernelFork.State start0)
     {
+        s0 = start0;
         Player p = Main.LocalPlayer;
-        // Per-episode setup inside the fork (Restore at the rollout's end undoes it): the carpet on or off.
-        SetCarpet(p, (nextFlags & 2) != 0);
+        KernelFork.State s = s0;
+        startBand = 0;
+        if ((nextFlags & 4) != 0 && archive.Count > 0)
+        {
+            startBand = archive.Keys.ElementAt(archRng.Next(archive.Count));
+            s = archive[startBand];
+        }
+        KernelFork.Restore(s);
+        pendingArch = null;
+        // Per-episode setup inside the fork (Restore at the rollout's end undoes it): the carpet on or off (surface starts).
+        if (startBand == 0) SetCarpet(p, (nextFlags & 2) != 0);
         bool carpet = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
         trajHash = 17;
+        Array.Clear(optCounts);
         episodes++;
         decision = 0;
         reached = stalled = false;
         throwsTried = throwsMade = 0;
         startFeet = bestFeet = lastFeet = Feet(p);
         bestTick = 0;
+        exLastThrow = -999;
         lastLife = p.statLife;
         lastRes = Resources(p);
         pendingReward = 0;
@@ -194,8 +229,10 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         (a0, a1, a2) = Exchange(p, 0, 0);
         decisionTick = 0;
         throwDone = false;
+        OptionStart(p);
         if (stop) return;
-        KernelFork.Rollout r = KernelFork.Run(s0, Policy, maxTicks, Observe);
+        KernelFork.Rollout r = KernelFork.Run(s, Policy, maxTicks, Observe);
+        pendingArch = null;
         if (stop) return;
         int done = reached || r.Died ? 1 : 2;
         double reward = pendingReward;
@@ -214,6 +251,8 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         string info = JsonSerializer.Serialize(new
         {
             end = why, ticks = r.Ticks, rows = bestFeet - startFeet, carpet, throws_tried = throwsTried, throws_made = throwsMade,
+            start_band = startBand, archive = archive.Count, depth = bestFeet - groundRow,
+            opts = OptionsMode ? Enumerable.Range(0, NOpt).Where(i => optCounts[i] > 0).ToDictionary(i => OptionNames[i], i => optCounts[i]) : null,
             hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), leaks = r.Leaks, ms = Math.Round(r.Ms),
             traj = trajHash.ToString("x"),
         });
@@ -226,7 +265,25 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     }
 
     /// <summary>The observation now and the reward since the last decision, sent; the reply is the next action.</summary>
+    private static readonly int TraceEpisodes = int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_TRACE"), out int te) ? te : 0;
+
     private (int, int, int) Exchange(Player p, double reward, int done)
+    {
+        (byte[] g, float[] v) = Observation(p);
+        (int, int, int) ex = OptionsMode ? (OptionExpert(p), 0, 0) : Expert(p);
+        Send(g, v, reward, done, ex, "");
+        (int, int, int) act = ReadAction(out _);
+        if (episodes <= TraceEpisodes)
+        {
+            var sticks = Main.projectile.Where(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite)
+                .Select(pr => $"({(pr.Center.X - p.Center.X) / 16f:0},{pr.Center.Y / 16f - Feet(p):0},{pr.timeLeft})");
+            int wall = WallSide(p, out int wd);
+            Console.WriteLine($"[BossPilot] trace e{episodes} d{decision} x{p.Center.X / 16f - colX:0.0} feet{Feet(p) - groundRow} floor+{FloorUnder(p) - Feet(p)} v({p.velocity.X:0.0},{p.velocity.Y:0.0}) life{p.statLife} plat{(OnPlatform(p) ? 1 : 0)} wall{wall}:{wd} anim{p.itemAnimation} sticks[{string.Join(" ", sticks)}] act{(OptionsMode ? OptionNames[act.Item1] : act.ToString())} ex{(OptionsMode ? OptionNames[ex.Item1] : ex.ToString())} r{reward:0.00}");
+        }
+        return act;
+    }
+
+    private (int, int, int) ExchangeUnused(Player p, double reward, int done)
     {
         (byte[] g, float[] v) = Observation(p);
         Send(g, v, reward, done, Expert(p), "");
@@ -235,7 +292,8 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     private void Policy(Player p, int t)
     {
-        Apply(p, t - decisionTick);
+        if (OptionsMode) OptionControl(p, t - decisionTick);
+        else Apply(p, t - decisionTick);
     }
 
     private long trajHash;
@@ -264,12 +322,25 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             (endGrid, endVec) = Observation(p);
             return true;
         }
-        if ((tick + 1 - decisionTick) < K) return true;
+        if (OptionsMode ? !OptionDone(p, tick + 1 - decisionTick) : (tick + 1 - decisionTick) < K) return true;
+        if (pendingArch != null && tick - pendingTick >= 480)
+        {
+            archive[pendingBand] = pendingArch;
+            pendingArch = null;
+        }
+        int band = (feet - groundRow) / 50;
+        if (pendingArch == null && band >= 1 && band != startBand && (!archive.ContainsKey(band) || archRng.NextDouble() < 0.05))
+        {
+            pendingArch = KernelFork.Take(new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
+            pendingBand = band;
+            pendingTick = tick;
+        }
         double reward = StepReward(p);
         decision++;
         (a0, a1, a2) = Exchange(p, reward, 0);
         decisionTick = tick + 1;
         throwDone = false;
+        OptionStart(p);
         return !stop;
     }
 
@@ -325,8 +396,12 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
                 if (p.itemAnimation > 0 || p.inventory[Kit.DynamiteSlot].stack <= 0) break;
                 if (p.inventory[Kit.DynamiteSlot].type != ItemID.Dynamite) RefillSticks(p);
                 p.selectedItem = Kit.DynamiteSlot;
-                float deg = a2 switch { 1 => 90f, 2 => 120f, 3 => 60f, 4 => 180f, 5 => 0f, _ => colC < p.Center.X ? 225f : 315f };
-                Common.FightContext.Aim(Common.Tactics.StickSim.AimPoint(p.Center, MathHelper.ToRadians(deg)));
+                if (a2 == 6) Common.FightContext.Aim(new Vector2(colC, ColumnFloor() * 16f));
+                else
+                {
+                    float deg = a2 switch { 1 => 90f, 2 => 120f, 3 => 60f, 4 => 180f, _ => 0f };
+                    Common.FightContext.Aim(Common.Tactics.StickSim.AimPoint(p.Center, MathHelper.ToRadians(deg)));
+                }
                 p.controlUseItem = true;
                 throwDone = true;
                 throwsMade++;
@@ -335,6 +410,14 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
                 if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) break;
                 p.selectedItem = Kit.PickSlot;
                 Navigator.Aim(PickTarget(p, a2 - 7));
+                p.controlUseItem = true;
+                break;
+            case 11:
+                if (Hostile(p, 40) is not NPC foe) break;
+                int ws = WeaponSlot(p);
+                if (ws < 0 || p.itemAnimation > 0 && p.selectedItem != ws) break;
+                p.selectedItem = ws;
+                Common.FightContext.Aim(foe.Center);
                 p.controlUseItem = true;
                 break;
             case 10:
@@ -346,6 +429,25 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
                 p.controlUseItem = true;
                 break;
         }
+    }
+
+    /// <summary>The bow in the campaign bag's slot (arrows in the ammo slots), else the first other weapon.</summary>
+    private static int WeaponSlot(Player p)
+    {
+        if (p.inventory[Kit.BowSlot] is { IsAir: false, damage: > 0 }) return Kit.BowSlot;
+        return Array.FindIndex(p.inventory, 0, 50, it => !it.IsAir && it.damage > 0 && it.pick == 0 && it.axe == 0 && it.type != ItemID.Dynamite
+            && it.type != ItemID.Bomb && it.type != ItemID.Grenade && it.ammo == 0 && !it.consumable);
+    }
+
+    private static NPC Hostile(Player p, float tiles) => Main.npc.Where(n => n.active && !n.friendly && n.damage > 0 && n.lifeMax > 5
+        && Vector2.DistanceSquared(n.Center, p.Center) < tiles * tiles * 256f).OrderBy(n => Vector2.DistanceSquared(n.Center, p.Center)).FirstOrDefault();
+
+    /// <summary>The column's floor: the first solid row under the ground row at the column's two tiles.</summary>
+    private int ColumnFloor()
+    {
+        for (int y = groundRow - 2; y < Main.maxTilesY - 5; y++)
+            if (WorldGen.SolidTile(colX, y) || WorldGen.SolidTile(colX + 1, y)) return y;
+        return Main.maxTilesY;
     }
 
     private static void RefillSticks(Player p)
@@ -397,6 +499,193 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             int free = Array.FindIndex(p.inventory, 10, 40, it => it.IsAir);
             if (free >= 0) (p.armor[worn], p.inventory[free]) = (p.inventory[free], p.armor[worn]);
         }
+    }
+
+    // ------------------------------------------------------------------ options (written skills the learner sequences)
+
+    private int optFeet0, optThrown = -1;
+    private bool optThrowDone;
+
+    private readonly int[] optCounts = new int[NOpt];
+
+    private void OptionStart(Player p)
+    {
+        if (OptionsMode) optCounts[a0]++;
+        optFeet0 = Feet(p);
+        optThrown = -1;
+        optThrowDone = false;
+    }
+
+    private static bool CarpetWorn(Player p) => p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
+
+    /// <summary>One stick thrown at `at` on the first free tick; the stick is then tracked until it goes off.</summary>
+    private void ThrowAt(Player p, Vector2 at)
+    {
+        if (optThrowDone || p.itemAnimation > 0) return;
+        if (p.inventory[Kit.DynamiteSlot].type != ItemID.Dynamite || p.inventory[Kit.DynamiteSlot].stack <= 0) RefillSticks(p);
+        if (p.inventory[Kit.DynamiteSlot].type != ItemID.Dynamite || p.inventory[Kit.DynamiteSlot].stack <= 0) { optThrowDone = true; return; }
+        p.selectedItem = Kit.DynamiteSlot;
+        Common.FightContext.Aim(at);
+        p.controlUseItem = true;
+        optThrowDone = true;
+        throwsTried++;
+        throwsMade++;
+    }
+
+    /// <summary>The nearest row a blast may come from under the feet: an own live stick within 9 tiles sideways, else the floor.</summary>
+    private static int DangerRow(Player p)
+    {
+        int feet = Feet(p), row = FloorUnder(p);
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && pr.Center.Y / 16f > feet - 2
+                && Math.Abs(pr.Center.X - p.Center.X) < 9 * 16)
+                row = Math.Min(row, (int)(pr.Center.Y / 16f));
+        return row;
+    }
+
+    private static bool PlacePlatform(Player p)
+    {
+        if (p.itemAnimation > 0 || PerchTile(p) is not Point pt) return false;
+        int slot = Array.FindIndex(p.inventory, 0, 58, it => it.createTile == TileID.Platforms && it.stack > 0);
+        if (slot < 0) return false;
+        p.selectedItem = slot;
+        Navigator.Aim(pt);
+        p.controlUseItem = true;
+        return true;
+    }
+
+    /// <summary>Up: the jump, then fresh presses for both bottle jumps, toward the nearer wall, and a platform under the feet
+    /// once falling past the apex (the carpet holds when no platform can go in).</summary>
+    private static void Climb(Player p, int j)
+    {
+        int wall = WallSide(p, out int wd);
+        if (wd > 0 && wall != 0) { p.controlLeft = wall < 0; p.controlRight = wall > 0; }
+        p.controlJump = j % 16 < 12;
+        if (p.velocity.Y > 0.5f && !PlacePlatform(p) && CarpetWorn(p)) p.controlJump = true;
+    }
+
+    private void OptionControl(Player p, int j)
+    {
+        bool stuck = p.velocity.Y == 0f && Math.Abs(p.velocity.X) < 0.5f && j > 5;
+        Vector2 feetAt = new(p.Center.X, p.Bottom.Y + 8f);
+        switch (a0)
+        {
+            case 0:
+                if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) break;
+                p.selectedItem = Kit.PickSlot;
+                Navigator.Aim(PickTarget(p, 0));
+                p.controlUseItem = true;
+                break;
+            case 1:
+                if (!optThrowDone) { ThrowAt(p, feetAt); break; }
+                Climb(p, j);
+                break;
+            case 2:
+            case 3:
+                if (!optThrowDone) { ThrowAt(p, feetAt); break; }
+                p.controlLeft = a0 == 2;
+                p.controlRight = a0 == 3;
+                if (stuck) p.controlJump = j % 20 < 10;
+                break;
+            case 4:
+                ThrowAt(p, new Vector2(p.Center.X, p.Center.Y + 240f));
+                break;
+            case 5:
+            case 6:
+            case 7:
+            {
+                int g = a0 == 5 ? 8 : a0 == 6 ? 12 : 16;
+                int wall = WallSide(p, out int wd);
+                if (wd > 0 && wall != 0) { p.controlLeft = wall < 0; p.controlRight = wall > 0; }
+                if (j < 15) { p.controlDown = true; break; }
+                if (p.velocity.Y > 0f && DangerRow(p) - Feet(p) <= g && !PlacePlatform(p) && CarpetWorn(p)) p.controlJump = true;
+                break;
+            }
+            case 8:
+            case 9:
+                p.controlLeft = a0 == 8;
+                p.controlRight = a0 == 9;
+                if (stuck) p.controlJump = j % 20 < 10;
+                break;
+            case 10:
+            {
+                float dx = colX * 16f + 16f - p.Center.X;
+                if (Math.Abs(dx) > 6f) { p.controlLeft = dx < 0; p.controlRight = dx > 0; }
+                if (stuck) p.controlJump = j % 20 < 10;
+                break;
+            }
+            case 12:
+            {
+                if (Hostile(p, 40) is not NPC foe) break;
+                int ws = WeaponSlot(p);
+                if (ws < 0 || p.itemAnimation > 0 && p.selectedItem != ws) break;
+                p.selectedItem = ws;
+                Common.FightContext.Aim(foe.Center);
+                p.controlUseItem = true;
+                break;
+            }
+            case 13:
+                p.controlJump = true;
+                break;
+            case 14:
+                Climb(p, j);
+                break;
+        }
+        if (optThrowDone && optThrown < 0 && j > 0)
+            for (int i = Main.maxProjectiles - 1; i >= 0; i--)
+                if (Main.projectile[i] is { active: true, type: ProjectileID.Dynamite } pr && pr.owner == p.whoAmI && pr.timeLeft > 285) { optThrown = i; break; }
+    }
+
+    /// <summary>Whether the option in progress has ended after `j` ticks.</summary>
+    private bool OptionDone(Player p, int j)
+    {
+        bool grounded = p.velocity.Y == 0f;
+        switch (a0)
+        {
+            case 0: return j >= 60 || j > 10 && grounded && Feet(p) > optFeet0;
+            case 1:
+            case 14: return j > 20 && OnPlatform(p) || j >= 180 || j > 40 && grounded;
+            case 2:
+            case 3: return optThrown >= 0 && !Main.projectile[optThrown].active || j >= 330 || j > 40 && optThrown < 0;
+            case 4: return j >= 45;
+            case 5:
+            case 6:
+            case 7: return j > 15 && grounded || j >= 240;
+            case 8:
+            case 9: return WallSide(p, out int wd) == (a0 == 8 ? -1 : 1) && wd == 0 || j >= 90;
+            case 10: return Math.Abs(colX * 16f + 16f - p.Center.X) < 8f || j >= 120;
+            default: return j >= 30;
+        }
+    }
+
+    /// <summary>The expert at the option level (a warm start and a baseline).</summary>
+    private int OptionExpert(Player p)
+    {
+        int feet = Feet(p), floor = FloorUnder(p), live = 0;
+        bool near = false;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite)
+            {
+                live++;
+                float rows = pr.Center.Y / 16f - feet;
+                if (Math.Abs(pr.Center.X - p.Center.X) < 9 * 16 && rows > -5 && rows < 10) near = true;
+            }
+        bool grounded = p.velocity.Y == 0f;
+        int wall = WallSide(p, out int wd);
+        if (Hostile(p, 12) is not null && WeaponSlot(p) >= 0 && !near) return 12;
+        if (near) return wall != 0 && wd <= 1 ? 14 : wall < 0 ? 9 : 8;
+        if (!grounded) return 6;
+        int above = floor - feet;
+        if (above >= 10)
+        {
+            if (above > 18 && OnPlatform(p)) return 6;
+            return live < 5 ? 4 : 11;
+        }
+        if (live > 0) return 11;
+        if (feet <= groundRow + 2 && Math.Abs(colX * 16f + 16f - p.Center.X) > 24f) return 10;
+        if (wall != 0 && wd > 0 && wd <= 8) return wall < 0 ? 8 : 9;
+        if (wall != 0 && wd == 0) return 1;
+        return p.Center.X < colX * 16f + 16f ? 2 : 3;
     }
 
     // ------------------------------------------------------------------ observation
@@ -475,26 +764,90 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     // ------------------------------------------------------------------ the scripted expert (warm start)
 
-    /// <summary>Rain with the pickaxe as fallback: the feet 12 rows over the danger row (the nearest own live stick below,
-    /// else the floor), a stick straight down when that far, braking on the carpet (Jump held) or a platform, climbing when
-    /// closer, the pickaxe when on a floor with no stick below.</summary>
+    private int exLastThrow = -999, exPhase;
+
+    /// <summary>
+    /// The scripted expert (a warm start for the learner, and a baseline): a wall ladder kept outside the blast envelope
+    /// measured on the kernel (hurt within 8 tiles sideways and feet -4..+8 rows over a stick, 10-12 when falling).
+    /// The pilot hugs the nearer wall (a platform needs a solid tile beside it; a blasted crater is ~15 wide, so its
+    /// middle has none). On a platform 10+ rows over the floor: a stick down every 45 ticks while fewer than 6 are live;
+    /// once the floor is 16+ rows down, through the platform, falling along the wall, and a new platform 12 rows over the
+    /// floor. On a floor with nothing live: a stick down, then up (the jump, both bottle jumps) and a platform at the wall
+    /// past the apex; with no wall in reach (the surface), away 10+ tiles sideways until it has gone off. A live stick
+    /// within 9 tiles sideways and less than 10 rows under the feet: up and a platform, or away sideways. Hostiles
+    /// within 12 tiles: the weapon.
+    /// </summary>
     private (int, int, int) Expert(Player p)
     {
-        int feet = Feet(p), floor = FloorUnder(p), danger = floor;
-        bool stickBelow = false;
+        int feet = Feet(p), floor = FloorUnder(p), live = 0;
+        Projectile near = null;
         foreach (Projectile pr in Main.projectile)
-            if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && pr.Center.Y / 16f > feet)
+            if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite)
             {
-                danger = Math.Min(danger, (int)(pr.Center.Y / 16f));
-                stickBelow = true;
+                live++;
+                float rows = pr.Center.Y / 16f - feet;
+                if (Math.Abs(pr.Center.X - p.Center.X) < 9 * 16 && rows > -5 && rows < 10 && (near == null || pr.timeLeft < near.timeLeft)) near = pr;
             }
-        int above = danger - feet;
-        bool grounded = p.velocity.Y == 0f;
-        bool carpet = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
-        if (grounded && !stickBelow && above <= 1) return (3, 0, 7);
-        if (above < 12) return (3, grounded ? 2 : 1, 0);
-        if (above > 16) return (3, 0, p.itemAnimation == 0 ? 1 : 0);
-        return (3, carpet ? 1 : 0, p.itemAnimation == 0 ? 1 : carpet ? 0 : 10);
+        bool grounded = p.velocity.Y == 0f, onPlat = OnPlatform(p);
+        bool canThrow = p.itemAnimation == 0 && decision - exLastThrow >= 45 / K && live < 6;
+        int wall = WallSide(p, out int wallDist);
+        int toWall = wallDist == 0 ? 1 : wall < 0 ? 0 : wall > 0 ? 2 : 1;
+        bool stuck = grounded && Math.Abs(p.velocity.X) < 0.5f;
+        float colC = colX * 16f + 16f;
+        if (Hostile(p, 12) is not null && WeaponSlot(p) >= 0 && near == null) return (1, 0, 11);
+        if (near != null)
+        {
+            // A blast is coming within reach: up the wall and a platform when one is beside, else away sideways.
+            if (wall != 0 && wallDist <= 1) return (toWall, 2, !grounded && p.velocity.Y > 0.5f ? 10 : 0);
+            int away = near.Center.X < p.Center.X ? 2 : 0;
+            return (away, stuck ? 2 : 0, 0);
+        }
+        int above = floor - feet;
+        if (grounded)
+        {
+            if (above >= 10)
+            {
+                // On a platform (or a ledge) high over the floor: sticks down, then down through it once the floor has gone.
+                if (above > 16 && onPlat) return (toWall, 3, 0);
+                if (canThrow) { exLastThrow = decision; return (1, 0, 1); }
+                return (1, 0, 0);
+            }
+            if (live > 0) return (toWall, 0, 0);
+            // Nothing live, on a floor: back to the column on the surface, then to its wall, then a stick at the feet.
+            if (feet <= groundRow + 2 && Math.Abs(colC - p.Center.X) > 24f) return (3, stuck ? 2 : 0, 0);
+            if (wall != 0 && wallDist > 0 && wallDist <= 8) return (toWall, stuck ? 2 : 0, 0);
+            if (canThrow) { exLastThrow = decision; return (1, 0, 1); }
+            return (1, 0, 0);
+        }
+        // Falling: along the wall, a platform 12 rows over the floor.
+        if (p.velocity.Y > 0f && above <= 13) return (toWall, 0, 10);
+        return (toWall, 0, 0);
+    }
+
+    /// <summary>The nearer wall beside the pilot's body rows within 10 tiles: -1 left, 1 right, 0 none; `dist` in tiles.</summary>
+    private static int WallSide(Player p, out int dist)
+    {
+        int y0 = (int)(p.position.Y / 16f), y1 = (int)((p.Bottom.Y - 1) / 16f);
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int d = 1; d <= 10; d++)
+        {
+            for (int y = y0; y <= y1; y++)
+            {
+                if (WorldGen.SolidTile(x0 - d, y)) { dist = d - 1; return -1; }
+                if (WorldGen.SolidTile(x1 + d, y)) { dist = d - 1; return 1; }
+            }
+        }
+        dist = 99;
+        return 0;
+    }
+
+    private static bool OnPlatform(Player p)
+    {
+        if (p.velocity.Y != 0f) return false;
+        int y = (int)(p.Bottom.Y / 16f), x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int x = x0; x <= x1; x++)
+            if (Main.tile[x, y] is { HasTile: true, TileType: TileID.Platforms }) return true;
+        return false;
     }
 
     private static int FloorUnder(Player p)

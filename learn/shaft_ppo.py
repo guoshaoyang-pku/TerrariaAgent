@@ -34,7 +34,8 @@ MSG_HELLO, MSG_STEP, MSG_ACTION = 1, 2, 3
 class Spec:
     def __init__(self, hello):
         self.gw, self.gh, self.nvec = hello["grid_w"], hello["grid_h"], hello["nvec"]
-        self.heads = [hello["nmove"], hello["nvert"], hello["nuse"]]
+        self.heads = hello.get("heads") or [hello["nmove"], hello["nvert"], hello["nuse"]]
+        self.options = hello.get("options")
 
 
 def recv_exact(sock, n):
@@ -76,7 +77,8 @@ class Env:
         return ("step", (ep, dec, rew, done, grid, vec, expert, info))
 
     def reply(self, action, flags=0, wants=(0, 0, 0, 0)):
-        self.sock.sendall(struct.pack("<iiiii4f", MSG_ACTION, *[int(a) for a in action], flags, *wants))
+        act = [int(x) for x in action] + [0, 0, 0]
+        self.sock.sendall(struct.pack("<iiiii4f", MSG_ACTION, *act[:3], flags, *wants))
 
 
 class Net(nn.Module):
@@ -135,6 +137,10 @@ class Stats:
     def summary(self):
         if not self.ep:
             return {}
+
+        allep = self.ep
+        arch = [e for e in allep if e.get("start_band", 0) > 0]
+        self.ep = [e for e in allep if e.get("start_band", 0) == 0] or allep[:0]
         ends = defaultdict(int)
         for e in self.ep:
             ends[e["end"]] += 1
@@ -150,9 +156,16 @@ class Stats:
                "ride_s_best": round(min(hell), 1) if hell else None,
                "rows_median": float(np.median(rows)), "reward_mean": round(float(np.mean([e["reward"] for e in self.ep])), 2),
                "throws_made_mean": round(float(np.mean([e["throws_made"] for e in self.ep])), 1),
+               "opts": dict(sorted(sum((__import__("collections").Counter(e.get("opts") or {}) for e in self.ep), __import__("collections").Counter()).items(), key=lambda kv: -kv[1])[:8]),
                "carpet_share": round(float(np.mean([1.0 if e.get("carpet") else 0.0 for e in self.ep])), 2),
                "leaks": int(sum(e.get("leaks", 0) for e in self.ep)),
-               "death_causes": dict(sorted(causes.items(), key=lambda kv: -kv[1])[:5])}
+               "death_causes": dict(sorted(causes.items(), key=lambda kv: -kv[1])[:5])} if self.ep else {}
+        if arch:
+            out["archive_starts"] = {"episodes": len(arch), "hell": sum(1 for e in arch if e["end"] == "hell"),
+                                     "died": sum(1 for e in arch if e["end"] == "died"),
+                                     "depth_median": float(np.median([e["depth"] for e in arch])),
+                                     "bands": int(max(e.get("archive", 0) for e in arch))}
+        out["deepest"] = int(max([e.get("depth", 0) for e in allep] or [0]))
         self.ep = []
         return out
 
@@ -176,6 +189,7 @@ def main():
     ap.add_argument("--bc-label", default="expert", choices=["expert", "pick"],
                     help="kickstart target: the env's scripted expert, or the pickaxe below while steering to the column")
     ap.add_argument("--carpet", type=float, default=0.5, help="share of episodes with the carpet worn")
+    ap.add_argument("--archive", type=float, default=0.5, help="share of training episodes started from a found mid-shaft state")
     ap.add_argument("--wants", default="0,0,0,0", help="reward weights: ore, gems, Life Crystals, gold")
     ap.add_argument("--updates", type=int, default=100000)
     ap.add_argument("--threads", type=int, default=32)
@@ -206,6 +220,8 @@ def main():
 
     def flags_next():
         f = 2 if rng.random() < a.carpet else 0
+        if not evaluating and rng.random() < a.archive:
+            f |= 4
         return f
 
     def build(hello):
@@ -283,13 +299,13 @@ def main():
             grids = [e.pending[0] for e in ready]
             vecs = [e.pending[1] for e in ready]
             if a.expert:
-                acts = np.array([e.pending[2] for e in ready])
+                acts = np.array([e.pending[2][:len(spec.heads)] for e in ready])
                 _, _, vals = sample(net, grids, vecs)
                 logp = np.zeros(len(ready))
             else:
                 acts, logp, vals = sample(net, grids, vecs, greedy=bool(a.eval))
             for e, act, lp, val in zip(ready, acts, logp, vals):
-                e.last = (e.pending[0], e.pending[1], act, lp, val, np.array(e.pending[2]))
+                e.last = (e.pending[0], e.pending[1], act, lp, val, np.array(e.pending[2][:len(spec.heads)]))
                 e.pending = None
                 e.reply(act, 0, wants)
 
