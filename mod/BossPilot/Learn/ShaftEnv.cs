@@ -182,6 +182,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         w.Write(expert.Item1);
         w.Write(expert.Item2);
         w.Write(expert.Item3);
+        w.Write(sendMask);
         byte[] b = Encoding.UTF8.GetBytes(info ?? "");
         w.Write(b.Length);
         w.Write(b);
@@ -207,6 +208,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     private int nextFlags;
     private string costs = "";
+    private int sendMask = -1;
     private bool shieldOn, dayStart, mpcOn;
     private int lastExecuted, lastShield, shieldRejects, shieldChecks;
     private double shieldMs;
@@ -296,6 +298,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             Console.WriteLine($"[BossPilot] learn_shaft: episode {episodes} {info}");
         byte[] grid = endGrid ?? new byte[GridW * GridH];
         float[] vec = endVec ?? new float[NVec];
+        sendMask = -1;
         Send(grid, vec, reward, done, (0, lastExecuted, lastShield), info);
         ReadAction(out nextFlags);
     }
@@ -306,7 +309,10 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     private (int, int, int) Exchange(Player p, double reward, int done)
     {
         (byte[] g, float[] v) = Observation(p);
-        (int, int, int) ex = OptionsMode ? (OptionExpert(p), lastExecuted, lastShield) : Expert(p);
+        sendMask = OptionsMode ? OptionMask(p) : -1;
+        int exo = OptionsMode ? OptionExpert(p) : 0;
+        if (OptionsMode && (sendMask >> exo & 1) == 0) exo = 11;
+        (int, int, int) ex = OptionsMode ? (exo, lastExecuted, lastShield) : Expert(p);
         Send(g, v, reward, done, ex, "");
         (int, int, int) act = ReadAction(out _);
         if (episodes <= TraceEpisodes)
@@ -786,8 +792,12 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     /// random, so options the policy has stopped proposing are still tried on the kernel.</summary>
     private int[] Candidates(Player p)
     {
-        if (!mpcOn) return [a0, a1, a2];
-        return [a0, a1, a2, OptionExpert(p), archRng.Next(NOpt)];
+        int mask = OptionMask(p);
+        int[] valid = Enumerable.Range(0, NOpt).Where(o => (mask >> o & 1) != 0).ToArray();
+        int ex = OptionExpert(p);
+        var c = new List<int> { a0, a1, a2 };
+        if (mpcOn) { c.Add(ex); c.Add(valid[archRng.Next(valid.Length)]); }
+        return c.Where(o => (mask >> o & 1) != 0).DefaultIfEmpty(11).ToArray();
     }
 
     /// <summary>The learner's values of some observations (one round trip to the trainer).</summary>
@@ -869,6 +879,36 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     }
 
     /// <summary>The expert at the option level (a warm start and a baseline).</summary>
+    /// <summary>The options that make sense now (bit o set): a fight needs a foe, a throw from height a floor 10+ rows down,
+    /// a drop a platform (or the air), a wall walk a wall not already reached... Waiting always does.</summary>
+    private int OptionMask(Player p)
+    {
+        bool grounded = p.velocity.Y == 0f, onPlat = OnPlatform(p);
+        bool sticks = p.inventory.Take(58).Any(i => i.type == ItemID.Dynamite && i.stack > 0);
+        int gap = FloorUnder(p) - Feet(p);
+        int wall = WallSide(p, out int wd);
+        NPC foe = Hostile(p, 25);
+        int m = 1 << 11;
+        void On(int o, bool ok) { if (ok) m |= 1 << o; }
+        On(0, grounded && !onPlat && gap <= 1);
+        On(1, grounded && sticks && wall != 0 && wd <= 2);
+        On(2, grounded && sticks);
+        On(3, grounded && sticks);
+        On(4, sticks && gap >= 10);
+        On(5, onPlat || !grounded);
+        On(6, onPlat || !grounded);
+        On(7, onPlat || !grounded);
+        On(8, !(wall < 0 && wd == 0));
+        On(9, !(wall > 0 && wd == 0));
+        On(10, Math.Abs(colX * 16f + 16f - p.Center.X) > 16f);
+        On(12, foe != null && WeaponSlot(p) >= 0);
+        On(13, CarpetWorn(p));
+        On(14, wall != 0 && wd <= 3);
+        On(15, foe != null && Vector2.Distance(foe.Center, p.Center) >= 96f && p.inventory.Take(58).Any(i => i.type == ItemID.Grenade && i.stack > 0));
+        On(16, grounded && sticks && gap >= 10);
+        return m;
+    }
+
     private int OptionExpert(Player p)
     {
         int feet = Feet(p), floor = FloorUnder(p), live = 0;

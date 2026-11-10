@@ -80,9 +80,10 @@ class Env:
         grid = np.frombuffer(recv_exact(self.sock, spec.gw * spec.gh), dtype=np.uint8).copy()
         vec = np.frombuffer(recv_exact(self.sock, 4 * spec.nvec), dtype="<f4").copy()
         expert = struct.unpack("<iii", recv_exact(self.sock, 12))
+        mask = struct.unpack("<i", recv_exact(self.sock, 4))[0]
         n = struct.unpack("<i", recv_exact(self.sock, 4))[0]
         info = json.loads(recv_exact(self.sock, n)) if n else None
-        return ("step", (ep, dec, rew, done, grid, vec, expert, info))
+        return ("step", (ep, dec, rew, done, grid, vec, expert, info, mask))
 
     def reply(self, action, flags=0, wants=(0, 0, 0, 0)):
         act = [int(x) for x in action] + [0, 0, 0]
@@ -116,6 +117,13 @@ class Net(nn.Module):
         return [head(h) for head in self.pi], self.v(h).squeeze(-1)
 
 
+def mask_bits(masks, n):
+    """Option masks (int bitmasks from the env, -1 = all) as a bool tensor [B, n]."""
+    m = torch.tensor([[(mk >> o) & 1 for o in range(n)] for mk in masks], dtype=torch.bool)
+    m[m.sum(1) == 0] = True
+    return m
+
+
 def sample(net, grids, vecs, greedy=False):
     with torch.inference_mode():
         logits, v = net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))
@@ -129,11 +137,14 @@ def sample(net, grids, vecs, greedy=False):
         return torch.stack(acts, 1).numpy(), logp.numpy(), v.numpy()
 
 
-def sample_topk(net, grids, vecs, k=3):
+def sample_topk(net, grids, vecs, k=3, masks=None):
     """Options with the MPC shield: k distinct options per request (Gumbel top-k of the policy), with their log-probs."""
     with torch.inference_mode():
         logits, v = net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))
-        ls = torch.log_softmax(logits[0], -1)
+        lg = logits[0]
+        if masks is not None:
+            lg = lg.masked_fill(~mask_bits(masks, lg.shape[1]), -1e9)
+        ls = torch.log_softmax(lg, -1)
         g = ls - torch.log(-torch.log(torch.rand_like(ls).clamp_(1e-9, 1.0)))
         top = g.topk(min(k, ls.shape[1]), dim=1).indices
         return top.numpy(), ls.gather(1, top).numpy(), v.numpy(), ls.numpy()
@@ -216,7 +227,7 @@ def main():
     ap.add_argument("--bc-updates", type=int, default=40)
     ap.add_argument("--bc-label", default="expert", choices=["expert", "pick"],
                     help="kickstart target: the env's scripted expert, or the pickaxe below while steering to the column")
-    ap.add_argument("--carpet", type=float, default=0.5, help="share of episodes with the carpet worn")
+    ap.add_argument("--carpet", type=float, default=0.0, help="share of episodes with the carpet worn")
     ap.add_argument("--day", type=float, default=0.5, help="share of training surface starts moved to daytime (hostiles cleared)")
     ap.add_argument("--archive", type=float, default=0.5, help="share of training episodes started from a found mid-shaft state")
     ap.add_argument("--wants", default="0,0,0,0", help="reward weights: ore, gems, Life Crystals, gold")
@@ -312,20 +323,20 @@ def main():
                 print(f"env {e.addr}: {json.dumps(msg)}", flush=True)
                 e.reply((1, 0, 0), flags_next(), wants)
                 continue
-            ep, dec, rew, done, grid, vec, expert, info = msg
+            ep, dec, rew, done, grid, vec, expert, info, mask = msg
             if e.last is not None and e.cands is not None:
                 # The shield executed one of the candidates: that one is the transition's action.
-                g0, v0, act, lp, val, ex0 = e.last
+                g0, v0, act, lp, val, ex0, mk0 = e.last
                 # The executed option may be one the MPC added (the expert's, a random one): its log-prob from the full row.
                 ex_opt = int(expert[1])
-                e.last = (g0, v0, np.array([ex_opt]), float(e.cands[2][ex_opt]), val, ex0)
+                e.last = (g0, v0, np.array([ex_opt]), float(e.cands[2][ex_opt]), val, ex0, mk0 | (1 << ex_opt) if mk0 != -1 else -1)
                 e.cands = None
             if e.last is not None:
-                g0, v0, act, lp, val, ex0 = e.last
+                g0, v0, act, lp, val, ex0, mk0 = e.last
                 boot = 0.0
                 if done == 2:
                     boot = float(values(net, [grid], [vec])[0])
-                e.steps.append((g0, v0, act, lp, val, ex0, rew, done, boot))
+                e.steps.append((g0, v0, act, lp, val, ex0, rew, done, boot, mk0))
                 total_steps += 1
                 e.episode_reward += rew
                 e.last = None
@@ -340,7 +351,7 @@ def main():
                 else:
                     e.reply((1, 0, 0), flags_next(), wants)
                 continue
-            e.pending = (grid, vec, expert)
+            e.pending = (grid, vec, expert, mask)
             if first_pending is None:
                 first_pending = time.time()
 
@@ -362,10 +373,11 @@ def main():
                     tlp = np.zeros((len(ready), 3))
                     lsall = np.zeros((len(ready), spec.heads[0]))
             elif shield:
-                tops, tlp, vals, lsall = sample_topk(net, grids, vecs)
+                tops, tlp, vals, lsall = sample_topk(net, grids, vecs, masks=[e.pending[3] for e in ready])
                 if a.eval:
                     with torch.inference_mode():
                         lg = net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))[0][0]
+                        lg = lg.masked_fill(~mask_bits([e.pending[3] for e in ready], lg.shape[1]), -1e9)
                         order = lg.argsort(dim=1, descending=True)[:, :3].numpy()
                     tops = order
                 acts, logp = tops[:, :1], tlp[:, 0]
@@ -373,7 +385,7 @@ def main():
                 acts, logp, vals = sample(net, grids, vecs, greedy=bool(a.eval))
                 tops = tlp = None
             for i, (e, act, lp, val) in enumerate(zip(ready, acts, logp, vals)):
-                e.last = (e.pending[0], e.pending[1], act, lp, val, np.array(e.pending[2][:len(spec.heads)]))
+                e.last = (e.pending[0], e.pending[1], act, lp, val, np.array(e.pending[2][:len(spec.heads)]), e.pending[3])
                 e.pending = None
                 if shield:
                     e.cands = (tops[i], tlp[i], lsall[i])
@@ -403,7 +415,7 @@ def main():
             seq = e.steps
             adv = np.zeros(len(seq), dtype=np.float32)
             for i in range(len(seq) - 1, -1, -1):
-                g0, v0, act, lp, val, ex0, rew, done, boot = seq[i]
+                g0, v0, act, lp, val, ex0, rew, done, boot, mk0 = seq[i]
                 if done == 1:
                     nv, gae = 0.0, 0.0
                 elif done == 2:
@@ -413,7 +425,7 @@ def main():
                 adv[i] = gae
                 nv = val
             for i, st in enumerate(seq):
-                batch.append((st[0], st[1], st[2], st[3], st[4], st[5], adv[i], adv[i] + st[4]))
+                batch.append((st[0], st[1], st[2], st[3], st[4], st[5], adv[i], adv[i] + st[4], st[9]))
             e.steps = []
         total_steps = 0
         if not batch:
@@ -427,6 +439,7 @@ def main():
             EX = torch.tensor([[3, 0, 7]], dtype=torch.int64).expand(len(batch), 3).clone()
         ADV = torch.tensor([b[6] for b in batch], dtype=torch.float32)
         RET = torch.tensor([b[7] for b in batch], dtype=torch.float32)
+        MK = mask_bits([b[8] for b in batch], spec.heads[0]) if len(spec.heads) == 1 else None
         ADV = (ADV - ADV.mean()) / (ADV.std() + 1e-8)
         bc = a.bc * max(0.0, 1.0 - update / max(1, a.bc_updates))
         n = len(batch)
@@ -440,6 +453,8 @@ def main():
                 newlp = torch.zeros(len(mb))
                 ent = torch.zeros(len(mb))
                 bcl = torch.zeros(())
+                if MK is not None:
+                    logits = [logits[0].masked_fill(~MK[mb], -1e9)]
                 for h, lg in enumerate(logits):
                     d = torch.distributions.Categorical(logits=lg)
                     newlp = newlp + d.log_prob(A[mb, h])
