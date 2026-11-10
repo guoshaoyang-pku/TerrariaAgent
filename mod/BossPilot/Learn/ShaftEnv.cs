@@ -99,6 +99,11 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     private void Serve()
     {
+        if (Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ORACLE") is string ob && ob.Length > 0)
+        {
+            Oracle(int.TryParse(ob, out int beam) && beam > 0 ? beam : 8);
+            return;
+        }
         string addr = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ADDR");
         if (string.IsNullOrEmpty(addr))
         {
@@ -249,6 +254,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         bool carpet = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
         trajHash = 17;
         Array.Clear(optCounts);
+        Array.Clear(ladVarCounts);
         shieldChecks = shieldRejects = 0;
         shieldMs = 0;
         episodes++;
@@ -293,7 +299,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             start_band = startBand, archive = archive.Count, depth = bestFeet - groundRow, day_start = dayStart,
             opts = OptionsMode ? Enumerable.Range(0, NOpt).Where(i => optCounts[i] > 0).ToDictionary(i => OptionNames[i], i => optCounts[i]) : null,
             hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), leaks = r.Leaks, ms = Math.Round(r.Ms),
-            traj = trajHash.ToString("x"), shield_checks = shieldChecks, shield_rejects = shieldRejects, shield_ms = Math.Round(shieldMs),
+            traj = trajHash.ToString("x"), lad_vars = ladVarCounts.ToArray(), shield_checks = shieldChecks, shield_rejects = shieldRejects, shield_ms = Math.Round(shieldMs),
         });
         if (episodes <= 3 || episodes % 50 == 0)
             Console.WriteLine($"[BossPilot] learn_shaft: episode {episodes} {info}");
@@ -573,6 +579,8 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     private void OptionStart(Player p)
     {
         if (OptionsMode) optCounts[a0]++;
+        ladVar = nextLadVar >= 0 ? nextLadVar : 1;
+        nextLadVar = -1;
         optFeet0 = Feet(p);
         optThrown = -1;
         optThrowDone = false;
@@ -726,11 +734,20 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         int chosen = cands[0], rank = 3, bestHurt = int.MaxValue;
         int feet0 = Feet(p), life0 = p.statLife, gap0 = Gap(p);
         var seen = new HashSet<int>();
-        var evals = new List<(int Cand, int Rank, bool Safe, double R, int Ticks, byte[] G, float[] V)>();
+        var evals = new List<(int Cand, int Var, int Rank, bool Safe, double R, int Ticks, byte[] G, float[] V)>();
+        // The ladder cycle's parameters (the throw's sideways offset from the wall, the floor gap before dropping) are
+        // searched here: each variant is its own rollout.
+        var trials = new List<(int C, int Var, int Rank)>();
         for (int i = 0; i < cands.Length; i++)
         {
-            int c = cands[i];
-            if (!seen.Add(c)) continue;
+            if (!seen.Add(cands[i])) continue;
+            if (cands[i] == 16) for (int v = 0; v < LadVariants; v++) trials.Add((16, v, i));
+            else trials.Add((cands[i], 0, i));
+        }
+        int chosenVar = 0, sVar = ladVar;
+        foreach ((int c, int variant, int i) in trials)
+        {
+            ladVar = variant;
             a0 = c;
             optFeet0 = feet0;
             optThrown = -1;
@@ -760,15 +777,16 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             });
             int hurt = r.Died ? 100000 : r.Hurt;
             if (r.Died) rr = -10;
-            evals.Add((c, i, hurt == 0, rr, ticks, eg, ev));
+            evals.Add((c, variant, i, hurt == 0, rr, ticks, eg, ev));
             if (hurt == 0 && !mpcOn)
             {
                 chosen = c;
+                chosenVar = variant;
                 rank = i;
                 break;
             }
             if (hurt > 0) shieldRejects++;
-            if (hurt < bestHurt && rank == 3) { bestHurt = hurt; chosen = c; }
+            if (hurt < bestHurt && rank == 3) { bestHurt = hurt; chosen = c; chosenVar = variant; }
         }
         if (mpcOn && evals.Any(e => e.Safe))
         {
@@ -779,10 +797,13 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             for (int i = 0; i < safe.Count; i++)
             {
                 double q = safe[i].R + Math.Pow(0.99, safe[i].Ticks / 40.0) * vals[i];
-                if (q > best) { best = q; chosen = safe[i].Cand; rank = safe[i].Rank; }
+                if (q > best) { best = q; chosen = safe[i].Cand; chosenVar = safe[i].Var; rank = safe[i].Rank; }
             }
         }
         (a0, optFeet0, optThrown, optThrowDone, throwsTried, throwsMade) = (sa0, sFeet0, sThrown, sDone, sTried, sMade);
+        ladVar = sVar;
+        nextLadVar = chosen == 16 ? chosenVar : -1;
+        if (chosen == 16) ladVarCounts[chosenVar]++;
         lastExecuted = chosen;
         lastShield = rank;
         shieldMs += sw.Elapsed.TotalMilliseconds;
@@ -822,6 +843,14 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     private int ladLastThrow = -999;
 
+    /// <summary>The ladder cycle's variants: the throw aimed `LadOffset` tiles away from the wall the pilot hugs (so the
+    /// blast leaves that wall standing for the next platform), and down through the platform once the floor is
+    /// `LadDrop` rows down. The shield's search picks one per use; without it the default (3 tiles, 18 rows).</summary>
+    private static readonly int[] LadOffset = [0, 3, 6], LadDrop = [14, 20];
+    private const int LadVariants = 6;
+    private int ladVar = 1, nextLadVar = -1;
+    private readonly int[] ladVarCounts = new int[LadVariants];
+
     private static bool LiveStickNear(Player p) => Main.projectile.Any(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite
         && Math.Abs(pr.Center.X - p.Center.X) < 9 * 16 && pr.Center.Y / 16f - Feet(p) is > -5 and < 12);
 
@@ -835,16 +864,18 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if (j == 0) ladLastThrow = -999;
         int feet = Feet(p), gap = FloorUnder(p) - feet;
         int wall = WallSide(p, out int wd);
+        int off = LadOffset[ladVar % 3], drop = LadDrop[ladVar / 3];
         if (wd > 0 && wall != 0) { p.controlLeft = wall < 0; p.controlRight = wall > 0; }
         bool grounded = p.velocity.Y == 0f;
         int live = Main.projectile.Count(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite);
         if (grounded)
         {
-            if (gap > 18 && OnPlatform(p) && !LiveStickNear(p)) { p.controlDown = true; return; }
+            if (gap > drop && OnPlatform(p) && !LiveStickNear(p)) { p.controlDown = true; return; }
             if (gap >= 10 && live < 5 && j - ladLastThrow >= 45 && p.itemAnimation == 0)
             {
                 optThrowDone = false;
-                ThrowAt(p, new Vector2(p.Center.X, p.Center.Y + 240f));
+                int away = wall < 0 ? 1 : wall > 0 ? -1 : 0;
+                ThrowAt(p, new Vector2(p.Center.X + away * off * 16f, p.Center.Y + 240f));
                 ladLastThrow = j;
             }
             return;
@@ -938,6 +969,115 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if (wall != 0 && wd == 0) return 1;
         return p.Center.X < colX * 16f + 16f ? 2 : 3;
     }
+
+    // ------------------------------------------------------------------ the oracle (beam search over options)
+
+    /// <summary>
+    /// BOSSPILOT_LEARN_ORACLE=beam: no learner; a beam search over the options from the start state, on the real kernel.
+    /// Each level, every kept state tries every option that makes sense there (rolled for the option, then idle until
+    /// its own sticks have gone off, as the shield does); a hurt or a death drops the child; the rest are ranked by rows
+    /// gained less 0.15 a second of game time, the best `beam` kept (their states taken by a rerun). It says how fast the
+    /// option set can go down at all, and its plans are demonstrations for the learner.
+    /// </summary>
+    private void Oracle(int beam)
+    {
+        Player p = Main.LocalPlayer;
+        var world = new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2);
+        KernelFork.State root = KernelFork.Take(world);
+        var swAll = System.Diagnostics.Stopwatch.StartNew();
+        int startFeet = Feet(p);
+        var frontier = new List<(KernelFork.State S, List<int> Plan, int Ticks, int Feet, double Score)> { (root, [], 0, startFeet, 0) };
+        (List<int> Plan, int Ticks, int Feet) bestEver = ([], 0, startFeet);
+        var levels = new List<object>();
+        int maxLevels = int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ORACLE_LEVELS"), out int ml) ? ml : 40;
+        for (int level = 0; level < maxLevels && frontier.Count > 0; level++)
+        {
+            var children = new List<(int Parent, int Opt, int Var, int Ticks, int Feet, double Score)>();
+            for (int pi = 0; pi < frontier.Count; pi++)
+            {
+                var node = frontier[pi];
+                KernelFork.Restore(node.S);
+                int mask = OptionMask(p);
+                for (int o = 0; o < NOpt; o++)
+                {
+                    if ((mask >> o & 1) == 0) continue;
+                    int nv = o == 16 ? LadVariants : 1;
+                    for (int v = 0; v < nv; v++)
+                    {
+                        (bool ok, int ticks, int feet, int setUp) = OracleRoll(node.S, o, v, false, out _);
+                        if (!ok) continue;
+                        int t = node.Ticks + ticks;
+                        // Rows gained plus what is set up below (the open gap and 6 rows a live stick under the feet, up to 30).
+                        double score = 0.2 * (feet - startFeet) + 0.1 * setUp - 0.15 * t / 60.0;
+                        children.Add((pi, o, v, t, feet, score));
+                    }
+                }
+            }
+            if (children.Count == 0) break;
+            // Distinct by (feet, ticks) so the beam keeps different situations, best first.
+            var keep = children.OrderByDescending(c => c.Score).GroupBy(c => (c.Feet, c.Ticks / 30)).Select(g => g.First()).Take(beam).ToList();
+            var next = new List<(KernelFork.State, List<int>, int, int, double)>();
+            foreach (var c in keep)
+            {
+                var parent = frontier[c.Parent];
+                KernelFork.Restore(parent.S);
+                OracleRoll(parent.S, c.Opt, c.Var, true, out KernelFork.State taken);
+                if (taken == null) continue;
+                var plan = new List<int>(parent.Plan) { c.Opt * 10 + c.Var };
+                next.Add((taken, plan, c.Ticks, c.Feet, c.Score));
+                if (c.Feet > bestEver.Feet || c.Feet == bestEver.Feet && c.Ticks < bestEver.Ticks) bestEver = (plan, c.Ticks, c.Feet);
+            }
+            frontier = next;
+            var top = keep[0];
+            levels.Add(new { level, children = children.Count, best_rows = top.Feet - startFeet, best_s = Math.Round(top.Ticks / 60.0, 1), wall_s = Math.Round(swAll.Elapsed.TotalSeconds) });
+            Console.WriteLine($"[BossPilot] learn_shaft oracle: level {level} children {children.Count} best rows {top.Feet - startFeet} at {top.Ticks / 60.0:0.0} s ({swAll.Elapsed.TotalSeconds:0} s wall)");
+            if (frontier.Any(f => f.Feet > Main.UnderworldLayer + 2)) break;
+        }
+        KernelFork.Restore(root);
+        string json = JsonSerializer.Serialize(new
+        {
+            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID"), beam, rows = bestEver.Feet - startFeet, seconds = Math.Round(bestEver.Ticks / 60.0, 1),
+            hell = bestEver.Feet > Main.UnderworldLayer + 2, plan = bestEver.Plan.Select(x => OptionNames[x / 10] + (x / 10 == 16 ? $"#{x % 10}" : "")),
+            levels, wall_s = Math.Round(swAll.Elapsed.TotalSeconds),
+        });
+        Console.WriteLine($"[BossPilot] learn_shaft oracle: {json}");
+        Result = $"success: oracle {bestEver.Feet - startFeet} rows in {bestEver.Ticks / 60.0:0} s";
+    }
+
+    /// <summary>One option from `s` (then idle until its own sticks are gone): whether it stayed unhurt, its ticks, and the
+    /// feet row at the option's end. With `take`, the state at the option's end is taken (nested in the rollout).</summary>
+    private (bool Ok, int Ticks, int Feet, int SetUp) OracleRoll(KernelFork.State s, int o, int variant, bool take, out KernelFork.State taken)
+    {
+        Player p = Main.LocalPlayer;
+        a0 = o;
+        ladVar = variant;
+        optFeet0 = Feet(p);
+        optThrown = -1;
+        optThrowDone = false;
+        int end = -1, feetAtEnd = Feet(p), setUp = 0;
+        KernelFork.State got = null;
+        var world = new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2);
+        KernelFork.Rollout r = KernelFork.Run(s, (pl, k) => { if (end < 0) OptionControl(pl, k); }, 660, (pl, k) =>
+        {
+            if (end < 0 && OptionDone(pl, k + 1))
+            {
+                end = k + 1;
+                feetAtEnd = Feet(pl);
+                int below = Main.projectile.Count(pr => pr.active && pr.owner == pl.whoAmI && pr.type == ProjectileID.Dynamite
+                    && pr.Center.Y / 16f > Feet(pl) + 2 && Math.Abs(pr.Center.X - pl.Center.X) < 12 * 16);
+                setUp = Math.Min(30, Gap(pl) + 6 * below);
+                if (take) got = KernelFork.Take(world);
+            }
+            if (end < 0) return true;
+            bool live = Main.projectile.Any(pr => pr.active && pr.owner == pl.whoAmI && pr.type == ProjectileID.Dynamite);
+            return (live || k + 1 - end < 30) && k + 1 - end <= 330;
+        });
+        taken = got;
+        if (end < 0) { end = r.Ticks; feetAtEnd = r.Pos.Count > 0 ? FeetRow(r.Pos[^1]) : feetAtEnd; }
+        return (!r.Died && r.Hurt == 0, end, feetAtEnd, setUp);
+    }
+
+    private static int FeetRow(Vector2 pos) => (int)((pos.Y + 42f) / 16f);
 
     // ------------------------------------------------------------------ observation
 
