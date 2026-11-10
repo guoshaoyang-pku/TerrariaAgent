@@ -377,7 +377,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             pendingBand = band;
             pendingTick = tick;
         }
-        double reward = StepReward(p, tick + 1 - decisionTick);
+        double reward = StepReward(p, tick + 1 - decisionTick) - 0.02;
         decision++;
         (a0, a1, a2) = Exchange(p, reward, 0);
         if (OptionsMode && shieldOn) a0 = Shield(p, Candidates(p));
@@ -844,6 +844,8 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     /// <summary>Whether the option in progress has ended after `j` ticks.</summary>
     private bool OptionDone(Player p, int j)
     {
+        // At least 10 ticks: an option that would end at once (a fight with no foe, a wall already reached) is not a free decision.
+        if (j < 10) return false;
         bool grounded = p.velocity.Y == 0f;
         switch (a0)
         {
