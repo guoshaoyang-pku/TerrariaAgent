@@ -105,6 +105,18 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         Player p = Main.LocalPlayer;
         var world = new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2);
         KernelFork.State s0 = KernelFork.Take(world);
+        // Costs, for the shield's budget: a second whole-world take, a small region's, and a restore.
+        var swc = System.Diagnostics.Stopwatch.StartNew();
+        KernelFork.Take(world);
+        double tw = swc.Elapsed.TotalMilliseconds;
+        swc.Restart();
+        KernelFork.Take(new Rectangle((int)(p.Center.X / 16f) - 30, (int)(p.Center.Y / 16f) - 40, 60, 400));
+        double ts = swc.Elapsed.TotalMilliseconds;
+        swc.Restart();
+        KernelFork.Restore(s0);
+        double tr = swc.Elapsed.TotalMilliseconds;
+        costs = $"take_world {tw:0.0} ms, take_60x400 {ts:0.0} ms, restore_world {tr:0.0} ms";
+        Console.WriteLine($"[BossPilot] learn_shaft: {costs}");
         try
         {
             string[] hp = addr.Split(':');
@@ -140,7 +152,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             seed = Main.ActiveWorldFileData.SeedText, col = colX, ground = groundRow, hell_row = Main.UnderworldLayer,
             k = K, grid_w = GridW, grid_h = GridH, grid_up = GridUp, nvec = NVec, nmove = NMove, nvert = NVert, nuse = NUse,
             heads = OptionsMode ? new[] { NOpt } : new[] { NMove, NVert, NUse }, options = OptionsMode ? OptionNames : null,
-            take_ms = Math.Round(takeMs, 1), carpet_in_bag = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet),
+            take_ms = Math.Round(takeMs, 1), costs, carpet_in_bag = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet),
             max_ticks = maxTicks,
             inv = Enumerable.Range(0, 58).Where(i => !p.inventory[i].IsAir).Select(i => $"{i}:{p.inventory[i].Name}x{p.inventory[i].stack}"),
             acc = p.armor.Skip(3).Take(7).Where(a => !a.IsAir).Select(a => a.Name),
@@ -183,11 +195,16 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         flags = rd.ReadInt32();
         for (int i = 0; i < 4; i++) wants[i] = rd.ReadSingle();
         if ((flags & 1) != 0) stop = true;
+        shieldOn = (flags & 8) != 0;
         if (OptionsMode) return (Math.Clamp(m, 0, NOpt - 1), 0, 0);
         return (Math.Clamp(m, 0, NMove - 1), Math.Clamp(v, 0, NVert - 1), Math.Clamp(u, 0, NUse - 1));
     }
 
     private int nextFlags;
+    private string costs = "";
+    private bool shieldOn;
+    private int lastExecuted, lastShield, shieldRejects, shieldChecks;
+    private double shieldMs;
 
     /// <summary>Start states found on the way down (Go-Explore): one per 50-row band under the ground, taken in an episode and
     /// kept once the pilot lived 8 s past it. An episode starts from one when the trainer's flag bit 2 says so.</summary>
@@ -215,6 +232,8 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         bool carpet = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
         trajHash = 17;
         Array.Clear(optCounts);
+        shieldChecks = shieldRejects = 0;
+        shieldMs = 0;
         episodes++;
         decision = 0;
         reached = stalled = false;
@@ -227,6 +246,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         pendingReward = 0;
         endGrid = null;
         (a0, a1, a2) = Exchange(p, 0, 0);
+        if (OptionsMode && shieldOn) a0 = Shield(p, a0, a1, a2);
         decisionTick = 0;
         throwDone = false;
         OptionStart(p);
@@ -239,7 +259,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if (r.Died)
         {
             deaths++;
-            reward += -50.0;
+            reward += -10.0;
         }
         if (reached)
         {
@@ -254,13 +274,13 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             start_band = startBand, archive = archive.Count, depth = bestFeet - groundRow,
             opts = OptionsMode ? Enumerable.Range(0, NOpt).Where(i => optCounts[i] > 0).ToDictionary(i => OptionNames[i], i => optCounts[i]) : null,
             hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), leaks = r.Leaks, ms = Math.Round(r.Ms),
-            traj = trajHash.ToString("x"),
+            traj = trajHash.ToString("x"), shield_checks = shieldChecks, shield_rejects = shieldRejects, shield_ms = Math.Round(shieldMs),
         });
         if (episodes <= 3 || episodes % 50 == 0)
             Console.WriteLine($"[BossPilot] learn_shaft: episode {episodes} {info}");
         byte[] grid = endGrid ?? new byte[GridW * GridH];
         float[] vec = endVec ?? new float[NVec];
-        Send(grid, vec, reward, done, (1, 0, 0), info);
+        Send(grid, vec, reward, done, (0, lastExecuted, lastShield), info);
         ReadAction(out nextFlags);
     }
 
@@ -270,7 +290,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     private (int, int, int) Exchange(Player p, double reward, int done)
     {
         (byte[] g, float[] v) = Observation(p);
-        (int, int, int) ex = OptionsMode ? (OptionExpert(p), 0, 0) : Expert(p);
+        (int, int, int) ex = OptionsMode ? (OptionExpert(p), lastExecuted, lastShield) : Expert(p);
         Send(g, v, reward, done, ex, "");
         (int, int, int) act = ReadAction(out _);
         if (episodes <= TraceEpisodes)
@@ -306,19 +326,19 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if (feet > Main.UnderworldLayer + 2)
         {
             reached = true;
-            pendingReward = StepReward(p);
+            pendingReward = StepReward(p, tick + 1 - decisionTick);
             return false;
         }
         if (tick - bestTick > 30 * 60)
         {
             stalled = true;
-            pendingReward = StepReward(p);
+            pendingReward = StepReward(p, tick + 1 - decisionTick);
             (endGrid, endVec) = Observation(p);
             return false;
         }
         if (tick == maxTicks - 1)
         {
-            pendingReward = StepReward(p);
+            pendingReward = StepReward(p, tick + 1 - decisionTick);
             (endGrid, endVec) = Observation(p);
             return true;
         }
@@ -335,9 +355,10 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             pendingBand = band;
             pendingTick = tick;
         }
-        double reward = StepReward(p);
+        double reward = StepReward(p, tick + 1 - decisionTick);
         decision++;
         (a0, a1, a2) = Exchange(p, reward, 0);
+        if (OptionsMode && shieldOn) a0 = Shield(p, a0, a1, a2);
         decisionTick = tick + 1;
         throwDone = false;
         OptionStart(p);
@@ -346,17 +367,18 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     /// <summary>Reward since the last decision: 0.1 a row deeper (a potential, so climbing back costs it), 0.05 a second,
     /// 0.05 a hit point lost, and the wanted pickups.</summary>
-    private double StepReward(Player p)
+    private double StepReward(Player p, int ticks)
     {
+        double rt = -0.1 * ticks / 60.0;
         int feet = Feet(p);
-        double r = 0.1 * (feet - lastFeet) - 0.05 * K / 60.0;
-        if (p.statLife < lastLife) r -= 0.05 * (lastLife - p.statLife);
+        double r = 0.1 * (feet - lastFeet);
+        if (p.statLife < lastLife) r -= 0.02 * (lastLife - p.statLife);
         double[] res = Resources(p);
         for (int i = 0; i < 4; i++) r += wants[i] * (res[i] - lastRes[i]);
         lastFeet = feet;
         lastLife = p.statLife;
         lastRes = res;
-        return r;
+        return r + rt;
     }
 
     /// <summary>Ore, gems, Life Crystals (items in the bag) and coins (in gold).</summary>
@@ -634,6 +656,53 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if (optThrowDone && optThrown < 0 && j > 0)
             for (int i = Main.maxProjectiles - 1; i >= 0; i--)
                 if (Main.projectile[i] is { active: true, type: ProjectileID.Dynamite } pr && pr.owner == p.whoAmI && pr.timeLeft > 285) { optThrown = i; break; }
+    }
+
+    /// <summary>
+    /// The MPC shield: the trainer's three candidate options, in its order, each rolled on the real kernel from now
+    /// (KernelFork, nested in the episode's rollout) for the option and then idle until every own live stick has gone
+    /// off; the first with no hurt at all is the one executed (first-hit safety), else the least hurt. The executed one
+    /// and its rank (0-2, 3 = none was safe) go back to the trainer with the next observation.
+    /// </summary>
+    private int Shield(Player p, params int[] cands)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        KernelFork.State st = KernelFork.Take(new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
+        (int sa0, int sFeet0, int sThrown, bool sDone, int sTried, int sMade) = (a0, optFeet0, optThrown, optThrowDone, throwsTried, throwsMade);
+        int chosen = cands[0], rank = 3, bestHurt = int.MaxValue;
+        var seen = new HashSet<int>();
+        for (int i = 0; i < cands.Length; i++)
+        {
+            int c = cands[i];
+            if (!seen.Add(c)) continue;
+            a0 = c;
+            optFeet0 = Feet(p);
+            optThrown = -1;
+            optThrowDone = false;
+            int end = -1;
+            shieldChecks++;
+            KernelFork.Rollout r = KernelFork.Run(st, (pl, k) => { if (end < 0) OptionControl(pl, k); }, 660, (pl, k) =>
+            {
+                if (end < 0 && OptionDone(pl, k + 1)) end = k + 1;
+                if (end < 0) return true;
+                bool live = Main.projectile.Any(pr => pr.active && pr.owner == pl.whoAmI && pr.type == ProjectileID.Dynamite);
+                return (live || k + 1 - end < 30) && k + 1 - end <= 330;
+            });
+            int hurt = r.Died ? 100000 : r.Hurt;
+            if (hurt == 0)
+            {
+                chosen = c;
+                rank = i;
+                break;
+            }
+            shieldRejects++;
+            if (hurt < bestHurt) { bestHurt = hurt; chosen = c; }
+        }
+        (a0, optFeet0, optThrown, optThrowDone, throwsTried, throwsMade) = (sa0, sFeet0, sThrown, sDone, sTried, sMade);
+        lastExecuted = chosen;
+        lastShield = rank;
+        shieldMs += sw.Elapsed.TotalMilliseconds;
+        return chosen;
     }
 
     /// <summary>Whether the option in progress has ended after `j` ticks.</summary>

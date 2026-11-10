@@ -59,6 +59,7 @@ class Env:
         self.steps = []          # transitions: grid, vec, action, logp, value, expert, reward, done, boot
         self.episode_reward = 0.0
         self.reset_due = False
+        self.cands = None
 
     def read(self, spec):
         t = struct.unpack("<i", recv_exact(self.sock, 4))[0]
@@ -121,6 +122,16 @@ def sample(net, grids, vecs, greedy=False):
         return torch.stack(acts, 1).numpy(), logp.numpy(), v.numpy()
 
 
+def sample_topk(net, grids, vecs, k=3):
+    """Options with the MPC shield: k distinct options per request (Gumbel top-k of the policy), with their log-probs."""
+    with torch.inference_mode():
+        logits, v = net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))
+        ls = torch.log_softmax(logits[0], -1)
+        g = ls - torch.log(-torch.log(torch.rand_like(ls).clamp_(1e-9, 1.0)))
+        top = g.topk(min(k, ls.shape[1]), dim=1).indices
+        return top.numpy(), ls.gather(1, top).numpy(), v.numpy()
+
+
 def values(net, grids, vecs):
     with torch.no_grad():
         return net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))[1].numpy()
@@ -159,6 +170,8 @@ class Stats:
                "opts": dict(sorted(sum((__import__("collections").Counter(e.get("opts") or {}) for e in self.ep), __import__("collections").Counter()).items(), key=lambda kv: -kv[1])[:8]),
                "carpet_share": round(float(np.mean([1.0 if e.get("carpet") else 0.0 for e in self.ep])), 2),
                "leaks": int(sum(e.get("leaks", 0) for e in self.ep)),
+               "shield": {"checks": int(sum(e.get("shield_checks", 0) for e in self.ep)), "rejects": int(sum(e.get("shield_rejects", 0) for e in self.ep)),
+                          "ms_per_episode": round(float(np.mean([e.get("shield_ms", 0) for e in self.ep])))},
                "death_causes": dict(sorted(causes.items(), key=lambda kv: -kv[1])[:5])} if self.ep else {}
         if arch:
             out["archive_starts"] = {"episodes": len(arch), "hell": sum(1 for e in arch if e["end"] == "hell"),
@@ -198,9 +211,11 @@ def main():
     ap.add_argument("--eval", help="policy to evaluate greedily (no training)")
     ap.add_argument("--episodes", type=int, default=40, help="with --eval: episodes, then every env is stopped")
     ap.add_argument("--expert", action="store_true", help="act with the scripted expert (a baseline)")
+    ap.add_argument("--shield", action="store_true", help="options: send 3 candidates; the env executes the first its rollouts find safe")
     a = ap.parse_args()
     evaluating = bool(a.eval) or a.expert
-    torch.set_num_threads(a.threads)
+    # Few threads while serving (batches are small and the threads would spin between requests); all of them for updates.
+    torch.set_num_threads(min(4, a.threads))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     wants = tuple(float(x) for x in a.wants.split(","))
@@ -220,6 +235,8 @@ def main():
 
     def flags_next():
         f = 2 if rng.random() < a.carpet else 0
+        if a.shield:
+            f |= 8
         if not evaluating and rng.random() < a.archive:
             f |= 4
         return f
@@ -269,6 +286,13 @@ def main():
                 e.reply((1, 0, 0), flags_next(), wants)
                 continue
             ep, dec, rew, done, grid, vec, expert, info = msg
+            if e.last is not None and e.cands is not None:
+                # The shield executed one of the candidates: that one is the transition's action.
+                g0, v0, act, lp, val, ex0 = e.last
+                hit = np.nonzero(e.cands[0] == expert[1])[0]
+                j = int(hit[0]) if len(hit) else 0
+                e.last = (g0, v0, np.array([e.cands[0][j]]), float(e.cands[1][j]), val, ex0)
+                e.cands = None
             if e.last is not None:
                 g0, v0, act, lp, val, ex0 = e.last
                 boot = 0.0
@@ -298,16 +322,31 @@ def main():
             first_pending = None
             grids = [e.pending[0] for e in ready]
             vecs = [e.pending[1] for e in ready]
+            shield = a.shield and len(spec.heads) == 1
             if a.expert:
                 acts = np.array([e.pending[2][:len(spec.heads)] for e in ready])
                 _, _, vals = sample(net, grids, vecs)
                 logp = np.zeros(len(ready))
+                tops = tlp = None
+            elif shield:
+                tops, tlp, vals = sample_topk(net, grids, vecs)
+                if a.eval:
+                    with torch.inference_mode():
+                        lg = net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))[0][0]
+                        order = lg.argsort(dim=1, descending=True)[:, :3].numpy()
+                    tops = order
+                acts, logp = tops[:, :1], tlp[:, 0]
             else:
                 acts, logp, vals = sample(net, grids, vecs, greedy=bool(a.eval))
-            for e, act, lp, val in zip(ready, acts, logp, vals):
+                tops = tlp = None
+            for i, (e, act, lp, val) in enumerate(zip(ready, acts, logp, vals)):
                 e.last = (e.pending[0], e.pending[1], act, lp, val, np.array(e.pending[2][:len(spec.heads)]))
                 e.pending = None
-                e.reply(act, 0, wants)
+                if shield:
+                    e.cands = (tops[i], tlp[i])
+                    e.reply(tops[i][:3], 8, wants)
+                else:
+                    e.reply(act, 0, wants)
 
         if evaluating:
             if eval_done >= a.episodes and not envs:
@@ -358,6 +397,7 @@ def main():
         bc = a.bc * max(0.0, 1.0 - update / max(1, a.bc_updates))
         n = len(batch)
         tu = time.time()
+        torch.set_num_threads(a.threads)
         for _ in range(a.epochs):
             idx = torch.randperm(n)
             for s0 in range(0, n, a.minibatch):
@@ -380,6 +420,7 @@ def main():
                 loss.backward()
                 nn.utils.clip_grad_norm_(net.parameters(), 0.5)
                 opt.step()
+        torch.set_num_threads(min(4, a.threads))
         update += 1
         with torch.no_grad():
             agree = (A == EX).all(1).float().mean().item()

@@ -8,7 +8,7 @@ TAG=$1; PORT=$2; N=$3; TARGS=$4; shift 4
 cd "$(dirname "$0")/.." || exit 1
 export BOSSPILOT_TML=/data/terraria_agent/tml BOSSPILOT_DOTNET_ROOT=/data/terraria_agent/dotnet BOSSPILOT_BUILD=$(pwd)/../build
 mkdir -p .runs/rl/$TAG
-setsid nohup /data/env/a3b/bin/python learn/shaft_ppo.py --port $PORT --out .runs/rl/$TAG $TARGS \
+OMP_WAIT_POLICY=PASSIVE setsid nohup /data/env/a3b/bin/python learn/shaft_ppo.py --port $PORT --out .runs/rl/$TAG $TARGS \
   < /dev/null > .runs/rl/$TAG/trainer.out 2>&1 &
 sleep 3
 for st in "$@"; do
