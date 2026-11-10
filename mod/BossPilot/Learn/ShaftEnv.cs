@@ -1,0 +1,508 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.ID;
+using Terraria.ModLoader;
+using BossPilot.Campaign;
+using BossPilot.Common.Headless;
+using Kit = global::BossPilot.Explore.Kit;
+using Navigator = global::BossPilot.Explore.Navigator;
+
+namespace BossPilot.Learn;
+
+/// <summary>
+/// "learn_shaft": the hellevator as a learning environment (learn/shaft_ppo.py is the trainer). At the step's start the
+/// whole world is taken (KernelFork.Take); every episode is one KernelFork rollout from that state, so a reset is the
+/// rollout's own Restore and the harness's hooks (deaths, reloads, the cheat audit, recorders) stand aside. Every `K` ticks
+/// the episode sends the trainer an observation and the reward since the last one and waits for the next action
+/// (BOSSPILOT_LEARN_ADDR, host:port). The goal is a single one, the underworld row, plus the pickups the trainer's
+/// `wants` weights (ore, gems, Life Crystals, coins), so the upper level can ask for resources on the way.
+/// An action holds for K ticks: a move, a vertical (jump held, tapped, down through platforms) and an item use (a
+/// Dynamite thrown at one of six angles, the pickaxe at one of three tiles, a platform under the feet). Each message also
+/// carries the scripted expert's action (Rain with the pickaxe as fallback) for warm starts.
+/// </summary>
+internal sealed class LearnShaftTask(int maxSeconds) : Step
+{
+    public const int K = 10, GridW = 15, GridUp = 12, GridH = 64, NVec = 86, NMove = 4, NVert = 4, NUse = 11;
+    private const int MsgHello = 1, MsgStep = 2, MsgAction = 3;
+
+    private static readonly int[] OreItems =
+    [
+        ItemID.CopperOre, ItemID.TinOre, ItemID.IronOre, ItemID.LeadOre, ItemID.SilverOre, ItemID.TungstenOre, ItemID.GoldOre,
+        ItemID.PlatinumOre, ItemID.Meteorite, ItemID.DemoniteOre, ItemID.CrimtaneOre, ItemID.Hellstone, ItemID.Obsidian,
+    ];
+    private static readonly int[] GemItems =
+        [ItemID.Amethyst, ItemID.Topaz, ItemID.Sapphire, ItemID.Emerald, ItemID.Ruby, ItemID.Diamond, ItemID.Amber];
+
+    private int colX, groundRow, maxTicks;
+    private bool serving;
+    private string note = "";
+    private int episodes, successes, deaths;
+
+    // ---- the episode in progress
+    private int a0 = 1, a1, a2, decisionTick, decision, startFeet, bestFeet, bestTick, lastFeet, lastLife;
+    private double[] lastRes = new double[4];
+    private readonly float[] wants = new float[4];
+    private bool reached, stalled, throwDone;
+    private int throwsTried, throwsMade;
+    private byte[] endGrid;
+    private float[] endVec;
+    private double pendingReward;
+
+    private TcpClient client;
+    private BinaryWriter w;
+    private BinaryReader rd;
+    private bool stop;
+    private readonly List<double> rideSeconds = [];
+
+    public override bool OwnsControls => true;
+    public override string Mode => serving ? "learn_shaft serving" : "learn_shaft";
+
+    public override object Detail => new { episodes, successes, deaths, note, ride_s_median = rideSeconds.Count > 0 ? rideSeconds.OrderBy(x => x).ElementAt(rideSeconds.Count / 2) : 0 };
+
+    public override void Start(Player p)
+    {
+        colX = (int)(p.Center.X / 16f);
+        groundRow = (int)(p.Bottom.Y / 16f);
+        maxTicks = maxSeconds * 60;
+    }
+
+    public override void Control(Player p)
+    {
+        if (Result != null) return;
+        KernelFork.ResetControls(p);
+        if (serving) return;
+        serving = true;
+        KernelFork.Enqueue(Serve);
+    }
+
+    // ------------------------------------------------------------------ the serving loop (between two real ticks)
+
+    private void Serve()
+    {
+        string addr = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ADDR");
+        if (string.IsNullOrEmpty(addr))
+        {
+            Result = "fail: BOSSPILOT_LEARN_ADDR not set";
+            return;
+        }
+        Player p = Main.LocalPlayer;
+        var world = new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2);
+        KernelFork.State s0 = KernelFork.Take(world);
+        try
+        {
+            string[] hp = addr.Split(':');
+            client = new TcpClient { NoDelay = true };
+            client.Connect(hp[0], int.Parse(hp[1]));
+            NetworkStream ns = client.GetStream();
+            w = new BinaryWriter(ns);
+            rd = new BinaryReader(ns);
+            Hello(p, s0.TakeMs);
+            while (!stop)
+            {
+                Episode(s0);
+            }
+            Result = $"success: {episodes} episodes, {successes} to hell, {deaths} deaths";
+        }
+        catch (Exception e)
+        {
+            Result = $"fail: {e.GetType().Name}: {e.Message}";
+            Console.WriteLine($"[BossPilot] learn_shaft: {e}");
+        }
+        finally
+        {
+            client?.Close();
+        }
+    }
+
+    private void Hello(Player p, double takeMs)
+    {
+        string json = JsonSerializer.Serialize(new
+        {
+            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID") ?? "",
+            seed = Main.ActiveWorldFileData.SeedText, col = colX, ground = groundRow, hell_row = Main.UnderworldLayer,
+            k = K, grid_w = GridW, grid_h = GridH, grid_up = GridUp, nvec = NVec, nmove = NMove, nvert = NVert, nuse = NUse,
+            take_ms = Math.Round(takeMs, 1), carpet_in_bag = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet),
+            max_ticks = maxTicks,
+        });
+        byte[] b = Encoding.UTF8.GetBytes(json);
+        w.Write(MsgHello);
+        w.Write(b.Length);
+        w.Write(b);
+        w.Flush();
+        ReadAction(out nextFlags);
+    }
+
+    /// <summary>Sends a step (the observation now, the reward since the last, done 0/1 terminal/2 truncated, the expert's
+    /// action, and a JSON note at the episode's end) and reads the trainer's action, or at an episode's end its reset.</summary>
+    private void Send(byte[] grid, float[] vec, double reward, int done, (int, int, int) expert, string info)
+    {
+        w.Write(MsgStep);
+        w.Write(episodes);
+        w.Write(decision);
+        w.Write((float)reward);
+        w.Write(done);
+        w.Write(grid);
+        foreach (float f in vec) w.Write(f);
+        w.Write(expert.Item1);
+        w.Write(expert.Item2);
+        w.Write(expert.Item3);
+        byte[] b = Encoding.UTF8.GetBytes(info ?? "");
+        w.Write(b.Length);
+        w.Write(b);
+        w.Flush();
+    }
+
+    /// <summary>The trainer's reply: an action (move, vertical, use), flags (bit 0: stop serving, bit 1: carpet on for the
+    /// next episode) and the four `wants` weights.</summary>
+    private (int, int, int) ReadAction(out int flags)
+    {
+        int type = rd.ReadInt32();
+        if (type != MsgAction) throw new IOException($"unexpected message {type}");
+        int m = rd.ReadInt32(), v = rd.ReadInt32(), u = rd.ReadInt32();
+        flags = rd.ReadInt32();
+        for (int i = 0; i < 4; i++) wants[i] = rd.ReadSingle();
+        if ((flags & 1) != 0) stop = true;
+        return (Math.Clamp(m, 0, NMove - 1), Math.Clamp(v, 0, NVert - 1), Math.Clamp(u, 0, NUse - 1));
+    }
+
+    private int nextFlags;
+
+    private void Episode(KernelFork.State s0)
+    {
+        Player p = Main.LocalPlayer;
+        // Per-episode setup inside the fork (Restore at the rollout's end undoes it): the carpet on or off.
+        SetCarpet(p, (nextFlags & 2) != 0);
+        bool carpet = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
+        trajHash = 17;
+        episodes++;
+        decision = 0;
+        reached = stalled = false;
+        throwsTried = throwsMade = 0;
+        startFeet = bestFeet = lastFeet = Feet(p);
+        bestTick = 0;
+        lastLife = p.statLife;
+        lastRes = Resources(p);
+        pendingReward = 0;
+        endGrid = null;
+        (a0, a1, a2) = Exchange(p, 0, 0);
+        decisionTick = 0;
+        throwDone = false;
+        if (stop) return;
+        KernelFork.Rollout r = KernelFork.Run(s0, Policy, maxTicks, Observe);
+        if (stop) return;
+        int done = reached || r.Died ? 1 : 2;
+        double reward = pendingReward;
+        if (r.Died)
+        {
+            deaths++;
+            reward += -50.0;
+        }
+        if (reached)
+        {
+            successes++;
+            reward += 5.0;
+            rideSeconds.Add(r.Ticks / 60.0);
+        }
+        string why = reached ? "hell" : r.Died ? "died" : stalled ? "stalled" : "time";
+        string info = JsonSerializer.Serialize(new
+        {
+            end = why, ticks = r.Ticks, rows = bestFeet - startFeet, carpet, throws_tried = throwsTried, throws_made = throwsMade,
+            hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), leaks = r.Leaks, ms = Math.Round(r.Ms),
+            traj = trajHash.ToString("x"),
+        });
+        if (episodes <= 3 || episodes % 50 == 0)
+            Console.WriteLine($"[BossPilot] learn_shaft: episode {episodes} {info}");
+        byte[] grid = endGrid ?? new byte[GridW * GridH];
+        float[] vec = endVec ?? new float[NVec];
+        Send(grid, vec, reward, done, (1, 0, 0), info);
+        ReadAction(out nextFlags);
+    }
+
+    /// <summary>The observation now and the reward since the last decision, sent; the reply is the next action.</summary>
+    private (int, int, int) Exchange(Player p, double reward, int done)
+    {
+        (byte[] g, float[] v) = Observation(p);
+        Send(g, v, reward, done, Expert(p), "");
+        return ReadAction(out _);
+    }
+
+    private void Policy(Player p, int t)
+    {
+        Apply(p, t - decisionTick);
+    }
+
+    private long trajHash;
+
+    private bool Observe(Player p, int tick)
+    {
+        trajHash = trajHash * 1000003 ^ HashCode.Combine(p.position, p.velocity, p.statLife);
+        int feet = Feet(p);
+        if (feet > bestFeet) { bestFeet = feet; bestTick = tick; }
+        if (feet > Main.UnderworldLayer + 2)
+        {
+            reached = true;
+            pendingReward = StepReward(p);
+            return false;
+        }
+        if (tick - bestTick > 30 * 60)
+        {
+            stalled = true;
+            pendingReward = StepReward(p);
+            (endGrid, endVec) = Observation(p);
+            return false;
+        }
+        if (tick == maxTicks - 1)
+        {
+            pendingReward = StepReward(p);
+            (endGrid, endVec) = Observation(p);
+            return true;
+        }
+        if ((tick + 1 - decisionTick) < K) return true;
+        double reward = StepReward(p);
+        decision++;
+        (a0, a1, a2) = Exchange(p, reward, 0);
+        decisionTick = tick + 1;
+        throwDone = false;
+        return !stop;
+    }
+
+    /// <summary>Reward since the last decision: 0.1 a row deeper (a potential, so climbing back costs it), 0.05 a second,
+    /// 0.05 a hit point lost, and the wanted pickups.</summary>
+    private double StepReward(Player p)
+    {
+        int feet = Feet(p);
+        double r = 0.1 * (feet - lastFeet) - 0.05 * K / 60.0;
+        if (p.statLife < lastLife) r -= 0.05 * (lastLife - p.statLife);
+        double[] res = Resources(p);
+        for (int i = 0; i < 4; i++) r += wants[i] * (res[i] - lastRes[i]);
+        lastFeet = feet;
+        lastLife = p.statLife;
+        lastRes = res;
+        return r;
+    }
+
+    /// <summary>Ore, gems, Life Crystals (items in the bag) and coins (in gold).</summary>
+    private static double[] Resources(Player p)
+    {
+        double ore = 0, gems = 0, crystals = 0, coins = 0;
+        for (int i = 0; i < 58; i++)
+        {
+            Item it = p.inventory[i];
+            if (it.IsAir) continue;
+            if (Array.IndexOf(OreItems, it.type) >= 0) ore += it.stack;
+            else if (Array.IndexOf(GemItems, it.type) >= 0) gems += it.stack;
+            else if (it.type == ItemID.LifeCrystal) crystals += it.stack;
+            else if (it.IsACoin) coins += it.value / 5.0 * it.stack / 10000.0;
+        }
+        return [ore, gems, crystals, coins];
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    /// <summary>The held action at tick j of its K: move 0 left, 1 none, 2 right, 3 toward the column; vertical 0 none,
+    /// 1 Jump held, 2 Jump tapped (3 ticks), 3 Down; use 0 none, 1-6 a Dynamite thrown (down, down-left, down-right,
+    /// left, right, up-and-over toward the column), 7-9 the pickaxe (below, left, right), 10 a platform under the feet.</summary>
+    private void Apply(Player p, int j)
+    {
+        float colC = colX * 16f + 16f;
+        int go = a0 switch { 0 => -1, 2 => 1, 3 => Math.Abs(colC - p.Center.X) > 6f ? Math.Sign(colC - p.Center.X) : 0, _ => 0 };
+        p.controlLeft = go < 0;
+        p.controlRight = go > 0;
+        p.controlJump = a1 == 1 || a1 == 2 && j < 3;
+        p.controlDown = a1 == 3;
+        switch (a2)
+        {
+            case >= 1 and <= 6:
+                if (throwDone) break;
+                if (j == 0) throwsTried++;
+                if (p.itemAnimation > 0 || p.inventory[Kit.DynamiteSlot].stack <= 0) break;
+                if (p.inventory[Kit.DynamiteSlot].type != ItemID.Dynamite) RefillSticks(p);
+                p.selectedItem = Kit.DynamiteSlot;
+                float deg = a2 switch { 1 => 90f, 2 => 120f, 3 => 60f, 4 => 180f, 5 => 0f, _ => colC < p.Center.X ? 225f : 315f };
+                Common.FightContext.Aim(Common.Tactics.StickSim.AimPoint(p.Center, MathHelper.ToRadians(deg)));
+                p.controlUseItem = true;
+                throwDone = true;
+                throwsMade++;
+                break;
+            case >= 7 and <= 9:
+                if (p.itemAnimation > 0 && p.selectedItem != Kit.PickSlot) break;
+                p.selectedItem = Kit.PickSlot;
+                Navigator.Aim(PickTarget(p, a2 - 7));
+                p.controlUseItem = true;
+                break;
+            case 10:
+                if (p.itemAnimation > 0 || PerchTile(p) is not Point pt) break;
+                int slot = Array.FindIndex(p.inventory, 0, 58, it => it.createTile == TileID.Platforms && it.stack > 0);
+                if (slot < 0) break;
+                p.selectedItem = slot;
+                Navigator.Aim(pt);
+                p.controlUseItem = true;
+                break;
+        }
+    }
+
+    private static void RefillSticks(Player p)
+    {
+        int more = Array.FindIndex(p.inventory, 0, 58, i => i.type == ItemID.Dynamite && i.stack > 0);
+        if (more >= 0 && more != Kit.DynamiteSlot) (p.inventory[more], p.inventory[Kit.DynamiteSlot]) = (p.inventory[Kit.DynamiteSlot], p.inventory[more]);
+    }
+
+    /// <summary>The pickaxe's tile: the first solid tile under the hitbox (0), or beside it at the feet row (1 left, 2 right).</summary>
+    private static Point PickTarget(Player p, int where)
+    {
+        int fy = (int)(p.Bottom.Y / 16f), x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        if (where == 0)
+        {
+            for (int y = fy; y <= fy + 2; y++)
+                for (int x = x0; x <= x1; x++)
+                    if (WorldGen.SolidTile(x, y)) return new Point(x, y);
+            return new Point((int)(p.Center.X / 16f), fy);
+        }
+        int sx = where == 1 ? x0 - 1 : x1 + 1;
+        for (int y = fy - 1; y >= fy - 3; y--)
+            if (WorldGen.SolidTile(sx, y)) return new Point(sx, y);
+        return new Point(sx, fy - 1);
+    }
+
+    /// <summary>An empty tile one or two rows under the feet with a solid tile or a platform beside it.</summary>
+    private static Point? PerchTile(Player p)
+    {
+        int cx = (int)(p.Center.X / 16f), row = (int)(p.Bottom.Y / 16f) + (p.velocity.Y > 4f ? 1 : 0);
+        for (int r = row; r <= row + 1; r++)
+            foreach (int dx in new[] { 0, -1, 1 })
+            {
+                int x = cx + dx;
+                if (!WorldGen.InWorld(x, r, 2) || Main.tile[x, r].HasTile) continue;
+                if (WorldGen.SolidTile(x - 1, r) || WorldGen.SolidTile(x + 1, r)
+                    || Main.tile[x - 1, r] is { HasTile: true, TileType: TileID.Platforms } || Main.tile[x + 1, r] is { HasTile: true, TileType: TileID.Platforms })
+                    return new Point(x, r);
+            }
+        return null;
+    }
+
+    private static void SetCarpet(Player p, bool on)
+    {
+        int worn = Array.FindIndex(p.armor, 3, 7, a => a.type == ItemID.FlyingCarpet);
+        int bag = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.FlyingCarpet);
+        if (on && worn < 0 && bag >= 0) (p.armor[3], p.inventory[bag]) = (p.inventory[bag], p.armor[3]);
+        else if (!on && worn >= 0)
+        {
+            int free = Array.FindIndex(p.inventory, 10, 40, it => it.IsAir);
+            if (free >= 0) (p.armor[worn], p.inventory[free]) = (p.inventory[free], p.armor[worn]);
+        }
+    }
+
+    // ------------------------------------------------------------------ observation
+
+    private static int Feet(Player p) => (int)(p.Bottom.Y / 16f);
+
+    /// <summary>The tiles around the pilot (GridW columns, GridUp rows above the feet row to GridH - GridUp - 1 below), one byte a
+    /// cell: 1 solid, 2 platform, 4 water or honey, 8 lava, 16 outside the world; and the vector (pilot, sticks, enemies, goal).</summary>
+    private (byte[], float[]) Observation(Player p)
+    {
+        var g = new byte[GridW * GridH];
+        int cx = (int)(p.Center.X / 16f), fy = Feet(p);
+        for (int gy = 0; gy < GridH; gy++)
+            for (int gx = 0; gx < GridW; gx++)
+            {
+                int x = cx - GridW / 2 + gx, y = fy - GridUp + gy;
+                byte b;
+                if (!WorldGen.InWorld(x, y, 1)) b = 16;
+                else
+                {
+                    Tile t = Main.tile[x, y];
+                    b = 0;
+                    if (t.HasTile && t.TileType == TileID.Platforms) b |= 2;
+                    else if (WorldGen.SolidTile(x, y)) b |= 1;
+                    if (t.LiquidAmount > 64) b |= t.LiquidType == LiquidID.Lava ? (byte)8 : (byte)4;
+                }
+                g[gy * GridW + gx] = b;
+            }
+        var v = new float[NVec];
+        float colC = colX * 16f + 16f;
+        v[0] = p.velocity.X / 10f;
+        v[1] = p.velocity.Y / 10f;
+        v[2] = (p.Center.X - colC) / 160f;
+        v[3] = p.Bottom.Y / 16f - fy;
+        v[4] = p.statLife / (float)Math.Max(1, p.statLifeMax2);
+        v[5] = p.statLifeMax2 / 200f;
+        v[6] = p.immuneTime / 60f;
+        v[7] = p.itemAnimation / 30f;
+        v[8] = p.velocity.Y == 0f ? 1 : 0;
+        v[9] = p.wet ? 1 : 0;
+        v[10] = p.lavaWet ? 1 : 0;
+        v[11] = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet) ? 1 : 0;
+        v[12] = p.carpetTime / 300f;
+        v[13] = p.GetJumpState(ExtraJump.CloudInABottle).Available ? 1 : 0;
+        v[14] = p.GetJumpState(ExtraJump.SandstormInABottle).Available ? 1 : 0;
+        v[15] = (fy - p.fallStart) / 50f;
+        v[16] = p.inventory.Take(58).Where(i => i.type == ItemID.Dynamite).Sum(i => i.stack) / 250f;
+        v[17] = p.inventory.Take(58).Where(i => i.createTile == TileID.Platforms).Sum(i => i.stack) / 100f;
+        v[18] = (Main.UnderworldLayer - fy) / 1000f;
+        v[19] = (fy - groundRow) / 1000f;
+        v[20] = decision * K / (float)Math.Max(1, maxTicks);
+        v[21] = Main.dayTime ? 0 : 1;
+        for (int i = 0; i < 4; i++) v[22 + i] = wants[i];
+        int k = 26;
+        foreach (Projectile pr in Main.projectile.Where(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite)
+                     .OrderBy(pr => Vector2.DistanceSquared(pr.Center, p.Center)).Take(8))
+        {
+            v[k++] = (pr.Center.X - p.Center.X) / 320f;
+            v[k++] = (pr.Center.Y - p.Bottom.Y) / 800f;
+            v[k++] = pr.velocity.X / 10f;
+            v[k++] = pr.velocity.Y / 10f;
+            v[k++] = pr.timeLeft / 300f;
+        }
+        k = 66;
+        foreach (NPC n in Main.npc.Where(n => n.active && !n.friendly && n.damage > 0 && n.lifeMax > 5)
+                     .OrderBy(n => Vector2.DistanceSquared(n.Center, p.Center)).Take(4))
+        {
+            v[k++] = (n.Center.X - p.Center.X) / 640f;
+            v[k++] = (n.Center.Y - p.Center.Y) / 640f;
+            v[k++] = n.velocity.X / 5f;
+            v[k++] = n.velocity.Y / 5f;
+            v[k++] = n.life / (float)Math.Max(1, n.lifeMax);
+        }
+        return (g, v);
+    }
+
+    // ------------------------------------------------------------------ the scripted expert (warm start)
+
+    /// <summary>Rain with the pickaxe as fallback: the feet 12 rows over the danger row (the nearest own live stick below,
+    /// else the floor), a stick straight down when that far, braking on the carpet (Jump held) or a platform, climbing when
+    /// closer, the pickaxe when on a floor with no stick below.</summary>
+    private (int, int, int) Expert(Player p)
+    {
+        int feet = Feet(p), floor = FloorUnder(p), danger = floor;
+        bool stickBelow = false;
+        foreach (Projectile pr in Main.projectile)
+            if (pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite && pr.Center.Y / 16f > feet)
+            {
+                danger = Math.Min(danger, (int)(pr.Center.Y / 16f));
+                stickBelow = true;
+            }
+        int above = danger - feet;
+        bool grounded = p.velocity.Y == 0f;
+        bool carpet = p.armor.Skip(3).Take(7).Any(a => a.type == ItemID.FlyingCarpet);
+        if (grounded && !stickBelow && above <= 1) return (3, 0, 7);
+        if (above < 12) return (3, grounded ? 2 : 1, 0);
+        if (above > 16) return (3, 0, p.itemAnimation == 0 ? 1 : 0);
+        return (3, carpet ? 1 : 0, p.itemAnimation == 0 ? 1 : carpet ? 0 : 10);
+    }
+
+    private static int FloorUnder(Player p)
+    {
+        int x0 = (int)(p.position.X / 16f), x1 = (int)((p.position.X + p.width - 1) / 16f);
+        for (int y = (int)(p.Bottom.Y / 16f); y < Main.maxTilesY - 5; y++)
+            for (int x = x0; x <= x1; x++)
+                if (WorldGen.SolidTile(x, y)) return y;
+        return Main.maxTilesY;
+    }
+}

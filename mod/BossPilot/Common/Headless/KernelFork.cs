@@ -223,6 +223,9 @@ public static class KernelFork
     {
         var sw = Stopwatch.StartNew();
         var r = new Rollout();
+        // Re-entrant: a Run from an `observe` callback (between two ticks of an outer rollout, e.g. a learner's episode
+        // searching its next action) leaves the outer rollout's policy, tick, record and guard as they were.
+        (bool wasActive, Policy wasPolicy, int wasTick, Rollout wasCurrent, Rectangle wasGuard) = (Active, policy, tick, current, guard);
         current = r;
         guard = s.region;
         policy = p;
@@ -252,6 +255,7 @@ public static class KernelFork
             policy = null;
             current = null;
             Restore(s);
+            (Active, policy, tick, current, guard) = (wasActive, wasPolicy, wasTick, wasCurrent, wasGuard);
         }
         r.Ms = sw.Elapsed.TotalMilliseconds;
         return r;

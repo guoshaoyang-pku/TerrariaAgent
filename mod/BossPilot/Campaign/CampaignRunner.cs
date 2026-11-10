@@ -1657,6 +1657,9 @@ public sealed class CampaignRunner
                 // The hellevator as a KernelFork search (ForkRideTask); count = the time limit in seconds.
                 ForkRideTask.Phased = job.Flags.GetValueOrDefault("ride_phased");
                 return new ForkRideTask(s.MaxSeconds > 0 ? (int)s.MaxSeconds : 900);
+            case "learn_shaft":
+                // The hellevator as a learning environment for learn/shaft_ppo.py (Learn/ShaftEnv.cs); max_seconds = an episode's limit.
+                return new global::BossPilot.Learn.LearnShaftTask(s.MaxSeconds > 0 ? (int)s.MaxSeconds : 240);
             case "blast_envelope":
                 // One stick at the shaft floor, the pilot on a grid of offsets at the blast (BlastEnvelopeTask).
                 return new BlastEnvelopeTask();
