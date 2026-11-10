@@ -257,10 +257,11 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         exLastThrow = -999;
         lastLife = p.statLife;
         lastRes = Resources(p);
+        lastGap = Gap(p);
         pendingReward = 0;
         endGrid = null;
         (a0, a1, a2) = Exchange(p, 0, 0);
-        if (OptionsMode && shieldOn) a0 = Shield(p, a0, a1, a2);
+        if (OptionsMode && shieldOn) a0 = Shield(p, Candidates(p));
         decisionTick = 0;
         throwDone = false;
         OptionStart(p);
@@ -372,7 +373,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         double reward = StepReward(p, tick + 1 - decisionTick);
         decision++;
         (a0, a1, a2) = Exchange(p, reward, 0);
-        if (OptionsMode && shieldOn) a0 = Shield(p, a0, a1, a2);
+        if (OptionsMode && shieldOn) a0 = Shield(p, Candidates(p));
         decisionTick = tick + 1;
         throwDone = false;
         OptionStart(p);
@@ -384,8 +385,9 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     private double StepReward(Player p, int ticks)
     {
         double rt = -0.1 * ticks / 60.0;
-        int feet = Feet(p);
-        double r = 0.1 * (feet - lastFeet);
+        int feet = Feet(p), gap = Gap(p);
+        double r = 0.1 * (feet - lastFeet) + 0.05 * (gap - lastGap);
+        lastGap = gap;
         if (p.statLife < lastLife) r -= 0.02 * (lastLife - p.statLife);
         double[] res = Resources(p);
         for (int i = 0; i < 4; i++) r += wants[i] * (res[i] - lastRes[i]);
@@ -394,6 +396,12 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         lastRes = res;
         return r + rt;
     }
+
+    private int lastGap;
+
+    /// <summary>Open rows under the feet (the floor, platforms not counted), up to 30: a potential, so blasting the floor
+    /// away is worth something before the pilot drops into it (and dropping turns it into depth).</summary>
+    private static int Gap(Player p) => Math.Clamp(FloorUnder(p) - Feet(p), 0, 30);
 
     /// <summary>Ore, gems, Life Crystals (items in the bag) and coins (in gold).</summary>
     private static double[] Resources(Player p)
@@ -501,6 +509,10 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             for (int y = fy; y <= fy + 2; y++)
                 for (int x = x0; x <= x1; x++)
                     if (WorldGen.SolidTile(x, y)) return new Point(x, y);
+            // Standing on something that is not solid (a pot, a chest, a tree's top): that, so the pickaxe is not swung at air.
+            for (int y = fy; y <= fy + 2; y++)
+                for (int x = x0; x <= x1; x++)
+                    if (Main.tile[x, y].HasTile) return new Point(x, y);
             return new Point((int)(p.Center.X / 16f), fy);
         }
         int sx = where == 1 ? x0 - 1 : x1 + 1;
@@ -695,7 +707,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         KernelFork.State st = KernelFork.Take(new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
         (int sa0, int sFeet0, int sThrown, bool sDone, int sTried, int sMade) = (a0, optFeet0, optThrown, optThrowDone, throwsTried, throwsMade);
         int chosen = cands[0], rank = 3, bestHurt = int.MaxValue;
-        int feet0 = Feet(p), life0 = p.statLife;
+        int feet0 = Feet(p), life0 = p.statLife, gap0 = Gap(p);
         var seen = new HashSet<int>();
         var evals = new List<(int Cand, int Rank, bool Safe, double R, int Ticks, byte[] G, float[] V)>();
         for (int i = 0; i < cands.Length; i++)
@@ -724,7 +736,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
                 if (!go || k == 659)
                 {
                     ticks = k + 1;
-                    rr = 0.1 * (Feet(pl) - feet0) - 0.1 * ticks / 60.0 - 0.02 * Math.Max(0, life0 - pl.statLife);
+                    rr = 0.1 * (Feet(pl) - feet0) + 0.05 * (Gap(pl) - gap0) - 0.1 * ticks / 60.0 - 0.02 * Math.Max(0, life0 - pl.statLife);
                     if (mpcOn) (eg, ev) = Observation(pl);
                 }
                 return go;
@@ -758,6 +770,14 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         lastShield = rank;
         shieldMs += sw.Elapsed.TotalMilliseconds;
         return chosen;
+    }
+
+    /// <summary>The shield's candidates: the trainer's three, then (with the MPC) the scripted expert's option and one at
+    /// random, so options the policy has stopped proposing are still tried on the kernel.</summary>
+    private int[] Candidates(Player p)
+    {
+        if (!mpcOn) return [a0, a1, a2];
+        return [a0, a1, a2, OptionExpert(p), archRng.Next(NOpt)];
     }
 
     /// <summary>The learner's values of some observations (one round trip to the trainer).</summary>

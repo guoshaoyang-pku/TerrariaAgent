@@ -136,7 +136,7 @@ def sample_topk(net, grids, vecs, k=3):
         ls = torch.log_softmax(logits[0], -1)
         g = ls - torch.log(-torch.log(torch.rand_like(ls).clamp_(1e-9, 1.0)))
         top = g.topk(min(k, ls.shape[1]), dim=1).indices
-        return top.numpy(), ls.gather(1, top).numpy(), v.numpy()
+        return top.numpy(), ls.gather(1, top).numpy(), v.numpy(), ls.numpy()
 
 
 def values(net, grids, vecs):
@@ -313,9 +313,9 @@ def main():
             if e.last is not None and e.cands is not None:
                 # The shield executed one of the candidates: that one is the transition's action.
                 g0, v0, act, lp, val, ex0 = e.last
-                hit = np.nonzero(e.cands[0] == expert[1])[0]
-                j = int(hit[0]) if len(hit) else 0
-                e.last = (g0, v0, np.array([e.cands[0][j]]), float(e.cands[1][j]), val, ex0)
+                # The executed option may be one the MPC added (the expert's, a random one): its log-prob from the full row.
+                ex_opt = int(expert[1])
+                e.last = (g0, v0, np.array([ex_opt]), float(e.cands[2][ex_opt]), val, ex0)
                 e.cands = None
             if e.last is not None:
                 g0, v0, act, lp, val, ex0 = e.last
@@ -354,7 +354,7 @@ def main():
                 logp = np.zeros(len(ready))
                 tops = tlp = None
             elif shield:
-                tops, tlp, vals = sample_topk(net, grids, vecs)
+                tops, tlp, vals, lsall = sample_topk(net, grids, vecs)
                 if a.eval:
                     with torch.inference_mode():
                         lg = net(torch.from_numpy(np.stack(grids)), torch.from_numpy(np.stack(vecs)))[0][0]
@@ -368,7 +368,7 @@ def main():
                 e.last = (e.pending[0], e.pending[1], act, lp, val, np.array(e.pending[2][:len(spec.heads)]))
                 e.pending = None
                 if shield:
-                    e.cands = (tops[i], tlp[i])
+                    e.cands = (tops[i], tlp[i], lsall[i])
                     e.reply(tops[i][:3], 8 | (32 if a.mpc else 0), wants)
                 else:
                     e.reply(act, 0, wants)
