@@ -601,3 +601,35 @@ The best single ride (smoke pc1, 1088, carpet) went from the surface to row 592 
 1. The search still takes the pickaxe in about 75% of decisions. A Head's payoff (one fuse plus the chain) mostly lands past what the depth score credits.
 2. With the combat layer off (OwnsControls), surface Zombies kill the pilot during Head at night (pc2: 28 hits).
 3. Rare big partings, where the real floor breaks under a standing rollout (pc1, row ~767), near the Explosives deaths. Cause not yet named.
+
+## Shaft round 3 (2026-11-10): two bugs that voided every earlier shaft bench, then a valid no-carpet bench
+
+**The carpet arm is dropped.** The user ruled that the Sandstorm in a Bottle beats the carpet and that a carpet pyramid is a reroll. The shaft skill is for the bottle kit only.
+
+### Bugs found (97bf5b7)
+1. **Restore wiped the rollout's readings.** `KernelFork.Restore` puts back every BossPilot static and snapshotted object, including the ride task's own fields.
+   - endSticks, endVy, endFloor, endBad and endFallStart were reset before Score read them.
+   - Every earlier score used the real state: stick value 0, no pending-fall check and no own-blast check at the horizon.
+   - Fixed with a per-rollout `End` object allocated after Take.
+2. **The Dynamite slot held Wood.** On the checkpoint-30 surface states, slot 12 holds 232 Wood and the kit's sticks sit elsewhere.
+   - The swap fired only when slot 12 was empty, and the throw check looked at the stack, not the item type.
+   - No surface Head/Rain plan ever threw a stick. fb1, fn1, fc3/4, pn2/pc2 and pn3/pc3 are void for throw plans.
+   - Fixed by swapping by item type (`HasSticks`).
+3. **Head with no progress won the safe tier.** pn3: 20/20 rides stalled at the start, with no movement and 94 % "structured safe" wins. A structured plan now needs progress for tier 2: 2+ rows gained, or a live stick below at the horizon.
+
+### Bench pn4 / rn4 (bottle kit, no carpet; same 10 surface states × 2, 4 mid-shaft states)
+| arm | runs | slice median | best | deaths | rides to hell | wins (structured / pick / unsafe) | leaks per ride | partings per decision | per decision |
+|---|---|---|---|---|---|---|---|---|---|
+| pick-only (reference) | 20 | 843 s | | 31 | 0 | | | | |
+| pn4 surface | 20 | 536 s | 344 s | 28 | 0/22 rides | 36 / 56 / 8 % | 0 | 0.22 | rollouts 66 ms, Take 1.0 ms |
+| rn4 mid-shaft | 4 | 668 s | 213 s | 13 | 0/4 | 28 / 69 / 4 % | 0 | 0.69 | rollouts 53 ms, Take 0.8 ms |
+
+- The time counts per decision are averaged over all candidates. A decision runs about 21 rollouts of 600 ticks; the worst decision took 3.5 s.
+- **Fork test (fs9, 2062_3):** with fork_test owning its controls, all four whole-world tests pass (world_same, real_part −1). The earlier partings came from the combat layer acting in the test's real ticks. The old-region test still parts, as expected.
+- **What the per-kind scores show** (pd5 smoke, 1266_1):
+  - Head opens 19–27 rows and wins tier 2 at the surface.
+  - Rain then drops into the opened column, can't climb back 9+ rows inside the 2-wide shaft, and takes its own blast at about tick 300.
+  - After that the pickaxe wins the safe tier by default, and the ride stalls 0–130 rows down.
+- **Deaths:** Explosives tiles 9, boulders 5, own Dynamite 2, fall 2.
+- **Partings are high** (207 of 925 decisions) now that real sticks fly. Not yet explained.
+- **Done criteria:** ≤200 s is not met. Deaths ≤31 is met (28). No new grants.
