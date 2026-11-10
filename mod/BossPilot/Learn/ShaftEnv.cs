@@ -272,8 +272,9 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         KernelFork.Rollout r = KernelFork.Run(s, Policy, maxTicks, Observe);
         pendingArch = null;
         if (stop) return;
-        int done = reached || r.Died ? 1 : 2;
+        int done = reached || r.Died || stalled ? 1 : 2;
         double reward = pendingReward;
+        if (stalled) reward += -5.0;
         if (r.Died)
         {
             deaths++;
@@ -311,7 +312,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         (byte[] g, float[] v) = Observation(p);
         sendMask = OptionsMode ? OptionMask(p) : -1;
         int exo = OptionsMode ? OptionExpert(p) : 0;
-        if (OptionsMode && (sendMask >> exo & 1) == 0) exo = 11;
+        if (OptionsMode && (sendMask >> exo & 1) == 0) exo = Enumerable.Range(0, NOpt).First(o => (sendMask >> o & 1) != 0);
         (int, int, int) ex = OptionsMode ? (exo, lastExecuted, lastShield) : Expert(p);
         Send(g, v, reward, done, ex, "");
         (int, int, int) act = ReadAction(out _);
@@ -397,9 +398,9 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     /// 0.05 a hit point lost, and the wanted pickups.</summary>
     private double StepReward(Player p, int ticks)
     {
-        double rt = -0.1 * ticks / 60.0;
+        double rt = -0.15 * ticks / 60.0;
         int feet = Feet(p), gap = Gap(p);
-        double r = 0.1 * (feet - lastFeet) + 0.05 * (gap - lastGap);
+        double r = 0.2 * (feet - lastFeet) + 0.1 * (gap - lastGap);
         lastGap = gap;
         if (p.statLife < lastLife) r -= 0.02 * (lastLife - p.statLife);
         double[] res = Resources(p);
@@ -752,7 +753,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
                 if (!go || k == 659)
                 {
                     ticks = k + 1;
-                    rr = 0.1 * (Feet(pl) - feet0) + 0.05 * (Gap(pl) - gap0) - 0.1 * ticks / 60.0 - 0.02 * Math.Max(0, life0 - pl.statLife);
+                    rr = 0.2 * (Feet(pl) - feet0) + 0.1 * (Gap(pl) - gap0) - 0.15 * ticks / 60.0 - 0.02 * Math.Max(0, life0 - pl.statLife);
                     if (mpcOn) (eg, ev) = Observation(pl);
                 }
                 return go;
@@ -888,8 +889,11 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         int gap = FloorUnder(p) - Feet(p);
         int wall = WallSide(p, out int wd);
         NPC foe = Hostile(p, 25);
-        int m = 1 << 11;
+        int m = 0;
         void On(int o, bool ok) { if (ok) m |= 1 << o; }
+        bool stickNear = Main.projectile.Any(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite
+            && Math.Abs(pr.Center.X - p.Center.X) < 12 * 16 && Math.Abs(pr.Center.Y / 16f - Feet(p)) < 30);
+        On(11, stickNear || foe != null || !grounded);
         On(0, grounded && !onPlat && gap <= 1);
         On(1, grounded && sticks && wall != 0 && wd <= 2);
         On(2, grounded && sticks);
@@ -906,7 +910,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         On(14, wall != 0 && wd <= 3);
         On(15, foe != null && Vector2.Distance(foe.Center, p.Center) >= 96f && p.inventory.Take(58).Any(i => i.type == ItemID.Grenade && i.stack > 0));
         On(16, grounded && sticks && gap >= 10);
-        return m;
+        return m == 0 ? 1 << 11 : m;
     }
 
     private int OptionExpert(Player p)
