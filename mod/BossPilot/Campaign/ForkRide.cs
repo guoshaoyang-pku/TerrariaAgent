@@ -182,7 +182,7 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         bool dropping = c.Drop >= 0 && k >= c.Drop && (k - c.Drop) % 60 < c.Hold;
         p.controlDown = dropping;
         // A 30-tick window (a throw's animation is longer, so one stick a window): a pickaxe swing still going does not eat it.
-        bool throwTick = c.First >= 0 && k >= c.First && (k - c.First) % c.Every < 30 && p.inventory[Kit.DynamiteSlot].stack > 0;
+        bool throwTick = c.First >= 0 && k >= c.First && (k - c.First) % c.Every < 30 && HasSticks(p);
         if (throwTick && (p.itemAnimation == 0 || p.selectedItem == Kit.DynamiteSlot))
         {
             if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
@@ -270,9 +270,11 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         return Main.maxTilesY;
     }
 
+    private static bool HasSticks(Player p) => p.inventory[Kit.DynamiteSlot] is { type: ItemID.Dynamite, stack: > 0 };
+
     private static void Throw(Player p, Vector2 at)
     {
-        if (p.inventory[Kit.DynamiteSlot].stack <= 0 || p.itemAnimation > 0 && p.selectedItem != Kit.DynamiteSlot) return;
+        if (!HasSticks(p) || p.itemAnimation > 0 && p.selectedItem != Kit.DynamiteSlot) return;
         if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
         Common.FightContext.Aim(at);
         p.controlUseItem = p.itemAnimation == 0;
@@ -348,7 +350,7 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         }
         else if (!grounded && p.velocity.Y > 0f && PlacePlatform(p)) return;
         // Sticks straight down (they fall through platforms) whenever the feet are the gap over the floor.
-        if (above >= c.Gap && k % c.Every < 30 && p.inventory[Kit.DynamiteSlot].stack > 0 && (p.itemAnimation == 0 || p.selectedItem == Kit.DynamiteSlot))
+        if (above >= c.Gap && k % c.Every < 30 && HasSticks(p) && (p.itemAnimation == 0 || p.selectedItem == Kit.DynamiteSlot))
         {
             if (p.itemAnimation == 0) p.selectedItem = Kit.DynamiteSlot;
             Common.FightContext.Aim(new Vector2(p.Center.X, p.Center.Y + 240f));
@@ -388,59 +390,67 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
 
     private static int FeetRow(Vector2 pos) => (int)((pos.Y + 42f) / 16f);
 
-    private int endFallStart, endLife;
-    private float endVy;
-    private bool endWet;
-
-    private double endSticks;
+    /// <summary>What a rollout saw at its end. A fresh one per rollout, made after the Take: KernelFork.Restore puts back every
+    /// BossPilot object and static it snapshotted (this task's fields among them), so anything kept there is gone by the time
+    /// the plan is scored (it was, until 2026-11-10: every score read the real state's values).</summary>
+    private sealed class End
+    {
+        public int FallStart, Life, Bad, Floor, Thrown;
+        public float Vy, X;
+        public bool Wet;
+        public string Why;
+        public double Sticks;
+    }
 
     /// <summary>The live sticks at the horizon (the fuse outlasts it): one under the feet whose blast box misses the pilot is worth the rows a blast
     /// digs; one whose blast box holds the pilot now costs as a hurt.</summary>
-    private static double Sticks(Player p)
+    private static double Sticks(Player p, End e)
     {
         double v = 0;
         int good = 0;
         Rectangle hb = p.Hitbox;
-        endBad = 0;
+        e.Bad = 0;
         foreach (Projectile pr in Main.projectile)
         {
             if (!pr.active || pr.owner != p.whoAmI || pr.type != ProjectileID.Dynamite) continue;
-            if (StickSim.Hurts(pr.Center, hb)) { v -= 3000; endBad++; }
+            if (StickSim.Hurts(pr.Center, hb)) { v -= 3000; e.Bad++; }
             else if (pr.Center.Y > p.Bottom.Y + 8f && good++ < 8) v += 6.5;
         }
         return v;
     }
 
-    private static int endBad, endFloor;
     private int pickWins, structuredWins, unsafeWins;
 
-    private bool Observe(Player p, int k)
+    private static bool Observe(End e, Player p, int k)
     {
-        if (k == Horizon - 1) { endSticks = Sticks(p); endFloor = FloorUnder(p); }
-        endFallStart = p.fallStart;
-        endVy = p.velocity.Y;
-        endLife = p.statLife;
-        endWet = p.wet;
+        if (k == Horizon - 1) { e.Sticks = Sticks(p, e); e.Floor = FloorUnder(p); e.X = p.Center.X / 16f; e.Thrown = Thrown(p); }
+        e.FallStart = p.fallStart;
+        e.Vy = p.velocity.Y;
+        e.Life = p.statLife;
+        e.Wet = p.wet;
         return true;
     }
 
     /// <summary>Lexicographic: (a) safe (no hurt at all, no own stick's box on the pilot at the horizon, no fall pending whose
     /// landing hurts by the game's rule), then a Head/Rain/throwing plan before the pickaxe; (b) within that, the rows
     /// the live sticks below will still open (6.5 each, the measured envelope) plus the depth gained.</summary>
-    private (int Tier, double Value) Score(Plan c, KernelFork.Rollout r, int row0)
+    private (int Tier, double Value) Score(Plan c, KernelFork.Rollout r, End e, int row0)
     {
         if (r.Pos.Count == 0) return (-9, -1e9);
         Vector2 end = r.Pos[^1];
         int pendingRows = 0;
-        if (!r.Died && endVy > 2f && !endWet) pendingRows = Math.Max(0, endFloor - endFallStart - 25);
+        if (!r.Died && e.Vy > 2f && !e.Wet) pendingRows = Math.Max(0, e.Floor - e.FallStart - 25);
         bool full = r.Ticks == Horizon && !r.Died;
-        bool safe = full && r.Hurts.Count == 0 && pendingRows == 0 && endBad == 0;
+        bool safe = full && r.Hurts.Count == 0 && pendingRows == 0 && e.Bad == 0;
         bool structured = c.Kind > 0 || c.Gap > 0 || c.Hold2 > 0 || c.First >= 0 || c.Perch || c.Climb > 0;
         int deepest = r.Pos.Max(FeetRow);
         double v = FeetRow(end) - row0 + 0.25 * (deepest - row0) - 0.5 * Math.Abs(end.X + 10f - holeX) / 16f;
-        if (full) v += endSticks;
+        if (full) v += e.Sticks;
         if (FeetRow(end) > Main.UnderworldLayer + 2) v += 200;
-        if (safe) return (structured ? 2 : 1, v);
+        // A structured plan outranks the pickaxe only when it gets somewhere: rows gained, or a stick left below to dig them.
+        bool progress = FeetRow(end) - row0 >= 2 || e.Sticks > 0;
+        e.Why = $"t{(safe ? (structured && progress ? 2 : 1) : 0)} v{v:0} full {full} hurts {r.Hurts.Count}{(r.Hurts.Count > 0 ? "@" + r.Hurts[0].Tick + "/" + r.Hurts[0].By : "")} pend {pendingRows} bad {e.Bad} sticks {e.Sticks:0} end {FeetRow(end) - row0}";
+        if (safe) return (structured && progress ? 2 : 1, v);
         // Unsafe: ranked by how bad (a death or an own blast worst).
         v -= 3000 * r.Hurts.Count + 20 * r.Hurt + 200 * pendingRows;
         if (r.Died || r.Hurts.Any(h => h.By != null && h.By.Contains("Dynamite"))) v -= 100000;
@@ -453,8 +463,10 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         Player p = Main.LocalPlayer;
         if (p.dead || Result != null) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        // A fresh stick stack into the throwing slot (as the inventory screen would).
-        if (p.inventory[Kit.DynamiteSlot].stack <= 0 && p.itemAnimation == 0)
+        // A stick stack into the throwing slot (as the inventory screen would): when it is spent, or when the slot holds
+        // something else (on the surface states it held 232 Wood and the kit's 250 sticks sat elsewhere: no plan ever threw).
+        Item ds = p.inventory[Kit.DynamiteSlot];
+        if ((ds.stack <= 0 || ds.type != ItemID.Dynamite) && p.itemAnimation == 0)
         {
             int more = Array.FindIndex(p.inventory, i => i.type == ItemID.Dynamite && i.stack > 0);
             if (more >= 0) (p.inventory[more], p.inventory[Kit.DynamiteSlot]) = (p.inventory[Kit.DynamiteSlot], p.inventory[more]);
@@ -468,6 +480,9 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         KernelFork.Rollout bestRoll = null;
         double bestScore = double.NegativeInfinity, throwScore = double.NegativeInfinity;
         string throwWhy = "";
+        float bestEndX = 0, headX = 0;
+        int bestThrown = 0, headThrown = -1;
+        var kindBest = new Dictionary<string, (double Sc, string Why)>();
         float hx = holeX;
         // The current plan carried on (its later phases: the throws after a climb, the drop after a perch) beside fresh ones.
         var cands = new List<Plan>(Plans);
@@ -475,17 +490,21 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         if (carried != null) cands.Add(carried);
         foreach (Plan c in cands)
         {
-            endSticks = 0;
-            KernelFork.Rollout r = KernelFork.Run(s, (pl, k) => Inputs(c, pl, k, hx), Horizon, Observe);
+            var e = new End();
+            KernelFork.Rollout r = KernelFork.Run(s, (pl, k) => Inputs(c, pl, k, hx), Horizon, (pl, k) => Observe(e, pl, k));
             rollMs += r.Ms;
             if (r.Leaks > 0 && leaks++ < 5) Console.WriteLine($"[BossPilot] fork_ride LEAK: decision {decisions + 1} plan {c} {r.Leaks} tiles outside {region}, first {r.FirstLeak}");
-            (int tier, double val) = Score(c, r, row0);
+            (int tier, double val) = Score(c, r, e, row0);
             double sc = tier * 1e7 + val + (c == carried ? 2 : 0);
-            if (sc > bestScore) { bestScore = sc; bestPlan = c; bestRoll = r; }
+            int thrownHere = e.Thrown - Thrown(p);
+            string kind = c.Kind == 1 ? "head" : c.Kind == 2 ? "rain" : c.Pick ? "pick" : "other";
+            if (!kindBest.TryGetValue(kind, out var kb) || sc > kb.Sc) kindBest[kind] = (sc, $"{c.Kind}/{c.G}/{c.Every} {e.Why}");
+            if (sc > bestScore) { bestScore = sc; bestPlan = c; bestRoll = r; bestEndX = e.X; bestThrown = thrownHere; }
+            if (c.Kind == 1 && c.Side == 1 && c.Offset == 0 && headThrown < 0) { headX = e.X; headThrown = thrownHere; }
             if (c.First >= 0 && sc > throwScore)
             {
                 throwScore = sc;
-                throwWhy = $"{c} {sc:0} hurts {r.Hurts.Count}:{string.Join("+", r.Hurts.Select(h => $"{h.Damage}@{h.Tick}/{h.By}"))} died {r.Died} end row {FeetRow(r.Pos[^1])} fallStart {endFallStart}";
+                throwWhy = $"{c} {sc:0} hurts {r.Hurts.Count}:{string.Join("+", r.Hurts.Select(h => $"{h.Damage}@{h.Tick}/{h.By}"))} died {r.Died} end row {FeetRow(r.Pos[^1])} fallStart {e.FallStart}";
             }
         }
         plan = bestPlan;
@@ -496,6 +515,7 @@ internal sealed class ForkRideTask(int maxSeconds) : Step
         decisions++;
         string key = (plan with { Offset = 0 }).ToString() + (plan.Offset > 0 ? " (carried)" : "");
         picks[key] = picks.GetValueOrDefault(key) + 1;
+        if (decisions <= 10) Console.WriteLine($"[BossPilot] fork_ride diag: decision {decisions} row {row0} best {plan} thrown {bestThrown} | " + string.Join(" | ", kindBest.Select(kv => $"{kv.Key}: {kv.Value.Why}")));
         last = $"{plan} score {bestScore:0} hurt {bestRoll.Hurt} died {bestRoll.Died} end row {FeetRow(bestRoll.Pos[^1])} | best throw {throwWhy}";
         double ms = sw.Elapsed.TotalMilliseconds;
         maxDecisionMs = Math.Max(maxDecisionMs, ms);
