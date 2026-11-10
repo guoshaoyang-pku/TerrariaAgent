@@ -35,11 +35,11 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
     /// <summary>BOSSPILOT_LEARN_MODE: "options" (default: the learner picks one of the written skills below, each running
     /// until it ends) or "primitive" (a move, a vertical and an item use held for K ticks).</summary>
     public static readonly bool OptionsMode = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_MODE") != "primitive";
-    public const int NOpt = 16;
+    public const int NOpt = 17;
     public static readonly string[] OptionNames =
     [
         "pick_down", "throw_climb", "throw_run_left", "throw_run_right", "throw_down", "drop_g8", "drop_g12", "drop_g16",
-        "wall_left", "wall_right", "to_column", "wait", "fight", "carpet_hover", "climb", "grenade",
+        "wall_left", "wall_right", "to_column", "wait", "fight", "carpet_hover", "climb", "grenade", "ladder_cycle",
     ];
 
     private static readonly int[] OreItems =
@@ -200,7 +200,8 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if ((flags & 1) != 0) stop = true;
         shieldOn = (flags & 8) != 0;
         mpcOn = (flags & 32) != 0;
-        if (OptionsMode) return (Math.Clamp(m, 0, NOpt - 1), 0, 0);
+        // Options: the three ints are the trainer's candidates, best first (the shield tries them in this order).
+        if (OptionsMode) return (Math.Clamp(m, 0, NOpt - 1), Math.Clamp(v, 0, NOpt - 1), Math.Clamp(u, 0, NOpt - 1));
         return (Math.Clamp(m, 0, NMove - 1), Math.Clamp(v, 0, NVert - 1), Math.Clamp(u, 0, NUse - 1));
     }
 
@@ -285,7 +286,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         string why = reached ? "hell" : r.Died ? "died" : stalled ? "stalled" : "time";
         string info = JsonSerializer.Serialize(new
         {
-            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID"), end = why, ticks = r.Ticks, rows = bestFeet - startFeet, carpet, throws_tried = throwsTried, throws_made = throwsMade,
+            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID"), end = why, breath = endBreath, lava = endLava, wet = endWet, ticks = r.Ticks, rows = bestFeet - startFeet, carpet, throws_tried = throwsTried, throws_made = throwsMade,
             start_band = startBand, archive = archive.Count, depth = bestFeet - groundRow, day_start = dayStart,
             opts = OptionsMode ? Enumerable.Range(0, NOpt).Where(i => optCounts[i] > 0).ToDictionary(i => OptionNames[i], i => optCounts[i]) : null,
             hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), leaks = r.Leaks, ms = Math.Round(r.Ms),
@@ -333,8 +334,14 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
 
     private long trajHash;
 
+    private int endBreath;
+    private bool endLava, endWet;
+
     private bool Observe(Player p, int tick)
     {
+        endBreath = p.breath;
+        endLava = p.lavaWet;
+        endWet = p.wet;
         trajHash = trajHash * 1000003 ^ HashCode.Combine(p.position, p.velocity, p.statLife);
         int feet = Feet(p);
         if (feet > bestFeet) { bestFeet = feet; bestTick = tick; }
@@ -678,9 +685,12 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             case 14:
                 Climb(p, j);
                 break;
+            case 16:
+                LadderCycle(p, j);
+                break;
             case 15:
             {
-                if (optThrowDone || Hostile(p, 30) is not NPC foe) break;
+                if (optThrowDone || Hostile(p, 30) is not NPC foe || Vector2.Distance(foe.Center, p.Center) < 96f) break;
                 int gs = Array.FindIndex(p.inventory, 0, 58, it => it.type == ItemID.Grenade && it.stack > 0);
                 if (gs < 0 || p.itemAnimation > 0) break;
                 p.selectedItem = gs;
@@ -799,6 +809,38 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         return outv;
     }
 
+    private int ladLastThrow = -999;
+
+    private static bool LiveStickNear(Player p) => Main.projectile.Any(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite
+        && Math.Abs(pr.Center.X - p.Center.X) < 9 * 16 && pr.Center.Y / 16f - Feet(p) is > -5 and < 12);
+
+    /// <summary>
+    /// The wall ladder as one option (up to 6 s): on a platform or ledge 10+ rows over the floor, a stick straight down
+    /// every 45 ticks while fewer than 5 are live; once the floor is 18+ rows down, down through the platform, along the
+    /// wall, and a platform 12 rows over the danger row (the carpet brakes where none can go in).
+    /// </summary>
+    private void LadderCycle(Player p, int j)
+    {
+        if (j == 0) ladLastThrow = -999;
+        int feet = Feet(p), gap = FloorUnder(p) - feet;
+        int wall = WallSide(p, out int wd);
+        if (wd > 0 && wall != 0) { p.controlLeft = wall < 0; p.controlRight = wall > 0; }
+        bool grounded = p.velocity.Y == 0f;
+        int live = Main.projectile.Count(pr => pr.active && pr.owner == p.whoAmI && pr.type == ProjectileID.Dynamite);
+        if (grounded)
+        {
+            if (gap > 18 && OnPlatform(p) && !LiveStickNear(p)) { p.controlDown = true; return; }
+            if (gap >= 10 && live < 5 && j - ladLastThrow >= 45 && p.itemAnimation == 0)
+            {
+                optThrowDone = false;
+                ThrowAt(p, new Vector2(p.Center.X, p.Center.Y + 240f));
+                ladLastThrow = j;
+            }
+            return;
+        }
+        if (p.velocity.Y > 0f && DangerRow(p) - feet <= 12 && !PlacePlatform(p) && CarpetWorn(p)) p.controlJump = true;
+    }
+
     /// <summary>Whether the option in progress has ended after `j` ticks.</summary>
     private bool OptionDone(Player p, int j)
     {
@@ -819,6 +861,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
             case 10: return Math.Abs(colX * 16f + 16f - p.Center.X) < 8f || j >= 120;
             case 12: return Hostile(p, 25) is null || j >= 180;
             case 15: return j >= 40;
+            case 16: return j >= 360 || j > 30 && p.velocity.Y == 0f && !OnPlatform(p) && Gap(p) < 3 && !LiveStickNear(p);
             default: return j >= 30;
         }
     }
@@ -842,11 +885,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         if (near) return wall != 0 && wd <= 1 ? 14 : wall < 0 ? 9 : 8;
         if (!grounded) return 6;
         int above = floor - feet;
-        if (above >= 10)
-        {
-            if (above > 18 && OnPlatform(p)) return 6;
-            return live < 5 ? 4 : 11;
-        }
+        if (above >= 10) return 16;
         if (live > 0) return 11;
         if (feet <= groundRow + 2 && Math.Abs(colX * 16f + 16f - p.Center.X) > 24f) return 10;
         if (wall != 0 && wd > 0 && wd <= 8) return wall < 0 ? 8 : 9;

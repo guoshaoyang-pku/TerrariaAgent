@@ -169,7 +169,10 @@ class Stats:
         for e in self.ep:
             if e["end"] == "died":
                 h = e.get("hurts") or []
-                causes[(h[-1].get("By") or "?") if h else "no hurt (fall/lava?)"] += 1
+                if h and h[-1].get("By"):
+                    causes[h[-1]["By"]] += 1
+                else:
+                    causes["lava" if e.get("lava") else "drowned" if e.get("breath", 200) <= 0 else "no hurt"] += 1
         rows = [e["rows"] for e in self.ep]
         night = [e for e in self.ep if not e.get("day_start")]
         out = {"episodes": len(self.ep), "ends": dict(ends), "hell_rate": round(len(hell) / len(self.ep), 3),
@@ -353,6 +356,11 @@ def main():
                 _, _, vals = sample(net, grids, vecs)
                 logp = np.zeros(len(ready))
                 tops = tlp = None
+                if shield:
+                    # The expert's option, checked by the shield (three times the same candidate: kept if safe).
+                    tops = np.repeat(acts[:, :1], 3, axis=1)
+                    tlp = np.zeros((len(ready), 3))
+                    lsall = np.zeros((len(ready), spec.heads[0]))
             elif shield:
                 tops, tlp, vals, lsall = sample_topk(net, grids, vecs)
                 if a.eval:
