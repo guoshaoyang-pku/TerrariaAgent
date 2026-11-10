@@ -147,10 +147,12 @@ def values(net, grids, vecs):
 class Stats:
     def __init__(self):
         self.ep = []
+        self.all = []
 
     def add(self, info, reward):
         if info:
             self.ep.append({**info, "reward": reward})
+        self.all.append({**info, "reward": reward})
 
     def summary(self):
         if not self.ep:
@@ -221,6 +223,7 @@ def main():
     ap.add_argument("--resume", help="checkpoint to continue from")
     ap.add_argument("--eval", help="policy to evaluate greedily (no training)")
     ap.add_argument("--episodes", type=int, default=40, help="with --eval: episodes, then every env is stopped")
+    ap.add_argument("--per-env", type=int, default=0, help="with --eval: stop each env after this many episodes (0: use --episodes)")
     ap.add_argument("--expert", action="store_true", help="act with the scripted expert (a baseline)")
     ap.add_argument("--mpc", action="store_true", help="with --shield: the env rolls all 3 candidates and executes the best by reward + value")
     ap.add_argument("--mpc-bc", type=float, default=0.5, help="with --mpc: cross-entropy weight toward the option the MPC executed")
@@ -328,7 +331,8 @@ def main():
                 e.episode_reward = 0.0
                 if evaluating:
                     eval_done += 1
-                    stop = eval_done >= a.episodes
+                    e.done_eps = getattr(e, "done_eps", 0) + 1
+                    stop = eval_done >= a.episodes or (a.per_env > 0 and e.done_eps >= a.per_env)
                     e.reply((1, 0, 0), (1 if stop else 0) | flags_next(), wants)
                 else:
                     e.reply((1, 0, 0), flags_next(), wants)
@@ -370,10 +374,11 @@ def main():
                     e.reply(act, 0, wants)
 
         if evaluating:
-            if eval_done >= a.episodes and not envs:
+            if (eval_done >= a.episodes or a.per_env > 0) and not envs and eval_done > 0:
                 s = stats.summary()
                 print(json.dumps({"eval": a.eval or "expert", **s}), flush=True)
                 (out / "eval.json").write_text(json.dumps(s, indent=1))
+                (out / "eval_episodes.jsonl").write_text("".join(json.dumps(x) + "\n" for x in stats.all))
                 return
             continue
 

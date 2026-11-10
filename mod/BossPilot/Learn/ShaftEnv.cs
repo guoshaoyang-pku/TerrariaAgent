@@ -284,7 +284,7 @@ internal sealed class LearnShaftTask(int maxSeconds) : Step
         string why = reached ? "hell" : r.Died ? "died" : stalled ? "stalled" : "time";
         string info = JsonSerializer.Serialize(new
         {
-            end = why, ticks = r.Ticks, rows = bestFeet - startFeet, carpet, throws_tried = throwsTried, throws_made = throwsMade,
+            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID"), end = why, ticks = r.Ticks, rows = bestFeet - startFeet, carpet, throws_tried = throwsTried, throws_made = throwsMade,
             start_band = startBand, archive = archive.Count, depth = bestFeet - groundRow, day_start = dayStart,
             opts = OptionsMode ? Enumerable.Range(0, NOpt).Where(i => optCounts[i] > 0).ToDictionary(i => OptionNames[i], i => optCounts[i]) : null,
             hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), leaks = r.Leaks, ms = Math.Round(r.Ms),
