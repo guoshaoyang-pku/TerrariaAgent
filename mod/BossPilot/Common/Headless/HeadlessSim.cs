@@ -46,9 +46,40 @@ public sealed class HeadlessSim : ModSystem
         else if (evil == "corruption") WorldGen.WorldGenParam_Evil = 0;
     }
 
+    /// <summary>
+    /// BOSSPILOT_WORLD_SIZE=WxH (tiles): the size of an -autocreate world, in place of the CLI's three (4200x1200, ...).
+    /// Set at the last moment before the game reads it: the CLI's -autocreate wrote Main.maxTilesX/Y before mods loaded,
+    /// and WorldFile.LoadWorld's autocreate branch (world file absent) then runs WorldGen.clearWorld (sizes
+    /// Main.sectionManager and, through setWorldSize, bottomWorld/rightWorld/maxSections) and GenerateWorld (sizes its
+    /// own arrays before the PreWorldGen hook, which is therefore too late). A world that exists keeps its file's size.
+    /// The tile map needs nothing: tModLoader allocates it once at 8401x2401.
+    /// Measured floor of the game's generator (size sweeps on the cluster, 2026-11-15): width 2050 (below, the Reset pass has no
+    /// room for the dungeon between the beach and 20% of the width and throws) and height 780 (at 770 the Micro Biomes
+    /// pass throws on 15 of 24 seeds, at 600 and less passes throw or never end); 2100x800 made 64 of 64 seeds.
+    /// </summary>
+    private static void LoadWorldSized(On_WorldFile.orig_LoadWorld orig, bool loadFromCloud)
+    {
+        string size = Environment.GetEnvironmentVariable("BOSSPILOT_WORLD_SIZE");
+        bool create = Main.autoGen && !File.Exists(Main.worldPathName);
+        if (create && !string.IsNullOrEmpty(size))
+        {
+            string[] wh = size.Split('x');
+            if (wh.Length == 2 && int.TryParse(wh[0], out int w) && int.TryParse(wh[1], out int h) && w >= 200 && h >= 200 && w < Main.tile.Width && h < Main.tile.Height)
+            {
+                Main.maxTilesX = w;
+                Main.maxTilesY = h;
+            }
+            else Console.WriteLine($"[BossPilot] BOSSPILOT_WORLD_SIZE={size} ignored (want WxH, 200..{Main.tile.Width - 1} x 200..{Main.tile.Height - 1})");
+        }
+        var sw = Stopwatch.StartNew();
+        orig(loadFromCloud);
+        Console.WriteLine($"[BossPilot] world {(create ? "created and loaded" : "loaded")}: {Main.maxTilesX}x{Main.maxTilesY} in {sw.Elapsed.TotalSeconds:0.00} s");
+    }
+
     public override void Load()
     {
         if (string.IsNullOrEmpty(JobPath)) return;
+        On_WorldFile.LoadWorld += LoadWorldSized;
         // Campaign jobs: count every harness shortcut from the first tick (Campaign.CheatAudit).
         if (JobKind() == "campaign") Campaign.CheatAudit.Install(Mod);
         // tML shows fatal errors in a native Cocoa dialog even on a dedicated server, which pops

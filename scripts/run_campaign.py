@@ -42,7 +42,7 @@ def campaign_world(tmod, seed, difficulty, evil=rt.DEFAULT_EVIL):
     if difficulty == "classic":
         return rx.ensure_world(tmod, seed, evil)
     tag = {"random": "", "crimson": "c", "corruption": "e"}[evil]
-    d = rt.RUNS / f"_world_{tag}{seed}_{difficulty}"
+    d = rt.RUNS / f"_world_{tag}{seed}_{difficulty}{'_' + rt.WORLD_SIZE if rt.WORLD_SIZE else ''}"
     wld = d / "Worlds" / "campaign.wld"
     if wld.exists():
         return wld

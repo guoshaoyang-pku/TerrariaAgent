@@ -13,6 +13,7 @@ written. Runs start detached (nohup) and keep going if this machine sleeps; `sta
   python3 scripts/remote_campaign.py pull pro5kvrdma2 ws2_s47
 """
 import argparse
+import os
 import shlex
 import subprocess
 import sys
@@ -27,8 +28,9 @@ def lane_dir(lane):
 
 
 def env(lane):
+    size = os.environ.get("BOSSPILOT_WORLD_SIZE")  # WxH template worlds (run_trials.WORLD_SIZE), for the remote runs too
     return (f"BOSSPILOT_TML={REMOTE}/tml BOSSPILOT_DOTNET_ROOT={REMOTE}/dotnet "
-            f"BOSSPILOT_BUILD={lane_dir(lane)}/build")
+            f"BOSSPILOT_BUILD={lane_dir(lane)}/build" + (f" BOSSPILOT_WORLD_SIZE={shlex.quote(size)}" if size else ""))
 
 
 def ssh(host, cmd, **kw):

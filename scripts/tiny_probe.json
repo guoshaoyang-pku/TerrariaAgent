@@ -1,0 +1,129 @@
+{
+ "_doc": "Tiny-world probe (scripts/tiny_worlds.py): on a fresh character at spawn, the fork's cost and speed (fork_test over a 240x160 region and, mode shaft, over the whole world: Take ms, 300-tick rollouts with their Restore; learn_shaft's own cost line, 8 times: whole-world Take and Restore in ms; the learner address is unreachable on purpose, so each of those steps ends after the line), then a wait through the first night with spawns on (the trace's threat counts, the hits and the deaths say whether enemies come).",
+ "spawns": true,
+ "max_game_hours": 3,
+ "max_deaths": 20,
+ "goal": "wall_of_flesh",
+ "segments": [
+  {
+   "name": "f_walk1",
+   "type": "fork_test",
+   "count": 300,
+   "x": 20,
+   "y": -1,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "f_walk2",
+   "type": "fork_test",
+   "count": 300,
+   "x": 20,
+   "y": -1,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "f_world1",
+   "type": "fork_test",
+   "mode": "shaft",
+   "count": 300,
+   "x": 20,
+   "y": 0,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "f_world2",
+   "type": "fork_test",
+   "mode": "shaft",
+   "count": 300,
+   "x": 20,
+   "y": 0,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "f_world3",
+   "type": "fork_test",
+   "mode": "shaft",
+   "count": 300,
+   "x": 20,
+   "y": 0,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn1",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn2",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn3",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn4",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn5",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn6",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn7",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "x_learn8",
+   "type": "learn_shaft",
+   "max_seconds": 10,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "w_midnight",
+   "type": "wait",
+   "until": "midnight",
+   "max_seconds": 1500,
+   "attempts": 1,
+   "optional": true
+  },
+  {
+   "name": "w_day",
+   "type": "wait",
+   "until": "day",
+   "max_seconds": 900,
+   "attempts": 1,
+   "optional": true
+  }
+ ]
+}

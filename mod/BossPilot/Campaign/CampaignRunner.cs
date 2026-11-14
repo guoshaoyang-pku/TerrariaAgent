@@ -1660,6 +1660,9 @@ public sealed class CampaignRunner
             case "learn_shaft":
                 // The hellevator as a learning environment for learn/shaft_ppo.py (Learn/ShaftEnv.cs); max_seconds = an episode's limit.
                 return new global::BossPilot.Learn.LearnShaftTask(s.MaxSeconds > 0 ? (int)s.MaxSeconds : 240);
+            case "learn_goal":
+                // Priced targets as a closed loop for learn/goal_loop.py (Learn/GoalEnv.cs): items = target kinds and prices, radius, max_seconds, count.
+                return new global::BossPilot.Learn.LearnGoalTask(s);
             case "blast_envelope":
                 // One stick at the shaft floor, the pilot on a grid of offsets at the blast (BlastEnvelopeTask).
                 return new BlastEnvelopeTask();

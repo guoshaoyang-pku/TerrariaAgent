@@ -15,6 +15,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -34,6 +35,12 @@ BUILD = Path(os.environ["BOSSPILOT_BUILD"]) if os.environ.get("BOSSPILOT_BUILD")
 WORLD = RUNS / "_world"
 DEFAULT_SEED = 20261028
 DEFAULT_EVIL = "crimson"
+# BOSSPILOT_WORLD_SIZE=WxH: template worlds of that size instead of the game's small one (the server reads the same
+# variable through env(); Common/Headless/HeadlessSim.cs LoadWorldSized). Such worlds get their own template folders.
+# The game's generator ends reliably from 2050x780 up (2100x800 is the tested pick); smaller sizes throw or hang.
+WORLD_SIZE = os.environ.get("BOSSPILOT_WORLD_SIZE", "")
+if WORLD_SIZE and not re.fullmatch(r"\d+x\d+", WORLD_SIZE):
+    sys.exit(f"BOSSPILOT_WORLD_SIZE={WORLD_SIZE}: want WxH in tiles, e.g. 2100x800")
 
 
 def env(**extra):
@@ -104,9 +111,10 @@ def world_dir(seed, evil):
     """The template world's folder: .runs/_world for the default seed with worldgen's own evil
     pick, .runs/_world_<seed> for other seeds; a forced evil adds c (Crimson) or e (Corruption)."""
     tag = {"random": "", "crimson": "c", "corruption": "e"}[evil]
+    size = f"_{WORLD_SIZE}" if WORLD_SIZE else ""
     if seed == DEFAULT_SEED and not tag:
-        return WORLD
-    return RUNS / f"_world_{tag}{seed}"
+        return RUNS / f"_world{size}" if size else WORLD
+    return RUNS / f"_world_{tag}{seed}{size}"
 
 
 def ensure_world(tmod, seed, evil=DEFAULT_EVIL):
