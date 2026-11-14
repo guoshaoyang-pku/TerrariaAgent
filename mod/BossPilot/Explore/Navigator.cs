@@ -231,7 +231,9 @@ internal sealed class Navigator
         bool wading = Wading(p);
         // Out of breath at a goal under water: air first (tf_vabcd_B_s1088_3/4: "arrived" at a submerged chest, wading counts,
         // so the reflex below never ran and the pilot drowned three times over standing at it).
-        if (Common.Fixes.On('c') && DrownReflex(p))
+        // Only once the breath is down to a fifth: opening the chest first and leaving is faster, and an early reflex pulled the
+        // pilot off the submerged chest at 1363,543 (seed 1088) to bob under air it could not reach (tf_vcc_C_s1088_1-4, a death each).
+        if (Common.Fixes.On('c') && p.breath <= p.breathMax / 5 && DrownReflex(p))
         {
             Arrived = false;
             return;
