@@ -195,7 +195,7 @@ internal static class JumpTemplates
     public static void Use(MoveStats m)
     {
         if (!Live) return;
-        string key = $"{m.MaxRun:F1}/{m.AccRun:F1}/{m.JumpSpeed:F2}/{m.JumpHeight}/{m.Cloud}";
+        string key = $"{m.MaxRun:F1}/{m.AccRun:F1}/{m.JumpSpeed:F2}/{m.JumpHeight}/{m.Cloud}/{(m.Jumps == null ? "-" : string.Join(",", m.Jumps))}";
         if (key == liveKey) return;
         liveKey = key;
         all = Build(m);
@@ -312,6 +312,9 @@ internal sealed class Planner
     public bool ReachedGoal { get; private set; }
     /// <summary>The path's planned cost in ticks (perfect execution of the plan).</summary>
     public float PathCost { get; private set; }
+    /// <summary>The path's travel time in ticks: its edges' own ticks, without the danger, body and goal prices that steer
+    /// the search (PathCost, with hostiles near, can be several times this).</summary>
+    public float PathTicks { get; private set; }
     public int Expanded { get; private set; }
     public double Ms { get; private set; }
     public string Note { get; private set; }
@@ -321,6 +324,7 @@ internal sealed class Planner
     private readonly float weight, startH;
     private readonly int maxExpand, blocks;
     private readonly float[] g;
+    private readonly float[] travel;
     private readonly int[] parent;
     private readonly Move[] move;
     private readonly short[] tpl;
@@ -353,6 +357,7 @@ internal sealed class Planner
         int n = grid.W * grid.H;
         g = new float[n];
         Array.Fill(g, float.MaxValue);
+        travel = new float[n];
         parent = new int[n];
         move = new Move[n];
         tpl = new short[n];
@@ -432,6 +437,7 @@ internal sealed class Planner
         Note = note;
         if (idx < 0) return;
         PathCost = g[idx];
+        PathTicks = travel[idx];
         var path = new List<Step>();
         for (int i = idx; i >= 0; i = parent[i])
             path.Add(new Step { X = Grid.X0 + i % Grid.W, Y = Grid.Y0 + i / Grid.W, Move = parent[i] < 0 ? Move.Start : move[i], Tpl = tpl[i] });
@@ -453,6 +459,7 @@ internal sealed class Planner
         if (m >= Move.DigWalk) ng += 2 * Grid.Danger(x, y); // terrain work stands still next to the hostile
         if (ng >= g[idx]) return;
         g[idx] = ng;
+        travel[idx] = travel[from] + cost;
         parent[idx] = from;
         move[idx] = m;
         tpl[idx] = t;

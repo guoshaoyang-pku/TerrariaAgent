@@ -20,6 +20,14 @@ public sealed class MoveStats
     public float MaxRun = 3f, AccRun = 6f, RunAcc = 0.08f, RunSlow = 0.2f, Gravity = 0.4f, MaxFall = 10f, JumpSpeed = 5.01f;
     public int JumpHeight = 15, Width = 20, Height = 42;
     public bool Cloud = true;
+    /// <summary>The bottle jumps' duration multipliers in the order the game takes them (Common.Movement.Bottles: Sandstorm 3,
+    /// Blizzard 1.5, Fart 2, Tsunami 1.25, Cloud 0.75). Null: one Cloud in a Bottle when Cloud is set (the exploration kit's).
+    /// Until 2026-11-15 only the Cloud was read, so a pilot with the route's Sandstorm in a Bottle planned no double jump.</summary>
+    public float[] Jumps;
+
+    public int JumpCount => Jumps?.Length ?? (Cloud ? 1 : 0);
+
+    public float JumpMult(int used) => Jumps is { Length: > 0 } j ? j[Math.Min(used, j.Length - 1)] : 0.75f;
 
     /// <summary>
     /// Stats as of the last HorizontalMovement. Player.Update resets them to base values before
@@ -33,8 +41,9 @@ public sealed class MoveStats
         var m = new MoveStats
         {
             MaxRun = p.maxRunSpeed, AccRun = p.accRunSpeed, RunAcc = p.runAcceleration, RunSlow = p.runSlowdown,
-            Cloud = p.GetJumpState(ExtraJump.CloudInABottle).Enabled, Width = p.width, Height = p.height,
+            Jumps = Common.Fixes.On('d') ? Common.Movement.Bottles.Of(p) : p.GetJumpState(ExtraJump.CloudInABottle).Enabled ? [0.75f] : [], Width = p.width, Height = p.height,
         };
+        m.Cloud = m.Jumps.Length > 0;
         if (!p.wet)
         {
             m.Gravity = p.gravity;
@@ -51,12 +60,15 @@ public struct SimState
 {
     public Vector2 Pos, Vel;
     public int Jump, FallStart, Damage;
+    /// <summary>Bottle jumps used since the last landing (CloudAvail: one is left).</summary>
+    public byte Used;
     public bool ReleaseJump, CloudAvail, StairFall, Wet, WasWet, Lava, Airborne;
 
     public static SimState From(Player p) => new()
     {
         Pos = p.position, Vel = p.velocity, Jump = p.jump, FallStart = p.fallStart, ReleaseJump = p.releaseJump,
-        CloudAvail = p.GetJumpState(ExtraJump.CloudInABottle).Available, StairFall = p.stairFall,
+        Used = Common.Fixes.On('d') ? Common.Movement.Bottles.Used(p) : (byte)0,
+        CloudAvail = Common.Fixes.On('d') ? Common.Movement.Bottles.Used(p) < Common.Movement.Bottles.Of(p).Length : p.GetJumpState(ExtraJump.CloudInABottle).Available, StairFall = p.stairFall,
         Airborne = p.velocity.Y != 0f, Wet = p.wet && !p.lavaWet && !p.honeyWet && !p.shimmerWet,
     };
 
@@ -146,15 +158,17 @@ public static class Kinematics
             {
                 if (grounded)
                 {
+                    s.Used = 0;
                     s.CloudAvail = m.Cloud;
                     s.Vel.Y = -jumpSpeed;
                     s.Jump = jumpHeight;
                 }
                 else
                 {
-                    s.CloudAvail = false;
                     s.Vel.Y = -jumpSpeed;
-                    s.Jump = (int)(jumpHeight * 0.75f);
+                    s.Jump = (int)(jumpHeight * m.JumpMult(s.Used));
+                    s.Used++;
+                    s.CloudAvail = s.Used < m.JumpCount;
                 }
             }
             s.ReleaseJump = false;
@@ -216,6 +230,7 @@ public static class Kinematics
             int dist = row - s.FallStart;
             if (dist > 25) s.Damage += (dist - 25) * 10;
             s.FallStart = row;
+            s.Used = 0;
             s.CloudAvail = m.Cloud;
         }
         if (s.Jump > 0 || s.Wet) s.FallStart = row;

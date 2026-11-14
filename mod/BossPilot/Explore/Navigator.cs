@@ -59,6 +59,8 @@ internal sealed class Navigator
     public int PathSteps => path?.Count ?? -1;
     /// <summary>The last plan's cost in ticks when it reaches the goal, else -1.</summary>
     public float PlanCost = -1f;
+    /// <summary>The last plan's travel ticks (Planner.PathTicks), -1 when it did not reach the goal.</summary>
+    public float PlanTicks = -1f;
 
     /// <summary>Every tile mined (Act.Mine): count, ticks taken and the kernel's estimate (Miner.Ticks), by tile type.</summary>
     public static readonly Dictionary<int, (int n, long ticks, long expect)> MineStats = [];
@@ -538,8 +540,10 @@ internal sealed class Navigator
         return false;
     }
 
-    private int drownTicks, drownDir, drownBreath;
+    private int drownTicks, drownDir, drownBreath, drownNearTicks;
     private Point? drownAir;
+    /// <summary>Air cells the pilot reached without getting breath back (a pocket the head cannot rise into): not aimed at again.</summary>
+    private readonly HashSet<Point> badAir = [];
 
     /// <summary>
     /// Under water with half the breath gone (a pond the path dug down from, a flooded pit): swim
@@ -552,14 +556,30 @@ internal sealed class Navigator
     /// </summary>
     private bool DrownReflex(Player p)
     {
-        if (!p.wet || p.lavaWet || p.breath > p.breathMax / 2) { drownTicks = 0; return false; }
+        if (!p.wet || p.lavaWet || p.breath > p.breathMax / 2) { drownTicks = 0; drownNearTicks = 0; return false; }
         Point head = new((int)(p.Center.X / 16f), (int)((p.position.Y + 6f) / 16f));
+        // At the air cell (within a tile and a half of the head) for a second with no breath back: it is not air the body can
+        // use (tour3_C_s2345_4: the reflex aimed at 1346,632, the pilot swam a flooded loop 612-638 for 20 s past it and drowned
+        // the same way on five reloads).
+        if (Common.Fixes.On('c') && drownAir is Point na && Math.Abs(na.X * 16f + 8f - p.Center.X) < 24f && Math.Abs(na.Y * 16f + 8f - p.position.Y) < 24f)
+        {
+            if (++drownNearTicks > 60 && p.breath <= drownBreath)
+            {
+                badAir.Add(na);
+                Log?.Invoke($"drown reflex: no breath at {na}, looking elsewhere");
+                drownTicks = drownTicks / 90 * 90 + 90;
+                drownNearTicks = 0;
+            }
+        }
+        else drownNearTicks = 0;
         if (drownTicks % 90 == 0)
         {
-            drownAir = NearestAir(head, 14);
-            drownDir = drownAir is Point a ? Math.Sign(a.X - head.X) : p.direction;
+            drownAir = NearestAir(head, 14, badAir);
             drownBreath = p.breath;
+            if (!Common.Fixes.On('c')) drownDir = drownAir is Point a0 ? Math.Sign(a0.X - head.X) : p.direction;
         }
+        // Steered every tick (a sign set once a second-and-a-half swam past the pocket): toward the air cell's column, held there.
+        if (Common.Fixes.On('c')) drownDir = drownAir is Point a ? (Math.Abs(a.X * 16f + 8f - p.Center.X) < 4f ? 0 : Math.Sign(a.X * 16f + 8f - p.Center.X)) : p.direction;
         if (drownTicks++ == 0)
         {
             Log?.Invoke($"drown reflex at {NodeOf(p)} breath {p.breath}/{p.breathMax}{(drownAir is Point air ? $", air at {air}" : ", no air near")}");
@@ -596,7 +616,7 @@ internal sealed class Navigator
     }
 
     /// <summary>Closest open-air cell (no tile, no liquid) at or over head height the water around the head connects to, within `radius`.</summary>
-    private static Point? NearestAir(Point head, int radius)
+    private static Point? NearestAir(Point head, int radius, HashSet<Point> bad = null)
     {
         var seen = new HashSet<Point> { head };
         var queue = new Queue<Point>();
@@ -610,7 +630,7 @@ internal sealed class Navigator
                 if (Math.Abs(n.X - head.X) > radius || Math.Abs(n.Y - head.Y) > radius || !WorldGen.InWorld(n.X, n.Y, 2)
                     || SolidTile(n.X, n.Y) || !seen.Add(n)) continue;
                 // Breathing needs the head out: a dry cell under the water line (f7_s55_1 at 2099,542) is no air.
-                if (Main.tile[n.X, n.Y].LiquidAmount == 0 && n.Y <= head.Y) return n;
+                if (Main.tile[n.X, n.Y].LiquidAmount == 0 && n.Y <= head.Y && (bad == null || !bad.Contains(n))) return n;
                 queue.Enqueue(n);
             }
         }
@@ -964,6 +984,7 @@ internal sealed class Navigator
         planFailStreak = 0;
         path = planner.Path;
         PlanCost = planner.ReachedGoal ? planner.PathCost : -1f;
+        PlanTicks = planner.ReachedGoal ? planner.PathTicks : -1f;
         pathToGoal = planner.ReachedGoal;
         planner = null;
         idx = 0;

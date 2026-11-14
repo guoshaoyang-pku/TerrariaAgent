@@ -808,7 +808,7 @@ internal sealed class HellevatorTask(int budget = int.MaxValue) : TaskExec
 
     private static MoveStats Fall(MoveStats b, int v, bool slow)
     {
-        var m = new MoveStats { MaxRun = b.MaxRun, AccRun = b.AccRun, RunAcc = b.RunAcc, RunSlow = b.RunSlow, JumpSpeed = b.JumpSpeed, JumpHeight = b.JumpHeight, Width = b.Width, Height = b.Height, Cloud = b.Cloud };
+        var m = new MoveStats { MaxRun = b.MaxRun, AccRun = b.AccRun, RunAcc = b.RunAcc, RunSlow = b.RunSlow, JumpSpeed = b.JumpSpeed, JumpHeight = b.JumpHeight, Width = b.Width, Height = b.Height, Cloud = b.Cloud, Jumps = b.Jumps };
         // Player.cs: slowFall holding up g/10, capped at maxFall/10 past maxFall/5; neutral g/3 capped at maxFall/3; down the full values.
         (m.Gravity, m.MaxFall) = !slow || v == 2 ? (0.4f, 10f) : v == 1 ? (0.04f, 1f) : (0.4f / 3f, 10f / 3f);
         return m;

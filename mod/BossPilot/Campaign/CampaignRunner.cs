@@ -195,7 +195,22 @@ public sealed class CampaignRunner
         /// <summary>The dirt row (wof_row): cells laid in the attempt that died (since its load), and laid in all.</summary>
         public int? Cells { get; set; }
         public int? RowCells { get; set; }
+        /// <summary>Where the pilot died (tiles) and the step's leg then (a chest tour's stop), when it has one.</summary>
+        public int X { get; set; }
+        public int Y { get; set; }
+        public string Leg { get; set; }
+        /// <summary>The same death as an earlier reload of this segment: same cause, same place, as long after its load.</summary>
+        public bool Repeat { get; set; }
     }
+
+    /// <summary>Legs of `segment` a reload already died on twice the same way (tour3 arm C, 2026-11-15: three runs died
+    /// the same death five times over, 3544, 2305 and 1987 ticks after each load, and failed the step). The step skips them.</summary>
+    public IReadOnlySet<string> RepeatLegs(string segment) =>
+        reloads.Where(r => r.Repeat && r.Segment == segment && r.Leg != null).Select(r => r.Leg).ToHashSet();
+
+    private static bool SameDeath(ReloadEntry a, ReloadEntry b) => a.Cause == b.Cause
+        && Math.Abs(a.DeathTicks - a.CheckpointTicks - (b.DeathTicks - b.CheckpointTicks)) <= 120
+        && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 8;
 
     private const long ReloadCost = 600, RollingTicks = 3600;
     /// <summary>Env BOSSPILOT_DEBUG_RELOADS=N (a debug pass, not a legal run): N reloads a step, the row's stalls N too.</summary>
@@ -416,7 +431,8 @@ public sealed class CampaignRunner
                 // killed the pilot, is a survival bug to fix, not something to grind through: the respawn takes over.
                 bool walk = cur.Spec.Label.StartsWith("return_");
                 var e = new ReloadEntry { Segment = walk ? cur.Spec.Label["return_".Length..] : cur.Spec.Label, WalkBack = walk, Cause = lastHurt,
-                    DeathTicks = ticks, CheckpointTicks = lastCheckpointTicks, Lost = ticks - lastCheckpointTicks + ReloadCost };
+                    DeathTicks = ticks, CheckpointTicks = lastCheckpointTicks, Lost = ticks - lastCheckpointTicks + ReloadCost,
+                    X = (int)(p.Center.X / 16), Y = (int)(p.Center.Y / 16), Leg = (cur.Exec as ChestTourTask)?.Leg };
                 bool row = RowSegment(e.Segment) && RowNow != null;
                 if (row)
                 {
@@ -424,9 +440,12 @@ public sealed class CampaignRunner
                     e.Cells = e.RowCells - Math.Max(0, rowAtLoad);
                 }
                 var mine = reloads.Where(r => !r.Fallback && r.Segment == e.Segment).ToList();
+                // The same death again: the reload would only replay it. A step with legs reloads and skips that leg; one
+                // without respawns instead.
+                e.Repeat = Common.Fixes.On('b') && !row && mine.Any(r => SameDeath(r, e));
                 bool again = row
                     ? mine.Count < MaxRowReloads && (e.Cells >= RowProgress || mine.Count(r => r.Cells < RowProgress) < MaxRowStalls)
-                    : mine.Count < MaxReloads;
+                    : mine.Count < MaxReloads && (!e.Repeat || e.Leg != null);
                 if (again)
                 {
                     reloads.Add(e);
@@ -436,6 +455,7 @@ public sealed class CampaignRunner
                         segment = cur.Spec.ReloadTo,
                     }, new JsonSerializerOptions { WriteIndented = true }));
                     Console.WriteLine($"[BossPilot] campaign: reload {lastCheckpoint} after a death in {e.Segment} ({e.Cause}), {e.Lost / 60.0:F0} game s lost"
+                        + (e.Repeat ? $", the same death again: {e.Leg} skipped" : "")
                         + (cur.Spec.ReloadTo != null ? $", on at {cur.Spec.ReloadTo}" : "")
                         + (row ? $", row {e.RowCells} cells, {e.Cells} this attempt" : ""));
                     EndSegment("death (reload)");
@@ -445,7 +465,7 @@ public sealed class CampaignRunner
                 e.Fallback = true;
                 e.Lost = 0;
                 reloads.Add(e);
-                Console.WriteLine($"[BossPilot] campaign: {mine.Count} reloads of {e.Segment} already{(row ? $" ({e.Cells} cells this attempt)" : "")}: respawning instead ({e.Cause})");
+                Console.WriteLine($"[BossPilot] campaign: {(e.Repeat ? "the same death again, " : "")}{mine.Count} reloads of {e.Segment} already{(row ? $" ({e.Cells} cells this attempt)" : "")}: respawning instead ({e.Cause})");
             }
         }
         // The dirt row: cells laid when this attempt began, and a rolling save every RowSection cells laid (healthy,
@@ -1652,7 +1672,7 @@ public sealed class CampaignRunner
                 return new DesertLootTask(s.Count > 1 ? s.Count : 90, s.X ?? 250);
             case "chest_tour":
                 // count = the time budget in seconds; tour = this world's stops (ChestTourTask).
-                return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245);
+                return new ChestTourTask(s.Tour.GetValueOrDefault(Main.ActiveWorldFileData.SeedText) ?? [], s.Count > 1 ? s.Count : 245, s.Label);
             case "fork_hellevator":
                 // The hellevator as a KernelFork search (ForkRideTask); count = the time limit in seconds.
                 ForkRideTask.Phased = job.Flags.GetValueOrDefault("ride_phased");
