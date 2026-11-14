@@ -229,6 +229,13 @@ internal sealed class Navigator
         // Wading at the goal counts too (seed 3: bobbing at a pool's edge beside the iron, "end without arrival"
         // for 60 s); the steps that need footing (placing, crafting) check Grounded themselves.
         bool wading = Wading(p);
+        // Out of breath at a goal under water: air first (tf_vabcd_B_s1088_3/4: "arrived" at a submerged chest, wading counts,
+        // so the reflex below never ran and the pilot drowned three times over standing at it).
+        if (Common.Fixes.On('c') && DrownReflex(p))
+        {
+            Arrived = false;
+            return;
+        }
         if ((grounded || wading) && Goal.Contains(node.X, node.Y))
         {
             Arrived = true;

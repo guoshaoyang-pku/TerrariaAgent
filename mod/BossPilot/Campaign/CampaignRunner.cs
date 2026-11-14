@@ -208,9 +208,11 @@ public sealed class CampaignRunner
     public IReadOnlySet<string> RepeatLegs(string segment) =>
         reloads.Where(r => r.Repeat && r.Segment == segment && r.Leg != null).Select(r => r.Leg).ToHashSet();
 
+    /// <summary>The same cause within 8 tiles: on the same leg at any time (with enemies about the replay drifts: tf_vabcd_B_s1088_3
+    /// drowned at stop 6, 1363,543, three times 4512-5003 ticks after the load), else as long after the load within 2 s.</summary>
     private static bool SameDeath(ReloadEntry a, ReloadEntry b) => a.Cause == b.Cause
-        && Math.Abs(a.DeathTicks - a.CheckpointTicks - (b.DeathTicks - b.CheckpointTicks)) <= 120
-        && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 8;
+        && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) <= 8
+        && (a.Leg != null && a.Leg == b.Leg || Math.Abs(a.DeathTicks - a.CheckpointTicks - (b.DeathTicks - b.CheckpointTicks)) <= 120);
 
     private const long ReloadCost = 600, RollingTicks = 3600;
     /// <summary>Env BOSSPILOT_DEBUG_RELOADS=N (a debug pass, not a legal run): N reloads a step, the row's stalls N too.</summary>
