@@ -558,7 +558,7 @@
    "count": 40,
    "optional": true,
    "attempts": 1,
-   "_why": "priced targets as a closed loop (Learn/GoalEnv.cs, learn/goal_loop.py): items = target kinds and their prices in seconds (\"Tile\" = body within reach of the tile, never opened; \"Tile:Item\" = the item in the bag), radius = tiles around the start that are scanned, max_seconds = an episode's budget, count = the life floor in hit points"
+   "_why": "priced targets as a closed loop (Learn/GoalEnv.cs, learn/goal_loop.py): items = target kinds and their prices in seconds (\"Tile\" = body within reach of the tile, never opened; \"Tile:Item\" = the item in the bag), radius = tiles around the start that are scanned, max_seconds = an episode's budget, count = the life floor in hit points, mode = \"route\" starts every episode where the checkpoint is (no micro teleport); the task card file (scripts/learn_goal_card.json, handed over by learn/goal_launch.sh as BOSSPILOT_GOAL_CARD) stands for these fields and adds single targets' prices, locked chests, what may be spent and a death's price"
   },
   {
    "name": "w_site",

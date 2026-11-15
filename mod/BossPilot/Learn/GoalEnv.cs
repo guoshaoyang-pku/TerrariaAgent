@@ -4,34 +4,44 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.DataStructures;
 using Terraria.ID;
 using BossPilot.Campaign;
+using BossPilot.Common.Combat;
 using BossPilot.Common.Headless;
 
 namespace BossPilot.Learn;
 
 /// <summary>
 /// "learn_goal": priced targets on the known map as a closed loop "code proposes futures, the engine previews, a chooser
-/// picks" (learn/goal_loop.py is the chooser). The task card is data: the step's `items` are the target kinds
-/// ("TileName" = reached when the body is within reach of the tile, "TileName:ItemName" = collected when the item is
-/// in the bag) with their prices in seconds, `radius` the tiles around the start that are scanned, `max_seconds` an
-/// episode's budget, `count` the life floor. Each target has a cost-to-go table (CostToGo); the open targets are tags.
+/// picks" (learn/goal_loop.py is the chooser). The task card is data (the file BOSSPILOT_GOAL_CARD names, else the
+/// step's own fields): the target kinds ("TileName" = had when the body is inside the game's own interaction reach of
+/// the tile, never opened; "TileName:ItemName" = had when the item is in the bag) with their prices in seconds, prices
+/// of single targets (x, y, kind, price), the radius scanned around the start, an episode's budget, the life floor, the
+/// start mode (micro: a teleport, training only; route: where the checkpoint is), whether locked chests count, what the
+/// pilot may spend, the price of a death. Each target has a cost-to-go table (CostToGo); the open targets are tags.
 /// Every K ticks the proposers emit N candidates, each C chunks of K ticks: a chunk is a primitive (move left/none/
-/// right, vertical none/tap/hold/down, use none / the pickaxe at the first blocking cell in one of eight directions /
-/// at the tag's own tile / at what the body sticks in) or closed loop (the base policy: the tag's table downhill). With previews on, one Take and
-/// a rollout per candidate (Restore between) give its summary after C*K ticks and again after a base-policy tail. The
-/// chooser's pick has its first chunk executed for real. Episodes are KernelFork rollouts from the step's start; a
-/// micro-episode start (training only, logged) first puts the pilot on a random standing place near a random target.
-/// Nothing here opens a chest or calls BossPilot.Explore (the fork restores neither).
+/// right, vertical none/tap/hold/down, use) or closed loop (the base policy: the tag's table downhill, and, when the
+/// episode has it, a defence). A use is "the item in a slot at a cell or at a hostile"; what a slot does comes from its
+/// item's own fields (Pace): the pickaxe at the first blocking cell in one of eight directions, at the tag's own tile
+/// or at what the body sticks in (1-10); a block or platform under the feet, in the gap ahead at foot level or between
+/// the body and what is coming (11-13); a swing, a shot or a throw at the nearest hostile the item reaches (14-16).
+/// With previews on, one Take and a rollout per candidate (Restore between) give its summary after C*K ticks and again
+/// after a base-policy tail. The chooser's pick has its first chunk executed for real. Episodes are KernelFork rollouts
+/// from the step's start. Nothing here opens a chest or calls BossPilot.Explore (the fork holds the chests' contents,
+/// but not that namespace's statics). The standing checks ride on every episode: the world's hash after the episode's
+/// Restore and around the previews of every 50th decision (`leaks` of `leak_checks`), the picked candidate's first
+/// chunk as previewed against the real ticks (`preview_misses`), and, when the trainer asks, the episode's picks played
+/// again from the same start (flag 64, `replay_part`) or the previews run on a random stream that is not the real one
+/// (flags 1024 and 2048).
 /// </summary>
 internal sealed class LearnGoalTask(CampaignSegment seg) : Step
 {
-    public const int NMax = 64, KT = 4, TF = 8, GW = 33, GH = 33, NV = 40, SumN = 16, TailN = 6;
+    public const int NMax = 64, KT = 4, TF = 8, GW = 33, GH = 33, NV = 40, SumN = 16, TailN = 6, NProp = 8, NUse = 17;
     private const int MsgHello = 1, MsgDecide = 2, MsgPick = 3, MsgEnd = 4, MsgReset = 5, MsgShort = 6;
     private static int Env(string name, int d) => int.TryParse(Environment.GetEnvironmentVariable("BOSSPILOT_GOAL_" + name), out int v) ? v : d;
     /// <summary>Ticks a chunk, chunks a candidate, a table's half width, tiles of reach, the micro start's ring around
@@ -41,10 +51,24 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     private static readonly int K = Env("K", 15), C = Env("CHUNKS", 5), Half = Env("HALF", 110), Reach = Env("REACH", 2),
         MicroMin = Env("MICRO_MIN", 40), MicroMax = Env("MICRO_MAX", 80), MaxLb = Env("MAX_LB", 0), Region = Env("REGION", 0);
     private static readonly int CF = 4 + 3 * C + SumN + TailN;
+    /// <summary>The world's hash is checked around the previews of every LeakK-th decision (0 = never) and after every
+    /// episode; CENSUS=1 also compares every static of the game after each episode with the start state's (1-2 s).</summary>
+    private static readonly int LeakK = Env("LEAK_K", 50);
+    private static readonly bool CensusOn = Env("CENSUS", 0) > 0;
+    /// <summary>Round 1's behaviour, for one comparison run each: POT_OLD=1 the potential's -999 and negative worths (also
+    /// the episode's flag 4096), REACH_OLD=1 a chest had within REACH tiles of the body, locked or not. SEED_RAND=0 leaves
+    /// the game's random stream as the process has it (1: an episode starts it from its start seed, so the arms of a
+    /// start share a stream in any process). RESEED: previews on a stream that is not the real one in every episode (1
+    /// a stream a decision, 2 a stream a candidate).</summary>
+    private static readonly bool PotOld = Env("POT_OLD", 0) > 0, ReachOld = Env("REACH_OLD", 0) > 0, SeedRand = Env("SEED_RAND", 1) > 0;
+    private static readonly int Reseed = Env("RESEED", 0);
 
     private readonly record struct Kind(string Name, int Tile, int Item, float Price);
-    private sealed class Target { public Rectangle Tiles; public int Kind; public CostToGo Table; }
+    /// <summary>A target: its tiles, its price, the anchors at which it is had (`Arrived`, the table's zero).</summary>
+    private sealed class Target { public Rectangle Tiles, Arrived; public int Kind; public float Price; public bool Locked; public CostToGo Table; }
     private struct Prim { public byte Move, Vert, Use; }
+    /// <summary>What would touch the body first: its box and velocity, the hostile (null: a projectile), ticks to it.</summary>
+    private readonly record struct Foe(Rectangle Box, Vector2 Vel, NPC Npc, int T);
 
     /// <summary>A candidate future: `Open` open-loop chunks, closed loop (the base policy toward `Tag`) after them.</summary>
     private sealed class Cand
@@ -66,20 +90,38 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     }
 
     private Kind[] kinds;
-    private readonly List<Target> targets = [];
+    // The card: targets that count, the locked ones that do not (watched all the same), single targets' prices.
+    private readonly List<Target> targets = [], lockedOut = [];
+    private readonly List<(int X, int Y, string Kind, float Price)> listed = [];
+    private readonly HashSet<string> spend = [];
+    private int radius, budget0, unmatched;
+    private float deathS;
+    private bool route, lockedOk;
     private List<Target> card = [];
+    private Target[] watched = [];
+    private bool[] oldSeen = [], newSeen = [];
     private Pace pace;
     private Ep ep;
     private Cand chosen, lastWin;
     private Random rng = new(1);
-    private int now, maxTicks, floorLife, decisionTick, decisions, episodes, minLife;
+    private int now, maxTicks, floorLife, decisionTick, decisions, episodes, minLife, lastAnim, threatTicks, reseedCount;
     private long previewTicks, trajHash;
     private double previewMs, takeMs;
-    private readonly int[] picks = new int[6];
+    // Picks by proposer, by the use kind of the pick's first chunk (none, dig, place, strike) and by its use; uses that started in
+    // the real ticks (dig, place, swing, shot, throw); the bag's stacks at the start and at the last real tick (the row's
+    // `spent` leaves the coin slots out).
+    private readonly int[] picks = new int[NProp], usePicks = new int[4], useCodes = new int[NUse], uses = new int[5];
+    private int[] stacks0 = [], types0 = [], stacks = [];
     // The trainer's settings for the next episode.
-    private int startSeed = -1, nCand = 1, tail, budget;
-    private bool previews, takeOnly, trace, stop, serving, shortlist, blind;
-    private int previewChecks, previewMisses;
+    private int startSeed = -1, nCand = 1, tail, budget, reseed;
+    private bool previews, takeOnly, trace, stop, serving, shortlist, blind, twice, replaying, strikeOn, placeOn, defend, potOld;
+    private int previewChecks, previewMisses, leakChecks, leaks;
+    // The fork's standing checks: the world's hash at the start state, a census of the game's statics there (when asked),
+    // the picks of the episode and the pilot's track tick by tick, for playing it again.
+    private ulong world0;
+    private Dictionary<string, KernelFork.Seen> censusAtStart;
+    private readonly List<Cand> played = [];
+    private readonly List<long> track = [];
     private string note = "";
     private BinaryWriter w;
     private BinaryReader rd;
@@ -90,14 +132,39 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
 
     public override void Start(Player p)
     {
-        var prices = Environment.GetEnvironmentVariable("BOSSPILOT_GOAL_PRICES") is { Length: > 0 } e
-            ? e.Split(',').ToDictionary(s => s.Split('=')[0], s => int.Parse(s.Split('=')[1])) : seg.Items;
+        Dictionary<string, float> prices = seg.Items.ToDictionary(kv => kv.Key, kv => (float)kv.Value);
+        (radius, budget0, floorLife, route, lockedOk) = ((int)seg.Radius, (int)seg.MaxSeconds, seg.Count > 1 ? seg.Count : 0, seg.Mode == "route", ReachOld);
+        if (Environment.GetEnvironmentVariable("BOSSPILOT_GOAL_CARD") is { Length: > 0 } path)
+        {
+            // The card file: every field is optional and stands for the step's own.
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+            JsonElement c = doc.RootElement;
+            if (c.TryGetProperty("kinds", out JsonElement v)) prices = v.EnumerateObject().ToDictionary(k => k.Name, k => k.Value.GetSingle());
+            if (c.TryGetProperty("radius", out v)) radius = v.GetInt32();
+            if (c.TryGetProperty("budget_s", out v)) budget0 = v.GetInt32();
+            if (c.TryGetProperty("life_floor", out v)) floorLife = v.GetInt32();
+            if (c.TryGetProperty("start", out v)) route = v.GetString() == "route";
+            if (c.TryGetProperty("locked", out v)) lockedOk |= v.GetBoolean();
+            if (c.TryGetProperty("death_s", out v)) deathS = v.GetSingle();
+            if (c.TryGetProperty("spend", out v)) spend.UnionWith(v.EnumerateArray().Select(x => x.GetString()));
+            // Single targets' prices: a list, or a list per world seed.
+            if (c.TryGetProperty("targets", out v))
+            {
+                if (v.ValueKind == JsonValueKind.Object) v = v.TryGetProperty(Main.ActiveWorldFileData.SeedText, out JsonElement mine) ? mine : default;
+                if (v.ValueKind == JsonValueKind.Array)
+                    foreach (JsonElement t in v.EnumerateArray())
+                        listed.Add((t.GetProperty("x").GetInt32(), t.GetProperty("y").GetInt32(), t.GetProperty("kind").GetString(), t.GetProperty("price").GetSingle()));
+            }
+        }
+        if (Environment.GetEnvironmentVariable("BOSSPILOT_GOAL_PRICES") is { Length: > 0 } e)
+            prices = e.Split(',').ToDictionary(s => s.Split('=')[0], s => float.Parse(s.Split('=')[1]));
+        // A kind only single targets name: its other targets are worth nothing and stay off the card.
+        foreach (var l in listed) prices.TryAdd(l.Kind, 0f);
         kinds = prices.Select(kv =>
         {
             string[] a = kv.Key.Split(':');
             return new Kind(kv.Key, TileID.Search.GetId(a[0]), a.Length > 1 ? ItemID.Search.GetId(a[1]) : 0, kv.Value);
         }).ToArray();
-        floorLife = seg.Count > 1 ? seg.Count : 0;
     }
 
     public override void Control(Player p)
@@ -117,9 +184,33 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         TcpClient client = null;
         try
         {
-            pace = new Pace(p);
+            pace = new Pace(p, it => spend.Contains(ItemID.Search.GetName(it.type)));
             Scan(p);
-            KernelFork.State s0 = KernelFork.Take(new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
+            var whole = new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2);
+            // A census runs the static constructors nothing had touched: before the start state is taken.
+            if (CensusOn) KernelFork.Census();
+            KernelFork.State s0 = KernelFork.Take(whole);
+            world0 = KernelFork.WorldHash();
+            // What a whole-world Take and a Restore cost here (the first Take also listed the game's statics).
+            double takeMs0 = 0, restoreMs0 = 0, hashMs0 = 0;
+            double[] takeParts0 = new double[4], restoreParts0 = new double[4];
+            for (int i = -3; i < 10; i++)
+            {
+                // Three rounds unmeasured (the first compile the copiers), then ten; each Take writes over the copies
+                // the round before gave back, as a decision's does.
+                var t0 = Stopwatch.StartNew();
+                KernelFork.Restore(s0);
+                double restore = t0.Elapsed.TotalMilliseconds;
+                using KernelFork.State again = KernelFork.Take(whole);
+                t0.Restart();
+                KernelFork.WorldHash();
+                if (i < 0) continue;
+                (restoreMs0, takeMs0, hashMs0) = (restoreMs0 + restore / 10, takeMs0 + again.TakeMs / 10, hashMs0 + t0.Elapsed.TotalMilliseconds / 10);
+                for (int k = 0; k < 4; k++) (takeParts0[k], restoreParts0[k]) = (takeParts0[k] + again.TakeParts[k] / 10, restoreParts0[k] + KernelFork.RestoreParts[k] / 10);
+            }
+            // The census to compare with, after a first Restore: that one gives this mod's own objects on the pilot
+            // fresh arrays and collections (KernelFork.PutGraph), which a census of Main.player sees once.
+            if (CensusOn) censusAtStart = KernelFork.Census();
             string[] hp = (Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ADDR") ?? "").Split(':');
             if (hp.Length != 2) throw new InvalidOperationException("BOSSPILOT_LEARN_ADDR not set");
             client = new TcpClient { NoDelay = true };
@@ -135,7 +226,22 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
                 targets = kinds.Select((q, i) => targets.Count(t => t.Kind == i)), start = new[] { ax, ay },
                 pick = pace.PickSlot >= 0 ? p.inventory[pace.PickSlot].Name : null, pick_power = pace.PickPower, hit_ticks = pace.HitTicks,
                 run_ticks = pace.RunTicks, up_ticks = pace.UpTicks, down_ticks = pace.DownTicks, jump_reach = pace.JumpReach,
-                floor = floorLife, life = p.statLifeMax2, budget_s = (int)seg.MaxSeconds, take_ms = Math.Round(s0.TakeMs, 1), night = !Main.dayTime,
+                floor = floorLife, life = p.statLifeMax2, budget_s = budget0, take_ms = Math.Round(takeMs0, 2), restore_ms = Math.Round(restoreMs0, 2),
+                world_hash_ms = Math.Round(hashMs0, 2), held_objects = s0.Objects, take_parts = takeParts0.Select(x => Math.Round(x, 2)), restore_parts = restoreParts0.Select(x => Math.Round(x, 2)), world = new[] { Main.maxTilesX, Main.maxTilesY }, night = !Main.dayTime,
+                n_prop = NProp, n_use = NUse,
+                // The card as read, the bag at the start and the slots the hands use.
+                card = new
+                {
+                    radius, start = route ? "route" : "micro", locked = lockedOk, locked_out = lockedOut.Count, death_s = deathS, spend, listed = listed.Count, unmatched,
+                    reach = ReachOld ? $"within {Reach} tiles" : $"the game's: tileRangeX {Player.tileRangeX}, tileRangeY {Player.tileRangeY}", pot_old = PotOld, seed_rand = SeedRand,
+                },
+                target_list = targets.Concat(lockedOut).Select(t => new { x = t.Tiles.X, y = t.Tiles.Y, kind = kinds[t.Kind].Name, price = t.Price, locked = t.Locked }),
+                hands = new { pick = Named(p, pace.PickSlot), block = Named(p, pace.BlockSlot), top = Named(p, pace.TopSlot), melee = Named(p, pace.MeleeSlot), shot = Named(p, pace.ShotSlot), thrown = Named(p, pace.ThrownSlot) },
+                bag = Enumerable.Range(0, 58).Where(i => !p.inventory[i].IsAir).Select(i => (i, it: p.inventory[i])).Select(q => new
+                {
+                    slot = q.i, name = ItemID.Search.GetName(q.it.type), q.it.stack, q.it.pick, tile = q.it.createTile, q.it.damage, melee = !q.it.noMelee, q.it.shoot,
+                    q.it.shootSpeed, q.it.useAmmo, q.it.ammo, q.it.consumable, q.it.useTime, q.it.autoReuse,
+                }),
             });
             ReadReset();
             while (!stop) Episode(s0);
@@ -153,12 +259,17 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         }
     }
 
-    /// <summary>The targets: every object of a priced tile type within the step's radius of the start (an object = the
-    /// connected cells of one type).</summary>
+    private static string Named(Player p, int slot) => slot < 0 ? null : $"{slot}: {ItemID.Search.GetName(p.inventory[slot].type)} x{p.inventory[slot].stack}";
+
+    /// <summary>The targets: every object of a priced tile type within the card's radius of the start (an object = the
+    /// connected cells of one type). Its price is its own when the card lists it, else its kind's; one worth nothing
+    /// is left out, a locked one (the game's own Chest.IsLocked) is watched but stays off the card unless the card
+    /// says locked ones count.</summary>
     private void Scan(Player p)
     {
         (int cx, int cy) = Anchor(p);
-        int r = (int)seg.Radius;
+        int r = radius;
+        var hit = new HashSet<int>();
         var seen = new HashSet<Point>();
         for (int x = Math.Max(10, cx - r); x <= Math.Min(Main.maxTilesX - 11, cx + r); x++)
             for (int y = Math.Max(10, cy - r); y <= Math.Min(Main.maxTilesY - 11, cy + r); y++)
@@ -177,8 +288,18 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
                         if (Main.tile[n.X, n.Y].HasTile && Main.tile[n.X, n.Y].TileType == type && seen.Add(n)) todo.Push(n);
                     }
                 }
-                targets.Add(new Target { Tiles = tiles, Kind = k });
+                var near = new Rectangle(tiles.X - 1, tiles.Y - 1, tiles.Width + 2, tiles.Height + 2);
+                int li = listed.FindIndex(l => l.Kind == kinds[k].Name && near.Contains(l.X, l.Y));
+                var t = new Target
+                {
+                    Tiles = tiles, Kind = k, Price = li >= 0 ? listed[li].Price : kinds[k].Price, Locked = Chest.IsLocked(x, y),
+                    Arrived = kinds[k].Item > 0 || ReachOld ? CostToGo.Within(tiles, Reach) : CostToGo.InUse(tiles),
+                };
+                if (li >= 0) hit.Add(li);
+                if (t.Price > 0f) (t.Locked && !lockedOk ? lockedOut : targets).Add(t);
             }
+        unmatched = listed.Count - hit.Count;
+        watched = targets.Concat(lockedOut).Where(t => kinds[t.Kind].Item == 0).ToArray();
     }
 
     private void Json(int type, object o)
@@ -194,8 +315,12 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     /// candidates a decision, tail ticks, flags (1 stop, 2 previews, 4 trace, 8 a Take and a Restore a decision with no
     /// preview: a check of what those alone do to the episode, 16 shortlist: the candidates are sent unpreviewed, the
     /// chooser names the ones to preview and picks among those, 32 blind: a preview does not write the base policy's
-    /// chunks into its candidate, so the candidates stay what a run with no previews proposes) and the budget in
-    /// seconds (0 = the step's).</summary>
+    /// chunks into its candidate, so the candidates stay what a run with no previews proposes, 64 twice: the fork's
+    /// standing check, the episode's picks are played again from the same start with no previews and the row says at
+    /// which tick the pilot's track parted, -1 = never; what the episode's hands and base policy have: 128 strike, 256
+    /// place, 512 the defence and the evading candidates; 1024 and 2048 the previews on a random stream that is not the
+    /// real one, one a decision or one a candidate; 4096 round 1's potential) and the budget in seconds (0 = the
+    /// card's).</summary>
     private void ReadReset()
     {
         if (rd.ReadInt32() != MsgReset) throw new IOException("expected a reset");
@@ -204,39 +329,19 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         tail = rd.ReadInt32();
         int flags = rd.ReadInt32();
         budget = rd.ReadInt32();
-        if (budget <= 0) budget = (int)seg.MaxSeconds;
+        if (budget <= 0) budget = budget0;
         stop = (flags & 1) != 0;
         previews = (flags & 2) != 0;
         trace = (flags & 4) != 0;
         takeOnly = (flags & 8) != 0;
         shortlist = (flags & 16) != 0;
         blind = (flags & 32) != 0;
-    }
-
-    // ------------------------------------------------------------------ live state the fork does not hold
-
-    /// <summary>Dust, gore, rain and floating text are not in a KernelFork state, yet which of their slots are free decides
-    /// draws from Main.rand (Dust.NewDust). Every episode starts with them empty and every preview puts them back.</summary>
-    private static readonly Array[] Loose = [Main.dust, Main.gore, Main.rain, Main.combatText, Main.popupText];
-    private static readonly FieldInfo[][] LooseFields = Loose.Select(a => a.GetType().GetElementType()
-        .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)).ToArray();
-    private static readonly FieldInfo[] LooseActive = LooseFields.Select(fs => fs.FirstOrDefault(f => f.Name == "active")).ToArray();
-
-    private static (object[][][] Slots, float Dust) TakeLoose(bool empty = false) => (Loose.Select((a, k) => a.Cast<object>().Select(o =>
-        !empty && o != null && LooseActive[k] != null && (bool)LooseActive[k].GetValue(o) ? LooseFields[k].Select(f => f.GetValue(o)).ToArray() : null).ToArray()).ToArray(),
-        empty ? 0f : Dust.dCount);
-
-    private static void PutLoose((object[][][] Slots, float Dust) s)
-    {
-        Dust.dCount = s.Dust;
-        for (int k = 0; k < Loose.Length; k++)
-            for (int i = 0; LooseActive[k] != null && i < Loose[k].Length; i++)
-            {
-                if (Loose[k].GetValue(i) is not object o) continue;
-                if (s.Slots[k][i] is object[] was)
-                    for (int f = 0; f < was.Length; f++) LooseFields[k][f].SetValue(o, was[f]);
-                else if ((bool)LooseActive[k].GetValue(o)) LooseActive[k].SetValue(o, false);
-            }
+        twice = (flags & 64) != 0;
+        strikeOn = (flags & 128) != 0;
+        placeOn = (flags & 256) != 0;
+        defend = (flags & 512) != 0;
+        reseed = (flags & 2048) != 0 ? 2 : (flags & 1024) != 0 ? 1 : Reseed;
+        potOld = PotOld || (flags & 4096) != 0;
     }
 
     // ------------------------------------------------------------------ an episode
@@ -244,17 +349,84 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     private void Episode(KernelFork.State s0)
     {
         Player p = Main.LocalPlayer;
-        KernelFork.Restore(s0);
-        PutLoose(TakeLoose(true));
         episodes++;
+        played.Clear();
+        leakChecks = leaks = 0;
+        (int cluster, float[] lbs, int life0) = Begin(s0, p);
+        (int ax, int ay) = (ep.Ax, ep.Ay);
+        var sw = Stopwatch.StartNew();
+        Decide(p, 0);
+        if (stop) return;
+        KernelFork.Rollout r = KernelFork.Run(s0, (pl, t) => Act(pl, chosen, t - decisionTick, false), maxTicks, Observe);
+        if (stop) return;
+        var end = JsonSerializer.SerializeToNode(new
+        {
+            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID"), seed = Main.ActiveWorldFileData.SeedText, start_seed = startSeed,
+            micro = cluster >= 0, start = new[] { ax, ay }, cluster, card = card.Count, lb_s = lbs.Length > 0 ? lbs[0] : -1f,
+            lb_first_s = ep.FirstTag >= 0 ? lbs[ep.FirstTag] : -1f, first_kind = ep.FirstTag >= 0 ? kinds[card[ep.FirstTag].Kind].Name : null,
+            end = r.Died ? "died" : Array.IndexOf(ep.Open, true) < 0 ? "done" : "time", ticks = r.Ticks, value = ep.Value,
+            // A death's price is the card's and stands apart: `value` is what was collected, death or not.
+            died = r.Died, death_cost = r.Died ? deathS : 0f,
+            got = kinds.Select((q, i) => ep.Got[i]), first_tick = ep.FirstTick, hits = r.Hurts.Count, life_lost = r.Hurt, min_life = minLife, life0,
+            hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }), decisions, n = nCand, tail, previews,
+            strike = strikeOn, place = placeOn, defend, reseed, pot_old = potOld,
+            preview_ticks = previewTicks, preview_ms = Math.Round(previewMs), take_ms = Math.Round(takeMs), ms = Math.Round(sw.Elapsed.TotalMilliseconds),
+            picks, use_picks = usePicks, use_codes = useCodes, uses, threat_ticks = threatTicks,
+            spent = Enumerable.Range(0, 58).Where(i => i is < 50 or > 53 && types0[i] > 0 && stacks[i] < stacks0[i]).GroupBy(i => ItemID.Search.GetName(types0[i])).ToDictionary(g => g.Key, g => g.Sum(i => stacks0[i] - stacks[i])),
+            // Chests (locked ones too) the body came to in the real ticks, by round 1's rule and by the game's reach.
+            reach_old = oldSeen.Count(b => b), reach_new = newSeen.Count(b => b),
+            reach_old_locked = watched.Where((t, i) => t.Locked && oldSeen[i]).Count(), reach_new_locked = watched.Where((t, i) => t.Locked && newSeen[i]).Count(),
+            preview_checks = previewChecks, preview_misses = previewMisses, traj = trajHash.ToString("x"), night = !Main.dayTime,
+        })!.AsObject();
+        // The fork's standing checks, after the episode's own Restore: the world's tiles and chests as at the start
+        // state, every static of the game too (when asked), and the same picks played again giving the same track.
+        leakChecks++;
+        if (KernelFork.WorldHash() != world0) leaks++;
+        if (censusAtStart != null)
+        {
+            List<string> diff = KernelFork.CensusDiff(censusAtStart, KernelFork.Census()).Where(n => !n.StartsWith("BossPilot") && !n.Contains("upTimer")).ToList();
+            end["census_diff"] = diff.Count;
+            if (diff.Count > 0) Console.WriteLine($"[BossPilot] learn_goal e{episodes}: {diff.Count} statics of the game differ from the start state after the restore: {string.Join(" ", diff.Take(60))}");
+        }
+        if (twice)
+        {
+            long[] first = [.. track];
+            replaying = true;
+            Begin(s0, p);
+            Decide(p, 0);
+            KernelFork.Run(s0, (pl, t) => Act(pl, chosen, t - decisionTick, false), maxTicks, Observe);
+            replaying = false;
+            int n = Math.Min(first.Length, track.Count), part = first.Length == track.Count ? -1 : n;
+            for (int i = n - 1; i >= 0; i--)
+                if (first[i] != track[i]) part = i;
+            end["replay_part"] = part;
+            leakChecks++;
+            if (KernelFork.WorldHash() != world0) leaks++;
+        }
+        end["leak_checks"] = leakChecks;
+        end["leaks"] = leaks;
+        Json(MsgEnd, end);
+        ReadReset();
+    }
+
+    /// <summary>An episode's start: the step's start state again, the micro start, the card, the counters.</summary>
+    private (int Cluster, float[] Lbs, int Life0) Begin(KernelFork.State s0, Player p)
+    {
+        KernelFork.Restore(s0);
         rng = new Random(startSeed * 7919 + 17);
         maxTicks = budget * 60;
-        int cluster = startSeed >= 0 ? Micro(p, startSeed) : -1;
+        int cluster = startSeed >= 0 && !route ? Micro(p, startSeed) : -1;
+        // The game's random stream from the start seed: the arms of a start then share it, in this process or another.
+        if (SeedRand && startSeed >= 0)
+        {
+            Main._rand.SetSeed(unchecked(startSeed * 1000003 + 271));
+            WorldGen._genRand.SetSeed(unchecked(startSeed * 31337 + 7));
+        }
         (int ax, int ay) = Anchor(p);
         // The card: the targets whose tables cover the start, nearest (by cost-to-go) first. Tables are of the start
         // state's tiles (every episode starts from them), so they are built here and kept.
         card = targets.Where(t => Math.Abs(t.Tiles.Center.X - ax) <= Half - 15 && Math.Abs(t.Tiles.Center.Y - ay) <= Half - 15).ToList();
-        foreach (Target t in card) t.Table ??= new CostToGo(t.Tiles, Reach, Half, pace);
+        foreach (Target t in card) t.Table ??= new CostToGo(t.Arrived, t.Tiles.Center, Half, pace);
         card = card.Where(t => !float.IsInfinity(t.Table.At(ax, ay))).OrderBy(t => t.Table.At(ax, ay)).Take(12).ToList();
         now = decisions = 0;
         ep = new Ep
@@ -262,31 +434,22 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
             Open = Enumerable.Repeat(true, card.Count).ToArray(), Held = kinds.Select(q => q.Item > 0 ? Count(p, q.Item) : 0).ToArray(),
             Got = new int[kinds.Length], Ax = ax, Ay = ay,
         };
-        float[] lbs = card.Select(t => t.Table.At(ax, ay) / 60f).ToArray();
         previewTicks = previewChecks = previewMisses = 0;
         previewMs = takeMs = 0;
         trajHash = 17;
         minLife = p.statLife;
         Array.Clear(picks);
+        Array.Clear(usePicks);
+        Array.Clear(useCodes);
+        Array.Clear(uses);
+        (oldSeen, newSeen) = (new bool[watched.Length], new bool[watched.Length]);
+        stacks0 = p.inventory.Take(58).Select(it => it.stack).ToArray();
+        types0 = p.inventory.Take(58).Select(it => it.type).ToArray();
+        stacks = (int[])stacks0.Clone();
+        lastAnim = threatTicks = reseedCount = 0;
         lastWin = null;
-        int life0 = p.statLife;
-        var sw = Stopwatch.StartNew();
-        Decide(p, 0);
-        if (stop) return;
-        KernelFork.Rollout r = KernelFork.Run(s0, (pl, t) => Act(pl, chosen, t - decisionTick, false), maxTicks, Observe);
-        if (stop) return;
-        Json(MsgEnd, new
-        {
-            id = Environment.GetEnvironmentVariable("BOSSPILOT_LEARN_ID"), seed = Main.ActiveWorldFileData.SeedText, start_seed = startSeed,
-            micro = cluster >= 0, start = new[] { ax, ay }, cluster, card = card.Count, lb_s = lbs.Length > 0 ? lbs[0] : -1f,
-            lb_first_s = ep.FirstTag >= 0 ? lbs[ep.FirstTag] : -1f, first_kind = ep.FirstTag >= 0 ? kinds[card[ep.FirstTag].Kind].Name : null,
-            end = r.Died ? "died" : Array.IndexOf(ep.Open, true) < 0 ? "done" : "time", ticks = r.Ticks, value = ep.Value,
-            got = kinds.Select((q, i) => ep.Got[i]), first_tick = ep.FirstTick, hits = r.Hurts.Count, life_lost = r.Hurt, min_life = minLife, life0,
-            hurts = r.Hurts.Select(h => new { h.Tick, h.Damage, h.By }).Take(6), decisions, n = nCand, tail, previews,
-            preview_ticks = previewTicks, preview_ms = Math.Round(previewMs), take_ms = Math.Round(takeMs), ms = Math.Round(sw.Elapsed.TotalMilliseconds),
-            picks, preview_checks = previewChecks, preview_misses = previewMisses, leaks = r.Leaks, traj = trajHash.ToString("x"), night = !Main.dayTime,
-        });
-        ReadReset();
+        track.Clear();
+        return (cluster, card.Select(t => t.Table.At(ax, ay) / 60f).ToArray(), p.statLife);
     }
 
     /// <summary>A micro-episode start (training only): the pilot put on a random standing place in the ring around a random
@@ -299,7 +462,7 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         {
             int ti = r.Next(targets.Count);
             Target t = targets[ti];
-            t.Table ??= new CostToGo(t.Tiles, Reach, Half, pace);
+            t.Table ??= new CostToGo(t.Arrived, t.Tiles.Center, Half, pace);
             for (int i = 0; i < 200; i++)
             {
                 double ang = r.NextDouble() * Math.PI * 2, d = MicroMin + r.NextDouble() * (MicroMax - MicroMin);
@@ -318,8 +481,27 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     private bool Observe(Player p, int tick)
     {
         trajHash = Mix(trajHash, p);
+        track.Add(trajHash);
         now = tick + 1;
         minLife = Math.Min(minLife, p.statLife);
+        // The real ticks' own counts: uses that started, by what the item in the hand is; the bag; ticks with something
+        // a second from the body; chests come to by the old rule and by the game's.
+        if (p.itemAnimation > lastAnim)
+        {
+            Item it = p.inventory[p.selectedItem];
+            uses[it.createTile >= 0 ? 1 : p.selectedItem == pace.PickSlot ? 0 : !it.noMelee ? 2 : it.consumable ? 4 : 3]++;
+        }
+        lastAnim = p.itemAnimation;
+        for (int i = 0; i < 58; i++) stacks[i] = p.inventory[i].type == types0[i] ? p.inventory[i].stack : 0;
+        if (now % 4 == 0 && Threat(p, 60) != null) threatTicks += 4;
+        var within = new Rectangle((int)p.position.X - Reach * 16, (int)p.position.Y - Reach * 16, p.width + Reach * 32, p.height + Reach * 32);
+        for (int i = 0; i < watched.Length; i++)
+        {
+            Rectangle tl = watched[i].Tiles;
+            if (Math.Abs(tl.Center.X * 16 - p.Center.X) > 400f || Math.Abs(tl.Center.Y * 16 - p.Center.Y) > 400f) continue;
+            oldSeen[i] |= within.Intersects(new Rectangle(tl.X * 16, tl.Y * 16, tl.Width * 16, tl.Height * 16));
+            newSeen[i] |= InUse(p, watched[i]);
+        }
         Check(p);
         if (Array.IndexOf(ep.Open, true) < 0 || now >= maxTicks) return false;
         if (now - decisionTick >= K) Decide(p, now);
@@ -365,7 +547,7 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     private float Worth(int i, int ax, int ay)
     {
         float s = card[i].Table.At(ax, ay) / 60f;
-        return float.IsInfinity(s) ? float.NegativeInfinity : (s <= (maxTicks - now) / 60f ? kinds[card[i].Kind].Price : 0f) - s;
+        return float.IsInfinity(s) ? float.NegativeInfinity : (s <= (maxTicks - now) / 60f ? card[i].Price : 0f) - s;
     }
 
     /// <summary>The open tag worth most; the current one is kept while it is within 2 s of the best.</summary>
@@ -384,23 +566,38 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         return cv >= bv - 2f && !float.IsNegativeInfinity(cv) ? cur : best;
     }
 
+    /// <summary>The potential of a state, in seconds: what the best open tag is still worth from here, never under 0 (a
+    /// target out of time or off every table is worth nothing, not a debt). Round 1's (`potOld`) was -999 with open
+    /// targets and none on a table, and the best tag's worth even when negative: a teacher scoring with it would
+    /// rather stand next to a target than take it.</summary>
     private float Potential(Player p)
     {
         int b = BestTag(p, -1);
         (int ax, int ay) = Anchor(p);
-        return b >= 0 ? Worth(b, ax, ay) : Array.IndexOf(ep.Open, true) < 0 ? 0f : -999f;
+        if (potOld) return b >= 0 ? Worth(b, ax, ay) : Array.IndexOf(ep.Open, true) < 0 ? 0f : -999f;
+        return b >= 0 ? Math.Max(0f, Worth(b, ax, ay)) : 0f;
+    }
+
+    /// <summary>The body inside the game's own interaction reach of one of the target's tiles (what lets a player open a
+    /// chest: Player.IsInTileInteractionRange with the player's tile range).</summary>
+    private static bool InUse(Player p, Target t)
+    {
+        for (int x = t.Tiles.Left; x < t.Tiles.Right; x++)
+            for (int y = t.Tiles.Top; y < t.Tiles.Bottom; y++)
+                if (p.IsInTileInteractionRange(x, y, TileReachCheckSettings.Simple)) return true;
+        return false;
     }
 
     private void Collect(int i)
     {
         ep.Open[i] = false;
-        ep.Value += kinds[card[i].Kind].Price;
+        ep.Value += card[i].Price;
         ep.Got[card[i].Kind]++;
         if (ep.FirstTick < 0) { ep.FirstTick = now; ep.FirstTag = i; }
     }
 
     /// <summary>End of a tick (real or previewed): what was collected. An item kind: its count in the bag rose (the
-    /// nearest open target of the kind is the one); a reach kind: the body within reach of the tiles.</summary>
+    /// nearest open target of the kind is the one); a reach kind: the body inside the game's reach of its tiles.</summary>
     private void Check(Player p)
     {
         (int ax, int ay) = Anchor(p);
@@ -427,7 +624,7 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
             Target t = card[i];
             if (kinds[t.Kind].Item == 0)
             {
-                if (body.Intersects(new Rectangle(t.Tiles.X * 16, t.Tiles.Y * 16, t.Tiles.Width * 16, t.Tiles.Height * 16))) Collect(i);
+                if (ReachOld ? body.Intersects(new Rectangle(t.Tiles.X * 16, t.Tiles.Y * 16, t.Tiles.Width * 16, t.Tiles.Height * 16)) : InUse(p, t)) Collect(i);
             }
             // Its tile gone and its item nowhere near: lost (closed with nothing).
             else if (now % 30 == 0 && LiveTile(t) == null && Dropped(t) == null) ep.Open[i] = false;
@@ -452,12 +649,157 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         return null;
     }
 
-    private bool InPickRange(Player p, Point c)
+    /// <summary>The cell inside the reach of the item in the slot (the game's own test for tools and for placing).</summary>
+    private static bool InRange(Player p, Point c, int slot)
     {
-        if (pace.PickSlot < 0) return false;
-        int boost = p.inventory[pace.PickSlot].tileBoost;
+        if (slot < 0) return false;
+        Item it = p.inventory[slot];
+        int boost = it.tileBoost + (it.createTile >= 0 ? p.blockRange : 0);
         return p.position.X / 16f - Player.tileRangeX - boost <= c.X && (p.position.X + p.width) / 16f + Player.tileRangeX + boost - 1f >= c.X
             && p.position.Y / 16f - Player.tileRangeY - boost <= c.Y && (p.position.Y + p.height) / 16f + Player.tileRangeY + boost - 2f >= c.Y;
+    }
+
+    private static bool Has(Player p, int slot) => slot >= 0 && !p.inventory[slot].IsAir;
+
+    /// <summary>A cell the game lets a tile go into from the slot: empty, in reach, nobody in it, and something to hold on
+    /// to (a solid neighbour, or a wall behind it or behind a neighbour).</summary>
+    private static bool Placeable(Player p, Point c, int slot)
+    {
+        if (!Has(p, slot) || !WorldGen.InWorld(c.X, c.Y, 5) || !InRange(p, c, slot) || !Collision.EmptyTile(c.X, c.Y)) return false;
+        if (Main.tile[c.X, c.Y].WallType > 0) return true;
+        for (int m = 0; m < 4; m++)
+        {
+            Tile n = Main.tile[c.X + CostToGo.Moves[m].Dx, c.Y + CostToGo.Moves[m].Dy];
+            if (n.HasTile && Main.tileSolid[n.TileType] || n.WallType > 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The row right under the feet (the floor's own row when the body stands).</summary>
+    private static int FootRow(Player p) => (int)((p.position.Y + p.height + 15.9f) / 16f);
+
+    /// <summary>Where a tile makes a floor for the body: 11 under the feet while in the air (a pillar grows from there),
+    /// 12 the first cell with no floor ahead at foot level (a bridge), 13 a wall: the lowest free cell of the column
+    /// between the body and what is coming.</summary>
+    private Point? PlaceCell(Player p, Prim pr, int slot)
+    {
+        (int ax, int ay) = Anchor(p);
+        int row = FootRow(p), mid = (int)(p.Center.X / 16f);
+        if (pr.Use == 11)
+        {
+            if (p.velocity.Y == 0f) return null;
+            foreach (int x in new[] { mid, mid == ax ? ax + 1 : ax })
+                if (Placeable(p, new Point(x, row), slot)) return new Point(x, row);
+            return null;
+        }
+        if (pr.Use == 12)
+        {
+            int dir = pr.Move == 0 ? -1 : pr.Move == 2 ? 1 : p.direction;
+            for (int i = 0, x = dir > 0 ? ax + 1 : ax; i < 4; i++, x += dir)
+                if (!Pace.Floor(x, row)) return Placeable(p, new Point(x, row), slot) ? new Point(x, row) : null;
+            return null;
+        }
+        if (Threat(p, 90) is not { } th) return null;
+        int side = th.Box.Center.X > p.Center.X ? 1 : -1, wx = side > 0 ? ax + 2 : ax - 1;
+        for (int y = ay; y >= ay - 2; y--)
+            if (!Pace.Solid(wx, y)) return Placeable(p, new Point(wx, y), slot) ? new Point(wx, y) : null;
+        return null;
+    }
+
+    /// <summary>What would touch the body first within `horizon` ticks, by velocities alone (straight lines, the pilot's
+    /// own motion taken off): a hostile that hurts on contact or a hostile projectile. One that tiles stop counts only
+    /// with a free line to the body.</summary>
+    private static Foe? Threat(Player p, int horizon)
+    {
+        Foe? first = null;
+        Rectangle body = p.Hitbox;
+        void See(Rectangle box, Vector2 vel, NPC npc, bool through)
+        {
+            Vector2 rel = vel - p.velocity;
+            float far = (Math.Abs(rel.X) + Math.Abs(rel.Y)) * horizon + 80f;
+            if (Math.Abs(box.Center.X - body.Center.X) > far || Math.Abs(box.Center.Y - body.Center.Y) > far) return;
+            for (int t = 0; t <= horizon && (first == null || t < first.Value.T); t += 4)
+            {
+                Rectangle b = box;
+                b.Offset((int)(rel.X * t), (int)(rel.Y * t));
+                b.Inflate(4, 4);
+                if (!b.Intersects(body)) continue;
+                if (through || Collision.CanHit(box.Location.ToVector2(), box.Width, box.Height, p.position, p.width, p.height)) first = new Foe(box, vel, npc, t);
+                return;
+            }
+        }
+        for (int i = 0; i < Main.maxNPCs; i++)
+        {
+            NPC n = Main.npc[i];
+            if (n.active && !n.friendly && n.damage > 0 && n.life > 0) See(n.Hitbox, n.velocity, n, n.noTileCollide);
+        }
+        for (int i = 0; i < Main.maxProjectiles; i++)
+        {
+            Projectile pr = Main.projectile[i];
+            if (pr.active && pr.hostile && pr.damage > 0) See(pr.Hitbox, pr.velocity, null, !pr.tileCollide);
+        }
+        return first;
+    }
+
+    /// <summary>The hostile inside the reach of a strike: 14 the swing of the melee item (its box around the body), 15 and
+    /// 16 a shot or a throw (a free line, and no further than the shot flies in 45 ticks).</summary>
+    private bool Reaches(Player p, NPC n, int use)
+    {
+        int slot = use == 14 ? pace.MeleeSlot : use == 15 ? pace.ShotSlot : pace.ThrownSlot;
+        if (!Has(p, slot) || !n.active || !n.CanBeChasedBy()) return false;
+        Item it = p.inventory[slot];
+        if (use == 14)
+        {
+            float w = 32f * p.GetAdjustedItemScale(it);
+            Rectangle r = p.Hitbox;
+            r.Inflate((int)(w * 1.2f), (int)(w * 0.75f));
+            return r.Intersects(n.Hitbox);
+        }
+        float speed = it.shootSpeed;
+        if (it.useAmmo > 0)
+        {
+            if (p.ChooseAmmo(it) is not Item ammo) return false;
+            speed += ammo.shootSpeed;
+        }
+        return Vector2.Distance(p.Center, n.Center) < Math.Max(1f, speed) * 45f && Collision.CanHitLine(p.position, p.width, p.height, n.position, n.width, n.height);
+    }
+
+    /// <summary>The strike that reaches the hostile now (the swing first), 0 = none.</summary>
+    private int StrikeUse(Player p, NPC n)
+    {
+        for (int use = 14; use <= 16; use++)
+            if (Reaches(p, n, use)) return use;
+        return 0;
+    }
+
+    private static int UseKind(int use) => use == 0 || use > 16 ? 0 : use <= 10 ? 1 : use <= 13 ? 2 : 3;
+
+    /// <summary>The hand of a use at this tick: the slot, the world point the cursor goes to and, for a strike, the
+    /// hostile (the nearest the item reaches); null when the use has nothing to do now.</summary>
+    private (int Slot, Vector2 At, NPC Foe)? Hand(Player p, Prim pr, int tag)
+    {
+        (int ax, int ay) = Anchor(p);
+        static Vector2 Mid(Point c) => new(c.X * 16 + 8, c.Y * 16 + 8);
+        if (pr.Use <= 10)
+        {
+            Point? cell = pr.Use < 9 ? DigCell(ax, ay, pr.Use - 1) : pr.Use == 10 ? StickCell(p)
+                : tag >= 0 && tag < card.Count && ep.Open[tag] && kinds[card[tag].Kind].Item > 0 ? LiveTile(card[tag]) : null;
+            return cell is Point c && InRange(p, c, pace.PickSlot) ? (pace.PickSlot, Mid(c), (NPC)null) : null;
+        }
+        if (pr.Use <= 13)
+        {
+            // A floor is a platform when the bag has one (a body passes it from below), a wall is a block.
+            int slot = pr.Use < 13 && Has(p, pace.TopSlot) ? pace.TopSlot : pace.BlockSlot;
+            return placeOn && PlaceCell(p, pr, slot) is Point c ? (slot, Mid(c), (NPC)null) : null;
+        }
+        if (!strikeOn || pr.Use > 16) return null;
+        NPC foe = null;
+        for (int i = 0; i < Main.maxNPCs; i++)
+        {
+            NPC n = Main.npc[i];
+            if (n.active && !n.friendly && Vector2.DistanceSquared(n.Center, p.Center) < (foe == null ? 1e7f : Vector2.DistanceSquared(foe.Center, p.Center)) && Reaches(p, n, pr.Use)) foe = n;
+        }
+        return foe == null ? null : (pr.Use == 14 ? pace.MeleeSlot : pr.Use == 15 ? pace.ShotSlot : pace.ThrownSlot, foe.Center, foe);
     }
 
     /// <summary>The first cell the pickaxe has to clear for the move `m` from the anchor: the row the body newly covers
@@ -486,14 +828,22 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     private Prim BasePrim(Player p, int tag)
     {
         var pr = new Prim { Move = 1 };
+        // The defence: what would touch the body within a second is struck when a hand reaches it, else stepped away from.
+        Foe? th = defend && p.immuneTime < 30 ? Threat(p, 60) : null;
+        int strike = strikeOn && th is { Npc: not null } f ? StrikeUse(p, f.Npc) : 0;
+        pr.Use = (byte)strike;
         if (tag < 0 || tag >= card.Count || !ep.Open[tag]) return pr;
         Target t = card[tag];
         (int ax, int ay) = Anchor(p);
+        bool away = th != null && strike == 0;
+        Vector2 gone = th is { } q ? p.Center - q.Box.Center.ToVector2() : default;
         int m = -1;
         float bc = float.PositiveInfinity;
-        for (int i = 0; i < 8 && t.Table.At(ax, ay) > 0f; i++)
+        for (int i = 0; i < 8 && (away || t.Table.At(ax, ay) > 0f); i++)
         {
             int nx = ax + CostToGo.Moves[i].Dx, ny = ay + CostToGo.Moves[i].Dy;
+            // Stepping away: of the moves that do not go toward it, the one that loses least cost-to-go.
+            if (away && CostToGo.Moves[i].Dx * gone.X + CostToGo.Moves[i].Dy * gone.Y < 0f) continue;
             float c = t.Table.At(nx, ny);
             if (!float.IsInfinity(c)) c += CostToGo.MoveCost(pace, nx, ny, i, pace.Dig, Pace.Floor, LiveGap);
             if (c < bc) { bc = c; m = i; }
@@ -524,7 +874,8 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
             bool press = p.jump > 0 || (p.velocity.Y == 0f || p.velocity.Y > 1f) && p.releaseJump;
             if (dy < 0 && !dig && !stair || dx != 0 && !dig && ep.Still is > 20 and < 40) pr.Vert = (byte)(press ? 2 : 0);
         }
-        if (own is Point o && InPickRange(p, o)) pr.Use = 9;
+        if (strike > 0) pr.Use = (byte)strike;
+        else if (own is Point o && InRange(p, o, pace.PickSlot)) pr.Use = 9;
         else if (StickCell(p) != null) pr.Use = 10;
         return pr;
     }
@@ -537,15 +888,21 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         p.controlRight = pr.Move == 2;
         p.controlJump = closed ? pr.Vert == 2 : pr.Vert == 2 && (j > 0 || p.jump > 0) || pr.Vert == 1 && j is > 0 and < 4;
         p.controlDown = pr.Vert == 3;
-        if (pr.Use == 0 || pace.PickSlot < 0 || p.itemAnimation > 0 && p.selectedItem != pace.PickSlot) return;
-        (int ax, int ay) = Anchor(p);
-        Point? cell = pr.Use < 9 ? DigCell(ax, ay, pr.Use - 1) : pr.Use == 10 ? StickCell(p)
-            : tag >= 0 && tag < card.Count && ep.Open[tag] && kinds[card[tag].Kind].Item > 0 ? LiveTile(card[tag]) : null;
-        if (cell is not Point c || !InPickRange(p, c)) return;
-        p.selectedItem = pace.PickSlot;
-        Main.mouseX = (int)(c.X * 16 + 8 - Main.screenPosition.X);
-        Main.mouseY = (int)(c.Y * 16 + 8 - Main.screenPosition.Y);
-        p.controlUseItem = p.inventory[pace.PickSlot].autoReuse || p.itemAnimation == 0 && p.releaseUseItem;
+        // The hand: the slot's item with the cursor on the cell or on the hostile. An item still in use keeps the hand.
+        if (pr.Use == 0 || Hand(p, pr, tag) is not { } h || p.itemAnimation > 0 && p.selectedItem != h.Slot) return;
+        p.selectedItem = h.Slot;
+        Item it = p.inventory[h.Slot];
+        Vector2 at = h.At;
+        if (h.Foe != null)
+        {
+            // A shot leads the hostile by the item's own shot speed; a swing starts facing it (a body turns with its
+            // move keys, and only while no item is in use).
+            if (pr.Use > 14) at = Ballistics.Lead(p, h.Foe.Center, h.Foe.velocity);
+            else if (p.itemAnimation == 0) (p.controlLeft, p.controlRight) = (h.Foe.Center.X < p.Center.X, h.Foe.Center.X >= p.Center.X);
+        }
+        Main.mouseX = (int)(at.X - Main.screenPosition.X);
+        Main.mouseY = (int)(at.Y - Main.screenPosition.Y);
+        p.controlUseItem = it.autoReuse || p.itemAnimation == 0 && p.releaseUseItem;
     }
 
     /// <summary>Tick `j` of a candidate: its open-loop chunk, or the base policy toward the episode's tag (a preview
@@ -561,26 +918,45 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
 
     // ------------------------------------------------------------------ proposers
 
+    /// <summary>A random primitive, each factor kept from the chunk before with probability 0.6. Use: none 0.4, else by
+    /// the kinds the episode has, weighted dig 0.6 (a direction 0.5, the tag's tile 0.05, the stick cell 0.05), place 0.2,
+    /// strike 0.2 (with digging alone this is round 1's draw).</summary>
     private Prim RandomPrim(Prim prev, bool first)
     {
         Prim pr = prev;
         if (first || rng.NextDouble() > 0.6) pr.Move = (byte)rng.Next(3);
         if (first || rng.NextDouble() > 0.6) pr.Vert = (byte)(rng.NextDouble() switch { < 0.5 => 0, < 0.65 => 1, < 0.9 => 2, _ => 3 });
-        if (first || rng.NextDouble() > 0.6) pr.Use = (byte)(rng.NextDouble() switch { < 0.4 => 0, < 0.9 => 1 + rng.Next(8), < 0.95 => 9, _ => 10 });
+        if (first || rng.NextDouble() > 0.6)
+        {
+            Player p = Main.LocalPlayer;
+            bool place = placeOn && (Has(p, pace.BlockSlot) || Has(p, pace.TopSlot));
+            int[] strikes = strikeOn ? new[] { pace.MeleeSlot, pace.ShotSlot, pace.ThrownSlot }.Select((slot, i) => Has(p, slot) ? 14 + i : 0).Where(u => u > 0).ToArray() : [];
+            double u = rng.NextDouble(), v = (u - 0.4) / 0.6 * (0.6 + (place ? 0.2 : 0.0) + (strikes.Length > 0 ? 0.2 : 0.0));
+            pr.Use = (byte)(u < 0.4 ? 0 : v < 0.5 ? 1 + rng.Next(8) : v < 0.55 ? 9 : v < 0.6 || !place && strikes.Length == 0 ? 10
+                : place && (v < 0.8 || strikes.Length == 0) ? 11 + rng.Next(Has(p, pace.BlockSlot) ? 3 : 2) : strikes[rng.Next(strikes.Length)]);
+        }
         return pr;
     }
 
     /// <summary>
-    /// The candidates of one decision. 0: the base policy toward the best tag. Then the base policy toward up to two
-    /// other tags (1), the last winner shifted by one chunk (2), and in turn: a deviation (3: one or two random chunks,
-    /// then the base policy), a mutation of the shifted winner (4: one factor resampled from a random chunk on) and a
-    /// factored random sequence with persistence (5).
+    /// The candidates of one decision. 0: the base policy toward the best tag. Then the last winner shifted by one chunk
+    /// (2); when something would touch the body within two seconds and the episode has the defence, "evade and keep
+    /// going" (6: two chunks over it, back with a jump, back, or straight up, striking when a hand reaches, then the
+    /// base policy); when the table's way is over a second slower than a straight one with floors laid and the episode
+    /// places, "place" (7: a bridge toward the tag, a pillar under it); the base policy toward up to two other tags (1);
+    /// and in turn: a deviation (3: one or two random chunks, then the base policy), a mutation of the shifted winner
+    /// (4: one factor resampled from a random chunk on) and a factored random sequence with persistence (5).
     /// </summary>
-    private List<Cand> Propose(int[] tags)
+    private List<Cand> Propose(Player p, int[] tags)
     {
         var list = new List<Cand>(nCand) { new() { Proposer = 0, Tag = ep.Tag } };
-        foreach (int t in tags.Where(t => t != ep.Tag).Take(2))
-            if (list.Count < nCand) list.Add(new Cand { Proposer = 1, Tag = t });
+        void Fixed(int proposer, int open, Prim pr)
+        {
+            if (list.Count >= nCand) return;
+            var c = new Cand { Proposer = proposer, Tag = ep.Tag, Open = open };
+            for (int j = 0; j < open; j++) c.Chunks[j] = pr;
+            list.Add(c);
+        }
         Cand Shifted(int proposer)
         {
             var c = new Cand { Proposer = proposer, Tag = ep.Tag, Open = C };
@@ -593,6 +969,33 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
             return c;
         }
         if (list.Count < nCand && lastWin != null) list.Add(Shifted(2));
+        (int ax, int ay) = Anchor(p);
+        if (defend && Threat(p, 120) is { } th)
+        {
+            int side = th.Box.Center.X > p.Center.X ? 1 : -1;
+            byte use = (byte)(!strikeOn || th.Npc == null ? 0 : StrikeUse(p, th.Npc) is > 0 and int su ? su : Has(p, pace.ShotSlot) ? 15 : Has(p, pace.MeleeSlot) ? 14 : 0);
+            Prim[] ways =
+            [
+                new() { Move = (byte)(1 + side), Vert = 2, Use = use }, new() { Move = (byte)(1 - side), Vert = 2, Use = use },
+                new() { Move = (byte)(1 - side), Use = use }, new() { Move = 1, Vert = 2, Use = use },
+            ];
+            for (int i = 0; i < Math.Clamp(nCand / 4, 1, 4); i++) Fixed(6, 2, ways[i]);
+        }
+        if (placeOn && ep.Tag >= 0 && ep.Open[ep.Tag] && (Has(p, pace.BlockSlot) || Has(p, pace.TopSlot)))
+        {
+            // The straight way to where the tag is had, as if a floor lay wherever the body goes.
+            Rectangle a = card[ep.Tag].Arrived;
+            int dx = ax < a.Left ? a.Left - ax : ax >= a.Right ? a.Right - 1 - ax : 0, dy = ay < a.Top ? a.Top - ay : ay >= a.Bottom ? a.Bottom - 1 - ay : 0;
+            float straight = Math.Max(Math.Abs(dx) * pace.RunTicks, dy < 0 ? -dy * pace.UpTicks : dy * pace.DownTicks);
+            if (card[ep.Tag].Table.At(ax, ay) > straight + 60f)
+            {
+                int n = Math.Min(2, nCand / 4);
+                if (dx != 0 && n-- > 0) Fixed(7, C, new Prim { Move = (byte)(dx > 0 ? 2 : 0), Use = 12 });
+                if (dy < -2 && n > 0) Fixed(7, C, new Prim { Move = (byte)(dx > 1 ? 2 : dx < -1 ? 0 : 1), Vert = 2, Use = 11 });
+            }
+        }
+        foreach (int t in tags.Where(t => t != ep.Tag).Take(2))
+            if (list.Count < nCand) list.Add(new Cand { Proposer = 1, Tag = t });
         for (int i = 0; list.Count < nCand; i++)
         {
             Cand c;
@@ -635,6 +1038,14 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         ep = real.Copy();
         if (c.Tag >= 0) ep.Tag = c.Tag;
         bool shortDone = false, tailDone = false;
+        if (reseed > 0)
+        {
+            // The standing check of what the previews owe to sharing the real random stream: this one runs on another
+            // (one a decision, or one a candidate). The Run's own Restore puts the real stream back.
+            int sd = unchecked(startSeed * 1000003 + now0 * 7919 + (reseed > 1 ? ++reseedCount * 104729 : 0) + 12345);
+            Main._rand.SetSeed(sd);
+            WorldGen._genRand.SetSeed(unchecked(sd * 31 + 7));
+        }
         KernelFork.Rollout r = KernelFork.Run(st, (pl, j) => Act(pl, c, j, !blind), h + tail, (pl, j) =>
         {
             now = now0 + j + 1;
@@ -676,6 +1087,14 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
     private void Decide(Player p, int tick)
     {
         decisionTick = tick;
+        if (replaying)
+        {
+            // The standing check: the pick this decision had the first time, no proposals, no previews, no chooser.
+            ep.Tag = BestTag(p, ep.Tag);
+            chosen = lastWin = played[Math.Min(decisions++, played.Count - 1)];
+            if (chosen.Tag >= 0 && ep.Open[chosen.Tag]) ep.Tag = chosen.Tag;
+            return;
+        }
         // The picked candidate's first chunk, as previewed, against what the real ticks did.
         if (tick > 0 && lastWin is { After: not 0 })
         {
@@ -687,7 +1106,7 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         int[] tags = Enumerable.Range(0, card.Count).Where(i => ep.Open[i] && !float.IsNegativeInfinity(Worth(i, ax, ay)))
             .OrderByDescending(i => Worth(i, ax, ay)).Take(KT).ToArray();
         float[] ctg0 = tags.Select(i => Sec(card[i].Table.At(ax, ay))).ToArray();
-        List<Cand> cands = Propose(tags);
+        List<Cand> cands = Propose(p, tags);
         foreach (Cand c in cands)
             if (c.Open == 0) c.Chunks[0] = BasePrim(p, c.Tag);
         if (takeOnly && !previews)
@@ -695,14 +1114,17 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         void Previews(IEnumerable<Cand> which)
         {
             var sw = Stopwatch.StartNew();
+            bool check = LeakK > 0 && decisions % LeakK == 0;
+            ulong before = check ? KernelFork.WorldHash() : 0;
             KernelFork.State st = KernelFork.Take(Region > 0 ? new Rectangle(ax - Region, ay - Region, 2 * Region, 2 * Region)
                 : new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
             takeMs += st.TakeMs;
-            var loose = TakeLoose();
-            foreach (Cand c in which)
+            foreach (Cand c in which) Preview(p, st, c, tags, ctg0);
+            st.Dispose();
+            if (check)
             {
-                Preview(p, st, c, tags, ctg0);
-                PutLoose(loose);
+                leakChecks++;
+                if (KernelFork.WorldHash() != before) leaks++;
             }
             previewMs += sw.Elapsed.TotalMilliseconds;
         }
@@ -715,7 +1137,7 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
             for (int i = 0; i < tags.Length; i++)
             {
                 Target t = card[tags[i]];
-                float[] tf = [1f, t.Tiles.Center.X - ax, t.Tiles.Center.Y - ay, kinds[t.Kind].Price, ctg0[i], t.Kind, kinds[t.Kind].Item > 0 ? 1f : 0f, tags[i] == ep.Tag ? 1f : 0f];
+                float[] tf = [1f, t.Tiles.Center.X - ax, t.Tiles.Center.Y - ay, t.Price, ctg0[i], t.Kind, kinds[t.Kind].Item > 0 ? 1f : 0f, tags[i] == ep.Tag ? 1f : 0f];
                 tf.CopyTo(f, NV + i * TF);
             }
             for (int i = 0; i < cands.Count; i++)
@@ -752,7 +1174,10 @@ internal sealed class LearnGoalTask(CampaignSegment seg) : Step
         int pick = Math.Clamp(rd.ReadInt32(), 0, cands.Count - 1);
         if ((rd.ReadInt32() & 1) != 0) stop = true;
         chosen = lastWin = cands[pick];
+        played.Add(chosen);
         picks[chosen.Proposer]++;
+        usePicks[UseKind(chosen.Chunks[0].Use)]++;
+        useCodes[Math.Min((int)chosen.Chunks[0].Use, NUse - 1)]++;
         if (chosen.Tag >= 0 && ep.Open[chosen.Tag]) ep.Tag = chosen.Tag;
         if (trace)
         {

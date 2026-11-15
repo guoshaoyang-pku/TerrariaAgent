@@ -1,0 +1,12 @@
+{
+ "_doc": "Task card of learn_goal (Learn/GoalEnv.cs; learn/goal_launch.sh hands it to the servers as BOSSPILOT_GOAL_CARD). Every field is optional and stands for the step's own in scripts/learn_goal.json. kinds: target kinds and their prices in seconds (\"Tile\" = had when the body is inside the game's own interaction reach of the tile, never opened; \"Tile:Item\" = had when the item is in the bag). targets: prices of single targets, a list of {x, y, kind, price} (tile coordinates of any tile of the target) or such a list per world seed; a kind that only this list names has no other targets on the card. radius: tiles around the start that are scanned. budget_s: an episode's game seconds. life_floor: hit points under which a candidate is rejected. start: micro (a teleport to a random standing place near a random target, training only) or route (where the checkpoint is). locked: whether locked chests count. spend: internal names of thrown consumables the pilot may spend. death_s: the price of a death in seconds, written to the row as death_cost and never taken off value (a placeholder: 30).",
+ "kinds": {"Heart:LifeCrystal": 60, "Containers": 20},
+ "targets": {},
+ "radius": 400,
+ "budget_s": 60,
+ "life_floor": 40,
+ "start": "micro",
+ "locked": false,
+ "spend": [],
+ "death_s": 30
+}

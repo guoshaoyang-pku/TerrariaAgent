@@ -1,0 +1,903 @@
+{
+ "_doc": "Task card of learn_goal for the route starts against the scripted chest tour (made by scripts/goalrun_tourcard.py): the targets are the tour's own stops (scripts/chain_c.json, t_before.tour, by world seed), each priced gold x s_per_gold seconds, where gold is the median shop value the stop paid in the round-1 tour runs (stops in `guessed` were never opened there: the median of their world's stops). No kind has a price, so nothing else is on the card; every stop is listed under both chest tile kinds (the hello's `unmatched` is then one a stop). The start is the checkpoint's own place (no teleport), the budget 400 game seconds. Run with BOSSPILOT_GOAL_HALF=1300 so every stop's table covers the start. A chest is had when the body is inside the game's interaction reach of it; it is never opened.",
+ "s_per_gold": 47.0,
+ "gold": {
+  "1088": [
+   [
+    1357,
+    322,
+    0.95,
+    106
+   ],
+   [
+    1353,
+    408,
+    3.47,
+    11
+   ],
+   [
+    1307,
+    434,
+    4.78,
+    27
+   ],
+   [
+    1239,
+    495,
+    1.59,
+    23
+   ],
+   [
+    1337,
+    501,
+    4.84,
+    74
+   ],
+   [
+    1351,
+    555,
+    1.35,
+    11
+   ],
+   [
+    1368,
+    531,
+    3.21,
+    33
+   ],
+   [
+    1425,
+    552,
+    3.13,
+    29
+   ],
+   [
+    1460,
+    558,
+    2.4,
+    15
+   ],
+   [
+    1491,
+    523,
+    1.74,
+    41
+   ],
+   [
+    1519,
+    496,
+    2.4,
+    30
+   ],
+   [
+    1590,
+    511,
+    2.0,
+    38
+   ]
+  ],
+  "1266": [
+   [
+    2867,
+    340,
+    0.53,
+    97
+   ],
+   [
+    2880,
+    410,
+    3.45,
+    11
+   ],
+   [
+    2886,
+    449,
+    2.75,
+    6
+   ],
+   [
+    2930,
+    431,
+    4.15,
+    11
+   ],
+   [
+    2788,
+    504,
+    3.45,
+    74
+   ],
+   [
+    2688,
+    604,
+    1.2,
+    55
+   ],
+   [
+    2606,
+    615,
+    3.45,
+    28
+   ],
+   [
+    2633,
+    644,
+    4.73,
+    5
+   ],
+   [
+    2592,
+    563,
+    3.58,
+    31
+   ],
+   [
+    2610,
+    493,
+    3.45,
+    40
+   ]
+  ],
+  "1836": [
+   [
+    1500,
+    280,
+    0.93,
+    65
+   ],
+   [
+    1468,
+    298,
+    0.53,
+    4
+   ],
+   [
+    1485,
+    320,
+    0.35,
+    18
+   ],
+   [
+    1240,
+    461,
+    3.8,
+    75
+   ],
+   [
+    1233,
+    534,
+    4.96,
+    12
+   ],
+   [
+    1289,
+    620,
+    1.08,
+    28
+   ],
+   [
+    1296,
+    603,
+    4.84,
+    14
+   ],
+   [
+    1331,
+    635,
+    4.45,
+    52
+   ],
+   [
+    1489,
+    482,
+    5.16,
+    124
+   ]
+  ],
+  "2345": [
+   [
+    1647,
+    277,
+    1.19,
+    59
+   ],
+   [
+    1624,
+    267,
+    0.53,
+    15
+   ],
+   [
+    1471,
+    382,
+    2.46,
+    46
+   ],
+   [
+    1430,
+    406,
+    2.07,
+    9
+   ],
+   [
+    1359,
+    579,
+    4.38,
+    32
+   ],
+   [
+    1246,
+    653,
+    3.28,
+    30
+   ],
+   [
+    1299,
+    616,
+    4.58,
+    15
+   ],
+   [
+    1335,
+    395,
+    2.87,
+    86
+   ],
+   [
+    1333,
+    337,
+    4.77,
+    23
+   ]
+  ],
+  "47": [
+   [
+    2961,
+    245,
+    0.79,
+    97
+   ],
+   [
+    3223,
+    501,
+    4.16,
+    93
+   ],
+   [
+    3254,
+    495,
+    3.19,
+    16
+   ],
+   [
+    3283,
+    545,
+    5.76,
+    23
+   ],
+   [
+    3285,
+    394,
+    0.66,
+    80
+   ],
+   [
+    3293,
+    299,
+    1.24,
+    31
+   ],
+   [
+    3224,
+    272,
+    0.99,
+    17
+   ]
+  ]
+ },
+ "guessed": {
+  "1088": [],
+  "1266": [
+   [
+    2606,
+    615
+   ],
+   [
+    2610,
+    493
+   ]
+  ],
+  "1836": [],
+  "2345": [
+   [
+    1335,
+    395
+   ]
+  ],
+  "47": []
+ },
+ "kinds": {},
+ "targets": {
+  "1088": [
+   {
+    "x": 1357,
+    "y": 322,
+    "kind": "Containers",
+    "price": 44.8
+   },
+   {
+    "x": 1357,
+    "y": 322,
+    "kind": "Containers2",
+    "price": 44.8
+   },
+   {
+    "x": 1353,
+    "y": 408,
+    "kind": "Containers",
+    "price": 163.0
+   },
+   {
+    "x": 1353,
+    "y": 408,
+    "kind": "Containers2",
+    "price": 163.0
+   },
+   {
+    "x": 1307,
+    "y": 434,
+    "kind": "Containers",
+    "price": 224.8
+   },
+   {
+    "x": 1307,
+    "y": 434,
+    "kind": "Containers2",
+    "price": 224.8
+   },
+   {
+    "x": 1239,
+    "y": 495,
+    "kind": "Containers",
+    "price": 74.8
+   },
+   {
+    "x": 1239,
+    "y": 495,
+    "kind": "Containers2",
+    "price": 74.8
+   },
+   {
+    "x": 1337,
+    "y": 501,
+    "kind": "Containers",
+    "price": 227.6
+   },
+   {
+    "x": 1337,
+    "y": 501,
+    "kind": "Containers2",
+    "price": 227.6
+   },
+   {
+    "x": 1351,
+    "y": 555,
+    "kind": "Containers",
+    "price": 63.7
+   },
+   {
+    "x": 1351,
+    "y": 555,
+    "kind": "Containers2",
+    "price": 63.7
+   },
+   {
+    "x": 1368,
+    "y": 531,
+    "kind": "Containers",
+    "price": 151.0
+   },
+   {
+    "x": 1368,
+    "y": 531,
+    "kind": "Containers2",
+    "price": 151.0
+   },
+   {
+    "x": 1425,
+    "y": 552,
+    "kind": "Containers",
+    "price": 147.2
+   },
+   {
+    "x": 1425,
+    "y": 552,
+    "kind": "Containers2",
+    "price": 147.2
+   },
+   {
+    "x": 1460,
+    "y": 558,
+    "kind": "Containers",
+    "price": 112.8
+   },
+   {
+    "x": 1460,
+    "y": 558,
+    "kind": "Containers2",
+    "price": 112.8
+   },
+   {
+    "x": 1491,
+    "y": 523,
+    "kind": "Containers",
+    "price": 81.9
+   },
+   {
+    "x": 1491,
+    "y": 523,
+    "kind": "Containers2",
+    "price": 81.9
+   },
+   {
+    "x": 1519,
+    "y": 496,
+    "kind": "Containers",
+    "price": 112.8
+   },
+   {
+    "x": 1519,
+    "y": 496,
+    "kind": "Containers2",
+    "price": 112.8
+   },
+   {
+    "x": 1590,
+    "y": 511,
+    "kind": "Containers",
+    "price": 94.0
+   },
+   {
+    "x": 1590,
+    "y": 511,
+    "kind": "Containers2",
+    "price": 94.0
+   }
+  ],
+  "1266": [
+   {
+    "x": 2867,
+    "y": 340,
+    "kind": "Containers",
+    "price": 24.7
+   },
+   {
+    "x": 2867,
+    "y": 340,
+    "kind": "Containers2",
+    "price": 24.7
+   },
+   {
+    "x": 2880,
+    "y": 410,
+    "kind": "Containers",
+    "price": 162.4
+   },
+   {
+    "x": 2880,
+    "y": 410,
+    "kind": "Containers2",
+    "price": 162.4
+   },
+   {
+    "x": 2886,
+    "y": 449,
+    "kind": "Containers",
+    "price": 129.2
+   },
+   {
+    "x": 2886,
+    "y": 449,
+    "kind": "Containers2",
+    "price": 129.2
+   },
+   {
+    "x": 2930,
+    "y": 431,
+    "kind": "Containers",
+    "price": 195.2
+   },
+   {
+    "x": 2930,
+    "y": 431,
+    "kind": "Containers2",
+    "price": 195.2
+   },
+   {
+    "x": 2788,
+    "y": 504,
+    "kind": "Containers",
+    "price": 162.3
+   },
+   {
+    "x": 2788,
+    "y": 504,
+    "kind": "Containers2",
+    "price": 162.3
+   },
+   {
+    "x": 2688,
+    "y": 604,
+    "kind": "Containers",
+    "price": 56.3
+   },
+   {
+    "x": 2688,
+    "y": 604,
+    "kind": "Containers2",
+    "price": 56.3
+   },
+   {
+    "x": 2606,
+    "y": 615,
+    "kind": "Containers",
+    "price": 162.3
+   },
+   {
+    "x": 2606,
+    "y": 615,
+    "kind": "Containers2",
+    "price": 162.3
+   },
+   {
+    "x": 2633,
+    "y": 644,
+    "kind": "Containers",
+    "price": 222.3
+   },
+   {
+    "x": 2633,
+    "y": 644,
+    "kind": "Containers2",
+    "price": 222.3
+   },
+   {
+    "x": 2592,
+    "y": 563,
+    "kind": "Containers",
+    "price": 168.1
+   },
+   {
+    "x": 2592,
+    "y": 563,
+    "kind": "Containers2",
+    "price": 168.1
+   },
+   {
+    "x": 2610,
+    "y": 493,
+    "kind": "Containers",
+    "price": 162.3
+   },
+   {
+    "x": 2610,
+    "y": 493,
+    "kind": "Containers2",
+    "price": 162.3
+   }
+  ],
+  "1836": [
+   {
+    "x": 1500,
+    "y": 280,
+    "kind": "Containers",
+    "price": 43.7
+   },
+   {
+    "x": 1500,
+    "y": 280,
+    "kind": "Containers2",
+    "price": 43.7
+   },
+   {
+    "x": 1468,
+    "y": 298,
+    "kind": "Containers",
+    "price": 25.1
+   },
+   {
+    "x": 1468,
+    "y": 298,
+    "kind": "Containers2",
+    "price": 25.1
+   },
+   {
+    "x": 1485,
+    "y": 320,
+    "kind": "Containers",
+    "price": 16.5
+   },
+   {
+    "x": 1485,
+    "y": 320,
+    "kind": "Containers2",
+    "price": 16.5
+   },
+   {
+    "x": 1240,
+    "y": 461,
+    "kind": "Containers",
+    "price": 178.6
+   },
+   {
+    "x": 1240,
+    "y": 461,
+    "kind": "Containers2",
+    "price": 178.6
+   },
+   {
+    "x": 1233,
+    "y": 534,
+    "kind": "Containers",
+    "price": 233.1
+   },
+   {
+    "x": 1233,
+    "y": 534,
+    "kind": "Containers2",
+    "price": 233.1
+   },
+   {
+    "x": 1289,
+    "y": 620,
+    "kind": "Containers",
+    "price": 50.9
+   },
+   {
+    "x": 1289,
+    "y": 620,
+    "kind": "Containers2",
+    "price": 50.9
+   },
+   {
+    "x": 1296,
+    "y": 603,
+    "kind": "Containers",
+    "price": 227.7
+   },
+   {
+    "x": 1296,
+    "y": 603,
+    "kind": "Containers2",
+    "price": 227.7
+   },
+   {
+    "x": 1331,
+    "y": 635,
+    "kind": "Containers",
+    "price": 209.2
+   },
+   {
+    "x": 1331,
+    "y": 635,
+    "kind": "Containers2",
+    "price": 209.2
+   },
+   {
+    "x": 1489,
+    "y": 482,
+    "kind": "Containers",
+    "price": 242.3
+   },
+   {
+    "x": 1489,
+    "y": 482,
+    "kind": "Containers2",
+    "price": 242.3
+   }
+  ],
+  "2345": [
+   {
+    "x": 1647,
+    "y": 277,
+    "kind": "Containers",
+    "price": 55.7
+   },
+   {
+    "x": 1647,
+    "y": 277,
+    "kind": "Containers2",
+    "price": 55.7
+   },
+   {
+    "x": 1624,
+    "y": 267,
+    "kind": "Containers",
+    "price": 24.9
+   },
+   {
+    "x": 1624,
+    "y": 267,
+    "kind": "Containers2",
+    "price": 24.9
+   },
+   {
+    "x": 1471,
+    "y": 382,
+    "kind": "Containers",
+    "price": 115.6
+   },
+   {
+    "x": 1471,
+    "y": 382,
+    "kind": "Containers2",
+    "price": 115.6
+   },
+   {
+    "x": 1430,
+    "y": 406,
+    "kind": "Containers",
+    "price": 97.4
+   },
+   {
+    "x": 1430,
+    "y": 406,
+    "kind": "Containers2",
+    "price": 97.4
+   },
+   {
+    "x": 1359,
+    "y": 579,
+    "kind": "Containers",
+    "price": 206.1
+   },
+   {
+    "x": 1359,
+    "y": 579,
+    "kind": "Containers2",
+    "price": 206.1
+   },
+   {
+    "x": 1246,
+    "y": 653,
+    "kind": "Containers",
+    "price": 154.2
+   },
+   {
+    "x": 1246,
+    "y": 653,
+    "kind": "Containers2",
+    "price": 154.2
+   },
+   {
+    "x": 1299,
+    "y": 616,
+    "kind": "Containers",
+    "price": 215.3
+   },
+   {
+    "x": 1299,
+    "y": 616,
+    "kind": "Containers2",
+    "price": 215.3
+   },
+   {
+    "x": 1335,
+    "y": 395,
+    "kind": "Containers",
+    "price": 134.9
+   },
+   {
+    "x": 1335,
+    "y": 395,
+    "kind": "Containers2",
+    "price": 134.9
+   },
+   {
+    "x": 1333,
+    "y": 337,
+    "kind": "Containers",
+    "price": 224.3
+   },
+   {
+    "x": 1333,
+    "y": 337,
+    "kind": "Containers2",
+    "price": 224.3
+   }
+  ],
+  "47": [
+   {
+    "x": 2961,
+    "y": 245,
+    "kind": "Containers",
+    "price": 37.2
+   },
+   {
+    "x": 2961,
+    "y": 245,
+    "kind": "Containers2",
+    "price": 37.2
+   },
+   {
+    "x": 3223,
+    "y": 501,
+    "kind": "Containers",
+    "price": 195.7
+   },
+   {
+    "x": 3223,
+    "y": 501,
+    "kind": "Containers2",
+    "price": 195.7
+   },
+   {
+    "x": 3254,
+    "y": 495,
+    "kind": "Containers",
+    "price": 150.0
+   },
+   {
+    "x": 3254,
+    "y": 495,
+    "kind": "Containers2",
+    "price": 150.0
+   },
+   {
+    "x": 3283,
+    "y": 545,
+    "kind": "Containers",
+    "price": 270.8
+   },
+   {
+    "x": 3283,
+    "y": 545,
+    "kind": "Containers2",
+    "price": 270.8
+   },
+   {
+    "x": 3285,
+    "y": 394,
+    "kind": "Containers",
+    "price": 31.0
+   },
+   {
+    "x": 3285,
+    "y": 394,
+    "kind": "Containers2",
+    "price": 31.0
+   },
+   {
+    "x": 3293,
+    "y": 299,
+    "kind": "Containers",
+    "price": 58.1
+   },
+   {
+    "x": 3293,
+    "y": 299,
+    "kind": "Containers2",
+    "price": 58.1
+   },
+   {
+    "x": 3224,
+    "y": 272,
+    "kind": "Containers",
+    "price": 46.5
+   },
+   {
+    "x": 3224,
+    "y": 272,
+    "kind": "Containers2",
+    "price": 46.5
+   }
+  ]
+ },
+ "radius": 1300,
+ "budget_s": 400,
+ "life_floor": 40,
+ "start": "route",
+ "locked": false,
+ "spend": [],
+ "death_s": 30
+}

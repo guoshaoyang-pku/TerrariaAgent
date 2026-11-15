@@ -1,0 +1,28 @@
+{
+ "_doc": "Start state for learn_goal on a tiny world (scripts/tiny_starts.py make): a fresh character at the spawn point of a never-played 2100x800 template, saved after one game second on the spot (s_settle). s_fresh does nothing (a stub succeeds in its Start); run with --stop-after s_fresh, so the runner saves checkpoint 02 (world, player, resume_state.json, tiles.gz) and ends 'stopped after s_fresh'. The kit is NOT in this checkpoint: it is granted by the learn route's own x_hkit step when a server resumes with --at x_hkit --stop-after x_learn, exactly as on the old states (.runs/_hv30/<state>/30 were saved before x_hkit too), so the kit stays data of the learn route.",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "wall_of_flesh",
+ "luck": 1,
+ "segments": [
+  {
+   "name": "s_settle",
+   "type": "wait",
+   "until": "night",
+   "max_seconds": 1,
+   "optional": true,
+   "attempts": 1,
+   "_why": "one game second on the spot (the wait times out, the step is optional): on seeds 12 and 16 the spawn point is a fraction of a tile above the ground and a save at tick 1 caught the pilot falling (velocity 0, 0.4)"
+  },
+  {
+   "name": "s_fresh",
+   "type": "stub",
+   "target": "fresh character at spawn, saved as a learn_goal start state"
+  },
+  {
+   "name": "s_end",
+   "type": "end"
+  }
+ ]
+}

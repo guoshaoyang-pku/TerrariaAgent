@@ -1,0 +1,15 @@
+{
+ "_doc": "A second task card for learn_goal, as an example of the fields scripts/learn_goal_card.json leaves at their defaults (use: CARD=scripts/learn_goal_card_route.json bash learn/goal_launch.sh ...): the start is the checkpoint's own place (no teleport; the driver's start seeds then only change the proposers' and the game's random streams), a longer budget, thrown consumables the pilot may spend, and single targets' prices per world seed (tile coordinates as the server's hello row lists them in target_list; here one chest of world 1088 at 200 s and one of world 1836 at 120 s, both placeholders).",
+ "kinds": {"Heart:LifeCrystal": 60, "Containers": 20},
+ "targets": {
+  "1088": [{"x": 1974, "y": 347, "kind": "Containers", "price": 200}],
+  "1836": [{"x": 2269, "y": 352, "kind": "Containers", "price": 120}]
+ },
+ "radius": 400,
+ "budget_s": 180,
+ "life_floor": 40,
+ "start": "route",
+ "locked": true,
+ "spend": ["ThrowingKnife", "Shuriken"],
+ "death_s": 30
+}

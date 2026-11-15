@@ -1,0 +1,26 @@
+{
+ "_doc": "Load check of a tiny start state (scripts/tiny_starts.py load): resumes the checkpoint the way a learn_goal server does (--resume .runs/_tinystart/<seed> --at x_hkit), runs the kit step copied from scripts/learn_goal.json (x_hkit: 250 Dynamite, 100 Wood Platforms, a Flying Carpet; logged grant) and ends with --stop-after x_hkit. No learning step, no episode: the server's log then shows 'resumed at segment 0 (x_hkit)', the restore check and the kit row.",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "wall_of_flesh",
+ "luck": 1,
+ "reload": true,
+ "segments": [
+  {
+   "name": "x_hkit",
+   "type": "harness_kit",
+   "target": "dyn250plat100",
+   "count": 0,
+   "_why": "harness only: the hellevator bench's stock (logged grant)",
+   "grant": {
+    "FlyingCarpet": 1
+   },
+   "grant_why": "learning environment only: the carpet in the bag (the WR wears one from the pyramid); each episode wears it or not as the trainer says"
+  },
+  {
+   "name": "x_end",
+   "type": "end"
+  }
+ ]
+}

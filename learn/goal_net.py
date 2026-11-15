@@ -17,7 +17,13 @@ decision can be labelled again with it). --feat 2 lets the potential's differenc
 value's scale (feat 1 cut it at +-10 s, which hid how much potential a collecting candidate gives up).
 
 Split: files of the held-out world seed (--heldout) are never trained on; 10% of the other starts (state, start seed)
-are the validation set that picks the epoch.
+are the validation set that picks the epoch. With --worlds (tiny worlds: scripts/tiny_split.json) the split is by
+world seed: the worlds of --worlds are trained on (10% of their starts pick the epoch), the worlds of --val-worlds
+are only reported (`heldout` in the output), every other world is left out, and worlds 49-64 (the clean test set)
+are refused. --only-n keeps the decisions with that many candidates (the blind N=64 ones are what a run with no
+previews proposes), --max-decisions trains on a random subset of that size (equal data across world counts).
+The one-hots of the proposer and of a chunk's use are as wide as the samples' hello says (n_prop, n_use; round 1's
+nets: 6 and 11).
 
   /data/env/a3b/bin/python learn/goal_net.py train --data .runs/goal/gf_tr/samples .runs/goal/gf_ho/samples \
       --out .runs/goal/nets/student_g1.pt --previews 1
@@ -26,6 +32,7 @@ are the validation set that picks the epoch.
 import argparse
 import glob
 import json
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -35,13 +42,28 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-N_PROP, N_SUM = 6, 21
+N_SUM = 21
+TEST_WORLDS = set(range(49, 65))
+# The driver's threads share the nets. A thread Python starts is a new "initial thread" to OpenMP: it does not inherit
+# torch.set_num_threads(1) of the main thread, so its first parallel region asks for a team as large as the machine
+# (384). 96 such threads calling four leaf-value nets ran the process out of threads ("libgomp: Thread creation
+# failed: Resource temporarily unavailable"; before that, "RuntimeError: unknown parameter type" inside plain torch
+# calls). one_thread() is called at the top of every scoring call: once per thread it sets that thread's team to 1.
+LOCK = threading.Lock()
+_tls = threading.local()
+
+
+def one_thread():
+    if threading.current_thread() is not threading.main_thread() and not getattr(_tls, "done", False):
+        with LOCK:
+            torch.set_num_threads(1)
+        _tls.done = True
 
 
 def layout(hello):
     c = hello["chunks"]
     return {"c": c, "sum": 4 + 3 * c, "tail": 4 + 3 * c + hello["sum_n"], "kt": hello["kt"], "nv": hello["nv"],
-            "gw": hello["gw"], "gh": hello["gh"], "floor": hello["floor"]}
+            "gw": hello["gw"], "gh": hello["gh"], "floor": hello["floor"], "n_prop": hello.get("n_prop", 6), "n_use": hello.get("n_use", 11)}
 
 
 def teacher_scores(cands, lay, valid, tail, fix=False):
@@ -66,13 +88,14 @@ def features(grid, vec, tags, cands, lay, previews, feat=1):
     """Tensors of a batch of decisions -> (planes [B,8,H,W], ctx [B,*], cf [B,N,F], valid [B,N])."""
     B, N = cands.shape[:2]
     c, s0, kt = lay["c"], lay["sum"], lay["kt"]
+    n_prop, n_use = lay.get("n_prop", 6), lay.get("n_use", 11)
     g = grid.long()
     planes = torch.cat([torch.stack([(g[:, 0] >> b) & 1 for b in range(7)], 1).float(), g[:, 1:2].float() / 255.0], 1)
     tg = torch.stack([tags[..., 0], tags[..., 1] / 40, tags[..., 2] / 40, tags[..., 3] / 60, tags[..., 4].clamp(max=60) / 20,
                       tags[..., 6], tags[..., 7]], -1)
     ctx = torch.cat([vec, tg.flatten(1)], 1)
     valid = cands[..., 0] > 0.5
-    prop = F.one_hot(cands[..., 1].long().clamp(0, N_PROP - 1), N_PROP).float()
+    prop = F.one_hot(cands[..., 1].long().clamp(0, n_prop - 1), n_prop).float()
     slot = cands[..., 2].long()
     slot1 = F.one_hot((slot + 1).clamp(0, kt), kt + 1).float()
     own = torch.gather(tg, 1, slot.clamp(0, kt - 1)[..., None].expand(-1, -1, tg.shape[-1])) * (slot >= 0)[..., None]
@@ -85,7 +108,7 @@ def features(grid, vec, tags, cands, lay, previews, feat=1):
         known = known & (~closed | ((opn[..., None] == 0) & (idx == 0)))
     chl = ch.long().clamp(min=0)
     prim = torch.cat([F.one_hot(chl[..., 0].clamp(max=2), 3), F.one_hot(chl[..., 1].clamp(max=3), 4),
-                      F.one_hot(chl[..., 2].clamp(max=10), 11)], -1).float() * known[..., None]
+                      F.one_hot(chl[..., 2].clamp(max=n_use - 1), n_use)], -1).float() * known[..., None]
     S = cands[..., s0:s0 + 16]
     if previews:
         pot = S[..., 14].clamp(-100, 100)
@@ -106,7 +129,7 @@ class Net(nn.Module):
     def __init__(self, lay, width=128):
         super().__init__()
         c, kt = lay["c"], lay["kt"]
-        fc = N_PROP + (kt + 1) + 7 + 1 + 2 * c + 18 * c + N_SUM
+        fc = lay.get("n_prop", 6) + (kt + 1) + 7 + 1 + 2 * c + (7 + lay.get("n_use", 11)) * c + N_SUM
         self.conv = nn.Sequential(nn.Conv2d(8, 16, 3, padding=1), nn.ReLU(), nn.Conv2d(16, 32, 3, stride=2, padding=1), nn.ReLU(),
                                   nn.Conv2d(32, 32, 3, stride=2, padding=1), nn.ReLU(), nn.Conv2d(32, 16, 3, stride=2, padding=1), nn.ReLU(),
                                   nn.Flatten())
@@ -136,10 +159,20 @@ class Chooser:
         self.net = Net(self.lay, ck["meta"]["width"])
         self.net.load_state_dict(ck["state"])
         self.net.eval()
+        # No gradient is ever asked of this net, so the driver's threads never switch the grad mode (goal_value.Value).
+        for q in self.net.parameters():
+            q.requires_grad_(False)
 
-    @torch.no_grad()
+    def warm(self):
+        """One made-up decision through the whole path, in the caller's thread: torch's first calls happen here."""
+        lay = self.lay
+        cands = np.zeros((4, 4 + 3 * lay["c"] + 16 + 6), np.float32)
+        cands[:, 0] = cands[:, lay["sum"]] = 1.0
+        return self.scores(np.zeros((2, lay["gh"], lay["gw"]), np.uint8), np.zeros(lay["nv"], np.float32), np.zeros((lay["kt"], 8), np.float32), cands)
+
     def scores(self, grid, vec, tags, cands):
         """grid u8 [2,gh,gw], vec [nv], tags [kt,tf], cands [n,cf] (numpy) -> scores [n], value (seconds)."""
+        one_thread()
         t = [torch.from_numpy(np.ascontiguousarray(x))[None] for x in (grid, vec, tags, cands)]
         s, v = self.net(*features(*t, self.lay, self.previews, self.feat))
         return s[0].numpy(), float(v[0]) * 60.0
@@ -152,12 +185,27 @@ def start_key(state, seed):
     return zlib.crc32(f"{state}:{seed}".encode()) % 10
 
 
-def load(dirs, heldout):
+def worlds_of(text):
+    out = set()
+    for part in str(text or "").split(","):
+        if "-" in part:
+            x, y = part.split("-")
+            out |= set(range(int(x), int(y) + 1))
+        elif part:
+            out.add(int(part))
+    return out
+
+
+def load(dirs, heldout, worlds=None, val_worlds=None, only_n=0, choosers=None):
     """Every shard under `dirs` -> arrays (cands padded to nmax) + split (0 train, 1 validation, 2 held-out world) +
     ret (return-to-go in seconds, NaN = unknown). Shards without `ret` (the first teacher runs) get it from the run's
     rows.jsonl where it is exact: all of the episode's value before its first target, 0 after the first target when
-    that was the only one."""
+    that was the only one. With `worlds`: only shards of those world seeds (split 0, or 1 for the tenth of their starts
+    that picks the epoch) and of `val_worlds` (split 2); `only_n` and `choosers` keep the decisions with that many
+    candidates and of those choosers' episodes."""
     parts, hello = [], None
+    worlds, val_worlds = set(worlds or ()), set(val_worlds or ())
+    assert not ((worlds | val_worlds) & TEST_WORLDS), "tiny worlds 49-64 are the clean test set: never loaded here"
     for d in dirs:
         d = Path(d)
         rows = {}
@@ -168,6 +216,9 @@ def load(dirs, heldout):
                 rows[(r["id"], r["start_seed"], r["n"], r["tail"])] = r
         for f in sorted(glob.glob(str(d / "*.npz"))):
             z = np.load(f)
+            world = int(json.loads(str(z["hello"]))["seed"])
+            if (worlds or val_worlds) and world not in worlds and world not in val_worlds:
+                continue
             hello = hello or json.loads(str(z["hello"]))
             sid = Path(f).stem.rsplit("_", 1)[0]
             state = sid.rsplit("_", 1)[0]
@@ -186,9 +237,18 @@ def load(dirs, heldout):
                         ret[i] = r["value"]
                     elif r["value"] == price.get(r["first_kind"], -1):
                         ret[i] = 0.0
-            split = np.array([2 if f"_s{heldout}_" in sid + "_" else 1 if start_key(state, int(s)) == 0 else 0 for s in seeds], np.int8)
-            parts.append({"grid": z["grid"], "vec": z["vec"], "tags": z["tags"], "cands": z["cands"], "n": z["n"], "tail": z["tail"],
-                          "exec": z["exec"] if "exec" in z.files else z["pick"], "ret": ret, "split": split})
+            out = world in val_worlds if (worlds or val_worlds) else f"_s{heldout}_" in sid + "_"
+            split = np.array([2 if out else 1 if start_key(state, int(s)) == 0 else 0 for s in seeds], np.int8)
+            keep = np.ones(m, bool)
+            if only_n:
+                keep &= z["n"] == only_n
+            if choosers and "chooser" in z.files:
+                keep &= np.isin(z["chooser"], list(choosers))
+            if not keep.any():
+                continue
+            parts.append({"grid": z["grid"][keep], "vec": z["vec"][keep], "tags": z["tags"][keep], "cands": z["cands"][keep], "n": z["n"][keep],
+                          "tail": z["tail"][keep], "exec": (z["exec"] if "exec" in z.files else z["pick"])[keep], "ret": ret[keep], "split": split[keep],
+                          "world": np.full(int(keep.sum()), world, np.int32)})
     data = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
     return data, hello
 
@@ -240,6 +300,9 @@ def evaluate(net, data, idx, lay, mode, bs=2048):
         vvar.append(ret[k].numpy())
         ns.append(data["n"][j])
     hit, tie, rej, ns, hit0, tie0 = (np.concatenate(x) for x in (hit, tie, rej, ns, hit0, tie0))
+    # The same order as the batches: the worlds of the decisions, for intervals resampled by world.
+    order = np.concatenate([np.sort(idx[i:i + bs]) for i in range(0, len(idx), bs)]) if len(idx) else idx
+    wd = data["world"][order] if "world" in data else None
     out = {"decisions": int(len(idx)), "top1": round(float(hit.mean()), 4), "top1_tie": round(float(tie.mean()), 4),
            "rejected_pick": round(float(rej.mean()), 4), "regret_s": round(reg / max(1, nreg), 4), "regret_over_5s": round(big / max(1, nreg), 4),
            "cand0_top1": round(float(hit0.mean()), 4), "cand0_tie": round(float(tie0.mean()), 4), "cand0_regret_s": round(reg0 / max(1, len(idx)), 4),
@@ -247,6 +310,16 @@ def evaluate(net, data, idx, lay, mode, bs=2048):
     if vn:
         r = np.concatenate(vvar)
         out["value_mae_of_mean_s"] = round(float(np.abs(r - r.mean()).mean()), 2)
+    if wd is not None and len(set(wd.tolist())) > 1:
+        ws = sorted(set(wd.tolist()))
+        rng = np.random.default_rng(0)
+        draws = [rng.integers(0, len(ws), len(ws)) for _ in range(2000)]
+        for name, x in (("top1", hit), ("top1_tie", tie), ("top1_less_cand0", hit.astype(float) - hit0), ("tie_less_cand0", tie.astype(float) - tie0)):
+            per = [x[wd == w] for w in ws]
+            b = [np.concatenate([per[i] for i in d]).mean() for d in draws]
+            out[f"{name}_90_by_world"] = [round(float(q), 4) for q in np.percentile(b, [5, 95])]
+        out["top1_less_cand0"], out["tie_less_cand0"] = round(float(hit.mean() - hit0.mean()), 4), round(float(tie.mean() - tie0.mean()), 4)
+        out["worlds"] = len(ws)
     for n in sorted(set(ns.tolist())):
         k = ns == n
         out[f"n{n}"] = {"decisions": int(k.sum()), "top1": round(float(hit[k].mean()), 4), "top1_tie": round(float(tie[k].mean()), 4),
@@ -264,17 +337,23 @@ def train(a):
     torch.manual_seed(a.seed)
     rng = np.random.default_rng(a.seed)
     t0 = time.time()
-    data, hello = load(a.data, a.heldout)
+    chs = [int(x) for x in a.choosers.split(",")] if a.choosers else None
+    data, hello = load(a.data, a.heldout, worlds_of(a.worlds), worlds_of(a.val_worlds) if a.worlds else None, a.only_n, chs)
     lay = layout(hello)
     tail = a.label == "tail"
     mode = (bool(a.previews), tail, a.label == "shortfix", a.feat)
     use = usable(data, tail)
     tr, va, ho = (np.flatnonzero(use & (data["split"] == k)) for k in (0, 1, 2))
+    if a.max_decisions and len(tr) > a.max_decisions:
+        tr = np.sort(rng.choice(tr, a.max_decisions, replace=False))
     print(f"loaded {len(data['n'])} decisions in {time.time() - t0:.0f} s: train {len(tr)}, validation {len(va)}, held-out {len(ho)}", flush=True)
     net = Net(lay, a.width)
     if a.init:
         net.load_state_dict(torch.load(a.init, map_location="cpu", weights_only=False)["state"])
     params = sum(p.numel() for p in net.parameters())
+    if a.steps:
+        # The same number of gradient steps whatever the data's size (a small set sees more epochs).
+        a.epochs = max(1, round(a.steps / max(1, len(tr) // a.batch)))
     steps = a.epochs * (len(tr) // a.batch)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=steps, pct_start=0.1)
@@ -313,6 +392,7 @@ def train(a):
             best = (key, ep, {k: v.clone() for k, v in net.state_dict().items()})
     net.load_state_dict(best[2])
     meta = {"lay": lay, "width": a.width, "previews": int(a.previews), "label": a.label, "feat": a.feat, "params": params, "epoch": best[1], "data": a.data,
+            "epochs": a.epochs, "worlds": sorted(set(data["world"][tr].tolist())), "val_worlds": sorted(set(data["world"][ho].tolist())), "only_n": a.only_n,
             "decisions": {"train": len(tr), "validation": len(va), "heldout": len(ho)}, "train_s": round(time.time() - t0), "threads": a.threads,
             "val": evaluate(net, data, va, lay, mode), "heldout": evaluate(net, data, ho, lay, mode) if len(ho) else None,
             "log": log}
@@ -325,7 +405,7 @@ def train(a):
 def agree(a):
     torch.set_num_threads(a.threads)
     ch = Chooser(a.net)
-    data, _ = load(a.data, a.heldout)
+    data, _ = load(a.data, a.heldout, worlds_of(a.worlds), worlds_of(a.val_worlds) if a.worlds else None, a.only_n)
     label = a.label or ch.meta["label"]
     tail = label == "tail"
     use = usable(data, tail)
@@ -356,6 +436,9 @@ def main():
     t.add_argument("--value-weight", type=float, default=0.5)
     t.add_argument("--width", type=int, default=128)
     t.add_argument("--seed", type=int, default=1)
+    t.add_argument("--max-decisions", type=int, default=0, help="train on a random subset of this many decisions")
+    t.add_argument("--steps", type=int, default=0, help="gradient steps in all (sets the epochs from the data's size)")
+    t.add_argument("--choosers", default="", help="only episodes of these choosers (1 teacher, 3 reflex: the DAgger round's)")
     g = sub.add_parser("agree")
     g.add_argument("--net", required=True)
     g.add_argument("--data", nargs="+", required=True)
@@ -363,6 +446,9 @@ def main():
     g.add_argument("--label", help="score against this teacher instead of the net's own")
     for p in (t, g):
         p.add_argument("--heldout", default="1836")
+        p.add_argument("--worlds", default="", help="train on these world seeds only (a-b or a list); the split is then by world")
+        p.add_argument("--val-worlds", default="41-48", help="with --worlds: the worlds only reported")
+        p.add_argument("--only-n", type=int, default=0, help="only decisions with this many candidates")
         p.add_argument("--threads", type=int, default=24)
     a = ap.parse_args()
     (train if a.cmd == "train" else agree)(a)

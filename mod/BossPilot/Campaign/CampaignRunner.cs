@@ -1663,6 +1663,7 @@ public sealed class CampaignRunner
             case "learn_goal":
                 // Priced targets as a closed loop for learn/goal_loop.py (Learn/GoalEnv.cs): items = target kinds and prices, radius, max_seconds, count.
                 return new global::BossPilot.Learn.LearnGoalTask(s);
+            case "dump_graph": return new global::BossPilot.Learn.GraphDumpTask(s.Target ?? "all"); // out/graph.json (the game's tables) and out/chests.json (Learn/GraphDump.cs)
             case "blast_envelope":
                 // One stick at the shaft floor, the pilot on a grid of offsets at the blast (BlastEnvelopeTask).
                 return new BlastEnvelopeTask();

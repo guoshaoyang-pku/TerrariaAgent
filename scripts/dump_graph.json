@@ -1,0 +1,10 @@
+{
+  "_doc": "The acquisition graph's raw tables from the running game (mod/BossPilot/Learn/GraphDump.cs; read by scripts/acq_graph.py). target: tables (out/graph.json: items, tiles, recipes, shops, drops, NPCs), chests (out/chests.json: every chest of this world with kind, depth band and contents) or all. Nothing is played: one step on a fresh character at spawn.",
+  "spawns": false,
+  "max_game_hours": 1,
+  "goal": "none",
+  "segments": [
+    {"name": "dump", "type": "dump_graph", "target": "all", "max_seconds": 60, "attempts": 1},
+    {"name": "end", "type": "end"}
+  ]
+}

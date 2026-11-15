@@ -13,11 +13,13 @@ namespace BossPilot.Common.Headless;
 
 /// <summary>
 /// Rollouts on the real kernel. Between two ticks (HeadlessSim.Pump runs the queued requests after a tick), Take copies the
-/// game's state: the pilot, every NPC, projectile and world item, both random generators, the static value fields of the
-/// game's core classes, the liquid queues and the tiles of a region. Run then calls Main.Update forward under a policy that
-/// sets the pilot's controls, and Restore puts everything back, so the next real tick starts from the same state. While a
-/// rollout runs, Active is true: the harness's own per-tick hooks (the campaign's controls, hit and hurt notes, the cheat
-/// audit, recorders) stand aside, and the policy drives the pilot instead.
+/// game's state: every static field of the game's simulation classes and every object reachable from one (the pilot, the
+/// NPC, projectile and item slots, both random generators, dust and gore, the world's trackers and timers...), the chests,
+/// the liquid queues and the tiles of a region. Run then calls Main.Update forward under a policy that sets the pilot's
+/// controls, and Restore puts everything back, so the next real tick starts from the same state. While a rollout runs,
+/// Active is true: the harness's own per-tick hooks (the campaign's controls, hit and hurt notes, the cheat audit,
+/// recorders) stand aside, and the policy drives the pilot instead. A Take and a Restore leave the live game as it was
+/// (no rescan, nothing written): Census is the check of that, WorldHash the cheap one for tiles and chests.
 /// </summary>
 public static class KernelFork
 {
@@ -116,25 +118,52 @@ public static class KernelFork
 
     // ---------------------------------------------------------------- state
 
-    public sealed class State
+    public sealed class State : IDisposable
     {
-        internal object player;
-        internal object[] npc, projectile, item;
-        internal object rand, genRand;
         internal (FieldInfo F, object V)[] statics;
-        internal object[] liquid, liquidBuffer;
+        internal Held game, chests;
+        internal ulong chestSign;
+        internal int[] liquid, liquidBuffer;
         internal Rectangle region;
         internal Array[] tiles;
         internal (object Live, object Snap)[] extras = [];
         internal (FieldInfo F, object Live, object Snap)[] staticRefs = [];
         public double TakeMs;
+        /// <summary>Of TakeMs: the game's statics and objects, the liquid queues and chests, the tiles, this mod's objects.</summary>
+        public double[] TakeParts = new double[4];
+        /// <summary>Objects of the game the state holds a copy of (but tiles, liquids and chests).</summary>
+        public int Objects => game.Live.Count;
+
+        /// <summary>A State that is done with (Dispose, or no longer referenced) gives its copies back: the tile planes and
+        /// liquid queues to a pool by size, the game's objects' copies as a whole. A Take a decision copied some 80 MB
+        /// into fresh memory each time (a whole world's tiles on the large-object heap, 30 000 objects for the
+        /// collector to promote); the next Take writes over what this State held. Never use a State after Dispose.</summary>
+        public void Dispose()
+        {
+            GiveBack();
+            GC.SuppressFinalize(this);
+        }
+
+        ~State() => GiveBack();
+
+        private void GiveBack()
+        {
+            foreach (Array a in (tiles ?? []).Append(liquid).Append(liquidBuffer))
+            {
+                if (a == null) continue;
+                var bag = pool.GetOrAdd((a.GetType(), a.Length), _ => new System.Collections.Concurrent.ConcurrentBag<Array>());
+                if (bag.Count < 2) bag.Add(a);
+            }
+            if (game != null && spare.Count < 2) spare.Add(game);
+            (tiles, liquid, liquidBuffer, game) = (null, null, null, null);
+        }
     }
 
-    private static readonly Type[] StaticOwners =
-    [
-        typeof(Main), typeof(NPC), typeof(Projectile), typeof(Item), typeof(Player), typeof(WorldGen), typeof(Liquid), typeof(Collision),
-        typeof(LiquidBuffer), typeof(Wiring),
-    ];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, int), System.Collections.Concurrent.ConcurrentBag<Array>> pool = new();
+    private static readonly System.Collections.Concurrent.ConcurrentBag<Held> spare = [];
+
+    private static Array Rent(Type element, int length) =>
+        pool.TryGetValue((element.MakeArrayType(), length), out var bag) && bag.TryTake(out Array old) ? old : Array.CreateInstance(element, length);
 
     private static FieldInfo[] staticFields, staticRefFields;
 
@@ -146,13 +175,16 @@ public static class KernelFork
                     && !f.IsDefined(typeof(ThreadStaticAttribute)) && !(f.FieldType == typeof(string)))
         .ToArray();
 
-    private static FieldInfo[] StaticFields => staticFields ??= StaticOwners
-        // Every value static of this mod too (AutoPilot.BridgeLineY, the movement models' constants...), all but this class's own.
-        .Concat(typeof(KernelFork).Assembly.GetTypes().Where(t => t.Namespace is string n && n.StartsWith("BossPilot") && !n.StartsWith("BossPilot.Common.Headless")
-            && !t.ContainsGenericParameters))
+    /// <summary>Every value static of this mod (AutoPilot.BridgeLineY, the movement models' constants...), all but this namespace's own.</summary>
+    private static FieldInfo[] ModStaticFields => staticFields ??= typeof(KernelFork).Assembly.GetTypes()
+        .Where(t => t.Namespace is string n && n.StartsWith("BossPilot") && !n.StartsWith("BossPilot.Common.Headless") && !t.ContainsGenericParameters)
         .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
         .Where(f => !f.IsLiteral && !f.IsInitOnly && f.FieldType.IsValueType && !f.IsDefined(typeof(ThreadStaticAttribute)))
         .ToArray();
+
+    /// <summary>The value statics a state holds, the game's and the mod's (debugging: PartHashes, StaticDiff).</summary>
+    private static FieldInfo[] StaticFields => allStaticFields ??= GameRoots.Where(r => r.Value).Select(r => r.F).Concat(ModStaticFields).ToArray();
+    private static FieldInfo[] allStaticFields;
 
     /// <summary>The game's state now, with the tiles of `region` (tile coordinates).</summary>
     /// <summary>`extras`: the harness's own controller objects a rollout runs (the fight plan): copied with every BossPilot object
@@ -160,59 +192,507 @@ public static class KernelFork
     public static State Take(Rectangle region, params object[] extras)
     {
         var sw = Stopwatch.StartNew();
-        // The scene's tile counts are rescanned here and after every restore: a scan is a function of the tiles and the
-        // pilot's place, which come back exactly, so a rollout's first tick and the next real tick see the same scene.
-        Rescan();
         region = Rectangle.Intersect(region, new Rectangle(1, 1, Main.maxTilesX - 2, Main.maxTilesY - 2));
-        var s = new State
-        {
-            player = Snap(Main.player[Main.myPlayer]),
-            npc = Main.npc.Select(Snap).ToArray(),
-            projectile = Main.projectile.Select(Snap).ToArray(),
-            item = Main.item.Select(Snap).ToArray(),
-            rand = Snap(Main._rand),
-            genRand = Snap(WorldGen._genRand),
-            statics = StaticFields.Select(f => (f, f.GetValue(null))).ToArray(),
-            liquid = Main.liquid.Select(Snap).ToArray(),
-            liquidBuffer = Main.liquidBuffer.Select(Snap).ToArray(),
-            region = region,
-            tiles = TileArrays().Select(a => CopyRegion(a, region)).ToArray(),
-        };
+        var s = new State { statics = ModStaticFields.Select(f => (f, f.GetValue(null))).ToArray(), game = HoldGame(), region = region };
+        s.TakeParts[0] = sw.Elapsed.TotalMilliseconds;
+        s.liquid = TakeLiquids();
+        s.liquidBuffer = TakeLiquidBuffers();
+        (s.chests, s.chestSign) = HoldChests();
+        s.TakeParts[1] = sw.Elapsed.TotalMilliseconds;
+        s.tiles = TileArrays().Select(a => CopyRegion(a, region, pooled: true)).ToArray();
+        s.TakeParts[2] = sw.Elapsed.TotalMilliseconds;
         var seen = new Dictionary<object, object>(ReferenceEqualityComparer.Instance);
-        // The scene's tile counts (zones, the sunflower) and every component on the pilot go back too.
+        // Every component of this mod on the pilot goes back too (the game's own objects are in `game`).
         var roots = extras.Where(e => e != null).ToList();
-        roots.Add(Main.SceneMetrics);
         foreach (Terraria.ModLoader.ModPlayer mp in Main.LocalPlayer.ModPlayers) roots.Add(mp);
         s.extras = roots.Select(e => (e, SnapGraph(e, seen))).ToArray();
         // The plans' shared static objects (planners, caches): their state goes back too.
         s.staticRefs = StaticRefFields.Select(f => (f, v: f.GetValue(null))).Where(x => x.v != null)
             .Select(x => (x.f, x.v, Copied(x.v, seen))).ToArray();
         s.TakeMs = sw.Elapsed.TotalMilliseconds;
+        for (int i = 3; i > 0; i--) s.TakeParts[i] = (i == 3 ? s.TakeMs : s.TakeParts[i]) - s.TakeParts[i - 1];
         return s;
     }
 
+    /// <summary>Of the last Restore, in ms: the game's statics and objects, liquids and chests, tiles, this mod's objects.</summary>
+    public static readonly double[] RestoreParts = new double[4];
+
     public static void Restore(State s)
     {
-        Put(Main.player[Main.myPlayer], s.player);
-        for (int i = 0; i < Main.npc.Length; i++) Put(Main.npc[i], s.npc[i]);
-        for (int i = 0; i < Main.projectile.Length; i++) Put(Main.projectile[i], s.projectile[i]);
-        for (int i = 0; i < Main.item.Length; i++) Put(Main.item[i], s.item[i]);
-        Put(Main._rand, s.rand);
-        Put(WorldGen._genRand, s.genRand);
+        var sw = Stopwatch.StartNew();
+        PutBack(s.game);
         foreach ((FieldInfo f, object v) in s.statics) f.SetValue(null, v);
-        for (int i = 0; i < Main.liquid.Length; i++) Put(Main.liquid[i], s.liquid[i]);
-        for (int i = 0; i < Main.liquidBuffer.Length; i++) Put(Main.liquidBuffer[i], s.liquidBuffer[i]);
+        double t0 = sw.Elapsed.TotalMilliseconds;
+        PutLiquids(s.liquid);
+        PutLiquidBuffers(s.liquidBuffer);
+        if (ChestSign() != s.chestSign) PutBack(s.chests);
+        double t1 = sw.Elapsed.TotalMilliseconds;
         Array[] live = TileArrays();
         for (int k = 0; k < live.Length; k++) PasteRegion(live[k], s.tiles[k], s.region);
         PutBackOutside();
+        double t2 = sw.Elapsed.TotalMilliseconds;
         var done = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach ((object o, object b) in s.extras) PutGraph(o, b, done);
-        Rescan();
         foreach ((FieldInfo f, object was, object snap) in s.staticRefs)
         {
             if (snap != null && Graphed(snap.GetType()) && f.GetValue(null) == was) PutGraph(was, snap, done);
             else f.SetValue(null, Copied(snap, new Dictionary<object, object>(ReferenceEqualityComparer.Instance)));
         }
+        (RestoreParts[0], RestoreParts[1], RestoreParts[2], RestoreParts[3]) = (t0, t1 - t0, t2 - t1, sw.Elapsed.TotalMilliseconds - t2);
+    }
+
+    // ---------------------------------------------------------------- the game's statics and all that hangs from them
+
+    /// <summary>
+    /// What a State holds of the game beside tiles, liquids and chests: every static field of the game's simulation
+    /// classes (Roots) and every object reachable from one (Live), each with a shallow copy taken at the same moment
+    /// (Copy). A restore writes each copy back into the object it came from, so the objects that existed at the Take are
+    /// again as they were, with their references to each other (the entity slots, lists and tables hold the objects they
+    /// held); objects made after the Take are no longer referenced by anything held.
+    /// </summary>
+    internal sealed class Held
+    {
+        public readonly List<object> Live = [], Copy = [];
+        public (FieldInfo F, object V)[] Roots = [];
+    }
+
+    internal enum Kind : byte { Skip, Raw, Refs, Object }
+
+    /// <summary>How objects of a type are held: not at all, an array cloned as it is, an array whose elements lead on,
+    /// an object whose fields lead on (Refs: reference fields, Structs: struct fields with references inside).</summary>
+    internal sealed class Shape
+    {
+        public Kind Kind;
+        public FieldInfo[] Refs = [], Structs = [];
+        public bool StructElements, Final;
+        public Action<object, object> Back;
+        public Action<object, Holder> Visit;
+    }
+
+    private static readonly Dictionary<Type, Shape> shapes = [];
+    private static readonly Func<object, object> Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<Func<object, object>>();
+
+    /// <summary>Namespaces of the game whose objects are not held, beside the Closed ones: placeholders of unloaded mods,
+    /// the map, the drop rules (content tables).</summary>
+    private static readonly string[] Unheld = ["Terraria.ModLoader.Default", "Terraria.Map", "Terraria.GameContent.ItemDropRules"];
+
+    /// <summary>Classes whose objects are held: the game's own (but interface, drawing, sound, the loader's machinery, mods
+    /// and their systems) and the collections. This mod's objects go back through `extras` and its static references.</summary>
+    private static bool HeldType(Type t)
+    {
+        if (typeof(Delegate).IsAssignableFrom(t) || typeof(MemberInfo).IsAssignableFrom(t) || typeof(Terraria.ModLoader.Mod).IsAssignableFrom(t)
+            || typeof(Terraria.ModLoader.ModSystem).IsAssignableFrom(t)) return false;
+        string n = t.Namespace ?? "";
+        if (n.StartsWith("System.Collections") || t.FullName!.StartsWith("System.Random") || t == typeof(System.Text.StringBuilder)) return true;
+        return n.StartsWith("Terraria") && !Closed.Concat(Unheld).Any(c => n == c || n.StartsWith(c + "."));
+    }
+
+    private static readonly Dictionary<Type, bool> leads = [];
+
+    /// <summary>How an object of a class or an array type is held (from the type alone: a type may refer to itself).</summary>
+    private static Kind KindOf(Type t)
+    {
+        if (!t.IsArray) return HeldType(t) ? Kind.Object : Kind.Skip;
+        Type e = t.GetElementType()!;
+        if (e.IsPointer) return Kind.Skip;
+        if (e.IsValueType) return Leads(e) ? Kind.Refs : Kind.Raw;
+        return Followed(e) ? Kind.Refs : Kind.Raw;
+    }
+
+    /// <summary>A field of this type may hold an object the walk enters.</summary>
+    private static bool Followed(Type ft) => !ft.IsValueType && !ft.IsPointer && ft != typeof(string) && !typeof(Delegate).IsAssignableFrom(ft)
+        && !typeof(MemberInfo).IsAssignableFrom(ft) && !(ft.IsSealed && KindOf(ft) == Kind.Skip);
+
+    /// <summary>A struct with a followed reference somewhere inside.</summary>
+    private static bool Leads(Type t)
+    {
+        if (leads.TryGetValue(t, out bool yes)) return yes;
+        leads[t] = false;
+        if (t.IsPrimitive || t.IsEnum || RawSize(t) > 0) return false;
+        foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            if (f.FieldType.IsValueType ? Leads(f.FieldType) : Followed(f.FieldType)) yes = true;
+        return leads[t] = yes;
+    }
+
+    private static Shape ShapeOf(Type t)
+    {
+        if (shapes.TryGetValue(t, out Shape s)) return s;
+        shapes[t] = s = new Shape();
+        if (t.IsArray)
+        {
+            s.Kind = KindOf(t);
+            s.StructElements = s.Kind == Kind.Refs && t.GetElementType()!.IsValueType;
+            return s;
+        }
+        if (!t.IsValueType && !HeldType(t)) return s;
+        var fields = new List<FieldInfo>();
+        for (Type k = t; k != null && k != typeof(object) && k != typeof(ValueType) && (t.IsValueType || HeldType(k)); k = k.BaseType)
+            fields.AddRange(k.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
+        var refs = new List<FieldInfo>();
+        var structs = new List<FieldInfo>();
+        foreach (FieldInfo f in fields)
+        {
+            if (f.FieldType.IsValueType ? Leads(f.FieldType) : false) structs.Add(f);
+            else if (Followed(f.FieldType)) refs.Add(f);
+        }
+        s.Refs = refs.ToArray();
+        s.Structs = structs.ToArray();
+        if (t.IsValueType) return s;
+        s.Kind = Kind.Object;
+        // The copy back: every field these classes declare that can be written (a readonly field cannot have changed).
+        var dm = new DynamicMethod($"fork_back_{t.Name}", null, [typeof(object), typeof(object)], typeof(KernelFork).Module, true);
+        ILGenerator il = dm.GetILGenerator();
+        foreach (FieldInfo f in fields.Where(f => !f.IsInitOnly))
+        {
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Castclass, t);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Castclass, t);
+            il.Emit(OpCodes.Ldfld, f);
+            il.Emit(OpCodes.Stfld, f);
+        }
+        il.Emit(OpCodes.Ret);
+        s.Back = dm.CreateDelegate<Action<object, object>>();
+        // The walk on: Reach for every reference field, those inside struct fields too (no reflection, nothing boxed).
+        var vm = new DynamicMethod($"fork_visit_{t.Name}", null, [typeof(object), typeof(Holder)], typeof(KernelFork).Module, true);
+        il = vm.GetILGenerator();
+        MethodInfo reach = typeof(Holder).GetMethod(nameof(Holder.Reach))!;
+        void Emit(Shape shape, List<FieldInfo> path)
+        {
+            foreach (FieldInfo f in shape.Refs)
+            {
+                il.Emit(OpCodes.Ldarg_1);
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Castclass, t);
+                foreach (FieldInfo via in path) il.Emit(OpCodes.Ldflda, via);
+                il.Emit(OpCodes.Ldfld, f);
+                il.Emit(OpCodes.Call, reach);
+            }
+            foreach (FieldInfo f in shape.Structs) Emit(ShapeOf(f.FieldType), [.. path, f]);
+        }
+        Emit(s, []);
+        il.Emit(OpCodes.Ret);
+        s.Visit = vm.CreateDelegate<Action<object, Holder>>();
+        // A copy of an object with a finalizer must never be finalized (it would release what the live object uses).
+        s.Final = t.GetMethod("Finalize", BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)?.DeclaringType != typeof(object);
+        return s;
+    }
+
+    /// <summary>The walk from the roots: every object reached once, copied, and its references followed. Of the players
+    /// only the pilot is entered (the other slots are never simulated).</summary>
+    internal sealed class Holder(Held into, object pilot, int limit = int.MaxValue, HashSet<object> seen = null)
+    {
+        private readonly HashSet<object> seen = seen ?? new(ReferenceEqualityComparer.Instance);
+        private readonly Stack<object> todo = new();
+        private Type lastType;
+        private Shape lastShape;
+        public bool Over;
+
+        private Shape Of(Type t)
+        {
+            if (!ReferenceEquals(t, lastType)) (lastType, lastShape) = (t, ShapeOf(t));
+            return lastShape;
+        }
+
+        public void Reach(object v)
+        {
+            if (v == null) return;
+            Type t = v.GetType();
+            if (t.IsValueType) { Struct(v, t); return; }
+            if (Of(t).Kind == Kind.Skip || v is Player && !ReferenceEquals(v, pilot) || !seen.Add(v)) return;
+            todo.Push(v);
+        }
+
+        private void Struct(object boxed, Type t)
+        {
+            Shape s = ShapeOf(t);
+            foreach (FieldInfo f in s.Refs) Reach(f.GetValue(boxed));
+            foreach (FieldInfo f in s.Structs)
+                if (f.GetValue(boxed) is object inner) Struct(inner, inner.GetType());
+        }
+
+        public void Run()
+        {
+            while (todo.Count > 0 && !Over)
+            {
+                object o = todo.Pop();
+                Shape s = Of(o.GetType());
+                // The copy: over the one a dead State held at this place in the walk when it is of the same type (and
+                // length); the walk's order hardly changes from one Take to the next.
+                int at = into.Live.Count;
+                object was = at < into.Copy.Count ? into.Copy[at] : null;
+                bool fits = was != null && ReferenceEquals(was.GetType(), o.GetType());
+                into.Live.Add(o);
+                if (s.Kind == Kind.Object)
+                {
+                    if (fits) s.Back(o, was);
+                    else
+                    {
+                        was = Clone(o);
+                        if (s.Final) GC.SuppressFinalize(was);
+                    }
+                    if (at < into.Copy.Count) into.Copy[at] = was;
+                    else into.Copy.Add(was);
+                    s.Visit(o, this);
+                }
+                else
+                {
+                    var a = (Array)o;
+                    if (fits && ((Array)was).Length == a.Length) Array.Copy(a, (Array)was, a.Length);
+                    else was = a.Clone();
+                    if (at < into.Copy.Count) into.Copy[at] = was;
+                    else into.Copy.Add(was);
+                    if (s.Kind == Kind.Refs && s.StructElements)
+                    {
+                        foreach (object v in a)
+                            if (v != null) Struct(v, v.GetType());
+                    }
+                    else if (s.Kind == Kind.Refs && a is object[] flat)
+                        foreach (object v in flat) Reach(v);
+                    else if (s.Kind == Kind.Refs)
+                        foreach (object v in a) Reach(v);
+                }
+                Over = into.Live.Count > limit;
+            }
+        }
+    }
+
+    private sealed class Root
+    {
+        public string Name;
+        public FieldInfo F;
+        /// <summary>A value (its field is put back), a struct with references inside (they are followed too), a field
+        /// that cannot be written (only what hangs from it is held).</summary>
+        public bool Value, Leads, Fixed;
+    }
+
+    /// <summary>Namespaces of the game whose statics are not held (beside the Closed ones): content tables (ids and their
+    /// sets, object data, drop rules, the bestiary's entries, world generation), files, input, chat. Classes of the
+    /// game's own namespace that belong to the host, not the simulation, and the registry of the shops. Statics held
+    /// another way.</summary>
+    private static readonly string[] NoRoots =
+    [
+        "Terraria.ID", "Terraria.ObjectData", "Terraria.IO", "Terraria.GameInput", "Terraria.Chat", "Terraria.Map", "Terraria.WorldBuilding",
+        "Terraria.GameContent.Bestiary", "Terraria.GameContent.ItemDropRules", "Terraria.GameContent.Creative", "Terraria.GameContent.Generation",
+        "Terraria.GameContent.Biomes", "Terraria.GameContent.Personalities",
+    ];
+    private static readonly string[] HostTypes =
+    [
+        "Terraria.Program", "Terraria.MonoLaunch", "Terraria.Netplay", "Terraria.MessageBuffer", "Terraria.RemoteClient",
+        "Terraria.RemoteServer", "Terraria.TimeLogger", "Terraria.Lang", "Terraria.IngameOptions", "Terraria.FrameSkipTest", "Terraria.TestHighFPSIssues",
+        "Terraria.ModLoader.NPCShopDatabase",
+    ];
+    private static readonly string[] HeldApart =
+        ["Terraria.Main.tile", "Terraria.Main.liquid", "Terraria.Main.liquidBuffer", "Terraria.Main.player", "Terraria.Main.chest", "Terraria.Main.upTimer"];
+
+    /// <summary>Objects (and bytes of arrays) a single root may lead to; a root over it is a content table (recipes, the
+    /// bestiary) or a host buffer (the net messages'): not held, named in the log once, and a census (which reads them
+    /// all) shows whether one ever changes.</summary>
+    private const int RootLimit = 25_000, RootBytes = 8_000_000;
+
+    private static Root[] gameRoots;
+
+    /// <summary>The static fields of the game a State holds: all of the simulation's classes (see NoRoots, HostTypes,
+    /// HeldApart), thread statics included (the generators: rollouts run on the game's thread).</summary>
+    private static Root[] GameRoots => gameRoots ??= BuildRoots();
+
+    private static Root[] BuildRoots()
+    {
+        var sw = Stopwatch.StartNew();
+        var roots = new List<Root>();
+        var skipped = new List<string>();
+        var big = new List<(string Name, int Objects, long Bytes)>();
+        object pilot = Main.player[Main.myPlayer];
+        foreach ((string name, FieldInfo f) in CensusRoots)
+        {
+            string n = f.DeclaringType!.Namespace!;
+            if (!n.StartsWith("Terraria") || NoRoots.Any(c => n == c || n.StartsWith(c + "."))
+                || HostTypes.Any(h => f.DeclaringType.FullName == h || f.DeclaringType.FullName!.StartsWith(h + "+")) || HeldApart.Contains(name)) continue;
+            Type ft = f.FieldType;
+            var r = new Root { Name = name, F = f, Value = ft.IsValueType, Fixed = f.IsInitOnly };
+            object v;
+            try { v = f.GetValue(null); }
+            catch (Exception) { continue; }
+            if (ft.IsValueType)
+            {
+                r.Leads = Leads(ft);
+                if (r.Fixed && !r.Leads) continue;
+            }
+            else if (!Followed(ft))
+            {
+                if (r.Fixed) continue;
+            }
+            else
+            {
+                r.Leads = true;
+                var held = new Held();
+                var trial = new Holder(held, pilot, RootLimit);
+                trial.Reach(v);
+                trial.Run();
+                long bytes = held.Live.Sum(o => o is Array a ? (long)a.Length * Math.Max(1, RawSize(a.GetType().GetElementType())) : 64L);
+                if (trial.Over || bytes > RootBytes) { skipped.Add(name); continue; }
+                if (held.Live.Count > 500 || bytes > 200_000) big.Add((name, held.Live.Count, bytes));
+            }
+            roots.Add(r);
+        }
+        Console.WriteLine($"[BossPilot] KernelFork: {roots.Count} static fields of the game held ({roots.Count(r => r.Leads)} lead to objects), in {sw.ElapsedMilliseconds} ms; "
+            + $"not held, over {RootLimit} objects or {RootBytes} bytes: {string.Join(" ", skipped)}; the largest held (objects, about bytes): "
+            + string.Join(" ", big.OrderByDescending(b => b.Bytes).Select(b => $"{b.Name}({b.Objects},{b.Bytes})")));
+        return roots.ToArray();
+    }
+
+    /// <summary>Debugging: static fields left out of the game's part of a State, by a part of their names (BOSSPILOT_FORK_SKIP=a,b).</summary>
+    private static readonly string[] SkipRoots = (Environment.GetEnvironmentVariable("BOSSPILOT_FORK_SKIP") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+
+    private static readonly HashSet<object> seenInGame = new(1 << 16, ReferenceEqualityComparer.Instance);
+
+    private static Held HoldGame()
+    {
+        // A dead State's lists and copies, written over (see Holder.Run), or new ones.
+        if (!spare.TryTake(out Held h)) h = new Held();
+        h.Live.Clear();
+        Root[] all = GameRoots;
+        seenInGame.Clear();
+        var walk = new Holder(h, Main.player[Main.myPlayer], int.MaxValue, seenInGame);
+        var values = new List<(FieldInfo, object)>(all.Length);
+        foreach (Root r in all)
+        {
+            if (SkipRoots.Length > 0 && SkipRoots.Any(r.Name.Contains)) continue;
+            object v = r.F.GetValue(null);
+            if (!r.Fixed) values.Add((r.F, v));
+            if (r.Leads) walk.Reach(v);
+        }
+        walk.Reach(Main.player[Main.myPlayer]);
+        walk.Run();
+        if (h.Copy.Count > h.Live.Count) h.Copy.RemoveRange(h.Live.Count, h.Copy.Count - h.Live.Count);
+        h.Roots = values.ToArray();
+        return h;
+    }
+
+    private static void PutBack(Held h)
+    {
+        List<object> live = h.Live, copy = h.Copy;
+        for (int i = 0; i < live.Count; i++)
+        {
+            if (live[i] is Array a) Array.Copy((Array)copy[i], a, a.Length);
+            else ShapeOf(live[i].GetType()).Back(copy[i], live[i]);
+        }
+        foreach ((FieldInfo f, object v) in h.Roots) f.SetValue(null, v);
+    }
+
+    // ---------------------------------------------------------------- the leak check
+
+    /// <summary>
+    /// A hash of every tile of the world (all five planes: tile types, walls, liquids, frames and flags, brightness)
+    /// and of the chests' contents (ChestSign): the check that a rollout and its Restore left the world as it was.
+    /// About 70 MB a 4200 x 1200 world; cheap enough for every episode and every k-th decision.
+    /// </summary>
+    public static ulong WorldHash()
+    {
+        ulong a = 0x9E3779B97F4A7C15UL, b = 0xC2B2AE3D27D4EB4FUL, c = 0x165667B19E3779F9UL, d = 0x27D4EB2F165667C5UL;
+        foreach (Array plane in TileArrays())
+        {
+            int size = RawSize(plane.GetType().GetElementType()), column = Main.tile.Height * size, used = Main.maxTilesY * size;
+            ref byte first = ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(plane);
+            for (int x = 0; x < Main.maxTilesX; x++)
+            {
+                ReadOnlySpan<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AddByteOffset(ref first, (nint)((long)x * column)), used);
+                ReadOnlySpan<ulong> words = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(bytes);
+                int i = 0;
+                for (; i + 4 <= words.Length; i += 4)
+                {
+                    a = (System.Numerics.BitOperations.RotateLeft(a, 23) ^ words[i]) * 0x9FB21C651E98DF25UL;
+                    b = (System.Numerics.BitOperations.RotateLeft(b, 23) ^ words[i + 1]) * 0x9FB21C651E98DF25UL;
+                    c = (System.Numerics.BitOperations.RotateLeft(c, 23) ^ words[i + 2]) * 0x9FB21C651E98DF25UL;
+                    d = (System.Numerics.BitOperations.RotateLeft(d, 23) ^ words[i + 3]) * 0x9FB21C651E98DF25UL;
+                }
+                for (; i < words.Length; i++) a = (System.Numerics.BitOperations.RotateLeft(a, 23) ^ words[i]) * 0x9FB21C651E98DF25UL;
+                for (int k = words.Length * 8; k < bytes.Length; k++) b = (System.Numerics.BitOperations.RotateLeft(b, 23) ^ bytes[k]) * 0x9FB21C651E98DF25UL;
+            }
+        }
+        return a ^ System.Numerics.BitOperations.RotateLeft(b, 17) ^ System.Numerics.BitOperations.RotateLeft(c, 31) ^ System.Numerics.BitOperations.RotateLeft(d, 47) ^ ChestSign();
+    }
+
+    // ---------------------------------------------------------------- chests and liquids
+
+    private static Held chestsHeld;
+    private static ulong chestsSign;
+
+    /// <summary>The chests' places, names, frames and every slot's item type, stack and prefix, as one number.</summary>
+    public static ulong ChestSign()
+    {
+        ulong h = 1469598103934665603UL;
+        Chest[] all = Main.chest;
+        for (int i = 0; i < all.Length; i++)
+        {
+            Chest c = all[i];
+            if (c == null) continue;
+            h = (h ^ (uint)i) * 1099511628211UL;
+            h = (h ^ (uint)c.x) * 1099511628211UL;
+            h = (h ^ (uint)c.y) * 1099511628211UL;
+            h = (h ^ (uint)(c.name?.GetHashCode() ?? 0)) * 1099511628211UL;
+            h = (h ^ (uint)(c.frame * 64 + c.frameCounter * 4096 + c.eatingAnimationTime * 2 + (c.bankChest ? 1 : 0))) * 1099511628211UL;
+            Item[] items = c.item;
+            for (int j = 0; items != null && j < items.Length; j++)
+            {
+                Item it = items[j];
+                h = (h ^ (it == null ? 0xfffffffful : ((ulong)(uint)it.type << 32 | (uint)it.stack) ^ (ulong)it.prefix << 56)) * 1099511628211UL;
+            }
+        }
+        return h;
+    }
+
+    /// <summary>The chests and their items, held like the game's other objects. Chests change rarely and hold some 20 000
+    /// items a world, so the copy made at one Take serves every later Take until the chests' signature changes, and a
+    /// Restore writes it back only when the signature is no longer the State's.</summary>
+    private static (Held, ulong) HoldChests()
+    {
+        ulong sign = ChestSign();
+        if (chestsHeld == null || sign != chestsSign)
+        {
+            var h = new Held();
+            var walk = new Holder(h, null);
+            walk.Reach(Main.chest);
+            walk.Run();
+            (chestsHeld, chestsSign) = (h, sign);
+        }
+        return (chestsHeld, chestsSign);
+    }
+
+    private static int[] TakeLiquids()
+    {
+        Liquid[] live = Main.liquid;
+        var a = (int[])Rent(typeof(int), live.Length * 4);
+        for (int i = 0; i < live.Length; i++)
+        {
+            Liquid l = live[i];
+            (a[4 * i], a[4 * i + 1], a[4 * i + 2], a[4 * i + 3]) = (l.x, l.y, l.kill, l.delay);
+        }
+        return a;
+    }
+
+    private static void PutLiquids(int[] a)
+    {
+        Liquid[] live = Main.liquid;
+        for (int i = 0; i < live.Length; i++)
+        {
+            Liquid l = live[i];
+            (l.x, l.y, l.kill, l.delay) = (a[4 * i], a[4 * i + 1], a[4 * i + 2], a[4 * i + 3]);
+        }
+    }
+
+    private static int[] TakeLiquidBuffers()
+    {
+        LiquidBuffer[] live = Main.liquidBuffer;
+        var a = (int[])Rent(typeof(int), live.Length * 2);
+        for (int i = 0; i < live.Length; i++) (a[2 * i], a[2 * i + 1]) = (live[i].x, live[i].y);
+        return a;
+    }
+
+    private static void PutLiquidBuffers(int[] a)
+    {
+        LiquidBuffer[] live = Main.liquidBuffer;
+        for (int i = 0; i < live.Length; i++) (live[i].x, live[i].y) = (a[2 * i], a[2 * i + 1]);
     }
 
     /// <summary>
@@ -476,8 +956,196 @@ public static class KernelFork
         return h.ToHashCode().ToString("x8");
     }
 
-    private static void Rescan() =>
-        Main.SceneMetrics.ScanAndExportToMain(new SceneMetricsScanSettings { BiomeScanCenterPositionInWorld = Main.LocalPlayer.Center });
+    // ---------------------------------------------------------------- census: all a restore should give back
+
+    /// <summary>One static field in a census: a hash of everything reachable from it, how many objects that was, and
+    /// whether the walk stopped at the budget.</summary>
+    public readonly record struct Seen(int Hash, int Nodes, bool Cut);
+
+    /// <summary>Namespaces of the game whose objects a census does not open (interface, drawing, sound, the loader).</summary>
+    private static readonly string[] Closed =
+    [
+        "Terraria.Localization", "Terraria.UI", "Terraria.GameContent.UI", "Terraria.ModLoader.UI", "Terraria.Audio", "Terraria.Social",
+        "Terraria.Graphics", "Terraria.ModLoader.Core", "Terraria.ModLoader.Engine", "Terraria.ModLoader.Assets", "Terraria.ModLoader.Config",
+        "Terraria.Initializers", "Terraria.Net", "Terraria.Testing", "Terraria.Server", "Terraria.Cinematics", "Terraria.GameContent.Skies",
+        "Terraria.GameContent.Shaders", "Terraria.GameContent.RGB", "Terraria.GameContent.Animations", "Terraria.GameContent.Dyes",
+    ];
+
+    private static bool Opened(Type t)
+    {
+        if (typeof(Delegate).IsAssignableFrom(t) || typeof(MemberInfo).IsAssignableFrom(t)) return false;
+        if (t == typeof(Random) || t == typeof(System.Collections.BitArray) || t.FullName!.StartsWith("System.Tuple")) return true;
+        return t.Namespace is string n && (n.StartsWith("Terraria") || n.StartsWith("BossPilot")) && !Closed.Any(c => n == c || n.StartsWith(c + "."));
+    }
+
+    private static readonly Dictionary<Type, FieldInfo[]> censusFields = [];
+    private static readonly Dictionary<Type, int> rawSize = [];
+
+    /// <summary>The instance fields a census reads of `t`: its own and those of its opened bases (every base of a struct).</summary>
+    private static FieldInfo[] CensusFields(Type t)
+    {
+        if (censusFields.TryGetValue(t, out FieldInfo[] f)) return f;
+        var list = new List<FieldInfo>();
+        for (Type k = t; k != null && k != typeof(object) && k != typeof(ValueType) && (t.IsValueType || Opened(k)); k = k.BaseType)
+            list.AddRange(k.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Where(x => !x.FieldType.IsPointer && x.FieldType != typeof(IntPtr) && x.FieldType != typeof(UIntPtr)));
+        return censusFields[t] = list.ToArray();
+    }
+
+    /// <summary>Bytes an element of this type takes in an array when it holds no reference (its bytes are hashed), else 0.</summary>
+    private static int RawSize(Type e)
+    {
+        if (rawSize.TryGetValue(e, out int n)) return n;
+        n = 0;
+        if (e.IsValueType && !e.IsPointer)
+        {
+            bool refs = (bool)typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!.MakeGenericMethod(e).Invoke(null, null)!;
+            if (!refs) n = (int)typeof(Unsafe).GetMethod(nameof(Unsafe.SizeOf))!.MakeGenericMethod(e).Invoke(null, null)!;
+        }
+        return rawSize[e] = n;
+    }
+
+    private static int RawHash(Array a, long count)
+    {
+        int size = RawSize(a.GetType().GetElementType());
+        var h = new HashCode();
+        ref byte first = ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(a);
+        long bytes = Math.Min(count, a.LongLength) * size;
+        for (long at = 0; at < bytes; at += 1 << 30)
+            h.AddBytes(System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AddByteOffset(ref first, (nint)at), (int)Math.Min(1 << 30, bytes - at)));
+        return h.ToHashCode();
+    }
+
+    private sealed class Walker(int budget)
+    {
+        public int Nodes;
+        public bool Cut;
+        private readonly HashSet<object> seen = new(ReferenceEqualityComparer.Instance);
+
+        public int Hash(object v)
+        {
+            if (v == null) return 0;
+            Type t = v.GetType();
+            if (t == typeof(IntPtr) || t == typeof(UIntPtr) || t.IsPointer) return 2;
+            if (t.IsPrimitive || t.IsEnum || v is string || v is decimal) return v.GetHashCode();
+            if (++Nodes > budget) { Cut = true; return 1; }
+            var h = new HashCode();
+            if (t.IsValueType)
+            {
+                foreach (FieldInfo f in CensusFields(t)) h.Add(Hash(f.GetValue(v)));
+                return h.ToHashCode();
+            }
+            if (!seen.Add(v)) return 3;
+            if (v is Array a)
+            {
+                if (RawSize(t.GetElementType()) > 0) return RawHash(a, a.LongLength);
+                foreach (object x in a) h.Add(Hash(x));
+                return h.ToHashCode();
+            }
+            if (t.Namespace is string n && n.StartsWith("System.Collections") && v is System.Collections.IEnumerable en && t != typeof(System.Collections.BitArray))
+            {
+                // A set or a table hashes the same in any order of its entries.
+                bool loose = t.IsGenericType && t.GetGenericTypeDefinition() is Type g && (g == typeof(Dictionary<,>) || g == typeof(HashSet<>)
+                    || g == typeof(System.Collections.Concurrent.ConcurrentDictionary<,>));
+                int sum = 0, count = 0;
+                foreach (object x in en)
+                {
+                    int e = Hash(x);
+                    if (loose) sum += e * 31 + 7;
+                    else h.Add(e);
+                    count++;
+                }
+                h.Add(sum);
+                h.Add(count);
+                return h.ToHashCode();
+            }
+            if (v is System.Text.StringBuilder sb) return sb.ToString().GetHashCode();
+            if (!Opened(t)) return 4;
+            foreach (FieldInfo f in CensusFields(t)) h.Add(Hash(f.GetValue(v)));
+            return h.ToHashCode();
+        }
+    }
+
+    private static (string Name, FieldInfo F)[] censusRoots;
+
+    /// <summary>Every static field of the game's and this mod's types (but the interface, drawing, sound and loader ones,
+    /// compiler-made caches and this class; a thread static is read on the game's thread).</summary>
+    private static (string Name, FieldInfo F)[] CensusRoots => censusRoots ??= new[] { typeof(Main).Assembly, typeof(KernelFork).Assembly }
+        .SelectMany(a => { try { return a.GetTypes(); } catch (ReflectionTypeLoadException e) { return e.Types.Where(t => t != null); } })
+        .Where(t => !t.ContainsGenericParameters && t != typeof(KernelFork) && !t.FullName!.Contains('<') && t.Namespace is string n
+            && (n.StartsWith("Terraria") || n.StartsWith("BossPilot")) && !Closed.Any(c => n == c || n.StartsWith(c + ".")))
+        .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(f => !f.IsLiteral && !f.Name.StartsWith("<>")
+                && !typeof(Delegate).IsAssignableFrom(f.FieldType) && !f.FieldType.IsPointer)
+            .Select(f => (t.FullName + "." + f.Name, f)))
+        .ToArray();
+
+    /// <summary>
+    /// A hash per static field of the game and the mod (a walk of all that is reachable from it, `budget` objects at most),
+    /// plus the world's tile planes ("tiles/..."). Two censuses of one state are equal; after a rollout and its Restore,
+    /// the names that differ are what the State does not hold. `only`: the names to read (all when null).
+    /// </summary>
+    public static Dictionary<string, Seen> Census(int budget = 300_000, Func<string, bool> only = null)
+    {
+        var d = new Dictionary<string, Seen>();
+        foreach ((string name, FieldInfo f) in CensusRoots)
+        {
+            if (only != null && !only(name)) continue;
+            var w = new Walker(budget);
+            int hash;
+            try { hash = w.Hash(f.GetValue(null)); }
+            catch (Exception e) { hash = e.GetType().Name.GetHashCode(); w.Cut = true; }
+            d[name] = new Seen(hash, w.Nodes, w.Cut);
+        }
+        foreach (Array a in TileArrays())
+        {
+            string name = "tiles/" + a.GetType().GetElementType()!.Name;
+            if (only == null || only(name)) d[name] = new Seen(RawHash(a, (long)Main.maxTilesX * Main.tile.Height), 1, false);
+        }
+        return d;
+    }
+
+    private static Dictionary<string, FieldInfo> rootByName;
+
+    /// <summary>Debugging: the hashes of what hangs from `o`, by path (fields and array slots, `depth` levels down), to
+    /// name the part of a root that differs between two moments. `o` may be a root's name.</summary>
+    public static Dictionary<string, int> CensusPaths(object o, int depth, int budget = 300_000)
+    {
+        if (o is string name)
+        {
+            rootByName ??= CensusRoots.ToDictionary(r => r.Name, r => r.F);
+            o = rootByName.TryGetValue(name, out FieldInfo rf) ? rf.GetValue(null) : null;
+        }
+        var d = new Dictionary<string, int>();
+        void Go(object v, string path, int left)
+        {
+            Type t = v?.GetType();
+            if (v == null || left == 0 || v is string || t.IsPrimitive || t.IsEnum || v is Array { Length: > 8192 } || t.IsArray && RawSize(t.GetElementType()) > 0
+                || !t.IsArray && !t.IsValueType && !Opened(t))
+            {
+                d[path] = new Walker(budget).Hash(v);
+                return;
+            }
+            if (v is Array a)
+            {
+                int i = 0;
+                foreach (object x in a) Go(x, $"{path}[{i++}]", left - 1);
+                return;
+            }
+            foreach (FieldInfo f in CensusFields(t)) Go(f.GetValue(v), path + "." + f.Name, left - 1);
+        }
+        Go(o, "", depth);
+        return d;
+    }
+
+    /// <summary>The paths whose hashes differ between two CensusPaths.</summary>
+    public static List<string> PathDiff(Dictionary<string, int> a, Dictionary<string, int> b) =>
+        a.Keys.Union(b.Keys).Where(k => !a.TryGetValue(k, out int x) || !b.TryGetValue(k, out int y) || x != y).ToList();
+
+    /// <summary>The names whose hashes differ between two censuses (with the sizes of what hangs from them).</summary>
+    public static List<string> CensusDiff(Dictionary<string, Seen> a, Dictionary<string, Seen> b) =>
+        a.Keys.Union(b.Keys).Where(k => !a.TryGetValue(k, out Seen x) || !b.TryGetValue(k, out Seen y) || x.Hash != y.Hash)
+            .Select(k => $"{k}({(a.TryGetValue(k, out Seen x) ? x.Nodes : -1)}{(b.TryGetValue(k, out Seen y) && y.Cut ? "+" : "")})").ToList();
 
     // ---------------------------------------------------------------- copying
 
@@ -488,9 +1156,9 @@ public static class KernelFork
     ];
 
     // Tilemap index = y + x * Main.tile.Height (the map is allocated at the largest world size, so not Main.maxTilesY): a column is contiguous.
-    private static Array CopyRegion(Array a, Rectangle r)
+    private static Array CopyRegion(Array a, Rectangle r, bool pooled = false)
     {
-        Array buf = Array.CreateInstance(a.GetType().GetElementType(), r.Width * r.Height);
+        Array buf = pooled ? Rent(a.GetType().GetElementType(), r.Width * r.Height) : Array.CreateInstance(a.GetType().GetElementType(), r.Width * r.Height);
         for (int x = 0; x < r.Width; x++) Array.Copy(a, (r.X + x) * Main.tile.Height + r.Y, buf, x * r.Height, r.Height);
         return buf;
     }
@@ -511,32 +1179,6 @@ public static class KernelFork
         foreach (FieldInfo f in c.Deep)
             if (f.GetValue(o) is object v) f.SetValue(b, Detached(v));
         return b;
-    }
-
-    /// <summary>Writes the snapshot `b` back into the live object `o` (the same object and arrays, so references stay valid).</summary>
-    private static void Put(object o, object b)
-    {
-        if (o == null || b == null) return;
-        Copier c = Copier.Of(o.GetType());
-        // Arrays the live object will keep: their contents, before the field copy points them at the snapshot's.
-        var keep = new List<(FieldInfo F, Array Live)>();
-        foreach (FieldInfo f in c.Deep)
-            if (f.GetValue(o) is Array live && f.GetValue(b) is Array saved && live.Length == saved.Length && live.GetType() == saved.GetType())
-                keep.Add((f, live));
-        c.Copy(b, o);
-        foreach (FieldInfo f in c.Deep)
-        {
-            object saved = f.GetValue(b);
-            (FieldInfo F, Array Live) k = keep.FirstOrDefault(x => x.F == f);
-            if (k.Live != null)
-            {
-                if (saved is Item[] items)
-                    for (int i = 0; i < items.Length; i++) k.Live.SetValue(items[i]?.Clone(), i);
-                else Array.Copy((Array)saved, k.Live, k.Live.Length);
-                f.SetValue(o, k.Live);
-            }
-            else f.SetValue(o, saved == null ? null : Detached(saved));
-        }
     }
 
     private static object Detached(object v) => v switch
@@ -598,6 +1240,26 @@ public static class KernelFork
             copy(from, to);
             foreach (FieldInfo f in readOnly) f.SetValue(to, f.GetValue(from));
         }
+    }
+}
+
+/// <summary>
+/// The one place where the game's simulation draws from the machine's entropy: Main.ResetWindCounter seeds a generator
+/// with a new Guid each time the wind counter runs out (every 15 to 45 game seconds), and when the counter next runs
+/// out the game draws from Main.rand. Two runs from one state therefore part there, whatever a State holds. On a
+/// headless job the same two numbers come from Main.rand, which a State does hold.
+/// </summary>
+public sealed class ForkWind : Terraria.ModLoader.ModSystem
+{
+    public override void Load()
+    {
+        // BOSSPILOT_FORK_ENTROPY=1 (debugging) leaves the game's own draw in place.
+        if (!Main.dedServ || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BOSSPILOT_JOB")) || Environment.GetEnvironmentVariable("BOSSPILOT_FORK_ENTROPY") == "1") return;
+        On_Main.ResetWindCounter += (orig, resetExtreme) =>
+        {
+            Main.windCounter = Main.rand.Next(900, 2701);
+            if (resetExtreme) Main.extremeWindCounter = Main.rand.Next(10, 31);
+        };
     }
 }
 

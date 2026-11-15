@@ -16,26 +16,48 @@ fixed-size message (layout below, sizes in its hello) and waits for the index of
                                          sum[16] = previewed, seconds, life lost, died, value (s), d cost-to-go x 4 (s),
                                                    vx, vy, grounded, dx, dy (tiles), potential (s), life
                                          tail[6] = ran, seconds, life, died, value (s), potential (s)
+  proposer: 0 base, 1 another tag, 2 the last winner shifted, 3 deviation, 4 mutation, 5 random, 6 evade and keep going,
+            7 place (bridge, pillar).   use: 0 none, 1-10 dig, 11-13 place, 14-16 strike (the hello's n_prop, n_use).
 
 Choosers: BASE = candidate 0 (the base policy toward the best tag). TEACHER = argmax of value - seconds + potential,
 measured after the base-policy tail (or after the candidate's own chunks when the tail is off); a candidate that dies
-or ends under the life floor is rejected unless all are. STUDENT = argmax of a net (learn/goal_net.py, --student) that
-sees the context and every candidate's short preview summary. REFLEX = the same net fed no summaries (--reflex).
-Arms: base (N=1, no previews), basep (N=1, previewed: the restore check), baset (N=1, a Take and a Restore a decision,
-no preview), t<N> (teacher, tail on), t<N>nt (tail off), s<N> (student, short previews), r<N> (reflex, no previews),
-rl<N> (reflex picks; the candidates are previewed all the same so the teacher can label them, and stay what a run with
-no previews proposes), a<P>k<K> (amortized: the reflex ranks P unpreviewed candidates, its top K are previewed and the
-tail-off teacher picks among those). A final `f` (t16f, s16f, rl16f, a64k8f) scores with the floored teacher: the
-potential counts as 0 when negative, tail off. The plain potential is -999 when targets are open but none is on a
-table from where the candidate ends, and negative when the best open target cannot be had in the time left, so the
-plain teacher often prefers standing next to a target to collecting it.
+or ends under the life floor is rejected unless all are. Every arm uses that one score: the potential is the server's
+and never negative (round 1's -999 and negative worths come back with the modifier `o`, for a comparison). STUDENT =
+argmax of a net (learn/goal_net.py, --student) that sees the context and every candidate's short preview summary.
+REFLEX = the same net fed no summaries (--reflex).
 
-Every server of a state (the id without its last _i) draws from that state's queue of (start seed, arm), start by start,
-so every arm runs the same starts. Rows: OUT/rows.jsonl (one per episode); OUT/samples/*.npz (every decision the
-teacher scored, whoever picked: grid, vec, tags, cands, score, pick = the teacher's, exec = the pick executed, ret =
-value collected after the decision) for distillation and relabelling (DAgger); `--report OUT...` prints the table again.
+Arms: <core>[+<modifiers>][x2].
+  core       base (N=1, no previews), basep (N=1, previewed), baset (N=1, a Take and a Restore a decision, no preview),
+             t<N> (teacher, tail on), t<N>nt (tail off; t<N>f is the same arm under its round-1 name), s<N> (student,
+             short previews), r<N> (reflex, no previews), rl<N> (reflex picks; the candidates are previewed all the same
+             so the teacher can label them, and stay what a run with no previews proposes), a<P>k<K> (amortized: the
+             reflex ranks P unpreviewed candidates, its top K are previewed and the tail-off teacher picks among those).
+  modifiers  what the episode's hands and base policy have beyond digging (none = round 1's set): s strike (swing,
+             shoot), p place (bridge, pillar, wall), d the base policy's defence and the evading candidates; r / R the
+             previews on a random stream that is not the real one (one a decision / one a candidate: a standing check);
+             o round 1's potential. base+sd is the base policy that defends itself; t16nt+spd has everything.
+  x2         the fork's standing check: the episode's picks are played again from the same start (row: replay_part).
+Arms with a learned leaf value (learn/goal_value.py) and arms that name their net:
+  core       v<N> (the tail-off teacher with a net V where the hand potential stood: argmax of value - seconds + V at
+             the preview's end, the same mask; a net of goal_value.py with --target ret or tp), m<N> (the same with
+             potential + a learned residual R; --target resid or tpresid), c<P>k<K> (a
+             shortlist that keeps candidate 0: the reflex ranks P unpreviewed candidates, candidate 0 and its top K
+             of the others are previewed and the tail-off teacher picks among those), x<N> (the tail-off teacher
+             that, with probability --explore at a decision, follows a random candidate its mask accepts to that
+             candidate's end instead of its pick: episodes that come to states a candidate's preview ends in, with
+             what was really collected after them, for training a leaf value).
+  @name      after the core: the net the arm uses, one of --net name=path (r64@w40+spd, v16@g1+spd, c64k7@w40+spd);
+             without it r/rl/a/c arms use --reflex, s arms --student, v arms --vnet, m arms --mixnet.
+  modifier   b blind labels (the server's flag 32: a preview does not write the base policy's chunks into its
+             candidate, so every candidate stays what a run with no previews proposes).
 
-  /data/env/a3b/bin/python learn/goal_loop.py --port 47300 --out .runs/goal/g1 --arms base,t4,t16 --starts 20
+A server takes a whole start of its state (the id without its last _i) and runs every arm on it, so the arms of a
+start share a process; the servers of a state share its queue of starts. Rows: OUT/rows.jsonl (one per episode);
+OUT/samples/*.npz (every decision the teacher scored, whoever picked: grid, vec, tags, cands, score, pick = the
+teacher's, exec = the pick executed, ret = value collected after the decision) for distillation and relabelling
+(DAgger); `--report OUT...` prints the table again, paired differences with intervals resampled by world.
+
+  /data/env/a3b/bin/python learn/goal_loop.py --port 47300 --out .runs/goal/g1 --arms base,base+sd,t16nt+spd --starts 20
 """
 import argparse
 import collections
@@ -67,20 +89,38 @@ def rint(sock):
     return struct.unpack("<i", recv_exact(sock, 4))[0]
 
 
+MODS = {"s": 128, "p": 256, "d": 512, "r": 1024, "R": 2048, "o": 4096, "b": 32}
+NET = re.compile(r"@([A-Za-z0-9_.-]+)")
+
+
 def arm_spec(name, tail):
-    """name -> (chooser, n, tail ticks, the server's flags (2 previews, 8 take only, 16 shortlist, 32 blind), shortlist
-    size, the teacher's potential floored at 0)."""
+    """name -> (chooser, n, tail ticks, the server's flags, shortlist size). Flags: 2 previews, 8 take only, 16
+    shortlist, 32 blind, 64 twice (a final x2: the server plays the episode's picks again from the same start with no
+    previews; the row's replay_part is the first tick where the pilot's track parted, -1: none), and the modifiers
+    after a `+` (MODS)."""
+    name = NET.sub("", name)
+    if name.endswith("x2"):
+        chooser, n, t, flags, short = arm_spec(name[:-2], tail)
+        return (chooser, n, t, flags | 64, short)
+    if "+" in name:
+        core, mods = name.split("+")
+        chooser, n, t, flags, short = arm_spec(core, tail)
+        return (chooser, n, t, flags | sum(MODS[c] for c in mods), short)
     if name in ("base", "baset"):
-        return ("base", 1, 0, 8 if name == "baset" else 0, 0, False)
+        return ("base", 1, 0, 8 if name == "baset" else 0, 0)
     if name == "basep":
-        return ("base", 1, tail, 2, 0, False)
-    if m := re.fullmatch(r"a(\d+)k(\d+)(f)?", name):
-        return ("amortized", int(m[1]), 0, 16, int(m[2]), bool(m[3]))
+        return ("base", 1, tail, 2, 0)
+    if m := re.fullmatch(r"a(\d+)k(\d+)f?", name):
+        return ("amortized", int(m[1]), 0, 16, int(m[2]))
+    if m := re.fullmatch(r"c(\d+)k(\d+)", name):
+        return ("amortized0", int(m[1]), 0, 16, int(m[2]))
+    if m := re.fullmatch(r"(v|m|x)(\d+)", name):
+        return ({"v": "vteacher", "m": "mix", "x": "explore"}[m[1]], int(m[2]), 0, 2, 0)
     m = re.fullmatch(r"(t|s|rl|r)(\d+)(nt|f)?", name)
-    kind, n, fix = m[1], int(m[2]), m[3] == "f"
+    kind, n = m[1], int(m[2])
     if kind == "t":
-        return ("teacher", n, 0 if m[3] else tail, 2, 0, fix)
-    return ("student", n, 0, 2, 0, fix) if kind == "s" else ("reflex", n, 0, 34 if kind == "rl" else 0, 0, fix)
+        return ("teacher", n, 0 if m[3] else tail, 2, 0)
+    return ("student", n, 0, 2, 0) if kind == "s" else ("reflex", n, 0, 34 if kind == "rl" else 0, 0)
 
 
 class Layout:
@@ -105,14 +145,13 @@ class Layout:
                 f[self.nv:self.nv + self.kt * self.tf].reshape(self.kt, self.tf), self.cands(body)[:n])
 
 
-def teacher(c, tail, floor, L, fix=False):
-    """The teacher's scores of the candidates `c` [n, cf] and its pick (previewed candidates only); `fix`: a negative
-    potential counts as 0."""
+def teacher(c, tail, floor, L):
+    """The teacher's scores of the candidates `c` [n, cf] and its pick (previewed candidates only)."""
     if tail > 0:
         secs, life, died, value, pot, ran = (c[:, L.tail + i] for i in (1, 2, 3, 4, 5, 0))
     else:
         secs, life, died, value, pot, ran = (c[:, L.sum + i] for i in (1, 15, 3, 4, 14, 0))
-    score = value - secs + (np.maximum(pot, 0.0) if fix else pot)
+    score = value - secs + pot
     ok = (ran > 0.5) & (died < 0.5) & (life >= floor)
     masked = np.where(ok, score, -1e9) if ok.any() else np.where(died < 0.5, score, score - 1e6)
     masked = np.where(ran > 0.5, masked, -1e12)
@@ -162,19 +201,17 @@ class Jobs:
         self.arms = a.arms.split(",")
 
     def next(self, state):
+        """The next start of the state: the server that takes it runs every arm on it."""
         with self.lock:
             if state not in self.queues:
-                self.queues[state] = collections.deque(
-                    (s, arm) for s in range(self.a.start0, self.a.start0 + self.a.starts) for arm in self.arms)
+                self.queues[state] = collections.deque(range(self.a.start0, self.a.start0 + self.a.starts))
             q = self.queues[state]
             return q.popleft() if q and time.time() < self.deadline else None
 
-    def left(self):
-        with self.lock:
-            return sum(len(q) for q in self.queues.values())
 
-
-CHOOSERS = {"base": 0, "teacher": 1, "student": 2, "reflex": 3, "amortized": 4}
+CHOOSERS = {"base": 0, "teacher": 1, "student": 2, "reflex": 3, "amortized": 4, "vteacher": 5, "mix": 6, "amortized0": 7, "explore": 8}
+# The net an arm uses when it names none (--student, --reflex, --vnet, --mixnet).
+DEFAULT_NET = {"student": "student", "reflex": "reflex", "amortized": "reflex", "amortized0": "reflex", "vteacher": "vnet", "mix": "mixnet"}
 
 
 def serve(sock, a, jobs, nets, out, lock, live):
@@ -190,16 +227,21 @@ def serve(sock, a, jobs, nets, out, lock, live):
         if a.samples:
             samples = Samples(out / "samples", name, L, a.shard)
         episode = 0
+        todo = []
         while True:
-            job = jobs.next(state)
-            if job is None:
+            if not todo:
+                seed = jobs.next(state)
+                todo = [] if seed is None else [(seed, arm) for arm in jobs.arms]
+            if not todo or time.time() > jobs.deadline:
                 sock.sendall(struct.pack("<6i", MSG_RESET, -1, 1, 0, 1, 0))
                 break
-            seed, arm = job
-            chooser, n, tail, flags, short, fix = arm_spec(arm, a.tail)
+            seed, arm = todo.pop(0)
+            chooser, n, tail, flags, short = arm_spec(arm, a.tail)
+            net = nets.get(NET.search(arm)[1] if NET.search(arm) else DEFAULT_NET.get(chooser))
             sock.sendall(struct.pack("<6i", MSG_RESET, seed if a.micro else -1, n, tail, flags | (4 if episode < a.trace else 0), a.budget))
             t0, info, kept = time.time(), None, []
             labelled = same = tied = 0
+            explore, follow = np.random.default_rng(abs(seed) * 1009 + 7), 0
             while info is None:
                 t = rint(sock)
                 if t == MSG_END:
@@ -209,21 +251,39 @@ def serve(sock, a, jobs, nets, out, lock, live):
                 body = recv_exact(sock, L.size)
                 if mode == -2:
                     # The shortlist: the reflex's top candidates; the server previews them and sends the decision again.
-                    top = np.argsort(-nets["reflex"].scores(*L.parts(body, nc))[0], kind="stable")[:short]
+                    rank = net.scores(*L.parts(body, nc))[0]
+                    if chooser == "amortized0":
+                        # Candidate 0 is always previewed, the K others are the reflex's best of the rest.
+                        rank = rank.copy()
+                        rank[0] = np.inf
+                    top = np.argsort(-rank, kind="stable")[:short + (chooser == "amortized0")]
                     mask = sum(1 << int(i) for i in top)
                     sock.sendall(struct.pack("<iII", MSG_SHORT, mask & 0xffffffff, mask >> 32))
                     continue
                 pick = 0
                 if chooser in ("student", "reflex"):
-                    pick = int(np.argmax(nets[chooser].scores(*L.parts(body, nc))[0]))
+                    pick = int(np.argmax(net.scores(*L.parts(body, nc))[0]))
                 if mode >= 0 and chooser != "base":
-                    tpick, score = teacher(L.cands(body)[:nc], mode, hello["floor"], L, fix)
-                    if chooser in ("teacher", "amortized"):
+                    tpick, score = teacher(L.cands(body)[:nc], mode, hello["floor"], L)
+                    if chooser in ("teacher", "amortized", "amortized0"):
                         pick = tpick
+                    elif chooser in ("vteacher", "mix"):
+                        pick = net.pick(*L.parts(body, nc), a.budget or hello["budget_s"], hello["floor"])[0]
+                    elif chooser == "explore":
+                        # A random accepted candidate is followed to its end: its first chunk now, then the shifted
+                        # winner (candidate 1) for the four decisions after, so the episode really comes to the state
+                        # that candidate's preview ended in. Otherwise the teacher's pick.
+                        pick, ok = tpick, np.flatnonzero(score > -1e8)
+                        if follow > 0 and nc > 1 and L.cands(body)[1, 1] == 2 and score[1] > -1e8:
+                            pick, follow = 1, follow - 1
+                        elif len(ok) and explore.random() < a.explore:
+                            pick, follow = int(explore.choice(ok)), L.c - 1
+                        else:
+                            follow = 0
                     labelled += 1
                     same += pick == tpick
                     tied += score[pick] >= score[tpick] - 0.01
-                    if samples and chooser != "amortized":
+                    if samples and chooser not in ("amortized", "amortized0"):
                         kept.append((bytes(body), score, tpick, nc, mode, seed, decision, tick, pick, CHOOSERS[chooser], sofar))
                     if a.decisions:
                         with lock:
@@ -239,7 +299,8 @@ def serve(sock, a, jobs, nets, out, lock, live):
             row = dict(info, arm=arm, chooser=chooser, state=state, split="heldout" if f"_s{a.heldout}_" in name else "train",
                        wall_s=round(wall, 2), dps=round(info["decisions"] / wall, 2), game_tps=round(info["ticks"] / wall, 1),
                        engine_tps=round((info["ticks"] + info["preview_ticks"]) / wall, 1), t_first=first,
-                       eff=round(info["lb_s"] / first, 4) if first else None, labelled=labelled, same=int(same), tied=int(tied))
+                       eff=round(info["lb_s"] / first, 4) if first else None, labelled=labelled, same=int(same), tied=int(tied),
+                       servers=a.servers)
             with lock:
                 with open(out / "rows.jsonl", "a") as f:
                     f.write(json.dumps(row) + "\n")
@@ -261,9 +322,29 @@ def mean_se(x):
     return (float(x.mean()), float(x.std(ddof=1) / np.sqrt(len(x))) if len(x) > 1 else 0.0) if len(x) else (float("nan"), 0.0)
 
 
+def by_world(d, worlds, draws=4000):
+    """The mean of the paired differences `d` with a 90% interval that resamples worlds, then starts within a world
+    (one world: its starts only), and the mean per world."""
+    d, worlds = np.asarray(d, float), np.asarray(worlds)
+    groups = [d[worlds == w] for w in sorted(set(worlds))]
+    rng = np.random.default_rng(0)
+    means = []
+    for _ in range(draws):
+        pick = rng.integers(0, len(groups), len(groups)) if len(groups) > 1 else [0]
+        means.append(np.concatenate([rng.choice(groups[i], len(groups[i])) for i in pick]).mean())
+    lo, hi = np.percentile(means, [5, 95])
+    return float(d.mean()), float(lo), float(hi), {str(w): round(float(g.mean()), 2) for w, g in zip(sorted(set(worlds)), groups)}
+
+
+PROPOSERS = ("base", "tag", "shift", "dev", "mut", "rand", "evade", "place")
+USE_KINDS = ("none", "dig", "place", "strike")
+USES = ("dig", "place", "swing", "shot", "throw")
+
+
 def report(outs, arms=None, pairs=()):
     """The table of one or more runs (`label=OUT` puts `label.` before that run's arm names), then paired differences
-    A - B on the starts both arms finished (`pairs` = [(A, B)]; every arm against base when none are given)."""
+    A - B on the starts both arms finished (`pairs` = [(A, B)]; every arm against base when none are given), with 90%
+    intervals resampled by world."""
     rows = []
     for o in outs:
         label, _, path = str(o).rpartition("=")
@@ -284,13 +365,19 @@ def report(outs, arms=None, pairs=()):
             got = [r for r in rs if r["t_first"]]
             v = mean_se([r["value"] for r in rs])
             lab = sum(r.get("labelled", 0) for r in rs)
+            tot = lambda key, names: {n: sum(r[key][i] for r in rs if key in r and i < len(r[key])) for i, n in enumerate(names)}
+            spent = collections.Counter()
+            for r in rs:
+                spent.update(r.get("spent", {}))
             summary[f"{split}/{arm}"] = s = {
-                "episodes": len(rs), "value_s": round(v[0], 2), "value_se": round(v[1], 2), "any_target": round(len(got) / len(rs), 3),
+                "episodes": len(rs), "worlds": len({r["seed"] for r in rs}), "value_s": round(v[0], 2), "value_se": round(v[1], 2),
+                "any_target": round(len(got) / len(rs), 3),
                 "eff_when_got": round(float(np.mean([r["eff"] for r in got])), 3) if got else None,
                 "eff_all": round(float(np.mean([r["eff"] or 0 for r in rs])), 3),
                 "t_first_s": round(float(np.mean([r["t_first"] for r in got])), 1) if got else None,
                 "hits_per_min": round(sum(r["hits"] for r in rs) / mins, 2), "life_lost_per_min": round(sum(r["life_lost"] for r in rs) / mins, 1),
-                "deaths": sum(r["end"] == "died" for r in rs), "decisions_per_s": round(float(np.mean([r["dps"] for r in rs])), 2),
+                "deaths": sum(r["end"] == "died" for r in rs), "death_cost_s": round(float(np.mean([r.get("death_cost", 0) for r in rs])), 2),
+                "decisions_per_s": round(float(np.mean([r["dps"] for r in rs])), 2),
                 "game_ticks_per_s": round(float(np.mean([r["game_tps"] for r in rs])), 1),
                 "engine_ticks_per_s": round(float(np.mean([r["engine_tps"] for r in rs])), 1),
                 "wall_s_per_episode": round(float(np.mean([r["wall_s"] for r in rs])), 1),
@@ -298,27 +385,43 @@ def report(outs, arms=None, pairs=()):
                 "same_as_teacher": round(sum(r.get("same", 0) for r in rs) / lab, 4) if lab else None,
                 "tied_with_teacher": round(sum(r.get("tied", 0) for r in rs) / lab, 4) if lab else None,
                 "preview_checks": sum(r.get("preview_checks", 0) for r in rs), "preview_misses": sum(r.get("preview_misses", 0) for r in rs),
+                "replays": sum("replay_part" in r for r in rs), "replays_same": sum(r.get("replay_part") == -1 for r in rs),
+                "replays_with_hits": sum("replay_part" in r and r["hits"] > 0 for r in rs),
+                "leak_checks": sum(r.get("leak_checks", 0) for r in rs), "leaks": sum(r.get("leaks", 0) for r in rs),
+                "census_diffs": sum(r.get("census_diff", 0) for r in rs) if any("census_diff" in r for r in rs) else None,
+                "picks": tot("picks", PROPOSERS), "use_picks": tot("use_picks", USE_KINDS), "uses": tot("uses", USES), "spent": dict(spent),
+                "use_codes": [sum(r["use_codes"][i] for r in rs if "use_codes" in r) for i in range(17)],
+                "threat_share": round(sum(r.get("threat_ticks", 0) for r in rs) / max(1, sum(r["ticks"] for r in rs)), 3),
+                "reach_old": sum(r.get("reach_old", 0) for r in rs), "reach_new": sum(r.get("reach_new", 0) for r in rs),
+                "reach_old_locked": sum(r.get("reach_old_locked", 0) for r in rs), "reach_new_locked": sum(r.get("reach_new_locked", 0) for r in rs),
             }
-            print(f"{split:8s}{arm:9s} n={s['episodes']:4d} value {s['value_s']:6.2f}+-{s['value_se']:.2f}s any {s['any_target']:.2f} "
+            print(f"{split:8s}{arm:12s} n={s['episodes']:4d} ({s['worlds']} worlds) value {s['value_s']:6.2f}+-{s['value_se']:.2f}s any {s['any_target']:.2f} "
                   f"eff {s['eff_when_got']} (all {s['eff_all']}) t1 {s['t_first_s']}s hits/min {s['hits_per_min']} life/min {s['life_lost_per_min']} "
-                  f"deaths {s['deaths']} dec/s {s['decisions_per_s']} ticks/s {s['game_ticks_per_s']} (engine {s['engine_ticks_per_s']}) "
-                  f"wall {s['wall_s_per_episode']}s ({s['process_hours']} process-h) same as teacher {s['same_as_teacher']} (tied {s['tied_with_teacher']}) "
-                  f"preview misses {s['preview_misses']}/{s['preview_checks']}", flush=True)
+                  f"deaths {s['deaths']} (cost {s['death_cost_s']} s an episode) dec/s {s['decisions_per_s']} ticks/s {s['game_ticks_per_s']} "
+                  f"(engine {s['engine_ticks_per_s']}) wall {s['wall_s_per_episode']}s ({s['process_hours']} process-h) same as teacher "
+                  f"{s['same_as_teacher']} (tied {s['tied_with_teacher']}) preview misses {s['preview_misses']}/{s['preview_checks']} replays the same "
+                  f"{s['replays_same']}/{s['replays']} ({s['replays_with_hits']} with hits) leaks {s['leaks']}/{s['leak_checks']} census diffs "
+                  f"{s['census_diffs']}\n{'':20s} picks {s['picks']} by use {s['use_picks']} (by code 0-16 {s['use_codes']}) uses {s['uses']} spent {s['spent']} threat share "
+                  f"{s['threat_share']} chests come to: old rule {s['reach_old']} ({s['reach_old_locked']} locked), game's reach {s['reach_new']} "
+                  f"({s['reach_new_locked']} locked)", flush=True)
         for x, y in pairs:
             both = [k for k in by.get(x, {}) if k in by.get(y, {})]
             if not both:
                 continue
-            dv = mean_se([by[x][k]["value"] - by[y][k]["value"] for k in both])
-            de = mean_se([(by[x][k]["eff"] or 0) - (by[y][k]["eff"] or 0) for k in both])
-            da = mean_se([bool(by[x][k]["t_first"]) - bool(by[y][k]["t_first"]) for k in both])
-            dl = mean_se([by[x][k]["life_lost"] - by[y][k]["life_lost"] for k in both])
+            worlds = [by[x][k]["seed"] for k in both]
+            dv = by_world([by[x][k]["value"] - by[y][k]["value"] for k in both], worlds)
+            dn = by_world([by[x][k]["value"] - by[x][k].get("death_cost", 0) - by[y][k]["value"] + by[y][k].get("death_cost", 0) for k in both], worlds)
+            dl = by_world([by[x][k]["life_lost"] - by[y][k]["life_lost"] for k in both], worlds)
+            dh = by_world([by[x][k]["hits"] - by[y][k]["hits"] for k in both], worlds)
             dd = [sum(by[z][k]["end"] == "died" for k in both) for z in (x, y)]
             summary[f"{split}/{x}-{y}"] = {
-                "paired_n": len(both), "d_value": round(dv[0], 2), "d_value_se": round(dv[1], 2), "d_eff_all": round(de[0], 3), "d_eff_se": round(de[1], 3),
-                "d_any_target": round(da[0], 3), "d_any_se": round(da[1], 3), "d_life_lost": round(dl[0], 1), "d_life_lost_se": round(dl[1], 1),
-                "deaths": dd, "same_traj": sum(by[x][k]["traj"] == by[y][k]["traj"] for k in both)}
-            print(f"{split:8s}{x} - {y} on {len(both)}: value {dv[0]:+.2f}+-{dv[1]:.2f} s, eff(all) {de[0]:+.3f}+-{de[1]:.3f}, any target {da[0]:+.3f}+-{da[1]:.3f}, "
-                  f"life lost {dl[0]:+.1f}+-{dl[1]:.1f}, deaths {dd[0]} vs {dd[1]}, same trajectory {summary[f'{split}/{x}-{y}']['same_traj']}", flush=True)
+                "paired_n": len(both), "worlds": len(set(worlds)), "d_value": round(dv[0], 2), "d_value_90": [round(dv[1], 2), round(dv[2], 2)],
+                "d_value_by_world": dv[3], "d_value_less_death_cost": round(dn[0], 2), "d_value_less_death_cost_90": [round(dn[1], 2), round(dn[2], 2)],
+                "d_life_lost": round(dl[0], 1), "d_life_lost_90": [round(dl[1], 1), round(dl[2], 1)], "d_hits": round(dh[0], 2),
+                "d_hits_90": [round(dh[1], 2), round(dh[2], 2)], "deaths": dd, "same_traj": sum(by[x][k]["traj"] == by[y][k]["traj"] for k in both)}
+            print(f"{split:8s}{x} - {y} on {len(both)} starts, {len(set(worlds))} worlds: value {dv[0]:+.2f} s [{dv[1]:+.2f}, {dv[2]:+.2f}] by world {dv[3]}, "
+                  f"less the deaths' price {dn[0]:+.2f} [{dn[1]:+.2f}, {dn[2]:+.2f}], life lost {dl[0]:+.1f} [{dl[1]:+.1f}, {dl[2]:+.1f}], "
+                  f"hits {dh[0]:+.2f} [{dh[1]:+.2f}, {dh[2]:+.2f}], deaths {dd[0]} vs {dd[1]}, same trajectory {summary[f'{split}/{x}-{y}']['same_traj']}", flush=True)
     return summary
 
 
@@ -328,9 +431,13 @@ def main():
     ap.add_argument("--out", default=".runs/goal/run")
     ap.add_argument("--report", nargs="+", help="only print the table of existing OUTs (label=OUT puts the label before its arm names)")
     ap.add_argument("--pairs", default="", help="paired differences to print, A:B,C:D (default: every arm against base)")
-    ap.add_argument("--arms", default="base,t4,t16", help="base, basep, baset, t<N>, t<N>nt, t<N>f, s<N>[f], r<N>, rl<N>[f], a<P>k<K>[f]")
+    ap.add_argument("--arms", default="base,base+sd,t16nt+spd", help="<core>[+modifiers][x2]: base, basep, baset, t<N>, t<N>nt, s<N>, r<N>, rl<N>, a<P>k<K>; modifiers s strike, p place, d defence, r/R reseeded previews, o round 1's potential; a final x2 = played twice (the fork's check)")
     ap.add_argument("--student", help="the STUDENT's net (learn/goal_net.py), for s<N>")
-    ap.add_argument("--reflex", help="the REFLEX's net, for r<N>, rl<N>, a<P>k<K>")
+    ap.add_argument("--reflex", help="the REFLEX's net, for r<N>, rl<N>, a<P>k<K>, c<P>k<K>")
+    ap.add_argument("--vnet", help="the leaf value V (learn/goal_value.py, --target ret), for v<N>")
+    ap.add_argument("--mixnet", help="the learned residual R (learn/goal_value.py, --target resid), for m<N>")
+    ap.add_argument("--explore", type=float, default=0.1, help="x<N> arms: the chance at a decision to start following a random accepted candidate to its end")
+    ap.add_argument("--net", action="append", default=[], help="name=path: a net an arm names with @name (a chooser of goal_net.py or a leaf value of goal_value.py; path*0.25 scales a leaf value's output)")
     ap.add_argument("--starts", type=int, default=10, help="micro starts per state (seeds start0..start0+starts-1)")
     ap.add_argument("--start0", type=int, default=0)
     ap.add_argument("--micro", type=int, default=1, help="0: every episode from the step's own start")
@@ -360,6 +467,28 @@ def main():
         import goal_net
         torch.set_num_threads(1)
         nets = {k: goal_net.Chooser(p) for k, p in (("student", a.student), ("reflex", a.reflex)) if p}
+    named = [x.split("=", 1) for x in a.net] + [[k, p] for k, p in (("vnet", a.vnet), ("mixnet", a.mixnet)) if p]
+    if named:
+        import torch
+        import goal_net
+        import goal_value
+        torch.set_num_threads(1)
+        for k, p in named:
+            p, _, scale = p.partition("*")
+            value = torch.load(p, map_location="cpu", weights_only=False)["meta"].get("kind") == "value"
+            nets[k] = goal_value.Value(p, float(scale or 1.0)) if value else goal_net.Chooser(p)
+    for net in nets.values():
+        # Torch's first calls in this thread, before the servers' threads share the nets.
+        if hasattr(net, "warm"):
+            net.warm()
+    for arm in jobs.arms:
+        # Every learned arm has its net, and a leaf value of the kind the arm adds up (v: V alone, m: potential + R).
+        chooser = arm_spec(arm, a.tail)[0]
+        key = NET.search(arm)[1] if NET.search(arm) else DEFAULT_NET.get(chooser)
+        if key is not None:
+            assert key in nets, f"arm {arm}: no net {key}"
+            want = {"vteacher": False, "mix": True}.get(chooser)
+            assert getattr(nets[key], "mix", None) == want, f"arm {arm}: net {key} is not the kind of net the arm needs"
     srv = socket.socket()
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind(("127.0.0.1", a.port))

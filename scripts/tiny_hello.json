@@ -1,0 +1,40 @@
+{
+ "_doc": "Hello check of a tiny start state (scripts/tiny_starts.py hello): scripts/learn_goal.json's x_hkit and x_learn steps, copied as they are, and nothing else. The checker takes the server's hello message and closes the connection, so x_learn ends before its first episode. Train and validation seeds only.",
+ "spawns": true,
+ "max_game_hours": 60,
+ "max_deaths": 200,
+ "goal": "wall_of_flesh",
+ "luck": 1,
+ "reload": true,
+ "segments": [
+  {
+   "name": "x_hkit",
+   "type": "harness_kit",
+   "target": "dyn250plat100",
+   "count": 0,
+   "_why": "harness only: the hellevator bench's stock (logged grant)",
+   "grant": {
+    "FlyingCarpet": 1
+   },
+   "grant_why": "learning environment only: the carpet in the bag (the WR wears one from the pyramid); each episode wears it or not as the trainer says"
+  },
+  {
+   "name": "x_learn",
+   "type": "learn_goal",
+   "items": {
+    "Heart:LifeCrystal": 60,
+    "Containers": 20
+   },
+   "radius": 400,
+   "max_seconds": 60,
+   "count": 40,
+   "optional": true,
+   "attempts": 1,
+   "_why": "priced targets as a closed loop (Learn/GoalEnv.cs, learn/goal_loop.py): items = target kinds and their prices in seconds (\"Tile\" = body within reach of the tile, never opened; \"Tile:Item\" = the item in the bag), radius = tiles around the start that are scanned, max_seconds = an episode's budget, count = the life floor in hit points"
+  },
+  {
+   "name": "x_end",
+   "type": "end"
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "_doc": "Route starts of learn_goal against the scripted chest tour: the opening of chain_c.json up to its house (h_house), then x_learn in place of the tour (t_before). Servers resume a pre-tour checkpoint (the state after h_house) with --at x_learn --stop-after x_learn; no kit is granted, the bag is the checkpoint's. The task card is scripts/learn_goal_card_tour.json (CARD=...; BOSSPILOT_GOAL_HALF=1300), which stands for the step's own fields. Launcher: scripts/goalrun_launch.sh with STATES, CP=12, AT=x_learn, ROUTE=scripts/learn_goal_tour.json.",
+ "include": "chain_c.json",
+ "include_to": "h_house",
+ "segments": [
+  {
+   "name": "x_learn",
+   "type": "learn_goal",
+   "items": {"Containers": 20},
+   "radius": 1300,
+   "max_seconds": 400,
+   "count": 40,
+   "mode": "route",
+   "optional": true,
+   "attempts": 1,
+   "_why": "priced targets as a closed loop from the checkpoint's own place (Learn/GoalEnv.cs, learn/goal_loop.py); the card file stands for these fields"
+  }
+ ]
+}

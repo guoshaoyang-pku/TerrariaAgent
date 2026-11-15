@@ -12,11 +12,16 @@ namespace BossPilot.Learn;
 /// What the pilot's kit can do, read from the game's own numbers (no item or tile lists): the best pickaxe in the bag
 /// (its power and ticks a hit), ticks a tile at run speed, rising and falling, and how many tiles a jump with every
 /// worn extra jump rises. `Dig` is the pickaxe time for one tile: the game's own damage a hit (Player.GetPickaxeDamage,
-/// called through reflection and kept per tile type and layer) and WorldGen.CanKillTile.
+/// called through reflection and kept per tile type and layer) and WorldGen.CanKillTile. The other hands are slots
+/// too, each by what its item's own fields say it does: a plain solid block to place and a platform (createTile; the
+/// largest stacks), an item whose swing hits (damage, not noMelee: the most damage), one that shoots (damage, shoot,
+/// noMelee; ammo in the bag when it needs any) and a thrown one (damage, shoot, consumable) the card lets the pilot
+/// spend.
 /// </summary>
 internal sealed class Pace
 {
     public int PickSlot = -1, PickPower, HitTicks = 1, JumpReach;
+    public int BlockSlot = -1, TopSlot = -1, MeleeSlot = -1, ShotSlot = -1, ThrownSlot = -1;
     public float RunTicks, UpTicks, DownTicks;
     /// <summary>The price of a lava cell in ticks (a hazard price, not a time).</summary>
     public const float LavaTicks = 600f;
@@ -25,11 +30,32 @@ internal sealed class Pace
     private readonly Dictionary<int, int> damage = [];
     private readonly Player player;
 
-    public Pace(Player p)
+    public Pace(Player p, Func<Item, bool> spend = null)
     {
         player = p;
+        void Best(ref int slot, int i, Func<Item, int> by)
+        {
+            if (slot < 0 || by(p.inventory[i]) > by(p.inventory[slot])) slot = i;
+        }
         for (int i = 0; i < 50; i++)
-            if (p.inventory[i].pick > PickPower) { PickSlot = i; PickPower = p.inventory[i].pick; }
+        {
+            Item it = p.inventory[i];
+            if (it.IsAir) continue;
+            if (it.pick > PickPower) { PickSlot = i; PickPower = it.pick; }
+            if (it.createTile >= 0)
+            {
+                int ct = it.createTile;
+                if (TileID.Sets.Platforms[ct]) Best(ref TopSlot, i, q => q.stack);
+                else if (Main.tileSolid[ct] && !Main.tileSolidTop[ct] && !Main.tileFrameImportant[ct] && !TileID.Sets.Falling[ct]) Best(ref BlockSlot, i, q => q.stack);
+            }
+            // Ammunition has a damage too, but is not used by hand.
+            else if (it.damage > 0 && it.ammo == 0)
+            {
+                if (it.shoot > 0 && it.consumable) { if (spend != null && spend(it)) Best(ref ThrownSlot, i, q => q.stack); }
+                else if (it.shoot > 0 && it.noMelee) { if (it.useAmmo == 0 || p.ChooseAmmo(it) != null) Best(ref ShotSlot, i, q => q.damage + (q.useAmmo > 0 ? p.ChooseAmmo(q).damage : 0)); }
+                else if (!it.noMelee) Best(ref MeleeSlot, i, q => q.damage);
+            }
+        }
         if (PickSlot >= 0) HitTicks = Math.Max(1, (int)(p.inventory[PickSlot].useTime * p.pickSpeed));
         RunTicks = 16f / Math.Max(1f, Math.Max(p.maxRunSpeed, p.accRunSpeed));
         UpTicks = 16f / Player.jumpSpeed;
@@ -140,12 +166,22 @@ internal sealed class CostToGo
     public static float Body(int x, int y, Func<int, int, float> dig) =>
         dig(x, y - 2) + dig(x, y - 1) + dig(x, y) + dig(x + 1, y - 2) + dig(x + 1, y - 1) + dig(x + 1, y);
 
-    /// <summary>The table of the target tiles `goal` (tile rectangle): zero where the body is within `reach` tiles of it,
-    /// over the box `half` tiles either side of it.</summary>
-    public CostToGo(Rectangle goal, int reach, int half, Pace k)
+    /// <summary>The anchors from which a body is within `reach` tiles of the tiles `goal` (the round-1 rule, and an item
+    /// target's: the pickaxe then reaches it).</summary>
+    public static Rectangle Within(Rectangle goal, int reach) =>
+        new(goal.X - reach - 1, goal.Y - reach, goal.Width + 2 * reach + 1, goal.Height + 2 * reach + 2);
+
+    /// <summary>The anchors from which the game lets a body use a tile of `goal` wherever it stands in its cell
+    /// (Player.IsInTileInteractionRange with the player's own tileRangeX and tileRangeY).</summary>
+    public static Rectangle InUse(Rectangle goal) =>
+        new(goal.X - Player.tileRangeX, goal.Y - Player.tileRangeY + 2, goal.Width + 2 * Player.tileRangeX - 1, goal.Height + 2 * Player.tileRangeY - 1);
+
+    /// <summary>The table of a target: zero at the anchors in `arrived` (those the kit can stand in, after digging), over
+    /// the box `half` tiles either side of the target's middle `mid`.</summary>
+    public CostToGo(Rectangle arrived, Point mid, int half, Pace k)
     {
-        X0 = goal.Center.X - half;
-        Y0 = goal.Center.Y - half;
+        X0 = mid.X - half;
+        Y0 = mid.Y - half;
         W = H = 2 * half + 1;
         var digs = new float[W * H];
         var floors = new bool[W * H];
@@ -169,11 +205,10 @@ internal sealed class CostToGo
         T = new float[W * H];
         Array.Fill(T, float.PositiveInfinity);
         var queue = new PriorityQueue<int, float>();
-        var near = new Rectangle(goal.X - reach, goal.Y - reach, goal.Width + 2 * reach, goal.Height + 2 * reach);
-        for (int y = near.Top - 1; y <= near.Bottom + 2; y++)
-            for (int x = near.Left - 2; x <= near.Right; x++)
+        for (int y = arrived.Top; y < arrived.Bottom; y++)
+            for (int x = arrived.Left; x < arrived.Right; x++)
             {
-                if (!new Rectangle(x, y - 2, 2, 3).Intersects(near) || !In(x, y)) continue;
+                if (!In(x, y)) continue;
                 float c = Body(x, y, Dig);
                 if (float.IsInfinity(c)) continue;
                 T[(y - Y0) * W + x - X0] = c;
