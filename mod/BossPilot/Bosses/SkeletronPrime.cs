@@ -41,7 +41,7 @@ public sealed class SkeletronPrime : MechPlan
         if (MechKit.HasRunway(s)) BuildRunway(site);
     }
 
-    private float runSide;
+    private float runSide, stageSide, beat = 1f;
 
     public override bool Control(Player p, NPC boss, FightContext ctx)
     {
@@ -57,15 +57,26 @@ public sealed class SkeletronPrime : MechPlan
         float patrol = PatrolTarget(p, 240f);
         if (MechKit.HasRunway(ctx.Scenario) && head != null)
         {
-            // Set off for the far end of the skybridge 1.5 s before the spin, so the head starts it
-            // behind a pilot already at speed; run there for the whole spin.
+            // The spinning head closes to ~190 px, where its speed (6 x1.05 x1.1 per 50 px past 200)
+            // matches the pilot's ~6.75, and stays there: escaping a 400-tick spin takes ~2700 px of
+            // straight running, more than the ~2400 px from the middle of the skybridge to either end
+            // (head hits came in 40-tick trains at the ends). So through the hover the pilot patrols a
+            // short beat near the end it is closer to, sets off for the far end 1.5 s before the spin
+            // (the head starts it behind a pilot already at speed) and runs there for the whole spin.
             (float left, float right) = MechKit.ArenaSpan(ctx);
             if (spin || head.ai[2] >= 510f)
             {
                 if (runSide == 0f) runSide = p.Center.X < (left + right) / 2f ? 1f : -1f;
                 patrol = runSide > 0f ? right - 120f : left + 120f;
             }
-            else runSide = 0f;
+            else
+            {
+                runSide = 0f;
+                if (stageSide == 0f || head.ai[2] < 2f) stageSide = p.Center.X < (left + right) / 2f ? -1f : 1f;
+                float stage = stageSide < 0f ? left + 700f : right - 700f;
+                if (Math.Abs(p.Center.X - stage) > 260f) beat = p.Center.X < stage ? 1f : -1f;
+                patrol = stage + beat * 300f;
+            }
         }
         if (laser != null) ShotSchedule.PrimeLaser(laser, planner.Threats);
         NPC saw = Find(NPCID.PrimeSaw), vice = Find(NPCID.PrimeVice), cannon = Find(NPCID.PrimeCannon);
@@ -73,9 +84,25 @@ public sealed class SkeletronPrime : MechPlan
         if (vice != null) ShotSchedule.PrimeVice(vice, planner.Threats);
         if (cannon != null) ShotSchedule.PrimeCannon(cannon, planner.Threats);
         Drive(p, (s, t) => Goal(s, t, patrol, head));
+        if (runSide != 0f && head != null && Vector2.Distance(head.Center, p.Center) < 600f) DashOn(p, (int)runSide);
         Shoot(p, Intruder(p) ?? (head != null && head.Center.Y > p.Center.Y - 560f ? head : null));
         Finish(p);
         return true;
+    }
+
+    /// <summary>
+    /// On the run from the spin, take every Shield of Cthulhu dash the planner's own heading allows:
+    /// chained dashes average ~8.7 px/tick against 6.75 running, which moves the point where the
+    /// spinning head keeps pace from ~200 px out to ~370 px (3500 px of runway per spin).
+    /// </summary>
+    private static void DashOn(Player p, int dir)
+    {
+        int h = p.controlRight ? 1 : p.controlLeft ? -1 : 0;
+        Common.Movement.DashState d = Common.Movement.Dash.From(p);
+        if (h != dir || d.Delay != 0 || d.Mounted || !Common.Movement.Dash.Supported(d.Kind)) return;
+        int forced = Common.Movement.Dash.Input(d, dir);
+        p.controlLeft = forced < 0;
+        p.controlRight = forced > 0;
     }
 
     private float Goal(PState s, int t, float patrol, NPC head)
